@@ -243,7 +243,7 @@ describe('attachEmbed({ webMCP })', () => {
       action: 'status', job_id: 'wire-id', jobId: 'duplicate',
       assets: [{ path: 'image.png', dataUrl: 'invalid' }],
     }
-    const pending = findTool(modelContext, 'build_pdf').execute(input)
+    const pending = findTool(modelContext, 'simplepdf_embed_build_pdf').execute(input)
     const request = await waitForRequest(harness, 'BUILD_PDF')
     expect(request.data).toEqual(input)
     const result = { success: false, error: { code: 'bad_request:invalid_value', message: 'Unknown input keys' } }
@@ -286,7 +286,7 @@ describe('attachEmbed({ webMCP })', () => {
     const modelContext = installModelContext(document)
     const harness = mountReady({ webMCP: { enabled: true } })
     await waitForTools(modelContext, TOOL_COUNT)
-    const pending = findTool(modelContext, 'build_pdf').execute({ action: 'status', job_id: 'job' })
+    const pending = findTool(modelContext, 'simplepdf_embed_build_pdf').execute({ action: 'status', job_id: 'job' })
     const request = await waitForRequest(harness, 'BUILD_PDF')
     const page = { page: 1, image_width: 10, image_height: 12, badges: {} }
     const job = { job_id: 'job', status: 'succeeded', page_count: 2, warnings: [] }

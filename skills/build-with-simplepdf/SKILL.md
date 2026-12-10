@@ -139,7 +139,7 @@ Typical operations: `getFields()`, `setFieldValue({ fieldId, value })`, `getDocu
 
 Editor events arrive via the `onEmbedEvent` prop (React) or `embed.events` (core) — the outbound events are `EDITOR_READY`, `DOCUMENT_LOADED`, `PAGE_FOCUSED` and `SUBMISSION_SENT` (`submit()` itself resolves with `data: null`; the event carries the resulting ids). In an empty editor, call `loadDocument()`, `buildPdf()` or `getDocumentation()` without waiting for a document event. `EDITOR_READY` is only emitted in loading-placeholder mode; a normal blank editor does not emit it. Retry `bad_request:editor_not_ready` shortly. Wait for `DOCUMENT_LOADED` before document-dependent operations (and `getFields()` may report an incomplete list before then); handle `bad_request:no_document_loaded` rather than racing the load.
 
-Browser agents (WebMCP): `webMCP: { enabled: true, exclude: ['submit'] }` on `createEmbed` / `<EmbedPDF>` registers the editor's operations as tools on the host page (`build_pdf`, `get_documentation`, and the existing `simplepdf_embed_*` tools, the same records the editor registers on its own page; `exclude` takes SDK method names). Off by default; one WebMCP-enabled embed per page.
+Browser agents (WebMCP): `webMCP: { enabled: true, exclude: ['submit'] }` on `createEmbed` / `<EmbedPDF>` registers the editor's operations as tools on the host page (`simplepdf_embed_*`, the same records the editor registers on its own page; `exclude` takes SDK method names). Off by default; one WebMCP-enabled embed per page.
 
 When relevant (`AskUserQuestion`, header `Editor UI`):
 

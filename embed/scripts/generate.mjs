@@ -455,6 +455,10 @@ writeFileSync(
 
 const WEBMCP_ANNOTATION_KEYS = new Set(['destructiveHint', 'openWorldHint', 'readOnlyHint', 'untrustedContentHint'])
 
+// A host page's model context is one flat namespace shared with the page's own tools.
+// CF: client/lib/iframe/contract.ts (WebMCPToolName) in the SimplePDF editor
+const WEBMCP_TOOL_NAME_PREFIX = 'simplepdf_embed_'
+
 const webmcpToolRecord = (op) => {
   const tool = op.tool
   if (typeof tool !== 'object' || tool === null) {
@@ -474,6 +478,9 @@ const webmcpToolRecord = (op) => {
     annotations !== null
   if (!isWellFormed) {
     throw new Error(`Malformed tool record on ${op.request_type}: ${JSON.stringify(tool)}`)
+  }
+  if (!name.startsWith(WEBMCP_TOOL_NAME_PREFIX)) {
+    throw new Error(`Tool '${name}' on ${op.request_type} lacks the '${WEBMCP_TOOL_NAME_PREFIX}' prefix every host-page tool carries`)
   }
   for (const hint of Object.keys(annotations)) {
     if (!WEBMCP_ANNOTATION_KEYS.has(hint)) {
@@ -495,7 +502,7 @@ webmcpToolLines.push("import type { MethodName, WireType } from './contract'")
 webmcpToolLines.push('')
 webmcpToolLines.push('export type WebMCPToolRecord = {')
 webmcpToolLines.push('  readonly wireType: WireType')
-webmcpToolLines.push('  readonly name: string')
+webmcpToolLines.push(`  readonly name: \`${WEBMCP_TOOL_NAME_PREFIX}${'${string}'}\``)
 webmcpToolLines.push('  readonly description: string')
 webmcpToolLines.push('  readonly inputSchema: {')
 webmcpToolLines.push("    readonly type: 'object'")

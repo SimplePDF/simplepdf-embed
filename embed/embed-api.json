@@ -513,7 +513,7 @@
         "forbidden:editing_not_allowed"
       ],
       "tool": {
-        "name": "build_pdf",
+        "name": "simplepdf_embed_build_pdf",
         "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a first-page preview. Edits block rebuilding. No sharing.",
         "input_schema": {
           "anyOf": [
@@ -746,7 +746,7 @@
       },
       "error_codes": ["bad_request:invalid_value"],
       "tool": {
-        "name": "get_documentation",
+        "name": "simplepdf_embed_get_documentation",
         "description": "Read task guidance and tested PDF recipes. Omit topic for the index.",
         "input_schema": {
           "anyOf": [
