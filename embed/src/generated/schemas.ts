@@ -111,6 +111,6 @@ export const SetFieldValueInput = z.object({
 })
 export type SetFieldValueInput = z.infer<typeof SetFieldValueInput>
 export const SubmitInput = z.object({
-  downloadCopy: z.boolean().describe("When true, the signer also receives a downloaded copy on submit."),
+  downloadCopy: z.boolean().describe("When true, the signer also receives a downloaded copy on submit. Refused with bad_request:event_not_allowed, before anything is submitted, when downloading is turned off for the portal."),
 })
 export type SubmitInput = z.infer<typeof SubmitInput>

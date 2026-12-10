@@ -139,7 +139,7 @@ export const OPERATIONS = [
     request_type: "DOWNLOAD",
     wire_type: "DOWNLOAD",
     method: "download",
-    description: "Generate and download the current document as a PDF. Returns no data.",
+    description: "Generate and download the current document as a PDF. Refused with bad_request:event_not_allowed when downloading is turned off for the portal, or for a document opened to be submitted (submitting it with a copy saves one instead). Returns no data.",
     error_codes: ["bad_request:no_document_loaded", "bad_request:missing_required_fields", "bad_request:download_blocked"] as const,
     is_agentic_tool: true,
     has_output: false,

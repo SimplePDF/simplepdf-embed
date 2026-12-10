@@ -224,7 +224,7 @@ export const SIMPLEPDF_TOOLS: {
         readonly inputSchema: z.ZodObject<{}, z.core.$strip>;
     };
     readonly download: {
-        readonly description: "Generate and download the current document as a PDF. Returns no data.";
+        readonly description: "Generate and download the current document as a PDF. Refused with bad_request:event_not_allowed when downloading is turned off for the portal, or for a document opened to be submitted (submitting it with a copy saves one instead). Returns no data.";
         readonly inputSchema: z.ZodObject<{}, z.core.$strip>;
     };
     readonly focusField: {

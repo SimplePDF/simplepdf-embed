@@ -86,7 +86,7 @@ export const OPERATIONS: readonly [{
     readonly request_type: "DOWNLOAD";
     readonly wire_type: "DOWNLOAD";
     readonly method: "download";
-    readonly description: "Generate and download the current document as a PDF. Returns no data.";
+    readonly description: "Generate and download the current document as a PDF. Refused with bad_request:event_not_allowed when downloading is turned off for the portal, or for a document opened to be submitted (submitting it with a copy saves one instead). Returns no data.";
     readonly error_codes: readonly ["bad_request:no_document_loaded", "bad_request:missing_required_fields", "bad_request:download_blocked"];
     readonly is_agentic_tool: true;
     readonly has_output: false;
