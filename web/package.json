@@ -25,8 +25,8 @@
     "test:watch": "vitest",
     "prettier": "prettier .",
     "format": "npm run prettier -- --write",
-    "prepublishOnly": "rimraf dist && npm run build",
-    "build": "rollup -c",
+    "prepublishOnly": "npm run build",
+    "build": "rimraf dist && rollup -c",
     "start": "rollup -c -w"
   },
   "devDependencies": {
@@ -44,7 +44,8 @@
   },
   "files": [
     "src",
-    "dist"
+    "dist",
+    "!src/__tests__"
   ],
   "keywords": [
     "web",
