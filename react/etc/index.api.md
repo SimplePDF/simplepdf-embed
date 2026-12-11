@@ -14,14 +14,14 @@ import { Locale } from '@simplepdf/embed';
 import { MethodName } from '@simplepdf/embed';
 import { OverlayToolType } from '@simplepdf/embed';
 import * as React_2 from 'react';
-import { SelectToolInput } from '@simplepdf/embed';
-import { SubmitInput } from '@simplepdf/embed';
+import { SelectToolArgument } from '@simplepdf/embed';
+import { SubmitArgument } from '@simplepdf/embed';
 import { WebMCPOptions } from '@simplepdf/embed';
 
 // @public (undocumented)
 export type EmbedActions = Omit<IframeActions, 'selectTool' | 'submit'> & {
-    selectTool: (input: SelectToolInput | SelectToolInput['tool']) => Promise<BridgeResult>;
-    submit: (input: SubmitInput | {
+    selectTool: (input: SelectToolArgument | SelectToolArgument['tool']) => Promise<BridgeResult>;
+    submit: (input: SubmitArgument | {
         downloadCopyOnDevice: boolean;
     }) => Promise<BridgeResult>;
 };

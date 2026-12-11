@@ -9,10 +9,10 @@ import { createSimplePDFExecutor } from '@simplepdf/embed/ai-sdk';
 import { IframeActions } from '@simplepdf/embed';
 import { isSimplePDFToolName } from '@simplepdf/embed/tools';
 import { RefObject } from 'react';
-import { SelectToolInput } from '@simplepdf/embed';
+import { SelectToolArgument } from '@simplepdf/embed';
 import { SIMPLEPDF_TOOLS } from '@simplepdf/embed/tools';
 import { SimplePDFToolName } from '@simplepdf/embed/tools';
-import { SubmitInput } from '@simplepdf/embed';
+import { SubmitArgument } from '@simplepdf/embed';
 
 export { createSimplePDFExecutor }
 

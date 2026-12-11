@@ -25,8 +25,8 @@ import type {
   IframeActions,
   Locale,
   LogPayload,
-  SelectToolInput,
-  SubmitInput,
+  SelectToolArgument,
+  SubmitArgument,
 } from '@simplepdf/embed';
 import { notMounted } from './not-mounted';
 
@@ -45,9 +45,9 @@ const assignRef = (ref: React.ForwardedRef<EmbedActions | null>, value: EmbedAct
 // Deprecated argument shapes for the two imperative actions whose shape changed (the new
 // shapes supersede them). Defined once at the single boundary to the (pure camelCase) core, so
 // BOTH the forwarded ref handle and useEmbed().actions accept the deprecated forms.
-const normalizeSelectTool = (input: SelectToolInput | SelectToolInput['tool']): SelectToolInput =>
+const normalizeSelectTool = (input: SelectToolArgument | SelectToolArgument['tool']): SelectToolArgument =>
   typeof input === 'object' && input !== null ? input : { tool: input };
-const normalizeSubmit = (input: SubmitInput | { downloadCopyOnDevice: boolean }): SubmitInput =>
+const normalizeSubmit = (input: SubmitArgument | { downloadCopyOnDevice: boolean }): SubmitArgument =>
   'downloadCopyOnDevice' in input ? { downloadCopy: input.downloadCopyOnDevice } : input;
 
 // Earlier published versions accepted a relative `documentURL` / trigger href (it fetched the URL, which resolves
@@ -380,9 +380,9 @@ EmbedPDF.displayName = 'EmbedPDF';
 // non-breaking minor.
 export type EmbedActions = Omit<IframeActions, 'selectTool' | 'submit'> & {
   /** Pass `{ tool }`. The bare tool value is the deprecated positional form. */
-  selectTool: (input: SelectToolInput | SelectToolInput['tool']) => Promise<BridgeResult>;
+  selectTool: (input: SelectToolArgument | SelectToolArgument['tool']) => Promise<BridgeResult>;
   /** Pass `{ downloadCopy }`. `{ downloadCopyOnDevice }` is the deprecated form. */
-  submit: (input: SubmitInput | { downloadCopyOnDevice: boolean }) => Promise<BridgeResult>;
+  submit: (input: SubmitArgument | { downloadCopyOnDevice: boolean }) => Promise<BridgeResult>;
 };
 
 // The single hook. Attach `embedRef` to <EmbedPDF ref={embedRef} />, then drive the

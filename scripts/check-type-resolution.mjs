@@ -4,9 +4,8 @@
 // package's own TypeScript (7) and on TypeScript 5, the major most consumers still compile with.
 //   - node16: a CommonJS file value-imports every subpath with a `require` condition and an
 //     ESM file every subpath, so a declaration of the wrong module format (TS1479) or an
-//     extensionless relative import (TS2834) fails; the ESM file also compares the exports
-//     each subpath's `require` and `import` declarations name, so a `require` condition
-//     pointing at the wrong file fails.
+//     extensionless relative import (TS2834) fails. (Whether a `require` condition points at
+//     the right file is check-api.mjs's: it renders each .d.cts against the committed report.)
 //   - nodenext: a CommonJS file type-imports every subpath, so an ESM-only subpath stays
 //     nameable in types from CommonJS (what a flat `types` fallback provides).
 //   - node10 (TypeScript 5 only; 7 removed it) ignores `exports`: a file imports every subpath
@@ -86,22 +85,11 @@ const allSpecs = subpaths.map((entry) => entry.spec)
 
 const valueImports = (specs) => specs.map((spec, index) => `import * as entry${index} from '${spec}'`).join('\n')
 const typeImports = (specs) => specs.map((spec, index) => `import type * as entry${index} from '${spec}'`).join('\n')
-const sameExports = (specs) =>
-  [
-    // A CommonJS module seen from ESM gains a synthetic `default` export; it is not a difference.
-    "type SameKeys<TEsm, TCjs> = [Exclude<keyof TEsm, keyof TCjs> | Exclude<keyof TCjs, keyof TEsm | 'default'>] extends [never] ? true : false",
-    ...specs.flatMap((spec, index) => [
-      `import type * as esm${index} from '${spec}' with { 'resolution-mode': 'import' }`,
-      `import type * as cjs${index} from '${spec}' with { 'resolution-mode': 'require' }`,
-      `export const same${index}: SameKeys<typeof esm${index}, typeof cjs${index}> = true`,
-    ]),
-  ].join('\n')
-
 const projects = [
   {
     resolution: 'node16',
     compilerOptions: { module: 'node16', moduleResolution: 'node16' },
-    files: { 'consumer.cts': valueImports(requireSpecs), 'consumer.mts': `${valueImports(allSpecs)}\n${sameExports(requireSpecs)}` },
+    files: { 'consumer.cts': valueImports(requireSpecs), 'consumer.mts': valueImports(allSpecs) },
   },
   {
     resolution: 'nodenext',

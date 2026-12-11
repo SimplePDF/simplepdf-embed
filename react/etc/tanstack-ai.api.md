@@ -8,9 +8,9 @@ import { AnyClientTool } from '@tanstack/ai';
 import { BridgeResult } from '@simplepdf/embed';
 import { IframeActions } from '@simplepdf/embed';
 import { RefObject } from 'react';
-import { SelectToolInput } from '@simplepdf/embed';
+import { SelectToolArgument } from '@simplepdf/embed';
 import { SimplePDFToolName } from '@simplepdf/embed/tanstack-ai';
-import { SubmitInput } from '@simplepdf/embed';
+import { SubmitArgument } from '@simplepdf/embed';
 
 export { SimplePDFToolName }
 

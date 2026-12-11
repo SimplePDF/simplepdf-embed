@@ -147,7 +147,11 @@ const tsForEnum = (members) => {
 // optional members also accept `undefined`, so a consumer under exactOptionalPropertyTypes can
 // pass a zod-parsed value (whose optional keys infer as `T | undefined`) straight through,
 // while the exported 'input' stays exact and keeps `'key' in input` narrowing to `T`.
+const TS_SHAPES = new Set(['input', 'argument', 'output', 'event'])
 const tsForNode = (node, shape) => {
+  if (!TS_SHAPES.has(shape)) {
+    throw new Error(`Unknown TS shape '${shape}' (expected ${[...TS_SHAPES].join(' | ')})`)
+  }
   assertKnownKeywords(node)
   if (node.const !== undefined) {
     return JSON.stringify(node.const)
