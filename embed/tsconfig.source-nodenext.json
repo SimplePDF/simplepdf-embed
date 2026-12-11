@@ -1,0 +1,8 @@
+{
+  // The SimplePDF monorepo's e2e suite type-checks src/types.ts as source under nodenext
+  // resolution, so this file and everything it imports keep explicit `.js` relative imports.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "module": "nodenext", "moduleResolution": "nodenext" },
+  "include": [],
+  "files": ["src/types.ts"]
+}

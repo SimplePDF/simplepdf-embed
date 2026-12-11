@@ -340,7 +340,7 @@ const constArray = (name, values, typeName) => {
 const contractLines = []
 contractLines.push('// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.')
 contractLines.push('// Zero runtime dependencies: the zero-dep root imports only from this module and bridge-vocabulary.ts.')
-contractLines.push("import type { METHOD_NAMES } from './bridge-vocabulary'")
+contractLines.push("import type { METHOD_NAMES } from './bridge-vocabulary.js'")
 contractLines.push('')
 contractLines.push(constArray('LOCALES', contract.locales, 'Locale'))
 contractLines.push(constArray('EDITOR_ERROR_CODES', editorErrorCodes, 'EditorErrorCode'))

@@ -103,7 +103,7 @@
     "build": "tsup && node ../scripts/drop-unreachable-cjs.mjs .",
     "prepare": "npm run build",
     "pretest:types": "npm run generate",
-    "test:types": "tsc --noEmit",
+    "test:types": "tsc --noEmit && tsc --noEmit -p tsconfig.source-nodenext.json",
     "pretest": "npm run generate",
     "test": "vitest run",
     "test:watch": "vitest",

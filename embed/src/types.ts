@@ -35,7 +35,7 @@ import type {
   SetFieldValueArgument,
   SubmissionSentPayload,
   SubmitArgument,
-} from './generated/contract'
+} from './generated/contract.js'
 
 export type {
   BatchSetFieldValuesArgument,
@@ -93,7 +93,7 @@ export type {
   SubmissionSentPayload,
   SubmitArgument,
   SubmitInput,
-} from './generated/contract'
+} from './generated/contract.js'
 
 // A single field as reported by get_fields. Alias kept for ergonomics; the
 // shape is owned by the generated GetFieldsOutput.
