@@ -77,13 +77,33 @@
       "import": {
         "types": "./dist/tanstack-ai.d.ts",
         "default": "./dist/tanstack-ai.js"
-      }
+      },
+      "types": "./dist/tanstack-ai.d.ts"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "protocol": [
+        "./dist/protocol.d.ts"
+      ],
+      "schemas": [
+        "./dist/schemas.d.ts"
+      ],
+      "tools": [
+        "./dist/tools.d.ts"
+      ],
+      "ai-sdk": [
+        "./dist/ai-sdk.d.ts"
+      ],
+      "tanstack-ai": [
+        "./dist/tanstack-ai.d.ts"
+      ]
     }
   },
   "scripts": {
     "generate": "node scripts/generate.mjs",
     "prebuild": "npm run generate",
-    "build": "tsup",
+    "build": "tsup && node ../scripts/drop-unreachable-cjs.mjs .",
     "prepare": "npm run build",
     "pretest:types": "npm run generate",
     "test:types": "tsc --noEmit",

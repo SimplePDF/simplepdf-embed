@@ -63,8 +63,9 @@ const code = {
   external: isExternal,
 };
 
-// One self-contained declaration file per entry and module format: `.d.ts` for import,
-// `.d.cts` for require, so a CommonJS consumer under node16 resolution gets CommonJS types.
+// One declaration file per entry and module format, with no extensionless relative imports:
+// `.d.ts` for import, `.d.cts` for require, so a CommonJS consumer under node16 resolution
+// gets CommonJS types.
 // CF: https://www.typescriptlang.org/docs/handbook/modules/reference.html#packagejson-exports
 const declarations = {
   input,

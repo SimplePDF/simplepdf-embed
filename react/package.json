@@ -36,7 +36,18 @@
       "import": {
         "types": "./dist/tanstack-ai.d.ts",
         "default": "./dist/tanstack-ai.esm.js"
-      }
+      },
+      "types": "./dist/tanstack-ai.d.ts"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "ai-sdk": [
+        "./dist/ai-sdk.d.ts"
+      ],
+      "tanstack-ai": [
+        "./dist/tanstack-ai.d.ts"
+      ]
     }
   },
   "author": "bendersej",
@@ -55,7 +66,7 @@
     "prettier": "prettier .",
     "format": "npm run prettier -- --write",
     "prepublishOnly": "npm run build",
-    "build": "rimraf dist && rollup -c",
+    "build": "rimraf dist && rollup -c && node ../scripts/drop-unreachable-cjs.mjs .",
     "start": "rollup -c -w",
     "check:exports": "node ../scripts/check-exports.mjs .",
     "check:api": "node ../scripts/check-api.mjs .",
