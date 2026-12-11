@@ -62,7 +62,7 @@ jobs:
         run: |
           npm pkg set -w @simplepdf/react-embed-pdf devDependencies.react=$REACT devDependencies.react-dom=$REACT devDependencies.@types/react=$REACT_TYPES devDependencies.@types/react-dom=$REACT_TYPES
           npm install --no-save react@$REACT react-dom@$REACT @types/react@$REACT_TYPES @types/react-dom@$REACT_TYPES
-          (cd react && node -e "const v = require('react/package.json').version; console.log('react', v); process.exit(v.startsWith('18.') ? 0 : 1)")
+          (cd react && node -e "const versions = ['react', '@types/react'].map((name) => require(name + '/package.json').version); console.log(versions); process.exit(versions.every((v) => v.startsWith('18.')) ? 0 : 1)")
 
       - name: Build the core
         run: npm run --workspace @simplepdf/embed build

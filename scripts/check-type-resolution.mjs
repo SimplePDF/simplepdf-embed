@@ -6,17 +6,22 @@
 //
 //   node ../scripts/check-type-resolution.mjs <packageDir>   (defaults to the cwd)
 //
-// Errors inside third-party declarations (any path under node_modules) are not ours to fix
-// and are ignored.
+// Errors located inside third-party declarations (a file under node_modules) are not ours
+// to fix and are ignored.
 
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
+
+const EXIT_CODES = { resolution_errors: 1, tsc_failed: 2 }
 
 const packageDir = resolve(process.argv[2] ?? '.')
 const pkg = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
-// The package's own TypeScript, not the 6.x that api-extractor hoists to the root.
-const tsc = join(packageDir, 'node_modules/.bin/tsc')
+// The package's own TypeScript, resolved as Node would from the package, never the 6.x that
+// api-extractor hoists to the root.
+const typescriptManifest = createRequire(join(packageDir, 'package.json')).resolve('typescript/package.json')
+const tsc = join(dirname(typescriptManifest), JSON.parse(readFileSync(typescriptManifest, 'utf8')).bin.tsc)
 const consumerDir = join(packageDir, 'tmp', 'type-resolution')
 
 const subpaths = Object.entries(pkg.exports).map(([subpath, conditions]) => ({
@@ -39,26 +44,27 @@ writeFileSync(
 writeFileSync(join(consumerDir, 'consumer.cts'), toImports(subpaths.filter((entry) => entry.hasRequire).map((entry) => entry.spec)))
 writeFileSync(join(consumerDir, 'consumer.mts'), toImports(subpaths.map((entry) => entry.spec)))
 
-const output = (() => {
-  try {
-    return execFileSync(tsc, ['-p', consumerDir], { encoding: 'utf8' })
-  } catch (error) {
-    // tsc exits non-zero on any type error, third-party ones included; only a failure to run it is fatal.
-    if (typeof error.status !== 'number') {
-      throw error
-    }
-    return `${error.stdout ?? ''}${error.stderr ?? ''}`
-  }
-})()
+const run = spawnSync(process.execPath, [tsc, '-p', consumerDir], { encoding: 'utf8' })
 rmSync(consumerDir, { recursive: true, force: true })
 
-const errors = output
+// A diagnostic is `<file>(<line>,<col>): error TSn: ...`, or `error TSn: ...` with no location.
+const diagnostics = `${run.stdout ?? ''}${run.stderr ?? ''}`
   .split('\n')
-  .filter((line) => / error TS\d+:/.test(line) && !line.includes('node_modules/'))
-for (const error of errors) {
+  .map((line) => line.match(/^(?:(.+?)\(\d+,\d+\): )?error TS\d+:/))
+  .filter((match) => match !== null)
+const isThirdParty = (match) => match[1] !== undefined && match[1].includes('node_modules/')
+const ownErrors = diagnostics.filter((match) => !isThirdParty(match)).map((match) => match.input)
+
+// tsc exits non-zero on any type error, third-party ones included; a non-zero exit with no
+// diagnostic at all means it never type-checked (a crash, a spawn failure).
+if (run.status !== 0 && diagnostics.length === 0) {
+  console.error(`✗ tsc did not run: status ${run.status}, ${run.error?.message ?? run.stderr}`)
+  process.exit(EXIT_CODES.tsc_failed)
+}
+for (const error of ownErrors) {
   console.error(`✗ ${error}`)
 }
-if (errors.length === 0) {
-  console.log(`✓ ${pkg.name}: ${subpaths.length} subpaths resolve under node16 (require + import)`)
+if (ownErrors.length > 0) {
+  process.exit(EXIT_CODES.resolution_errors)
 }
-process.exit(errors.length === 0 ? 0 : 1)
+console.log(`✓ ${pkg.name}: ${subpaths.length} subpaths resolve under node16 (require + import)`)

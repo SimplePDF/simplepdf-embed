@@ -112,9 +112,9 @@ export type BuildPdfOutput = {
         severity: "warning";
         code: "typst" | "shader" | "unsupported_dependency";
         message: string;
-        file?: string | undefined;
-        line?: number | undefined;
-        column?: number | undefined;
+        file?: string;
+        line?: number;
+        column?: number;
     }>;
     preview: {
         success: true;
@@ -143,9 +143,9 @@ export type BuildPdfOutput = {
             severity: "error" | "warning";
             code: "typst" | "shader" | "unsupported_dependency";
             message: string;
-            file?: string | undefined;
-            line?: number | undefined;
-            column?: number | undefined;
+            file?: string;
+            line?: number;
+            column?: number;
         }>;
     };
 } | {

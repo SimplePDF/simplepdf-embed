@@ -140,11 +140,13 @@ const tsForEnum = (members) => {
   return members.map((m) => JSON.stringify(m)).join(' | ')
 }
 
-// `camelKeys` controls property-key casing: true for OPERATION payloads (the SDK's
-// camelCase method args / results — the bridge transforms them to snake on the wire),
-// false for EVENT payloads (forwarded to onEmbedEvent VERBATIM, so they keep the
-// editor's snake_case to stay compatible with the 1.x EmbedEvent contract).
-const tsForNode = (node, camelKeys) => {
+// `shape` is 'input' | 'output' | 'event'. OPERATION inputs and outputs take the SDK's
+// camelCase keys (the bridge transforms them to snake on the wire); EVENT payloads are
+// forwarded to onEmbedEvent VERBATIM, so they keep the editor's snake_case to stay
+// compatible with the 1.x EmbedEvent contract. Only an input's optional members also accept
+// `undefined`, so a consumer under exactOptionalPropertyTypes can pass a zod-parsed value
+// (whose optional keys infer as `T | undefined`) straight through; outputs and events stay exact.
+const tsForNode = (node, shape) => {
   assertKnownKeywords(node)
   if (node.const !== undefined) {
     return JSON.stringify(node.const)
@@ -153,7 +155,7 @@ const tsForNode = (node, camelKeys) => {
     return tsForEnum(node.enum)
   }
   if (Array.isArray(node.anyOf)) {
-    return node.anyOf.map((sub) => tsForNode(sub, camelKeys)).join(' | ')
+    return node.anyOf.map((sub) => tsForNode(sub, shape)).join(' | ')
   }
   switch (node.type) {
     case 'string':
@@ -166,19 +168,19 @@ const tsForNode = (node, camelKeys) => {
     case 'null':
       return 'null'
     case 'array': {
-      const item = tsForNode(node.items, camelKeys)
+      const item = tsForNode(node.items, shape)
       return /[ |]/.test(item) ? `Array<${item}>` : `${item}[]`
     }
     case 'object':
-      return tsForObject(node, camelKeys)
+      return tsForObject(node, shape)
     default:
       throw new Error(`Unsupported JSON Schema node for TS: ${JSON.stringify(node)}`)
   }
 }
 
-const tsForObject = (node, camelKeys) => {
+const tsForObject = (node, shape) => {
   if (isMapNode(node)) {
-    return `Record<string, ${tsForNode(node.additionalProperties, camelKeys)}>`
+    return `Record<string, ${tsForNode(node.additionalProperties, shape)}>`
   }
   const properties = node.properties ?? {}
   const required = new Set(node.required ?? [])
@@ -186,12 +188,13 @@ const tsForObject = (node, camelKeys) => {
   if (keys.length === 0) {
     return 'Record<string, never>'
   }
-  // An optional member also accepts `undefined`, so a consumer under exactOptionalPropertyTypes
-  // can pass a zod-parsed value (whose optional keys infer as `T | undefined`) straight through.
   const members = keys.map((key) => {
-    const name = camelKeys ? toCamel(key) : key
-    const type = tsForNode(properties[key], camelKeys)
-    return required.has(key) ? `${name}: ${type}` : `${name}?: ${type} | undefined`
+    const name = shape === 'event' ? key : toCamel(key)
+    const type = tsForNode(properties[key], shape)
+    if (required.has(key)) {
+      return `${name}: ${type}`
+    }
+    return shape === 'input' ? `${name}?: ${type} | undefined` : `${name}?: ${type}`
   })
   return `{ ${members.join('; ')} }`
 }
@@ -347,8 +350,8 @@ contractLines.push(constArray('EXTRACTION_MODES', extractionModes, 'ExtractionMo
 // Per-operation input/output types.
 for (const op of contract.operations) {
   const stem = toPascal(op.request_type)
-  contractLines.push(`export type ${stem}Input = ${tsForNode(op.input_schema, true)}`)
-  contractLines.push(`export type ${stem}Output = ${tsForNode(op.output_schema, true)}`)
+  contractLines.push(`export type ${stem}Input = ${tsForNode(op.input_schema, 'input')}`)
+  contractLines.push(`export type ${stem}Output = ${tsForNode(op.output_schema, 'output')}`)
 }
 contractLines.push('')
 
@@ -370,7 +373,7 @@ if (!detailedErrorVariants.some((variant) => variant.properties.code.const === '
 const toDetailsTypeName = (code) => `${toPascal(code.split(':')[1])}Details`
 for (const variant of detailedErrorVariants) {
   contractLines.push(
-    `export type ${toDetailsTypeName(variant.properties.code.const)} = ${tsForNode(variant.properties.details, true)}`,
+    `export type ${toDetailsTypeName(variant.properties.code.const)} = ${tsForNode(variant.properties.details, 'output')}`,
   )
 }
 contractLines.push('export type EditorErrorDetailsByCode = {')
@@ -386,7 +389,7 @@ for (const event of contract.events) {
     .toLowerCase()
     .replace(/_([a-z])/g, (_, c) => c.toUpperCase())
     .replace(/^[a-z]/, (c) => c.toUpperCase())
-  contractLines.push(`export type ${stem}Payload = ${tsForNode(event.payload_schema, false)}`)
+  contractLines.push(`export type ${stem}Payload = ${tsForNode(event.payload_schema, 'event')}`)
 }
 contractLines.push('')
 
