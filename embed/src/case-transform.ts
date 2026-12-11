@@ -59,7 +59,13 @@ export const findSnakeCaseKey = (value: unknown): string | null => {
   if (!isPlainObject(value)) {
     return null
   }
-  return Object.entries(value).map(([key, item]) => (key.includes('_') ? key : findSnakeCaseKey(item))).find((key) => key !== null) ?? null
+  for (const [key, item] of Object.entries(value)) {
+    const snakeCaseKey = key.includes('_') ? key : findSnakeCaseKey(item)
+    if (snakeCaseKey !== null) {
+      return snakeCaseKey
+    }
+  }
+  return null
 }
 
 // wire (snake_case) -> SDK (camelCase), applied to SDK operation results. WebMCP results remain wire-shaped.

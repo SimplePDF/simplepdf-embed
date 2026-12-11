@@ -67,8 +67,8 @@ const NAMED_ENUMS = new Map()
 // The closed vocabulary the emitter understands. A node carrying any other
 // keyword (minLength, pattern, format, minimum, oneOf, allOf, $ref, ...) fails
 // loud so a new manifest constraint can never be silently dropped from the
-// generated types/schemas. `additionalProperties:false` preserves strict objects; a schema on an object
-// without properties describes a map (Record<string, T> / z.record).
+// generated types/schemas. `additionalProperties:false` preserves strict objects; a schema
+// on an object without properties describes a map (Record<string, T> / z.record).
 const KNOWN_SCHEMA_KEYWORDS = new Set([
   'type',
   'enum',
