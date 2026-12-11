@@ -9,15 +9,22 @@
 // the editor's strict parse discards it) and the editor validates every payload, so a
 // data-controlled key can neither pollute a prototype nor reach an operation unchecked.
 // The editor `context` is baked into the iframe URL at mount and never travels as an op payload.
-import { isPlainObject } from './is-plain-object'
-
 const camelToSnakeKey = (key: string): string => key.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`)
 
 const snakeToCamelKey = (key: string): string =>
   key.replace(/_([a-z])/g, (_match: string, char: string) => char.toUpperCase())
 
 // Only PLAIN objects are descended into; class instances (Date, Map, Set, …) pass
-// through untouched, so a non-plain value is never silently flattened to `{}`.
+// through untouched, so a non-plain value is never silently flattened to `{}`. (Op
+// payloads are JSON, so this is belt-and-braces, but it keeps the transform total.)
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
 const transformKeysDeep = (value: unknown, mapKey: (key: string) => string): unknown => {
   if (Array.isArray(value)) {
     const items: unknown[] = value
