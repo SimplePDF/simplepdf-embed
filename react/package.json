@@ -44,9 +44,6 @@
     "*": {
       "ai-sdk": [
         "./dist/ai-sdk.d.ts"
-      ],
-      "tanstack-ai": [
-        "./dist/tanstack-ai.d.ts"
       ]
     }
   },

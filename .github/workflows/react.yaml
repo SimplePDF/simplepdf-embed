@@ -10,6 +10,7 @@ on:
       - scripts/check-api.mjs
       - scripts/check-exports.mjs
       - scripts/check-type-resolution.mjs
+      - scripts/drop-unreachable-cjs.mjs
       - package.json
       - package-lock.json
       - .github/workflows/react.yaml
@@ -22,6 +23,7 @@ on:
       - scripts/check-api.mjs
       - scripts/check-exports.mjs
       - scripts/check-type-resolution.mjs
+      - scripts/drop-unreachable-cjs.mjs
       - package.json
       - package-lock.json
       - .github/workflows/react.yaml

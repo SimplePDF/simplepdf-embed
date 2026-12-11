@@ -1,8 +1,10 @@
 // Customer-facing API drift gate, shared by the workspace packages. For every public export
-// subpath (those whose `import` condition has `types`; the `require` declarations carry the
-// same surface), api-extractor rolls the chunked .d.ts up into a stable, reviewable
-// etc/<entry>.api.md report; the committed report is diffed on every CI run. A change to any
-// customer-facing type fails CI; an intentional change is re-blessed with UPDATE_API_SNAPSHOT=1.
+// subpath (those whose `import` condition has `types`), api-extractor rolls the chunked .d.ts up
+// into a stable, reviewable etc/<entry>.api.md report; the committed report is diffed on every CI
+// run. The subpath's `require` declarations (.d.cts) must render the same report, warning comments
+// aside (those name the entry and chunk files, which differ by extension and hash), so the
+// CommonJS surface cannot drift from the ESM one. A change to any customer-facing type fails CI;
+// an intentional change is re-blessed with UPDATE_API_SNAPSHOT=1 (from the `import` side).
 //
 // One run per entry (not a single namespaced barrel): api-extractor does not support wrapping a
 // star-re-exporting module in a namespace, and a per-subpath report pinpoints what changed.
@@ -41,23 +43,24 @@ const entries = Object.entries(pkg.exports)
     subpath,
     name: basename(conditions.import.types).replace(/\.d\.ts$/, ''),
     types: conditions.import.types,
+    requireTypes: conditions.require?.types ?? null,
   }))
   .sort((a, b) => a.name.localeCompare(b.name))
 
 mkdirSync(join(packageDir, 'etc'), { recursive: true })
 mkdirSync(join(packageDir, 'tmp'), { recursive: true })
 
-const checkEntry = (entry) => {
+const checkEntry = ({ entry, types, reportFolder, writeReport }) => {
   const tempConfigPath = join(packageDir, 'tmp', `api-extractor.${entry.name}.json`)
   writeFileSync(
     tempConfigPath,
     JSON.stringify({
       projectFolder: packageDir,
-      mainEntryPointFilePath: resolve(packageDir, entry.types),
+      mainEntryPointFilePath: resolve(packageDir, types),
       compiler: { tsconfigFilePath: resolve(packageDir, 'tsconfig.json') },
       apiReport: {
         enabled: true,
-        reportFolder: resolve(packageDir, 'etc'),
+        reportFolder,
         reportTempFolder: resolve(packageDir, 'tmp'),
         reportFileName: `${entry.name}.api.md`,
       },
@@ -69,10 +72,10 @@ const checkEntry = (entry) => {
   )
   return (() => {
     try {
-      execFileSync(apiExtractor, ['run', '-c', tempConfigPath, ...(reBless ? ['--local'] : [])], { stdio: 'inherit' })
+      execFileSync(apiExtractor, ['run', '-c', tempConfigPath, ...(writeReport ? ['--local'] : [])], { stdio: 'inherit' })
       return true
     } catch {
-      console.error(`✗ ${pkg.name} ${entry.subpath}: API drift or extraction error`)
+      console.error(`✗ ${pkg.name} ${entry.subpath} (${types}): API drift or extraction error`)
       return false
     } finally {
       rmSync(tempConfigPath, { force: true })
@@ -80,7 +83,40 @@ const checkEntry = (entry) => {
   })()
 }
 
-const drifted = entries.map((entry) => ({ entry, ok: checkEntry(entry) })).filter((result) => !result.ok)
+const committedReportFolder = resolve(packageDir, 'etc')
+const requireReportFolder = resolve(packageDir, 'tmp', 'require-reports')
+const withoutWarnings = (report) =>
+  report
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((line) => !/^\/\/ .*\(ae-[a-z-]+\)/.test(line) && line !== '//')
+    .join('\n')
+
+const checkImportSide = (entry) =>
+  checkEntry({ entry, types: entry.types, reportFolder: committedReportFolder, writeReport: reBless })
+
+// Rendered into a scratch folder, then compared with the committed (import-side) report.
+const checkRequireSide = (entry) => {
+  if (entry.requireTypes === null) {
+    return true
+  }
+  mkdirSync(requireReportFolder, { recursive: true })
+  const rendered = checkEntry({ entry, types: entry.requireTypes, reportFolder: requireReportFolder, writeReport: true })
+  const reportName = `${entry.name}.api.md`
+  const same =
+    rendered &&
+    withoutWarnings(readFileSync(join(requireReportFolder, reportName), 'utf8')) ===
+      withoutWarnings(readFileSync(join(committedReportFolder, reportName), 'utf8'))
+  if (rendered && !same) {
+    console.error(`✗ ${pkg.name} ${entry.subpath}: ${entry.requireTypes} declares a different API than ${entry.types}`)
+  }
+  return same
+}
+
+const drifted = entries
+  .map((entry) => ({ entry, ok: checkImportSide(entry) && checkRequireSide(entry) }))
+  .filter((result) => !result.ok)
+rmSync(requireReportFolder, { recursive: true, force: true })
 
 if (drifted.length > 0) {
   console.error(
