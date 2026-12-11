@@ -31,7 +31,7 @@ const BuildPdfInputVariant2 = z.strictObject({
   action: z.literal("cancel"),
   jobId: z.string(),
 })
-export const BuildPdfInput: z.ZodUnion<readonly [typeof BuildPdfInputVariant0, typeof BuildPdfInputVariant1, typeof BuildPdfInputVariant2]> = z.discriminatedUnion("action", [BuildPdfInputVariant0, BuildPdfInputVariant1, BuildPdfInputVariant2])
+export const BuildPdfInput = z.discriminatedUnion("action", [BuildPdfInputVariant0, BuildPdfInputVariant1, BuildPdfInputVariant2])
 export type BuildPdfInput = z.infer<typeof BuildPdfInput>
 const GetDocumentationInputVariant0 = z.strictObject({
   topic: z.enum(["build_pdf", "build_pdf.templates", "build_pdf.forms", "build_pdf.assets", "build_pdf.graphics", "build_pdf.shaders", "build_pdf.troubleshooting", "fields", "inspection"]).optional(),
@@ -40,7 +40,7 @@ const GetDocumentationInputVariant1 = z.strictObject({
   topic: z.enum(["build_pdf.fonts"]),
   query: z.string().optional(),
 })
-export const GetDocumentationInput: z.ZodUnion<readonly [typeof GetDocumentationInputVariant0, typeof GetDocumentationInputVariant1]> = z.discriminatedUnion("topic", [GetDocumentationInputVariant0, GetDocumentationInputVariant1])
+export const GetDocumentationInput = z.discriminatedUnion("topic", [GetDocumentationInputVariant0, GetDocumentationInputVariant1])
 export type GetDocumentationInput = z.infer<typeof GetDocumentationInput>
 export const BatchSetFieldValuesInput = z.object({
   updates: z.array(z.object({

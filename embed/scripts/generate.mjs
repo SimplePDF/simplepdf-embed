@@ -456,18 +456,15 @@ const discriminatorOf = (variants) =>
     return new Set(allValues).size === allValues.length
   }) ?? null
 
-// zod 4.0's ZodDiscriminatedUnion takes one type argument, so the export is typed as the
-// ZodUnion it extends, which stays valid across the `zod ^4.0.0` peer range.
 const inputSchemaLines = (stem, schema) => {
   const discriminator = schema.anyOf ? discriminatorOf(schema.anyOf) : null
   if (discriminator === null) {
     return [`export const ${stem}Input = ${zodForNode(schema, { withDescription: false })}`]
   }
   const variantNames = schema.anyOf.map((_variant, index) => `${stem}InputVariant${index}`)
-  const variantTypes = variantNames.map((variantName) => `typeof ${variantName}`).join(', ')
   return [
     ...schema.anyOf.map((variant, index) => `const ${variantNames[index]} = ${zodForNode(variant, { withDescription: false })}`),
-    `export const ${stem}Input: z.ZodUnion<readonly [${variantTypes}]> = z.discriminatedUnion(${JSON.stringify(toCamel(discriminator))}, [${variantNames.join(', ')}])`,
+    `export const ${stem}Input = z.discriminatedUnion(${JSON.stringify(toCamel(discriminator))}, [${variantNames.join(', ')}])`,
   ]
 }
 

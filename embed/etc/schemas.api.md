@@ -17,12 +17,38 @@ export const BatchSetFieldValuesInput: z.ZodObject<{
 // @public (undocumented)
 export type BatchSetFieldValuesInput = z.infer<typeof BatchSetFieldValuesInput>;
 
-// Warning: (ae-forgotten-export) The symbol "BuildPdfInputVariant0" needs to be exported by the entry point schemas.d.ts
-// Warning: (ae-forgotten-export) The symbol "BuildPdfInputVariant1" needs to be exported by the entry point schemas.d.ts
-// Warning: (ae-forgotten-export) The symbol "BuildPdfInputVariant2" needs to be exported by the entry point schemas.d.ts
-//
 // @public (undocumented)
-export const BuildPdfInput: z.ZodUnion<readonly [typeof BuildPdfInputVariant0, typeof BuildPdfInputVariant1, typeof BuildPdfInputVariant2]>;
+export const BuildPdfInput: z.ZodDiscriminatedUnion<[z.ZodObject<{
+    action: z.ZodLiteral<"build">;
+    code: z.ZodString;
+    fonts: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        family: z.ZodString;
+        weight: z.ZodOptional<z.ZodNumber>;
+        style: z.ZodOptional<z.ZodEnum<{
+            normal: "normal";
+            italic: "italic";
+        }>>;
+    }, z.core.$strict>>>;
+    name: z.ZodOptional<z.ZodString>;
+    assets: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodObject<{
+        path: z.ZodString;
+        dataUrl: z.ZodString;
+    }, z.core.$strict>, z.ZodObject<{
+        path: z.ZodString;
+        shader: z.ZodObject<{
+            code: z.ZodString;
+            width: z.ZodNumber;
+            height: z.ZodNumber;
+            textures: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        }, z.core.$strict>;
+    }, z.core.$strict>]>>>;
+}, z.core.$strict>, z.ZodObject<{
+    action: z.ZodLiteral<"status">;
+    jobId: z.ZodString;
+}, z.core.$strict>, z.ZodObject<{
+    action: z.ZodLiteral<"cancel">;
+    jobId: z.ZodString;
+}, z.core.$strict>], "action">;
 
 // @public (undocumented)
 export type BuildPdfInput = z.infer<typeof BuildPdfInput>;
@@ -92,11 +118,25 @@ export const GetAnnotatedPageInput: z.ZodObject<{
 // @public (undocumented)
 export type GetAnnotatedPageInput = z.infer<typeof GetAnnotatedPageInput>;
 
-// Warning: (ae-forgotten-export) The symbol "GetDocumentationInputVariant0" needs to be exported by the entry point schemas.d.ts
-// Warning: (ae-forgotten-export) The symbol "GetDocumentationInputVariant1" needs to be exported by the entry point schemas.d.ts
-//
 // @public (undocumented)
-export const GetDocumentationInput: z.ZodUnion<readonly [typeof GetDocumentationInputVariant0, typeof GetDocumentationInputVariant1]>;
+export const GetDocumentationInput: z.ZodDiscriminatedUnion<[z.ZodObject<{
+    topic: z.ZodOptional<z.ZodEnum<{
+        build_pdf: "build_pdf";
+        "build_pdf.templates": "build_pdf.templates";
+        "build_pdf.forms": "build_pdf.forms";
+        "build_pdf.assets": "build_pdf.assets";
+        "build_pdf.graphics": "build_pdf.graphics";
+        "build_pdf.shaders": "build_pdf.shaders";
+        "build_pdf.troubleshooting": "build_pdf.troubleshooting";
+        fields: "fields";
+        inspection: "inspection";
+    }>>;
+}, z.core.$strict>, z.ZodObject<{
+    topic: z.ZodEnum<{
+        "build_pdf.fonts": "build_pdf.fonts";
+    }>;
+    query: z.ZodOptional<z.ZodString>;
+}, z.core.$strict>], "topic">;
 
 // @public (undocumented)
 export type GetDocumentationInput = z.infer<typeof GetDocumentationInput>;
