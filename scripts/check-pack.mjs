@@ -35,11 +35,15 @@ const required = [
       .map(normalize),
   ),
 ]
-const packed = new Set(
-  JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: packageDir, encoding: 'utf8' }))[0].files.map(
-    (file) => file.path,
-  ),
-)
+// Lifecycle scripts stay off (`prepare` would rebuild) through the environment too, since some npm
+// versions run them under `npm run --workspace` despite the flag; any output they still print
+// precedes the JSON array, which is read from its opening line.
+const packOutput = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+  cwd: packageDir,
+  encoding: 'utf8',
+  env: { ...process.env, npm_config_ignore_scripts: 'true' },
+})
+const packed = new Set(JSON.parse(packOutput.slice(packOutput.search(/^\[/m)))[0].files.map((file) => file.path))
 
 const missing = required.filter((path) => !packed.has(path))
 for (const path of missing) {
