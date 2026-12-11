@@ -9,6 +9,8 @@ on:
       - embed/**
       - scripts/check-api.mjs
       - scripts/check-exports.mjs
+      - scripts/check-type-resolution.mjs
+      - scripts/check-pack.mjs
       - package.json
       - package-lock.json
       - .github/workflows/react.yaml
@@ -20,13 +22,21 @@ on:
       - embed/**
       - scripts/check-api.mjs
       - scripts/check-exports.mjs
+      - scripts/check-type-resolution.mjs
+      - scripts/check-pack.mjs
       - package.json
       - package-lock.json
       - .github/workflows/react.yaml
 
 jobs:
   test:
+    name: test (React ${{ matrix.react }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lowest supported major (the `react` peer floor) and the locked one.
+        react: ["18", "19"]
 
     steps:
       - name: Checkout code
@@ -43,6 +53,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The manifest pin stops npm nesting the workspace's React 19 under react/; the root
+      # install moves @testing-library/react off the locked root React 19. Without either,
+      # the tests render with two Reacts. The last line fails the leg if 19 still resolves.
+      - name: Install React 18
+        if: matrix.react == '18'
+        env:
+          REACT: ^18.3.1
+          REACT_TYPES: ^18.3.0
+        run: |
+          npm pkg set -w @simplepdf/react-embed-pdf devDependencies.react=$REACT devDependencies.react-dom=$REACT devDependencies.@types/react=$REACT_TYPES devDependencies.@types/react-dom=$REACT_TYPES
+          npm install --no-save react@$REACT react-dom@$REACT @types/react@$REACT_TYPES @types/react-dom@$REACT_TYPES
+          (cd react && node -e "const versions = ['react', '@types/react'].map((name) => require(name + '/package.json').version); console.log(versions); process.exit(versions.every((v) => v.startsWith('18.')) ? 0 : 1)")
+
       - name: Build the core
         run: npm run --workspace @simplepdf/embed build
 
@@ -50,6 +73,7 @@ jobs:
         run: npm run --workspace @simplepdf/react-embed-pdf build
 
       - name: Formatting
+        if: matrix.react == '19'
         run: npm run --workspace @simplepdf/react-embed-pdf test:format
 
       - name: Types
@@ -61,5 +85,13 @@ jobs:
       - name: Export load
         run: npm run --workspace @simplepdf/react-embed-pdf check:exports
 
+      - name: Type resolution
+        run: npm run --workspace @simplepdf/react-embed-pdf check:resolution
+
+      - name: Packed files
+        run: npm run --workspace @simplepdf/react-embed-pdf check:pack
+
+      # The committed report is rendered against the locked React types.
       - name: API surface
+        if: matrix.react == '19'
         run: npm run --workspace @simplepdf/react-embed-pdf check:api

@@ -4,15 +4,15 @@
 
 ```ts
 
-import type { BridgeResult } from '@simplepdf/embed';
+import { BridgeResult } from '@simplepdf/embed';
 import { createSimplePDFExecutor } from '@simplepdf/embed/ai-sdk';
-import type { IframeActions } from '@simplepdf/embed';
+import { IframeActions } from '@simplepdf/embed';
 import { isSimplePDFToolName } from '@simplepdf/embed/tools';
-import type { RefObject } from 'react';
-import type { SelectToolInput } from '@simplepdf/embed';
+import { RefObject } from 'react';
+import { SelectToolArgument } from '@simplepdf/embed';
 import { SIMPLEPDF_TOOLS } from '@simplepdf/embed/tools';
 import { SimplePDFToolName } from '@simplepdf/embed/tools';
-import type { SubmitInput } from '@simplepdf/embed';
+import { SubmitArgument } from '@simplepdf/embed';
 
 export { createSimplePDFExecutor }
 

@@ -8,6 +8,8 @@ on:
       - embed/**
       - scripts/check-api.mjs
       - scripts/check-exports.mjs
+      - scripts/check-type-resolution.mjs
+      - scripts/check-pack.mjs
       - package.json
       - package-lock.json
       - .github/workflows/embed.yaml
@@ -18,6 +20,8 @@ on:
       - embed/**
       - scripts/check-api.mjs
       - scripts/check-exports.mjs
+      - scripts/check-type-resolution.mjs
+      - scripts/check-pack.mjs
       - package.json
       - package-lock.json
       - .github/workflows/embed.yaml
@@ -50,6 +54,12 @@ jobs:
 
       - name: Export load
         run: npm run --workspace @simplepdf/embed check:exports
+
+      - name: Type resolution
+        run: npm run --workspace @simplepdf/embed check:resolution
+
+      - name: Packed files
+        run: npm run --workspace @simplepdf/embed check:pack
 
       - name: API surface
         run: npm run --workspace @simplepdf/embed check:api

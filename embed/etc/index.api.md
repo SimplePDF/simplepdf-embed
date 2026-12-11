@@ -5,6 +5,14 @@
 ```ts
 
 // @public (undocumented)
+export type BatchSetFieldValuesArgument = {
+    updates: Array<{
+        fieldId: string;
+        value: string | null;
+    }>;
+};
+
+// @public (undocumented)
 export type BatchSetFieldValuesInput = {
     updates: Array<{
         fieldId: string;
@@ -69,6 +77,36 @@ export class BridgeUnwrapError extends Error {
     // (undocumented)
     readonly error: BridgeError;
 }
+
+// @public (undocumented)
+export type BuildPdfArgument = {
+    action: "build";
+    code: string;
+    fonts?: Array<{
+        family: string;
+        weight?: number | undefined;
+        style?: "normal" | "italic" | undefined;
+    }> | undefined;
+    name?: string | undefined;
+    assets?: Array<{
+        path: string;
+        dataUrl: string;
+    } | {
+        path: string;
+        shader: {
+            code: string;
+            width: number;
+            height: number;
+            textures?: string[] | undefined;
+        };
+    }> | undefined;
+} | {
+    action: "status";
+    jobId: string;
+} | {
+    action: "cancel";
+    jobId: string;
+};
 
 // @public (undocumented)
 export type BuildPdfInput = {
@@ -163,19 +201,30 @@ export const createEmbed: (args: CreateEmbedArgs) => Embed;
 export type CreateEmbedArgs = {
     target: string | HTMLElement;
     companyIdentifier: string;
-    baseDomain?: string;
-    document?: EmbedDocument;
-    locale?: Locale;
-    context?: Record<string, unknown>;
+    baseDomain?: string | undefined;
+    document?: EmbedDocument | undefined;
+    locale?: Locale | undefined;
+    context?: Record<string, unknown> | undefined;
     iframeAttrs?: {
-        title?: string;
-        allow?: string;
-        sandbox?: string;
-        className?: string;
-        style?: Partial<CSSStyleDeclaration>;
-    };
-    logger?: BridgeLogger;
-    webMCP?: WebMCPOptions;
+        title?: string | undefined;
+        allow?: string | undefined;
+        sandbox?: string | undefined;
+        className?: string | undefined;
+        style?: Partial<CSSStyleDeclaration> | undefined;
+    } | undefined;
+    logger?: BridgeLogger | undefined;
+    webMCP?: WebMCPOptions | undefined;
+};
+
+// @public (undocumented)
+export type CreateFieldArgument = {
+    type: OverlayToolType;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    page: number;
+    value?: string | undefined;
 };
 
 // @public (undocumented)
@@ -195,6 +244,12 @@ export type CreateFieldOutput = {
 };
 
 // @public (undocumented)
+export type DeleteFieldsArgument = {
+    fieldIds?: string[] | undefined;
+    page?: number | undefined;
+};
+
+// @public (undocumented)
 export type DeleteFieldsInput = {
     fieldIds?: string[];
     page?: number;
@@ -203,6 +258,11 @@ export type DeleteFieldsInput = {
 // @public (undocumented)
 export type DeleteFieldsOutput = {
     deletedCount: number;
+};
+
+// @public (undocumented)
+export type DeletePagesArgument = {
+    pages: number[];
 };
 
 // @public (undocumented)
@@ -271,16 +331,16 @@ export class EmbedConfigError extends Error {
 // @public (undocumented)
 export type EmbedDocument = {
     url: string;
-    name?: string;
-    page?: number;
+    name?: string | undefined;
+    page?: number | undefined;
 } | {
     dataUrl: string;
-    name?: string;
-    page?: number;
+    name?: string | undefined;
+    page?: number | undefined;
 } | {
     file: File | Blob;
-    name?: string;
-    page?: number;
+    name?: string | undefined;
+    page?: number | undefined;
 };
 
 // @public (undocumented)
@@ -307,6 +367,11 @@ export type FieldRecord = GetFieldsOutput['fields'][number];
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 // @public (undocumented)
+export type FocusFieldArgument = {
+    fieldId: string;
+};
+
+// @public (undocumented)
 export type FocusFieldInput = {
     fieldId: string;
 };
@@ -317,6 +382,11 @@ export type FocusFieldOutput = {
         type: "user_action_expected";
         message: string;
     };
+};
+
+// @public (undocumented)
+export type GetAnnotatedPageArgument = {
+    page: number;
 };
 
 // @public (undocumented)
@@ -331,6 +401,14 @@ export type GetAnnotatedPageOutput = {
     imageWidth: number;
     imageHeight: number;
     badges: Record<string, string>;
+};
+
+// @public (undocumented)
+export type GetDocumentationArgument = {
+    topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" | undefined;
+} | {
+    topic: "build_pdf.fonts";
+    query?: string | undefined;
 };
 
 // @public (undocumented)
@@ -351,6 +429,11 @@ export type GetDocumentationOutput = {
 } | {
     kind: "topic";
     markdown: string;
+};
+
+// @public (undocumented)
+export type GetDocumentContentArgument = {
+    extractionMode?: ExtractionMode | undefined;
 };
 
 // @public (undocumented)
@@ -380,31 +463,43 @@ export type GetFieldsOutput = {
 };
 
 // @public (undocumented)
+export type GoToArgument = {
+    page: number;
+};
+
+// @public (undocumented)
 export type GoToInput = {
     page: number;
 };
 
 // @public (undocumented)
 export type IframeActions = {
-    batchSetFieldValues: (input: BatchSetFieldValuesInput) => Promise<BridgeResult>;
-    buildPdf: (input: BuildPdfInput) => Promise<BridgeResult<BuildPdfOutput>>;
-    createField: (input: CreateFieldInput) => Promise<BridgeResult<CreateFieldOutput>>;
-    deleteFields: (input?: DeleteFieldsInput) => Promise<BridgeResult<DeleteFieldsOutput>>;
-    deletePages: (input: DeletePagesInput) => Promise<BridgeResult>;
+    batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>;
+    buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>;
+    createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>;
+    deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>;
+    deletePages: (input: DeletePagesArgument) => Promise<BridgeResult>;
     detectFields: () => Promise<BridgeResult<DetectFieldsOutput>>;
     download: () => Promise<BridgeResult>;
-    focusField: (input: FocusFieldInput) => Promise<BridgeResult<FocusFieldOutput>>;
-    getAnnotatedPage: (input: GetAnnotatedPageInput) => Promise<BridgeResult<GetAnnotatedPageOutput>>;
-    getDocumentation: (input?: GetDocumentationInput) => Promise<BridgeResult<GetDocumentationOutput>>;
-    getDocumentContent: (input?: GetDocumentContentInput) => Promise<BridgeResult<GetDocumentContentOutput>>;
+    focusField: (input: FocusFieldArgument) => Promise<BridgeResult<FocusFieldOutput>>;
+    getAnnotatedPage: (input: GetAnnotatedPageArgument) => Promise<BridgeResult<GetAnnotatedPageOutput>>;
+    getDocumentation: (input?: GetDocumentationArgument) => Promise<BridgeResult<GetDocumentationOutput>>;
+    getDocumentContent: (input?: GetDocumentContentArgument) => Promise<BridgeResult<GetDocumentContentOutput>>;
     getFields: () => Promise<BridgeResult<GetFieldsOutput>>;
-    goTo: (input: GoToInput) => Promise<BridgeResult>;
-    loadDocument: (input: LoadDocumentInput) => Promise<BridgeResult>;
-    movePage: (input: MovePageInput) => Promise<BridgeResult>;
-    rotatePage: (input: RotatePageInput) => Promise<BridgeResult>;
-    selectTool: (input: SelectToolInput) => Promise<BridgeResult>;
-    setFieldValue: (input: SetFieldValueInput) => Promise<BridgeResult>;
-    submit: (input: SubmitInput) => Promise<BridgeResult>;
+    goTo: (input: GoToArgument) => Promise<BridgeResult>;
+    loadDocument: (input: LoadDocumentArgument) => Promise<BridgeResult>;
+    movePage: (input: MovePageArgument) => Promise<BridgeResult>;
+    rotatePage: (input: RotatePageArgument) => Promise<BridgeResult>;
+    selectTool: (input: SelectToolArgument) => Promise<BridgeResult>;
+    setFieldValue: (input: SetFieldValueArgument) => Promise<BridgeResult>;
+    submit: (input: SubmitArgument) => Promise<BridgeResult>;
+};
+
+// @public (undocumented)
+export type LoadDocumentArgument = {
+    dataUrl: string;
+    name?: string | undefined;
+    page?: number | undefined;
 };
 
 // @public (undocumented)
@@ -430,6 +525,12 @@ export type MethodName = (typeof METHOD_NAMES)[number];
 // @public (undocumented)
 export type MissingRequiredFieldsDetails = {
     unfilledRequiredFieldsCount: number;
+};
+
+// @public (undocumented)
+export type MovePageArgument = {
+    fromPage: number;
+    toPage: number;
 };
 
 // @public (undocumented)
@@ -464,13 +565,30 @@ export type PageFocusedPayload = {
 };
 
 // @public (undocumented)
+export type RotatePageArgument = {
+    page: number;
+};
+
+// @public (undocumented)
 export type RotatePageInput = {
     page: number;
 };
 
 // @public (undocumented)
+export type SelectToolArgument = {
+    tool: OverlayToolType | null;
+};
+
+// @public (undocumented)
 export type SelectToolInput = {
     tool: OverlayToolType | null;
+};
+
+// @public (undocumented)
+export type SetFieldValueArgument = {
+    animate?: boolean | undefined;
+    fieldId: string;
+    value: string | null;
 };
 
 // @public (undocumented)
@@ -484,6 +602,11 @@ export type SetFieldValueInput = {
 export type SubmissionSentPayload = {
     document_id: string;
     submission_id: string;
+};
+
+// @public (undocumented)
+export type SubmitArgument = {
+    downloadCopy: boolean;
 };
 
 // @public (undocumented)

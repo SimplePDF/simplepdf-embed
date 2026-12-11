@@ -24,33 +24,77 @@
   "module": "./dist/index.js",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./protocol": {
-      "types": "./dist/protocol.d.ts",
-      "import": "./dist/protocol.js",
-      "require": "./dist/protocol.cjs"
+      "import": {
+        "types": "./dist/protocol.d.ts",
+        "default": "./dist/protocol.js"
+      },
+      "require": {
+        "types": "./dist/protocol.d.cts",
+        "default": "./dist/protocol.cjs"
+      }
     },
     "./schemas": {
-      "types": "./dist/schemas.d.ts",
-      "import": "./dist/schemas.js",
-      "require": "./dist/schemas.cjs"
+      "import": {
+        "types": "./dist/schemas.d.ts",
+        "default": "./dist/schemas.js"
+      },
+      "require": {
+        "types": "./dist/schemas.d.cts",
+        "default": "./dist/schemas.cjs"
+      }
     },
     "./tools": {
-      "types": "./dist/tools.d.ts",
-      "import": "./dist/tools.js",
-      "require": "./dist/tools.cjs"
+      "import": {
+        "types": "./dist/tools.d.ts",
+        "default": "./dist/tools.js"
+      },
+      "require": {
+        "types": "./dist/tools.d.cts",
+        "default": "./dist/tools.cjs"
+      }
     },
     "./ai-sdk": {
-      "types": "./dist/ai-sdk.d.ts",
-      "import": "./dist/ai-sdk.js",
-      "require": "./dist/ai-sdk.cjs"
+      "import": {
+        "types": "./dist/ai-sdk.d.ts",
+        "default": "./dist/ai-sdk.js"
+      },
+      "require": {
+        "types": "./dist/ai-sdk.d.cts",
+        "default": "./dist/ai-sdk.cjs"
+      }
     },
     "./tanstack-ai": {
-      "types": "./dist/tanstack-ai.d.ts",
-      "import": "./dist/tanstack-ai.js"
+      "import": {
+        "types": "./dist/tanstack-ai.d.ts",
+        "default": "./dist/tanstack-ai.js"
+      },
+      "types": "./dist/tanstack-ai.d.ts"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "protocol": [
+        "./dist/protocol.d.ts"
+      ],
+      "schemas": [
+        "./dist/schemas.d.ts"
+      ],
+      "tools": [
+        "./dist/tools.d.ts"
+      ],
+      "ai-sdk": [
+        "./dist/ai-sdk.d.ts"
+      ]
     }
   },
   "scripts": {
@@ -59,15 +103,17 @@
     "build": "tsup",
     "prepare": "npm run build",
     "pretest:types": "npm run generate",
-    "test:types": "tsc --noEmit",
+    "test:types": "tsc --noEmit && tsc --noEmit -p tsconfig.source-nodenext.json",
     "pretest": "npm run generate",
     "test": "vitest run",
     "test:watch": "vitest",
     "check:size": "npm run build && node scripts/check-bundle-size.mjs",
-    "check:exports": "node ../scripts/check-exports.mjs . && node scripts/check-lazy-chunks.mjs",
+    "check:exports": "node --no-experimental-require-module ../scripts/check-exports.mjs . && node scripts/check-lazy-chunks.mjs",
     "check:api": "node ../scripts/check-api.mjs .",
     "check:contract": "node scripts/embed-contract.mjs",
-    "fix:contract": "node scripts/embed-contract.mjs --fix"
+    "fix:contract": "node scripts/embed-contract.mjs --fix",
+    "check:resolution": "node ../scripts/check-type-resolution.mjs .",
+    "check:pack": "node ../scripts/check-pack.mjs ."
   },
   "peerDependencies": {
     "@tanstack/ai": "^1.13.1",

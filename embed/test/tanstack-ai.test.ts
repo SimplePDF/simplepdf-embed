@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { convertSchemaToJsonSchema } from '@tanstack/ai'
+import { chat, convertSchemaToJsonSchema } from '@tanstack/ai'
+import { fakeText } from '@tanstack/ai/testing'
 import { createSimplePDFTools, simplePDFToolDefinitions } from '../src/tanstack-ai'
 import type { BridgeResult } from '../src/types'
 import { makeEmbedStub } from './helpers'
@@ -48,5 +49,30 @@ describe('createSimplePDFTools', () => {
       expect(result.error.code).toBe('bad_request:invalid_input')
     }
     expect(embed.actions.goTo).not.toHaveBeenCalled()
+  })
+
+  // OpenAI strict mode sends `null` for every optional field it leaves out; the SDK schema
+  // rejects `null`, so the call only reaches the editor because TanStack's chat loop strips
+  // those nulls before validating. Runs the real loop (TanStack's own scripted model): a
+  // TanStack release that stops repairing them fails here instead of in a customer's chat.
+  it('reaches the editor when a strict-mode model sends null for an omitted optional field', async () => {
+    const embed = makeEmbedStub()
+    const model = fakeText()
+    model.setResponses([
+      { toolCalls: [{ name: 'deleteFields', input: { fieldIds: null, page: 2 } }] },
+      { text: 'Done.' },
+    ])
+    const stream = chat({
+      adapter: model,
+      threadId: 'strict-null-repair',
+      messages: [{ role: 'user', content: 'Delete the fields on page 2.' }],
+      tools: createSimplePDFTools({ embed }),
+    })
+    for await (const chunk of stream) {
+      if (chunk.type === 'RUN_ERROR') {
+        throw new Error(`chat run failed: ${JSON.stringify(chunk)}`)
+      }
+    }
+    expect(embed.actions.deleteFields).toHaveBeenCalledWith({ page: 2 })
   })
 })

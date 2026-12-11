@@ -4,13 +4,13 @@
 
 ```ts
 
-import type { AnyClientTool } from '@tanstack/ai';
-import type { BridgeResult } from '@simplepdf/embed';
-import type { IframeActions } from '@simplepdf/embed';
-import type { RefObject } from 'react';
-import type { SelectToolInput } from '@simplepdf/embed';
+import { AnyClientTool } from '@tanstack/ai';
+import { BridgeResult } from '@simplepdf/embed';
+import { IframeActions } from '@simplepdf/embed';
+import { RefObject } from 'react';
+import { SelectToolArgument } from '@simplepdf/embed';
 import { SimplePDFToolName } from '@simplepdf/embed/tanstack-ai';
-import type { SubmitInput } from '@simplepdf/embed';
+import { SubmitArgument } from '@simplepdf/embed';
 
 export { SimplePDFToolName }
 

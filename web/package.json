@@ -25,9 +25,11 @@
     "test:watch": "vitest",
     "prettier": "prettier .",
     "format": "npm run prettier -- --write",
-    "prepublishOnly": "rimraf dist && npm run build",
-    "build": "rollup -c",
-    "start": "rollup -c -w"
+    "prepublishOnly": "npm run build",
+    "build": "rimraf dist && rollup -c",
+    "start": "rollup -c -w",
+    "check:resolution": "node ../scripts/check-type-resolution.mjs .",
+    "check:pack": "node ../scripts/check-pack.mjs . dist/types.d.ts dist/shared.d.ts src/__tests__/fixtures/pdf-link-cases.json"
   },
   "devDependencies": {
     "@rollup/plugin-node-resolve": "^16.1.0",
@@ -44,7 +46,8 @@
   },
   "files": [
     "src",
-    "dist"
+    "dist",
+    "!src/__tests__/*.ts"
   ],
   "keywords": [
     "web",

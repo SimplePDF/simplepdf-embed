@@ -1,7 +1,5 @@
 import { openEditor, closeEditor, config, setConfig } from './shared';
-import type { SimplePDF } from './types';
-
-export { SimplePDF };
+export type { SimplePDF } from './types.js';
 
 window['simplePDF'] = window['simplePDF'] ?? {
   config,

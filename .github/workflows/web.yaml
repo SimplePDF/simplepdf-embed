@@ -6,12 +6,22 @@ on:
       - main
     paths:
       - web/**
+      - embed/**
+      - scripts/check-type-resolution.mjs
+      - scripts/check-pack.mjs
+      - package.json
+      - package-lock.json
       - .github/workflows/web.yaml
   pull_request:
     branches:
       - main
     paths:
       - web/**
+      - embed/**
+      - scripts/check-type-resolution.mjs
+      - scripts/check-pack.mjs
+      - package.json
+      - package-lock.json
       - .github/workflows/web.yaml
 
 jobs:
@@ -30,7 +40,9 @@ jobs:
         with:
           node-version: "22"
 
+      # From the root: the type-resolution check needs the root's `typescript5`.
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Formatting
@@ -41,3 +53,18 @@ jobs:
 
       - name: Unit tests
         run: npm run test:unit
+
+      # The published declarations import @simplepdf/embed's, so the core is built first.
+      - name: Build the core
+        run: npm run --prefix .. --workspace @simplepdf/embed build
+
+      - name: Build
+        run: npm run build
+
+      - name: Type resolution
+        run: npm run check:resolution
+
+      # Beyond the build and what the manifest points at: the deep declarations kept for deep
+      # imports, and the fixture the WordPress plugin copies out of the installed package (copy-fixtures).
+      - name: Packed files
+        run: npm run check:pack

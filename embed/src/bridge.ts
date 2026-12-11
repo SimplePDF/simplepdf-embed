@@ -28,7 +28,7 @@ export type AttachEmbedArgs = {
   // up (createEmbed's create path uses it to remove the iframe it created).
   onDispose?: () => void
   // Expose the editor operations as WebMCP tools on the host page (see ./webmcp).
-  webMCP?: WebMCPOptions
+  webMCP?: WebMCPOptions | undefined
   // Internal wiring for createEmbed's "load the document once ready" flow: called on
   // every lifecycle transition (booting -> editorReady -> documentLoaded), including
   // readiness reached via the liveness probe (which emits no editor event). NOT a

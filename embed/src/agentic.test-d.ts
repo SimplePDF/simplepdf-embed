@@ -7,7 +7,10 @@ import type { AnyClientTool } from '@tanstack/ai'
 import { createSimplePDFTools, simplePDFToolDefinitions, type SimplePDFToolName } from './tanstack-ai'
 import type { z } from 'zod'
 import { SIMPLEPDF_TOOLS } from './tools'
-import type { BuildPdfInput } from './types'
+import type { DeleteFieldsInput as DeleteFieldsInputSchema } from './generated/schemas'
+import type { createEmbed, EmbedDocument } from './mount'
+import type { DeleteFieldsInput, IframeActions } from './types'
+import type { WebMCPOptions } from './webmcp-shared'
 
 // `loadDocument` is not part of the agentic tool set (it is excluded from TOOL_DEFINITIONS).
 expectTypeOf<SimplePDFToolName>().not.toEqualTypeOf<SimplePDFToolName | 'loadDocument'>()
@@ -20,6 +23,30 @@ expectTypeOf<ReturnType<typeof createSimplePDFTools>>().toEqualTypeOf<AnyClientT
 
 // Provider-compatible JSON must retain the canonical discriminated input in TypeScript.
 type AdvertisedBuildInput = z.infer<typeof SIMPLEPDF_TOOLS.buildPdf.inputSchema>
-expectTypeOf<AdvertisedBuildInput>().toExtend<BuildPdfInput>()
+expectTypeOf<AdvertisedBuildInput>().toExtend<Parameters<IframeActions['buildPdf']>[0]>()
 expectTypeOf<{ action: 'build' }>().not.toExtend<AdvertisedBuildInput>()
 expectTypeOf<Extract<AdvertisedBuildInput, { action: 'build' }>['code']>().toEqualTypeOf<string>()
+
+// Under exactOptionalPropertyTypes, an exported input stays exact (so `'page' in input`
+// narrows to `number`) while the method accepts a zod-parsed value, whose optional keys
+// infer as `T | undefined`.
+expectTypeOf<Required<DeleteFieldsInput>['page']>().toEqualTypeOf<number>()
+expectTypeOf<z.infer<typeof DeleteFieldsInputSchema>>().toExtend<Parameters<IframeActions['deleteFields']>[0]>()
+// An implementation takes the argument type: one typed with the exact input cannot handle the
+// `undefined` a caller may now pass, so it does not fit.
+expectTypeOf<(input?: DeleteFieldsInput) => ReturnType<IframeActions['deleteFields']>>().not.toExtend<
+  IframeActions['deleteFields']
+>()
+// Every optional option takes `undefined` as well (a member missing `| undefined` fails here):
+// each optional key set to `undefined` must still be a valid value.
+type OptionalKeysSetToUndefined<TObject> = {
+  [TKey in keyof TObject]-?: {} extends Pick<TObject, TKey> ? undefined : TObject[TKey]
+}
+type CreateEmbedOptions = Parameters<typeof createEmbed>[0]
+expectTypeOf<OptionalKeysSetToUndefined<CreateEmbedOptions>>().toExtend<CreateEmbedOptions>()
+expectTypeOf<OptionalKeysSetToUndefined<NonNullable<CreateEmbedOptions['iframeAttrs']>>>().toExtend<
+  NonNullable<CreateEmbedOptions['iframeAttrs']>
+>()
+expectTypeOf<OptionalKeysSetToUndefined<EmbedDocument>>().toExtend<EmbedDocument>()
+// WebMCPOptions is also read back (web returns it in `config`), so its members stay exact.
+expectTypeOf<{ enabled: true; exclude: undefined }>().not.toExtend<WebMCPOptions>()

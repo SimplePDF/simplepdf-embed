@@ -64,9 +64,9 @@ const extractDocumentName = (url: string): string => {
 }
 
 export type EmbedDocument =
-  | { url: string; name?: string; page?: number }
-  | { dataUrl: string; name?: string; page?: number }
-  | { file: File | Blob; name?: string; page?: number }
+  | { url: string; name?: string | undefined; page?: number | undefined }
+  | { dataUrl: string; name?: string | undefined; page?: number | undefined }
+  | { file: File | Blob; name?: string | undefined; page?: number | undefined }
 
 export type CreateEmbedArgs = {
   // Where the editor goes. A container (selector or element) we create the iframe
@@ -76,23 +76,23 @@ export type CreateEmbedArgs = {
   // Your companyIdentifier: the `<companyIdentifier>.simplepdf.com` subdomain
   // (`'embed'` is the no-account public editor).
   companyIdentifier: string
-  baseDomain?: string
-  document?: EmbedDocument
-  locale?: Locale
-  context?: Record<string, unknown>
+  baseDomain?: string | undefined
+  document?: EmbedDocument | undefined
+  locale?: Locale | undefined
+  context?: Record<string, unknown> | undefined
   iframeAttrs?: {
-    title?: string
-    allow?: string
-    sandbox?: string
-    className?: string
-    style?: Partial<CSSStyleDeclaration>
-  }
-  logger?: BridgeLogger
+    title?: string | undefined
+    allow?: string | undefined
+    sandbox?: string | undefined
+    className?: string | undefined
+    style?: Partial<CSSStyleDeclaration> | undefined
+  } | undefined
+  logger?: BridgeLogger | undefined
   // Expose the editor operations as WebMCP tools on YOUR page (`document.modelContext`),
   // where an in-browser agent discovers them; tools inside the editor iframe are not.
   // `{ enabled: true }` registers every operation, `exclude` withholds some by method
   // name (e.g. `submit` when only a person may finalize). Off by default.
-  webMCP?: WebMCPOptions
+  webMCP?: WebMCPOptions | undefined
 }
 
 const resolveTarget = (target: unknown): HTMLElement => {

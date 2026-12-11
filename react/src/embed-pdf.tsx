@@ -25,8 +25,8 @@ import type {
   IframeActions,
   Locale,
   LogPayload,
-  SelectToolInput,
-  SubmitInput,
+  SelectToolArgument,
+  SubmitArgument,
 } from '@simplepdf/embed';
 import { notMounted } from './not-mounted';
 
@@ -45,9 +45,9 @@ const assignRef = (ref: React.ForwardedRef<EmbedActions | null>, value: EmbedAct
 // Deprecated argument shapes for the two imperative actions whose shape changed (the new
 // shapes supersede them). Defined once at the single boundary to the (pure camelCase) core, so
 // BOTH the forwarded ref handle and useEmbed().actions accept the deprecated forms.
-const normalizeSelectTool = (input: SelectToolInput | SelectToolInput['tool']): SelectToolInput =>
+const normalizeSelectTool = (input: SelectToolArgument | SelectToolArgument['tool']): SelectToolArgument =>
   typeof input === 'object' && input !== null ? input : { tool: input };
-const normalizeSubmit = (input: SubmitInput | { downloadCopyOnDevice: boolean }): SubmitInput =>
+const normalizeSubmit = (input: SubmitArgument | { downloadCopyOnDevice: boolean }): SubmitArgument =>
   'downloadCopyOnDevice' in input ? { downloadCopy: input.downloadCopyOnDevice } : input;
 
 // Earlier published versions accepted a relative `documentURL` / trigger href (it fetched the URL, which resolves
@@ -85,29 +85,29 @@ export type EmbedEvent = EditorEvent;
 type CommonEmbedPDFProps = {
   // Your companyIdentifier: the <companyIdentifier>.simplepdf.com subdomain from
   // your SimplePDF account (defaults to the free no-account 'react-editor').
-  companyIdentifier?: string;
-  baseDomain?: string;
+  companyIdentifier?: string | undefined;
+  baseDomain?: string | undefined;
   // The document to open, same typed shape as createEmbed: one of { url } |
   // { dataUrl } | { file }. A SimplePDF documents URL loads directly (prefill etc.).
-  document?: EmbedDocument;
+  document?: EmbedDocument | undefined;
   /** @deprecated Use `document={{ url: '…' }}` instead (still accepted). */
-  documentURL?: string;
-  context?: Record<string, unknown>;
-  locale?: Locale;
-  onEmbedEvent?: (event: EmbedEvent) => void | Promise<void>;
+  documentURL?: string | undefined;
+  context?: Record<string, unknown> | undefined;
+  locale?: Locale | undefined;
+  onEmbedEvent?: ((event: EmbedEvent) => void | Promise<void>) | undefined;
   // Optional: structured logging of the bridge lifecycle + errors.
-  logger?: BridgeLogger;
+  logger?: BridgeLogger | undefined;
   // Register the editor operations as WebMCP tools on YOUR page (same option as
   // createEmbed): `{ enabled: true }` for every operation, `exclude` to withhold some
   // by method name (e.g. `submit`). Off by default.
-  webMCP?: WebMCPOptions;
+  webMCP?: WebMCPOptions | undefined;
 };
 
 type InlineEmbedPDFProps = CommonEmbedPDFProps & {
   // Opt into inline: the editor renders directly in your layout.
   mode: 'inline';
-  className?: string;
-  style?: React.CSSProperties;
+  className?: string | undefined;
+  style?: React.CSSProperties | undefined;
 };
 
 type ModalEmbedPDFProps = CommonEmbedPDFProps & {
@@ -119,18 +119,8 @@ type ModalEmbedPDFProps = CommonEmbedPDFProps & {
 
 export type EmbedPDFProps = InlineEmbedPDFProps | ModalEmbedPDFProps;
 
-type SurfaceProps = {
-  companyIdentifier: string;
-  baseDomain?: string;
-  document?: EmbedDocument;
-  locale?: Locale;
-  context?: Record<string, unknown>;
-  logger?: BridgeLogger;
-  onEmbedEvent?: (event: EmbedEvent) => void | Promise<void>;
-  webMCP?: WebMCPOptions;
-  className?: string;
-  style?: React.CSSProperties;
-};
+type SurfaceProps = Omit<CommonEmbedPDFProps, 'companyIdentifier' | 'documentURL'> &
+  Pick<InlineEmbedPDFProps, 'className' | 'style'> & { companyIdentifier: string };
 
 // Renders a container div and mounts the editor iframe inside it via createEmbed.
 // Mount/unmount of this component drives create/dispose, so the modal gets the
@@ -390,9 +380,9 @@ EmbedPDF.displayName = 'EmbedPDF';
 // non-breaking minor.
 export type EmbedActions = Omit<IframeActions, 'selectTool' | 'submit'> & {
   /** Pass `{ tool }`. The bare tool value is the deprecated positional form. */
-  selectTool: (input: SelectToolInput | SelectToolInput['tool']) => Promise<BridgeResult>;
+  selectTool: (input: SelectToolArgument | SelectToolArgument['tool']) => Promise<BridgeResult>;
   /** Pass `{ downloadCopy }`. `{ downloadCopyOnDevice }` is the deprecated form. */
-  submit: (input: SubmitInput | { downloadCopyOnDevice: boolean }) => Promise<BridgeResult>;
+  submit: (input: SubmitArgument | { downloadCopyOnDevice: boolean }) => Promise<BridgeResult>;
 };
 
 // The single hook. Attach `embedRef` to <EmbedPDF ref={embedRef} />, then drive the
