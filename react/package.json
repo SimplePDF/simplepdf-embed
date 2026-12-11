@@ -63,7 +63,7 @@
     "prettier": "prettier .",
     "format": "npm run prettier -- --write",
     "prepublishOnly": "npm run build",
-    "build": "rimraf dist && rollup -c && node ../scripts/drop-unreachable-cjs.mjs .",
+    "build": "rimraf dist && rollup -c",
     "start": "rollup -c -w",
     "check:exports": "node --no-experimental-require-module ../scripts/check-exports.mjs .",
     "check:api": "node ../scripts/check-api.mjs .",

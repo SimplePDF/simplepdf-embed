@@ -100,7 +100,7 @@
   "scripts": {
     "generate": "node scripts/generate.mjs",
     "prebuild": "npm run generate",
-    "build": "tsup && node ../scripts/drop-unreachable-cjs.mjs .",
+    "build": "tsup",
     "prepare": "npm run build",
     "pretest:types": "npm run generate",
     "test:types": "tsc --noEmit && tsc --noEmit -p tsconfig.source-nodenext.json",

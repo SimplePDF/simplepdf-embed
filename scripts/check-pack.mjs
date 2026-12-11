@@ -1,6 +1,5 @@
 // Packed-files guard, shared by the workspace packages. Lists what `npm pack` would publish and
-// fails when a built file (everything under `dist/`, shared chunks included: the drop step has
-// already removed what must not ship), a file the manifest points at (`main`, `module`, `unpkg`,
+// fails when a built file (everything under `dist/`, shared chunks included), a file the manifest points at (`main`, `module`, `unpkg`,
 // `types`, every `exports` and `typesVersions` target) or a path passed as an argument is
 // missing, so a `files` change that drops a published file fails CI instead of the release. The
 // other checks read the workspace build, which a tarball can silently lack. Run after the build.
