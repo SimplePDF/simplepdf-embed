@@ -1,5 +1,21 @@
 # @simplepdf/web-embed-pdf
 
+## 1.11.0
+
+### Minor Changes
+
+- a238949: **Browser agents can build PDFs in the editor on your page.**
+  - With WebMCP on (the script tag's default), browser agents get two more tools: `simplepdf_embed_build_pdf` and `simplepdf_embed_get_documentation`.
+
+### Patch Changes
+
+- da1e89e: **The package is smaller and its types load in more projects.**
+  - It no longer ships its test code.
+  - Its types load in ESM projects that use `node16` or `nodenext` module resolution.
+- Updated dependencies [a238949]
+- Updated dependencies [da1e89e]
+  - @simplepdf/embed@0.10.0
+
 ## 1.10.1
 
 ### Patch Changes

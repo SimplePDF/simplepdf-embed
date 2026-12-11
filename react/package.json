@@ -1,6 +1,6 @@
 {
   "name": "@simplepdf/react-embed-pdf",
-  "version": "1.14.1",
+  "version": "1.15.0",
   "description": "SimplePDF straight into your React app",
   "repository": {
     "type": "git",
@@ -71,7 +71,7 @@
     "check:pack": "node ../scripts/check-pack.mjs . dist/embed-pdf.d.ts dist/not-mounted.d.ts"
   },
   "dependencies": {
-    "@simplepdf/embed": "0.9.1"
+    "@simplepdf/embed": "0.10.0"
   },
   "peerDependencies": {
     "@tanstack/ai": "^1.13.1",
