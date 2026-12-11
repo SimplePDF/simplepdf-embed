@@ -1,7 +1,6 @@
 ---
 '@simplepdf/embed': minor
 '@simplepdf/react-embed-pdf': minor
-'@simplepdf/web-embed-pdf': minor
 ---
 
 **Build and revise PDFs directly in the browser editor.**
