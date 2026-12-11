@@ -18,7 +18,7 @@ export const BatchSetFieldValuesInput: z.ZodObject<{
 export type BatchSetFieldValuesInput = z.infer<typeof BatchSetFieldValuesInput>;
 
 // @public (undocumented)
-export const BuildPdfInput: z.ZodUnion<readonly [z.ZodObject<{
+export const BuildPdfInput: z.ZodDiscriminatedUnion<[z.ZodObject<{
     action: z.ZodLiteral<"build">;
     code: z.ZodString;
     fonts: z.ZodOptional<z.ZodArray<z.ZodObject<{
@@ -48,7 +48,7 @@ export const BuildPdfInput: z.ZodUnion<readonly [z.ZodObject<{
 }, z.core.$strict>, z.ZodObject<{
     action: z.ZodLiteral<"cancel">;
     jobId: z.ZodString;
-}, z.core.$strict>]>;
+}, z.core.$strict>], "action">;
 
 // @public (undocumented)
 export type BuildPdfInput = z.infer<typeof BuildPdfInput>;
@@ -119,7 +119,7 @@ export const GetAnnotatedPageInput: z.ZodObject<{
 export type GetAnnotatedPageInput = z.infer<typeof GetAnnotatedPageInput>;
 
 // @public (undocumented)
-export const GetDocumentationInput: z.ZodUnion<readonly [z.ZodObject<{
+export const GetDocumentationInput: z.ZodDiscriminatedUnion<[z.ZodObject<{
     topic: z.ZodOptional<z.ZodEnum<{
         build_pdf: "build_pdf";
         "build_pdf.templates": "build_pdf.templates";
@@ -136,7 +136,7 @@ export const GetDocumentationInput: z.ZodUnion<readonly [z.ZodObject<{
         "build_pdf.fonts": "build_pdf.fonts";
     }>;
     query: z.ZodOptional<z.ZodString>;
-}, z.core.$strict>]>;
+}, z.core.$strict>], "topic">;
 
 // @public (undocumented)
 export type GetDocumentationInput = z.infer<typeof GetDocumentationInput>;

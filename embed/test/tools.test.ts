@@ -77,6 +77,13 @@ describe(routeToolCall.name, () => {
     expect(actions.buildPdf).not.toHaveBeenCalled()
   })
 
+  // The provider-facing schema is one flat object; the model only fixes its call when the error names the field the action needs.
+  it('names the missing field of the chosen build action', () => {
+    const parsed = SIMPLEPDF_TOOLS.buildPdf.inputSchema.safeParse({ action: 'status' })
+    expect(parsed.success).toBe(false)
+    expect(parsed.error?.issues.map((issue) => issue.message).join('\n')).toMatch(/at jobId/)
+  })
+
   it('returns bad_request:invalid_input on schema-invalid input without dispatching', async () => {
     const actions = makeActionsStub()
     const result = await routeToolCall(actions, 'goTo', { page: 'not-a-number' })

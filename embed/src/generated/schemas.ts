@@ -1,7 +1,7 @@
 // AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.
 import { z } from 'zod'
 
-export const BuildPdfInput = z.union([z.strictObject({
+export const BuildPdfInput = z.discriminatedUnion("action", [z.strictObject({
   action: z.literal("build"),
   code: z.string(),
   fonts: z.array(z.strictObject({
@@ -30,7 +30,7 @@ export const BuildPdfInput = z.union([z.strictObject({
   jobId: z.string(),
 })])
 export type BuildPdfInput = z.infer<typeof BuildPdfInput>
-export const GetDocumentationInput = z.union([z.strictObject({
+export const GetDocumentationInput = z.discriminatedUnion("topic", [z.strictObject({
   topic: z.enum(["build_pdf", "build_pdf.templates", "build_pdf.forms", "build_pdf.assets", "build_pdf.graphics", "build_pdf.shaders", "build_pdf.troubleshooting", "fields", "inspection"]).optional(),
 }), z.strictObject({
   topic: z.enum(["build_pdf.fonts"]),

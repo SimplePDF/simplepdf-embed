@@ -27,11 +27,11 @@ export const TOOL_DEFINITIONS = {
 }),
 })])).optional(),
   jobId: z.string().optional(),
-}).refine((input): input is z.infer<typeof Schemas.BuildPdfInput> => Schemas.BuildPdfInput.safeParse(input).success, { message: 'Invalid action input' }) },
+}).refine((input): input is z.infer<typeof Schemas.BuildPdfInput> => Schemas.BuildPdfInput.safeParse(input).success, { error: (issue) => { const parsed = Schemas.BuildPdfInput.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } }) },
   getDocumentation: { description: "Read task guidance and tested PDF recipes. Omit topic for the index.", inputSchema: z.strictObject({
   topic: z.union([z.enum(["build_pdf", "build_pdf.templates", "build_pdf.forms", "build_pdf.assets", "build_pdf.graphics", "build_pdf.shaders", "build_pdf.troubleshooting", "fields", "inspection"]), z.enum(["build_pdf.fonts"])]).optional(),
   query: z.string().optional(),
-}).refine((input): input is z.infer<typeof Schemas.GetDocumentationInput> => Schemas.GetDocumentationInput.safeParse(input).success, { message: 'Invalid action input' }) },
+}).refine((input): input is z.infer<typeof Schemas.GetDocumentationInput> => Schemas.GetDocumentationInput.safeParse(input).success, { error: (issue) => { const parsed = Schemas.GetDocumentationInput.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } }) },
   batchSetFieldValues: { description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.", inputSchema: Schemas.BatchSetFieldValuesInput },
   createField: { description: "Create a new overlay field on a page. Returns the id of the created field.", inputSchema: Schemas.CreateFieldInput },
   deleteFields: { description: "Delete overlay fields: the ones listed, every one on a page, or every one in the document. Returns the number of fields deleted. Destructive.", inputSchema: Schemas.DeleteFieldsInput },

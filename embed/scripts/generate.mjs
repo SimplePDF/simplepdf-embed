@@ -423,10 +423,26 @@ schemaLines.push('// AUTO-GENERATED from embed-api.json by scripts/generate.mjs.
 schemaLines.push("import { z } from 'zod'")
 schemaLines.push('')
 
+// Variants sharing a literal-valued key parse as a discriminated union, so a rejected input
+// names the offending field instead of zod's bare union "Invalid input".
+const discriminatorOf = (variants) =>
+  Object.keys(variants[0].properties ?? {}).find((key) =>
+    variants.every((variant) => variant.properties?.[key]?.const !== undefined || Array.isArray(variant.properties?.[key]?.enum)),
+  ) ?? null
+
+const zodForInput = (schema) => {
+  const discriminator = schema.anyOf ? discriminatorOf(schema.anyOf) : null
+  if (discriminator === null) {
+    return zodForNode(schema, { withDescription: false })
+  }
+  const variants = schema.anyOf.map((variant) => zodForNode(variant, { withDescription: false }))
+  return `z.discriminatedUnion(${JSON.stringify(discriminator)}, [${variants.join(', ')}])`
+}
+
 for (const op of contract.operations) {
   const stem = toPascal(op.request_type)
   // The description lives on the tool (src/generated/tools.ts); repeating it here sends it to the model twice
-  schemaLines.push(`export const ${stem}Input = ${zodForNode(op.input_schema, { withDescription: false })}`)
+  schemaLines.push(`export const ${stem}Input = ${zodForInput(op.input_schema)}`)
   // Value + type share the PascalCase name (the canonical zod idiom).
   schemaLines.push(`export type ${stem}Input = z.infer<typeof ${stem}Input>`)
 }
@@ -596,7 +612,7 @@ for (const op of agenticOperations) {
   const stem = toPascal(op.request_type)
   const advertisement = toolInputObject(op.input_schema)
   const inputSchema = advertisement
-    ? `${zodForObject(advertisement)}.refine((input): input is z.infer<typeof Schemas.${stem}Input> => Schemas.${stem}Input.safeParse(input).success, { message: 'Invalid action input' })`
+    ? `${zodForObject(advertisement)}.refine((input): input is z.infer<typeof Schemas.${stem}Input> => Schemas.${stem}Input.safeParse(input).success, { error: (issue) => { const parsed = Schemas.${stem}Input.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } })`
     : `Schemas.${stem}Input`
   toolLines.push(
     `  ${toCamel(op.request_type)}: { description: ${JSON.stringify(op.description)}, inputSchema: ${inputSchema} },`,
