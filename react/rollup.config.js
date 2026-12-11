@@ -5,7 +5,7 @@ import typescript6 from '@typescript/typescript6';
 import typescript from 'rollup-plugin-typescript2';
 import { dts } from 'rollup-plugin-dts';
 
-// Dual CJS + ESM (so existing require() consumers keep working — this is a non-breaking minor).
+// Dual CJS + ESM, for require() and import consumers.
 // react / react-dom / zod / the core are external (peer or dependency), resolved at the
 // consumer rather than bundled in.
 const isExternal = (id) =>

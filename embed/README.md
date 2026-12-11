@@ -259,7 +259,7 @@ It describes every operation (its `request_type`, input/output JSON Schema, and 
 | Script | Purpose |
 | --- | --- |
 | `npm run generate` | regenerate `src/generated/*` from `embed-api.json` |
-| `npm run build` | generate + bundle (tsup, ESM + per-entry `.d.ts`) |
+| `npm run build` | generate + bundle (tsup, ESM + CJS with per-entry `.d.ts` / `.d.cts`) |
 | `npm test` | generate + unit tests (vitest) |
 | `npm run test:types` | `tsc --noEmit` |
 | `npm run check:size` | build + enforce the per-entry gzip bundle budgets |

@@ -51,13 +51,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Both steps are needed: the manifest pin alone leaves @testing-library/react on the
-      # locked root React 19, so the tests would render with two Reacts.
+      # The manifest pin stops npm nesting the workspace's React 19 under react/; the root
+      # install moves @testing-library/react off the locked root React 19. Without either,
+      # the tests render with two Reacts. The last line fails the leg if 19 still resolves.
       - name: Install React 18
         if: matrix.react == '18'
+        env:
+          REACT: ^18.3.1
+          REACT_TYPES: ^18.3.0
         run: |
-          npm pkg set -w @simplepdf/react-embed-pdf devDependencies.react=^18.3.1 devDependencies.react-dom=^18.3.1 devDependencies.@types/react=^18.3.0 devDependencies.@types/react-dom=^18.3.0
-          npm install --no-save react@^18.3.1 react-dom@^18.3.1 @types/react@^18.3.0 @types/react-dom@^18.3.0
+          npm pkg set -w @simplepdf/react-embed-pdf devDependencies.react=$REACT devDependencies.react-dom=$REACT devDependencies.@types/react=$REACT_TYPES devDependencies.@types/react-dom=$REACT_TYPES
+          npm install --no-save react@$REACT react-dom@$REACT @types/react@$REACT_TYPES @types/react-dom@$REACT_TYPES
+          (cd react && node -e "const v = require('react/package.json').version; console.log('react', v); process.exit(v.startsWith('18.') ? 0 : 1)")
 
       - name: Build the core
         run: npm run --workspace @simplepdf/embed build

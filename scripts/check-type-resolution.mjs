@@ -11,12 +11,12 @@
 
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, resolve } from 'node:path'
 
 const packageDir = resolve(process.argv[2] ?? '.')
 const pkg = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
-const tsc = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules/.bin/tsc')
+// The package's own TypeScript, not the 6.x that api-extractor hoists to the root.
+const tsc = join(packageDir, 'node_modules/.bin/tsc')
 const consumerDir = join(packageDir, 'tmp', 'type-resolution')
 
 const subpaths = Object.entries(pkg.exports).map(([subpath, conditions]) => ({
