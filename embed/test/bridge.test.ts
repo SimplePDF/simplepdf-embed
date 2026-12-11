@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attachEmbed } from '../src/bridge'
-import type { BridgeState, Embed } from '../src/types'
+import type { BridgeState, BuildPdfInput, Embed } from '../src/types'
 
 const EDITOR_ORIGIN = 'https://tenant.simplepdf.com'
 
@@ -211,6 +211,18 @@ describe(attachEmbed.name, () => {
     ])) {
       expect(result).toMatchObject({ success: false, error: { code: 'unexpected:unknown' } })
     }
+  })
+
+  // Conversion would collapse job_id onto jobId and post a payload the caller never wrote.
+  it('rejects a snake_case key on a strict SDK action without posting', async () => {
+    const harness = makeHarness()
+    const postedBefore = harness.posted.length
+    const input: BuildPdfInput & { job_id: string } = { action: 'cancel', jobId: 'job', job_id: 'other' }
+    await expect(harness.embed.actions.buildPdf(input)).resolves.toEqual({
+      success: false,
+      error: { code: 'bad_request:invalid_value', message: "'BUILD_PDF' takes camelCase keys" },
+    })
+    expect(harness.posted.length).toBe(postedBefore)
   })
 
   it('returns unexpected:malformed_result when the editor reply has no valid result', async () => {

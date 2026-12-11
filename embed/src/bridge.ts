@@ -1,9 +1,10 @@
-import { fromWireData, toWireData, InvalidSdkInputError } from './case-transform'
+import { fromWireData, hasSnakeCaseKey, toWireData } from './case-transform'
 import { STRICT_INPUT_REQUEST_TYPES } from './generated/bridge-vocabulary'
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
 import { isBridgeResultLike } from './result'
 import type { OutboundEventType, WireType } from './generated/contract'
 import type {
+  BridgeError,
   BridgeResult,
   BridgeState,
   EditorEventMap,
@@ -261,33 +262,40 @@ export const attachEmbed = ({
         timeoutId,
       })
 
+      const failPending = (error: BridgeError): void => {
+        clearTimeout(timeoutId)
+        pending.delete(requestId)
+        resolve({ success: false, error })
+      }
+
       // Serializing (circular / BigInt input) or posting (dead contentWindow) can
       // throw; convert that into a Result rather than rejecting the promise.
       try {
-        let wireData: unknown
-        switch (payloadShape) {
-          case 'sdk':
-            wireData = toWireData(data, strictInput)
-            break
-          case 'wire':
-            // Preserve strict inputs for editor validation; established operations retain SDK-key conversion.
-            wireData = strictInput ? data : toWireData(data)
-            break
-          default:
-            payloadShape satisfies never
+        const wireData = ((): BridgeResult<unknown> => {
+          switch (payloadShape) {
+            case 'sdk':
+              return strictInput && hasSnakeCaseKey(data)
+                ? { success: false, error: { code: 'bad_request:invalid_value', message: `'${wireType}' takes camelCase keys` } }
+                : { success: true, data: toWireData(data) }
+            case 'wire':
+              // Strict inputs reach the editor key-for-key, so its validation sees every unknown key.
+              return { success: true, data: strictInput ? data : toWireData(data) }
+            default:
+              payloadShape satisfies never
+              return { success: true, data }
+          }
+        })()
+        if (!wireData.success) {
+          failPending(wireData.error)
+          return
         }
-        const outbound = JSON.stringify({ type: wireType, request_id: requestId, data: wireData })
+        const outbound = JSON.stringify({ type: wireType, request_id: requestId, data: wireData.data })
         iframe.contentWindow.postMessage(outbound, editorOrigin)
         logger.debug('iframe.request_posted', { request_id: requestId, type: wireType, char_count: outbound.length })
       } catch (error) {
-        clearTimeout(timeoutId)
-        pending.delete(requestId)
-        resolve({
-          success: false,
-          error: {
-            code: error instanceof InvalidSdkInputError ? 'bad_request:invalid_value' : 'unexpected:unknown',
-            message: `Failed to post '${wireType}': ${error instanceof Error ? error.message : String(error)}`,
-          },
+        failPending({
+          code: 'unexpected:unknown',
+          message: `Failed to post '${wireType}': ${error instanceof Error ? error.message : String(error)}`,
         })
       }
     })
