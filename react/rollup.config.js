@@ -1,6 +1,7 @@
 import scss from 'rollup-plugin-scss';
 import postcss from 'postcss';
 import autoprefixer from 'autoprefixer';
+import typescript6 from '@typescript/typescript6';
 import typescript from 'rollup-plugin-typescript2';
 
 // Dual CJS + ESM (so existing require() consumers keep working — this is a non-breaking minor).
@@ -42,7 +43,9 @@ export default {
     }),
     // Build excludes test files so type-only `*.test-d.ts` assertions (still type-checked by
     // test:types) never emit declarations into dist / ship to npm.
+    // TypeScript 7 ships no compiler API; the plugin compiles through the 6.x compatibility package.
     typescript({
+      typescript: typescript6,
       tsconfigOverride: {
         exclude: ['node_modules', 'src/**/*.test.ts', 'src/**/*.test.tsx', 'src/**/*.test-d.ts', 'vitest.setup.ts'],
       },
