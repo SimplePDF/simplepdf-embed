@@ -9,6 +9,7 @@ on:
       - embed/**
       - scripts/check-api.mjs
       - scripts/check-exports.mjs
+      - scripts/check-type-resolution.mjs
       - package.json
       - package-lock.json
       - .github/workflows/react.yaml
@@ -20,6 +21,7 @@ on:
       - embed/**
       - scripts/check-api.mjs
       - scripts/check-exports.mjs
+      - scripts/check-type-resolution.mjs
       - package.json
       - package-lock.json
       - .github/workflows/react.yaml
@@ -75,6 +77,9 @@ jobs:
 
       - name: Export load
         run: npm run --workspace @simplepdf/react-embed-pdf check:exports
+
+      - name: Type resolution
+        run: npm run --workspace @simplepdf/react-embed-pdf check:resolution
 
       # The committed report is rendered against the locked React types.
       - name: API surface

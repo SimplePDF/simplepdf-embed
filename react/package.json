@@ -58,7 +58,8 @@
     "build": "rimraf dist && rollup -c",
     "start": "rollup -c -w",
     "check:exports": "node ../scripts/check-exports.mjs .",
-    "check:api": "node ../scripts/check-api.mjs ."
+    "check:api": "node ../scripts/check-api.mjs .",
+    "check:resolution": "node ../scripts/check-type-resolution.mjs ."
   },
   "dependencies": {
     "@simplepdf/embed": "0.9.1"
