@@ -28,13 +28,16 @@ const code = {
   ],
   plugins: [
     nodeResolve({ browser: true }),
-    typescript({ typescript: typescript6, tsconfigOverride: { compilerOptions: { declaration: false } } }),
+    // Keeps emitting the per-file declarations (dist/types.d.ts, dist/shared.d.ts) for deep
+    // imports; the next build replaces dist/index.d.ts with the bundled one.
+    typescript({ typescript: typescript6 }),
   ],
   external: [],
 };
 
-// One declaration file with no relative imports, so ESM consumers under node16 / nodenext
-// resolution load it (an extensionless `./types` import fails there with TS2834).
+// The root declaration bundled into one file with no relative imports, so ESM consumers under
+// node16 / nodenext resolution load it (an extensionless `./types` import fails there with
+// TS2834). Runs after the code build, whose per-file dist/index.d.ts it overwrites.
 const declarations = {
   input: 'src/index.ts',
   output: { file: pkg.types, format: 'es' },

@@ -27,7 +27,8 @@
     "format": "npm run prettier -- --write",
     "prepublishOnly": "npm run build",
     "build": "rimraf dist && rollup -c",
-    "start": "rollup -c -w"
+    "start": "rollup -c -w",
+    "check:resolution": "node ../scripts/check-type-resolution.mjs ."
   },
   "devDependencies": {
     "@rollup/plugin-node-resolve": "^16.1.0",
@@ -46,7 +47,7 @@
   "files": [
     "src",
     "dist",
-    "!src/__tests__"
+    "!src/__tests__/*.ts"
   ],
   "keywords": [
     "web",

@@ -6,12 +6,18 @@ on:
       - main
     paths:
       - web/**
+      - embed/**
+      - scripts/check-type-resolution.mjs
+      - package-lock.json
       - .github/workflows/web.yaml
   pull_request:
     branches:
       - main
     paths:
       - web/**
+      - embed/**
+      - scripts/check-type-resolution.mjs
+      - package-lock.json
       - .github/workflows/web.yaml
 
 jobs:
@@ -41,3 +47,18 @@ jobs:
 
       - name: Unit tests
         run: npm run test:unit
+
+      # The published declarations import @simplepdf/embed's, so the core is built first.
+      - name: Build the core
+        run: npm run --prefix .. --workspace @simplepdf/embed build
+
+      - name: Build
+        run: npm run build
+
+      - name: Type resolution
+        run: npm run check:resolution
+
+      # The WordPress plugin copies this fixture out of the installed package (copy-fixtures).
+      - name: WordPress fixture is packed
+        run: npm pack --dry-run --json | node -e "const files = JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].files.map((file) => file.path); process.exit(files.includes('src/__tests__/fixtures/pdf-link-cases.json') ? 0 : 1)"
+
