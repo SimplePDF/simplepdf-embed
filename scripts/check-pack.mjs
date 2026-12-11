@@ -1,14 +1,15 @@
 // Packed-files guard, shared by the workspace packages. Lists what `npm pack` would publish and
-// fails when a file the manifest points at (`main`, `module`, `unpkg`, `types`, every `exports`
-// and `typesVersions` target) or a path passed as an argument is missing, so a `files` change
-// that drops a published file fails CI instead of the release. The other checks read the
-// workspace build, which a tarball can silently lack. Run after that package's build.
+// fails when a built file (everything under `dist/`, shared chunks included: the drop step has
+// already removed what must not ship), a file the manifest points at (`main`, `module`, `unpkg`,
+// `types`, every `exports` and `typesVersions` target) or a path passed as an argument is
+// missing, so a `files` change that drops a published file fails CI instead of the release. The
+// other checks read the workspace build, which a tarball can silently lack. Run after the build.
 //
 //   node ../scripts/check-pack.mjs <packageDir> [extra packed path...]
 
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 
 const [packageArgument, ...extraPaths] = process.argv.slice(2)
 const packageDir = resolve(packageArgument ?? '.')
@@ -28,9 +29,13 @@ const leaves = (value) => {
 }
 const normalize = (path) => path.replace(/^\.\//, '')
 
+const builtFiles = readdirSync(join(packageDir, 'dist'), { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile())
+  .map((entry) => relative(packageDir, join(entry.parentPath, entry.name)))
+
 const required = [
   ...new Set(
-    [pkg.main, pkg.module, pkg.unpkg, pkg.types, ...leaves(pkg.exports), ...leaves(pkg.typesVersions), ...extraPaths]
+    [pkg.main, pkg.module, pkg.unpkg, pkg.types, ...leaves(pkg.exports), ...leaves(pkg.typesVersions), ...builtFiles, ...extraPaths]
       .filter((path) => typeof path === 'string')
       .map(normalize),
   ),

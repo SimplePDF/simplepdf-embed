@@ -55,7 +55,6 @@ const code = {
     typescript({
       typescript: typescript6,
       tsconfigOverride: {
-        compilerOptions: { declaration: false },
         exclude: ['node_modules', 'src/**/*.test.ts', 'src/**/*.test.tsx', 'src/**/*.test-d.ts', 'vitest.setup.ts'],
       },
     }),
@@ -63,6 +62,8 @@ const code = {
   external: isExternal,
 };
 
+// Runs after the code build, whose per-file declarations stay for deep imports (dist/embed-pdf.d.ts,
+// which `node10` reaches since it ignores `exports`) and whose entry declarations it replaces.
 // One declaration file per entry and module format, with no extensionless relative imports:
 // `.d.ts` for import, `.d.cts` for require, so a CommonJS consumer under node16 resolution
 // gets CommonJS types.

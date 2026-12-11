@@ -3,7 +3,10 @@
 // but throws at load (e.g. a CJS bundle requiring an ESM-only peer) fails CI, not the
 // consumer, and compares the two conditions' export names. Run after that package's build.
 //
-//   node ../scripts/check-exports.mjs <packageDir>   (defaults to the cwd)
+// Run with --no-experimental-require-module so `require` behaves as on Node 18 (no require(esm)):
+// a `require` condition pointing at an ESM file then fails instead of loading on newer Node.
+//
+//   node --no-experimental-require-module ../scripts/check-exports.mjs <packageDir>
 
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

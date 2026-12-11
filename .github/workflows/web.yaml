@@ -62,7 +62,7 @@ jobs:
       - name: Type resolution
         run: npm run check:resolution
 
-      # Beyond what the manifest points at: the deep declarations (dist/types.d.ts, dist/shared.d.ts)
-      # and the fixture the WordPress plugin copies out of the installed package (copy-fixtures).
+      # Beyond the build and what the manifest points at: the fixture the WordPress plugin copies
+      # out of the installed package (copy-fixtures).
       - name: Packed files
         run: npm run check:pack

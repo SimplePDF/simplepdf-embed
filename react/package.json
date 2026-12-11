@@ -65,7 +65,7 @@
     "prepublishOnly": "npm run build",
     "build": "rimraf dist && rollup -c && node ../scripts/drop-unreachable-cjs.mjs .",
     "start": "rollup -c -w",
-    "check:exports": "node ../scripts/check-exports.mjs .",
+    "check:exports": "node --no-experimental-require-module ../scripts/check-exports.mjs .",
     "check:api": "node ../scripts/check-api.mjs .",
     "check:resolution": "node ../scripts/check-type-resolution.mjs .",
     "check:pack": "node ../scripts/check-pack.mjs ."
