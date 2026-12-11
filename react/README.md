@@ -36,10 +36,11 @@ Easily add [SimplePDF](https://simplepdf.com) to your React app, by using the `E
 npm install @simplepdf/react-embed-pdf
 ```
 
-The package root (`<EmbedPDF>`, `useEmbed`) has no `zod` dependency. Only the agentic tools, the opt-in [`@simplepdf/react-embed-pdf/ai-sdk`](#agentic--useembedtools-vercel-ai-sdk) subpath, need `zod` (a peer). Install it alongside if you use them (npm 7+ adds it automatically; pnpm / Yarn PnP users must add it explicitly):
+The package root (`<EmbedPDF>`, `useEmbed`) has no `zod` dependency. Only the agentic tools, the opt-in [`@simplepdf/react-embed-pdf/ai-sdk`](#agentic--useembedtools-vercel-ai-sdk) and `@simplepdf/react-embed-pdf/tanstack-ai` subpaths, need `zod` 4.6.7 or later (an optional peer), and the TanStack subpath also `@tanstack/ai` 1.13.1 or later. Install them alongside if you use those subpaths:
 
 ```sh
 npm install zod
+npm install @tanstack/ai # TanStack subpath only
 ```
 
 ## Related documentation
@@ -158,7 +159,7 @@ Actions are camelCase (the editor's snake_case wire is transformed for you). `us
 | `actions.batchSetFieldValues({ updates })`       | Set several fields at once (`updates: [{ fieldId, value }]`): all apply, or none do                     |
 | `actions.submit({ downloadCopy })`               | Submit the document                                                                                     |
 
-…plus `createField`, `getFields`, `getAnnotatedPage`, `focusField`, `movePage`, `rotatePage`, `deletePages`, `download`, and `loadDocument`. All actions return a `Promise` with a result object: `{ success: true, data: ... }` or `{ success: false, error: { code, message } }`.
+See the [core action reference](../embed/README.md#actions) for `buildPdf`, `getDocumentation` and all input shapes. Other actions include `createField`, `getFields`, `getAnnotatedPage`, `focusField`, `movePage`, `rotatePage`, `deletePages`, `download`, and `loadDocument`. All actions return a `Promise` with a result object: `{ success: true, data: ... }` or `{ success: false, error: { code, message } }`.
 
 ```jsx
 import { EmbedPDF, useEmbed } from '@simplepdf/react-embed-pdf';

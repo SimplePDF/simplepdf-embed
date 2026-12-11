@@ -4,11 +4,11 @@
 //
 // KEYS ONLY: string / number / boolean values pass through untouched, so a field
 // value that happens to contain underscores is never mangled. Payload keys are the
-// contract's (SDK callers) or an agent's (the WebMCP path forwards its input as-is);
-// `__proto__` is dropped below and the editor validates every payload, so a
+// contract's (SDK callers) or an agent's (non-strict operations' WebMCP input is key-normalized);
+// `__proto__` is dropped below (strict operations' WebMCP input skips this transform and
+// the editor's strict parse rejects unknown keys) and the editor validates every payload, so a
 // data-controlled key can neither pollute a prototype nor reach an operation unchecked.
 // The editor `context` is baked into the iframe URL at mount and never travels as an op payload.
-
 const camelToSnakeKey = (key: string): string => key.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`)
 
 const snakeToCamelKey = (key: string): string =>
@@ -49,7 +49,32 @@ const transformKeysDeep = (value: unknown, mapKey: (key: string) => string): unk
 // SDK (camelCase) -> wire (snake_case), applied to every outbound request payload.
 export const toWireData = (input: unknown): unknown => transformKeysDeep(input, camelToSnakeKey)
 
-// wire (snake_case) -> SDK (camelCase), applied to every inbound operation RESULT
-// payload. Editor EVENTS are NOT transformed — they are forwarded verbatim (snake) to
+// Strict operations take camelCase keys from SDK callers: a snake_case key would collapse
+// onto its camelCase twin in toWireData, so the bridge rejects the first one it finds.
+export const findSnakeCaseKey = (value: unknown): string | null => {
+  if (Array.isArray(value)) {
+    const items: unknown[] = value
+    for (const item of items) {
+      const snakeCaseKey = findSnakeCaseKey(item)
+      if (snakeCaseKey !== null) {
+        return snakeCaseKey
+      }
+    }
+    return null
+  }
+  if (!isPlainObject(value)) {
+    return null
+  }
+  for (const [key, item] of Object.entries(value)) {
+    const snakeCaseKey = key.includes('_') ? key : findSnakeCaseKey(item)
+    if (snakeCaseKey !== null) {
+      return snakeCaseKey
+    }
+  }
+  return null
+}
+
+// wire (snake_case) -> SDK (camelCase), applied to SDK operation results. WebMCP results remain wire-shaped.
+// Editor EVENTS are NOT transformed — they are forwarded verbatim (snake) to
 // keep the established EmbedEvent contract.
 export const fromWireData = (data: unknown): unknown => transformKeysDeep(data, snakeToCamelKey)

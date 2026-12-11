@@ -1,4 +1,5 @@
-import { fromWireData, toWireData } from './case-transform'
+import { findSnakeCaseKey, fromWireData, toWireData } from './case-transform'
+import { STRICT_INPUT_REQUEST_TYPES } from './generated/bridge-vocabulary'
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
 import { isBridgeResultLike } from './result'
 import type { OutboundEventType, WireType } from './generated/contract'
@@ -75,11 +76,11 @@ const relabelResult = <TData>(result: BridgeResult<unknown>): BridgeResult<TData
 
 // Op results reach SDK callers camelCased; the WebMCP tools hand the agent the wire
 // shape (snake_case), the one the manifest's tool descriptions promise.
-type ResultShape = 'sdk' | 'wire'
+type PayloadShape = 'sdk' | 'wire'
 
 type PendingRequest = {
   resolve: (result: BridgeResult<unknown>) => void
-  resultShape: ResultShape
+  payloadShape: PayloadShape
   wireType: WireType
   startedAtMs: number
   timeoutId: ReturnType<typeof setTimeout>
@@ -106,6 +107,50 @@ const asPageFocused = (data: Record<string, unknown> | undefined): PageFocusedPa
     return { previous_page: previousPage, current_page: currentPage, total_pages: totalPages }
   }
   return null
+}
+
+// Serializing (circular / BigInt input) can throw; convert that into a Result. A strict
+// input's snake_case key is rejected before posting (case-transform.ts findSnakeCaseKey).
+const serializeRequest = (params: {
+  wireType: WireType
+  requestId: string
+  data: unknown
+  payloadShape: PayloadShape
+}): BridgeResult<string> => {
+  const { wireType, requestId, data, payloadShape } = params
+  const strictInput = STRICT_INPUT_REQUEST_TYPES.some((type) => type === wireType)
+  try {
+    const wireDataResult = ((): BridgeResult<unknown> => {
+      switch (payloadShape) {
+        case 'sdk': {
+          const snakeCaseKey = strictInput ? findSnakeCaseKey(data) : null
+          return snakeCaseKey === null
+            ? { success: true, data: toWireData(data) }
+            : {
+                success: false,
+                error: { code: 'bad_request:invalid_value', message: `'${wireType}' takes camelCase keys (received '${snakeCaseKey}')` },
+              }
+        }
+        case 'wire':
+          return { success: true, data: strictInput ? data : toWireData(data) }
+        default:
+          payloadShape satisfies never
+          return { success: true, data }
+      }
+    })()
+    if (!wireDataResult.success) {
+      return wireDataResult
+    }
+    return { success: true, data: JSON.stringify({ type: wireType, request_id: requestId, data: wireDataResult.data }) }
+  } catch (error) {
+    return {
+      success: false,
+      error: {
+        code: 'unexpected:unknown',
+        message: `Failed to post '${wireType}': ${error instanceof Error ? error.message : String(error)}`,
+      },
+    }
+  }
 }
 
 export const attachEmbed = ({
@@ -215,7 +260,7 @@ export const attachEmbed = ({
     }
   }
 
-  const postRequest = <TData>(wireType: WireType, data: unknown, resultShape: ResultShape): Promise<BridgeResult<TData>> =>
+  const postRequest = <TData>(wireType: WireType, data: unknown, payloadShape: PayloadShape): Promise<BridgeResult<TData>> =>
     new Promise<BridgeResult<TData>>((resolve) => {
       if (disposed) {
         resolve({
@@ -234,6 +279,12 @@ export const attachEmbed = ({
       }
 
       const requestId = generateRequestId()
+      const outbound = serializeRequest({ wireType, requestId, data, payloadShape })
+      if (!outbound.success) {
+        logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: outbound.error.code })
+        resolve(outbound)
+        return
+      }
       const startedAtMs = Date.now()
       // Log identifiers + timing only — never the payload body (it can carry the
       // document data URL, field values, signatures, or other PII).
@@ -253,21 +304,21 @@ export const attachEmbed = ({
 
       pending.set(requestId, {
         resolve: (result) => resolve(relabelResult<TData>(result)),
-        resultShape,
+        payloadShape,
         wireType,
         startedAtMs,
         timeoutId,
       })
 
-      // Serializing (circular / BigInt input) or posting (dead contentWindow) can
-      // throw; convert that into a Result rather than rejecting the promise.
+      // Posting to a dead contentWindow can throw; convert that into a Result rather
+      // than rejecting the promise.
       try {
-        const outbound = JSON.stringify({ type: wireType, request_id: requestId, data: toWireData(data) })
-        iframe.contentWindow.postMessage(outbound, editorOrigin)
-        logger.debug('iframe.request_posted', { request_id: requestId, type: wireType, char_count: outbound.length })
+        iframe.contentWindow.postMessage(outbound.data, editorOrigin)
+        logger.debug('iframe.request_posted', { request_id: requestId, type: wireType, char_count: outbound.data.length })
       } catch (error) {
         clearTimeout(timeoutId)
         pending.delete(requestId)
+        logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: 'unexpected:unknown' })
         resolve({
           success: false,
           error: {
@@ -479,7 +530,7 @@ export const attachEmbed = ({
       if (rawResult.success === true && !('data' in rawResult)) {
         return { success: true, data: null }
       }
-      switch (entry.resultShape) {
+      switch (entry.payloadShape) {
         case 'wire':
           return rawResult
         case 'sdk': {
@@ -496,7 +547,7 @@ export const attachEmbed = ({
           return camelCased
         }
         default:
-          entry.resultShape satisfies never
+          entry.payloadShape satisfies never
           return rawResult
       }
     })()
@@ -516,6 +567,7 @@ export const attachEmbed = ({
   // posts the request and correlates the reply; no client-side validation.
   const methods = {
     batchSetFieldValues: (input) => sendRequest('BATCH_SET_FIELD_VALUES', input),
+    buildPdf: (input) => sendRequest('BUILD_PDF', input),
     createField: (input) => sendRequest('CREATE_FIELD', input),
     // All-optional input: deleteFields() with no args clears every field.
     deleteFields: (input) => sendRequest('DELETE_FIELDS', input ?? {}),
@@ -524,6 +576,7 @@ export const attachEmbed = ({
     download: () => sendRequest('DOWNLOAD', {}),
     focusField: (input) => sendRequest('FOCUS_FIELD', input),
     getAnnotatedPage: (input) => sendRequest('GET_ANNOTATED_PAGE', input),
+    getDocumentation: (input) => sendRequest('GET_DOCUMENTATION', input ?? {}),
     getDocumentContent: (input) => sendRequest('GET_DOCUMENT_CONTENT', input ?? {}),
     getFields: () => sendRequest('GET_FIELDS', {}),
     goTo: (input) => sendRequest('GO_TO', input),

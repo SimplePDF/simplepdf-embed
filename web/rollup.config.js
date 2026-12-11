@@ -1,3 +1,4 @@
+import typescript6 from '@typescript/typescript6';
 import typescript from 'rollup-plugin-typescript2';
 import terser from '@rollup/plugin-terser';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
@@ -24,6 +25,6 @@ export default {
       minify: true,
     }),
   ],
-  plugins: [nodeResolve({ browser: true }), typescript()],
+  plugins: [nodeResolve({ browser: true }), typescript({ typescript: typescript6 })],
   external: [],
 };

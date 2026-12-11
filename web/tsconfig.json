@@ -1,14 +1,15 @@
 {
   "compilerOptions": {
     "outDir": "dist",
+    "rootDir": "src",
     "module": "esnext",
-    "target": "es5",
+    "target": "es2015",
     "lib": ["es2020", "dom"],
     "allowJs": false,
     "jsx": "react",
     "declaration": true,
     "strict": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "forceConsistentCasingInFileNames": true,
     "noImplicitReturns": true,
     "noImplicitThis": true,

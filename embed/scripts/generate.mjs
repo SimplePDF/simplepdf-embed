@@ -3,20 +3,18 @@
 // source of truth; this script is the only consumer that re-materializes it as
 // TypeScript. Run via `npm run generate` (wired into prebuild + pretest).
 //
-// Four outputs, all derived from one source so they cannot hand-drift:
-//   - src/generated/contract.ts : zero-runtime-dep plain TS types + const tables
-//                                  (locales, error codes, operations, events).
-//                                  The zero-dep root imports only from here and
-//                                  from method-names.ts.
-//   - src/generated/schemas.ts  : zod schemas (peer dep). Each schema is compile-time
-//                                  drift-guarded against the plain type in contract.ts,
-//                                  so a divergence fails `tsc`.
-//   - src/generated/method-names.ts : the SDK method names alone, the one generated
-//                                  VALUE the zero-dep root imports (to validate
-//                                  `webMCP.exclude`).
-//   - src/generated/webmcp-tools.ts : each operation's WebMCP tool record (manifest
-//                                  `tool`), verbatim, read only by the lazily-loaded
-//                                  WebMCP module.
+// Outputs, all derived from one source so they cannot hand-drift:
+//   - src/generated/contract.ts          : plain TS types + const tables (locales, error codes,
+//                                          operations, events), zero runtime deps.
+//   - src/generated/bridge-vocabulary.ts : the few runtime values the zero-dep root imports
+//                                          (method names, strict request types, error prefixes),
+//                                          kept apart so the root never loads the operations table.
+//   - src/generated/schemas.ts           : zod schemas (peer dep), opt-in.
+//   - src/generated/webmcp-tools.ts      : each operation's WebMCP tool record, verbatim, read
+//                                          only by the lazily-loaded WebMCP module.
+//   - src/generated/drift.ts             : compile-time guards tying the hand-written types and
+//                                          the zod schemas to the contract.
+//   - src/generated/tools.ts             : the agentic tool registry (object-root input schemas).
 //
 // The JSON Schema vocabulary in embed-api.json is closed and small (object/string/
 // integer/number/boolean/null/array/enum/const/anyOf), so the emitter below covers
@@ -69,8 +67,8 @@ const NAMED_ENUMS = new Map()
 // The closed vocabulary the emitter understands. A node carrying any other
 // keyword (minLength, pattern, format, minimum, oneOf, allOf, $ref, ...) fails
 // loud so a new manifest constraint can never be silently dropped from the
-// generated types/schemas. `additionalProperties` is honored only as a schema on
-// an object with no `properties` (a map: Record<string, T> / z.record).
+// generated types/schemas. `additionalProperties:false` preserves strict objects; a schema
+// on an object without properties describes a map (Record<string, T> / z.record).
 const KNOWN_SCHEMA_KEYWORDS = new Set([
   'type',
   'enum',
@@ -90,9 +88,9 @@ const assertKnownKeywords = (node) => {
       )
     }
   }
-  if (node.additionalProperties !== undefined && !isMapNode(node)) {
+  if (node.additionalProperties !== undefined && node.additionalProperties !== false && !isMapNode(node)) {
     throw new Error(
-      `Unsupported 'additionalProperties' in ${JSON.stringify(node)} — only a schema on an object without 'properties' is honored (a map)`,
+      `Unsupported 'additionalProperties' in ${JSON.stringify(node)} — only false or a schema on an object without 'properties' is honored`,
     )
   }
   if (isMapNode(node) && node.required !== undefined) {
@@ -249,15 +247,16 @@ const zodForObject = (node) => {
   const properties = node.properties ?? {}
   const required = new Set(node.required ?? [])
   const keys = Object.keys(properties)
+  const constructor = node.additionalProperties === false ? 'z.strictObject' : 'z.object'
   if (keys.length === 0) {
-    return 'z.object({})'
+    return `${constructor}({})`
   }
   const members = keys.map((key) => {
     const inner = zodForNode(properties[key], { withDescription: true })
     const withOptional = required.has(key) ? inner : `${inner}.optional()`
     return `  ${toCamel(key)}: ${withOptional},`
   })
-  return `z.object({\n${members.join('\n')}\n})`
+  return `${constructor}({\n${members.join('\n')}\n})`
 }
 
 // ---------------------------------------------------------------------------
@@ -333,8 +332,8 @@ const constArray = (name, values, typeName) => {
 
 const contractLines = []
 contractLines.push('// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.')
-contractLines.push('// Zero runtime dependencies: the zero-dep root imports only from this module and method-names.ts.')
-contractLines.push("import type { METHOD_NAMES } from './method-names'")
+contractLines.push('// Zero runtime dependencies: the zero-dep root imports only from this module and bridge-vocabulary.ts.')
+contractLines.push("import type { METHOD_NAMES } from './bridge-vocabulary'")
 contractLines.push('')
 contractLines.push(constArray('LOCALES', contract.locales, 'Locale'))
 contractLines.push(constArray('EDITOR_ERROR_CODES', editorErrorCodes, 'EditorErrorCode'))
@@ -434,10 +433,45 @@ schemaLines.push('// AUTO-GENERATED from embed-api.json by scripts/generate.mjs.
 schemaLines.push("import { z } from 'zod'")
 schemaLines.push('')
 
+// Variants sharing a literal-valued key parse as a discriminated union, so a rejected input
+// names the offending field instead of zod's bare union "Invalid input". zod throws on the
+// first parse when two variants share a value, so only a key with distinct values qualifies;
+// an optional key also matches an absent one, which counts as the value `undefined`.
+const discriminatorValuesOf = (variant, key) => {
+  const node = variant.properties?.[key]
+  const values = node?.const !== undefined ? [node.const] : node?.enum
+  if (!Array.isArray(values)) {
+    return null
+  }
+  return variant.required?.includes(key) ? values : [...values, undefined]
+}
+
+const discriminatorOf = (variants) =>
+  Object.keys(variants[0].properties ?? {}).find((key) => {
+    const values = variants.map((variant) => discriminatorValuesOf(variant, key))
+    if (values.some((variantValues) => variantValues === null)) {
+      return false
+    }
+    const allValues = values.flat()
+    return new Set(allValues).size === allValues.length
+  }) ?? null
+
+const inputSchemaLines = (stem, schema) => {
+  const discriminator = schema.anyOf ? discriminatorOf(schema.anyOf) : null
+  if (discriminator === null) {
+    return [`export const ${stem}Input = ${zodForNode(schema, { withDescription: false })}`]
+  }
+  const variantNames = schema.anyOf.map((_variant, index) => `${stem}InputVariant${index}`)
+  return [
+    ...schema.anyOf.map((variant, index) => `const ${variantNames[index]} = ${zodForNode(variant, { withDescription: false })}`),
+    `export const ${stem}Input = z.discriminatedUnion(${JSON.stringify(toCamel(discriminator))}, [${variantNames.join(', ')}])`,
+  ]
+}
+
 for (const op of contract.operations) {
   const stem = toPascal(op.request_type)
   // The description lives on the tool (src/generated/tools.ts); repeating it here sends it to the model twice
-  schemaLines.push(`export const ${stem}Input = ${zodForNode(op.input_schema, { withDescription: false })}`)
+  schemaLines.push(...inputSchemaLines(stem, op.input_schema))
   // Value + type share the PascalCase name (the canonical zod idiom).
   schemaLines.push(`export type ${stem}Input = z.infer<typeof ${stem}Input>`)
 }
@@ -445,17 +479,27 @@ schemaLines.push('')
 
 writeFileSync(join(GENERATED_DIR, 'schemas.ts'), renderFile(schemaLines))
 
-// --- method-names.ts (zero runtime deps; the one generated value the root imports) ---
+// --- bridge-vocabulary.ts (the small runtime subset used by the root) ---
 
 const methodNames = contract.operations.map((op) => toCamel(op.request_type))
+const isStrictInput = (schema) => (schema.anyOf ?? [schema]).every((variant) => variant.additionalProperties === false)
+const strictInputRequestTypes = contract.operations
+  .filter((op) => isStrictInput(op.input_schema))
+  .map((op) => op.request_type)
+const codeWithoutPrefix = editorErrorCodes.find((code) => !code.includes(':'))
+if (codeWithoutPrefix !== undefined) {
+  throw new Error(`Editor error code '${codeWithoutPrefix}' has no '<category>:' prefix`)
+}
+const editorErrorPrefixes = [...new Set(editorErrorCodes.map((code) => code.slice(0, code.indexOf(':') + 1)))]
+const toConstArray = (values) => `[${values.map((value) => JSON.stringify(value)).join(', ')}] as const`
 writeFileSync(
-  join(GENERATED_DIR, 'method-names.ts'),
+  join(GENERATED_DIR, 'bridge-vocabulary.ts'),
   renderFile([
     '// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.',
-    '// The SDK method names alone, so createEmbed can validate a `webMCP.exclude` list',
-    '// without pulling the operations table into the zero-dep root; contract.ts derives',
-    '// MethodName from this list.',
-    `export const METHOD_NAMES = [${methodNames.map((name) => JSON.stringify(name)).join(', ')}] as const`,
+    '// Kept separate from the full manifest to preserve the root entry bundle boundary.',
+    `export const METHOD_NAMES = ${toConstArray(methodNames)}`,
+    `export const STRICT_INPUT_REQUEST_TYPES = ${toConstArray(strictInputRequestTypes)}`,
+    `export const EDITOR_ERROR_PREFIXES = ${toConstArray(editorErrorPrefixes)}`,
   ]),
 )
 
@@ -465,6 +509,10 @@ writeFileSync(
 // or hint fails loud) and renames `input_schema` to WebMCP's `inputSchema`.
 
 const WEBMCP_ANNOTATION_KEYS = new Set(['destructiveHint', 'openWorldHint', 'readOnlyHint', 'untrustedContentHint'])
+
+// A host page's model context is one flat namespace shared with the page's own tools.
+// CF: client/lib/iframe/contract.ts (WebMCPToolName) in the SimplePDF editor
+const WEBMCP_TOOL_NAME_PREFIX = 'simplepdf_embed_'
 
 const webmcpToolRecord = (op) => {
   const tool = op.tool
@@ -486,6 +534,9 @@ const webmcpToolRecord = (op) => {
   if (!isWellFormed) {
     throw new Error(`Malformed tool record on ${op.request_type}: ${JSON.stringify(tool)}`)
   }
+  if (!name.startsWith(WEBMCP_TOOL_NAME_PREFIX)) {
+    throw new Error(`Tool '${name}' on ${op.request_type} lacks the '${WEBMCP_TOOL_NAME_PREFIX}' prefix every host-page tool carries`)
+  }
   for (const hint of Object.keys(annotations)) {
     if (!WEBMCP_ANNOTATION_KEYS.has(hint)) {
       throw new Error(`Unsupported tool annotation '${hint}' on ${op.request_type} — extend the generator to honor it`)
@@ -506,12 +557,14 @@ webmcpToolLines.push("import type { MethodName, WireType } from './contract'")
 webmcpToolLines.push('')
 webmcpToolLines.push('export type WebMCPToolRecord = {')
 webmcpToolLines.push('  readonly wireType: WireType')
-webmcpToolLines.push('  readonly name: string')
+webmcpToolLines.push(`  readonly name: \`${WEBMCP_TOOL_NAME_PREFIX}${'${string}'}\``)
 webmcpToolLines.push('  readonly description: string')
 webmcpToolLines.push('  readonly inputSchema: {')
 webmcpToolLines.push("    readonly type: 'object'")
 webmcpToolLines.push('    readonly properties?: Readonly<Record<string, unknown>>')
 webmcpToolLines.push('    readonly required?: readonly string[]')
+webmcpToolLines.push('    readonly anyOf?: readonly unknown[]')
+webmcpToolLines.push('    readonly additionalProperties?: false')
 webmcpToolLines.push('  }')
 webmcpToolLines.push('  readonly annotations: {')
 for (const hint of WEBMCP_ANNOTATION_KEYS) {
@@ -564,17 +617,45 @@ writeFileSync(join(GENERATED_DIR, 'drift.ts'), renderFile(driftLines))
 const agenticOperations = contract.operations.filter(
   (op) => !NON_AGENTIC_OPERATIONS.has(op.request_type.toLowerCase()),
 )
+// Provider tools require an object root. The broad advertisement is derived from the
+// same variants; dispatch still validates the exact action-specific input union.
+const distinctSchemas = (schemas) => [...new Map(schemas.map((schema) => [JSON.stringify(schema), schema])).values()]
+const toolInputObject = (schema) => {
+  if (!schema.anyOf) {
+    return null
+  }
+  const variants = schema.anyOf
+  if (variants.some((variant) => variant.type !== 'object')) {
+    throw new Error('Tool input variants must be objects')
+  }
+  const keys = [...new Set(variants.flatMap((variant) => Object.keys(variant.properties ?? {})))]
+  return {
+    type: 'object',
+    additionalProperties: false,
+    properties: Object.fromEntries(keys.map((key) => {
+      const values = distinctSchemas(variants.flatMap((variant) => variant.properties?.[key] ?? []))
+      return [key, values.length === 1 ? values[0] : { anyOf: values }]
+    })),
+    required: keys.filter((key) => variants.every((variant) => variant.required?.includes(key))),
+  }
+}
+
 const toolLines = []
 toolLines.push('// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.')
 toolLines.push("import * as Schemas from './schemas'")
+toolLines.push("import { z } from 'zod'")
 toolLines.push('')
 toolLines.push('// The agentic tool registry. Each tool name is the camelCase operation name;')
 toolLines.push('// load_document is excluded here (a host/setup action; the WebMCP surface registers it).')
 toolLines.push('export const TOOL_DEFINITIONS = {')
 for (const op of agenticOperations) {
   const stem = toPascal(op.request_type)
+  const advertisement = toolInputObject(op.input_schema)
+  const inputSchema = advertisement
+    ? `${zodForObject(advertisement)}.refine((input): input is z.infer<typeof Schemas.${stem}Input> => Schemas.${stem}Input.safeParse(input).success, { error: (issue) => { const parsed = Schemas.${stem}Input.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } })`
+    : `Schemas.${stem}Input`
   toolLines.push(
-    `  ${toCamel(op.request_type)}: { description: ${JSON.stringify(op.description)}, inputSchema: Schemas.${stem}Input },`,
+    `  ${toCamel(op.request_type)}: { description: ${JSON.stringify(op.description)}, inputSchema: ${inputSchema} },`,
   )
 }
 toolLines.push('} as const')
@@ -586,5 +667,5 @@ writeFileSync(join(GENERATED_DIR, 'tools.ts'), renderFile(toolLines))
 
 console.log(
   `Generated contract.ts (${contract.operations.length} ops, ${contract.events.length} events, ` +
-    `${contract.locales.length} locales, ${editorErrorCodes.length} editor error codes) + schemas.ts + method-names.ts + webmcp-tools.ts`,
+    `${contract.locales.length} locales, ${editorErrorCodes.length} editor error codes) + schemas.ts + bridge-vocabulary.ts + webmcp-tools.ts`,
 )

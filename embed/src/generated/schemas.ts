@@ -1,6 +1,47 @@
 // AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.
 import { z } from 'zod'
 
+const BuildPdfInputVariant0 = z.strictObject({
+  action: z.literal("build"),
+  code: z.string(),
+  fonts: z.array(z.strictObject({
+  family: z.string(),
+  weight: z.number().int().optional(),
+  style: z.enum(["normal", "italic"]).optional(),
+})).optional(),
+  name: z.string().optional(),
+  assets: z.array(z.union([z.strictObject({
+  path: z.string(),
+  dataUrl: z.string(),
+}), z.strictObject({
+  path: z.string(),
+  shader: z.strictObject({
+  code: z.string(),
+  width: z.number().int(),
+  height: z.number().int(),
+  textures: z.array(z.string()).optional(),
+}),
+})])).optional(),
+})
+const BuildPdfInputVariant1 = z.strictObject({
+  action: z.literal("status"),
+  jobId: z.string(),
+})
+const BuildPdfInputVariant2 = z.strictObject({
+  action: z.literal("cancel"),
+  jobId: z.string(),
+})
+export const BuildPdfInput = z.discriminatedUnion("action", [BuildPdfInputVariant0, BuildPdfInputVariant1, BuildPdfInputVariant2])
+export type BuildPdfInput = z.infer<typeof BuildPdfInput>
+const GetDocumentationInputVariant0 = z.strictObject({
+  topic: z.enum(["build_pdf", "build_pdf.templates", "build_pdf.forms", "build_pdf.assets", "build_pdf.graphics", "build_pdf.shaders", "build_pdf.troubleshooting", "fields", "inspection"]).optional(),
+})
+const GetDocumentationInputVariant1 = z.strictObject({
+  topic: z.enum(["build_pdf.fonts"]),
+  query: z.string().optional(),
+})
+export const GetDocumentationInput = z.discriminatedUnion("topic", [GetDocumentationInputVariant0, GetDocumentationInputVariant1])
+export type GetDocumentationInput = z.infer<typeof GetDocumentationInput>
 export const BatchSetFieldValuesInput = z.object({
   updates: z.array(z.object({
   fieldId: z.string().describe("ID of the field to update."),
@@ -75,6 +116,6 @@ export const SetFieldValueInput = z.object({
 })
 export type SetFieldValueInput = z.infer<typeof SetFieldValueInput>
 export const SubmitInput = z.object({
-  downloadCopy: z.boolean().describe("When true, the signer also receives a downloaded copy on submit."),
+  downloadCopy: z.boolean().describe("When true, the signer also receives a downloaded copy on submit. Refused with bad_request:event_not_allowed, before anything is submitted, when downloading is turned off for the portal."),
 })
 export type SubmitInput = z.infer<typeof SubmitInput>

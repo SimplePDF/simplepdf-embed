@@ -6,8 +6,9 @@
 //
 //   check (default): `npm run check:contract` — fails when the pin is out of date.
 //   fix:             `npm run fix:contract`   — re-syncs the pin from the live manifest
-//                    (prettier-formatted to keep diffs minimal) and regenerates
-//                    src/generated/; review the diff and commit both.
+//                    (prettier-formatted to keep diffs minimal, editor_version dropped like
+//                    the editor's own committed artifact), rebuilds src/generated/ and
+//                    re-blesses the etc/ API reports; review the diff and commit all three.
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -28,6 +29,8 @@ const EXIT_CODES = {
 
 const isFixMode = process.argv.includes('--fix')
 
+const COMMITTED_OUTPUTS = 'embed-api.json + src/generated/ + etc/'
+
 const withoutEditorVersion = ({ editor_version: _editorVersion, ...manifest }) => manifest
 
 const fetchLiveManifest = async () => {
@@ -46,13 +49,19 @@ const fetchLiveManifest = async () => {
 const liveManifest = await fetchLiveManifest()
 
 if (isFixMode) {
-  writeFileSync(PIN_PATH, `${JSON.stringify(liveManifest, null, 2)}\n`)
+  writeFileSync(PIN_PATH, `${JSON.stringify(withoutEditorVersion(liveManifest), null, 2)}\n`)
   // The repo-pinned prettier, so the committed pin formatting stays byte-stable
   // across syncs and the next diff shows only real contract changes.
   execFileSync(join(PKG_ROOT, '..', 'node_modules', '.bin', 'prettier'), ['--write', PIN_PATH], { stdio: 'inherit' })
-  execFileSync('node', [join(PKG_ROOT, 'scripts', 'generate.mjs')], { cwd: PKG_ROOT, stdio: 'inherit' })
+  // The build regenerates src/generated/ (prebuild) and emits the .d.ts the API reports read.
+  execFileSync('npm', ['run', 'build'], { cwd: PKG_ROOT, stdio: 'inherit' })
+  execFileSync('node', [join(PKG_ROOT, '..', 'scripts', 'check-api.mjs'), '.'], {
+    cwd: PKG_ROOT,
+    stdio: 'inherit',
+    env: { ...process.env, UPDATE_API_SNAPSHOT: '1' },
+  })
   console.log(
-    `fix:contract: pin re-synced to ${CONTRACT_URL} (editor_version: ${liveManifest.editor_version}) — review the diff and commit embed-api.json + src/generated/`,
+    `fix:contract: pin re-synced to ${CONTRACT_URL} (editor_version: ${liveManifest.editor_version}) — review the diff and commit ${COMMITTED_OUTPUTS}`,
   )
   process.exit(0)
 }
@@ -93,5 +102,5 @@ console.error(`  drifted sections: ${driftedSections.join(', ')}`)
 for (const hint of operationHints) {
   console.error(`  - ${hint}`)
 }
-console.error('Run `npm run fix:contract` to re-sync, then commit embed-api.json + src/generated/.')
+console.error(`Run \`npm run fix:contract\` to re-sync, then commit ${COMMITTED_OUTPUTS}.`)
 process.exit(EXIT_CODES.stale_pin)

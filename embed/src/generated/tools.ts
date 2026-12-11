@@ -1,15 +1,43 @@
 // AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.
 import * as Schemas from './schemas'
+import { z } from 'zod'
 
 // The agentic tool registry. Each tool name is the camelCase operation name;
 // load_document is excluded here (a host/setup action; the WebMCP surface registers it).
 export const TOOL_DEFINITIONS = {
+  buildPdf: { description: "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a first-page preview. Edits block rebuilding. No sharing.", inputSchema: z.strictObject({
+  action: z.union([z.literal("build"), z.literal("status"), z.literal("cancel")]),
+  code: z.string().optional(),
+  fonts: z.array(z.strictObject({
+  family: z.string(),
+  weight: z.number().int().optional(),
+  style: z.enum(["normal", "italic"]).optional(),
+})).optional(),
+  name: z.string().optional(),
+  assets: z.array(z.union([z.strictObject({
+  path: z.string(),
+  dataUrl: z.string(),
+}), z.strictObject({
+  path: z.string(),
+  shader: z.strictObject({
+  code: z.string(),
+  width: z.number().int(),
+  height: z.number().int(),
+  textures: z.array(z.string()).optional(),
+}),
+})])).optional(),
+  jobId: z.string().optional(),
+}).refine((input): input is z.infer<typeof Schemas.BuildPdfInput> => Schemas.BuildPdfInput.safeParse(input).success, { error: (issue) => { const parsed = Schemas.BuildPdfInput.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } }) },
+  getDocumentation: { description: "Read task guidance and tested PDF recipes. Omit topic for the index.", inputSchema: z.strictObject({
+  topic: z.union([z.enum(["build_pdf", "build_pdf.templates", "build_pdf.forms", "build_pdf.assets", "build_pdf.graphics", "build_pdf.shaders", "build_pdf.troubleshooting", "fields", "inspection"]), z.enum(["build_pdf.fonts"])]).optional(),
+  query: z.string().optional(),
+}).refine((input): input is z.infer<typeof Schemas.GetDocumentationInput> => Schemas.GetDocumentationInput.safeParse(input).success, { error: (issue) => { const parsed = Schemas.GetDocumentationInput.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } }) },
   batchSetFieldValues: { description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.", inputSchema: Schemas.BatchSetFieldValuesInput },
   createField: { description: "Create a new overlay field on a page. Returns the id of the created field.", inputSchema: Schemas.CreateFieldInput },
   deleteFields: { description: "Delete overlay fields: the ones listed, every one on a page, or every one in the document. Returns the number of fields deleted. Destructive.", inputSchema: Schemas.DeleteFieldsInput },
   deletePages: { description: "Delete pages from the document (it cannot delete every visible page). Returns no data. Destructive.", inputSchema: Schemas.DeletePagesInput },
   detectFields: { description: "Automatically detect fillable fields in the loaded document and add them as editable fields. Returns the number of fields detected.", inputSchema: Schemas.DetectFieldsInput },
-  download: { description: "Generate and download the current document as a PDF. Returns no data.", inputSchema: Schemas.DownloadInput },
+  download: { description: "Generate and download the current document as a PDF. Refused with bad_request:event_not_allowed when downloading is turned off for the portal, or for a document opened to be submitted (submitting it with a copy saves one instead). Returns no data.", inputSchema: Schemas.DownloadInput },
   focusField: { description: "Scroll an existing field into view and focus it, addressed by its id from the field list. Returns a hint describing the user action expected next.", inputSchema: Schemas.FocusFieldInput },
   getAnnotatedPage: { description: "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.", inputSchema: Schemas.GetAnnotatedPageInput },
   getDocumentContent: { description: "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.", inputSchema: Schemas.GetDocumentContentInput },

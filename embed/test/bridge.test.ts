@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attachEmbed } from '../src/bridge'
-import type { BridgeState, Embed } from '../src/types'
+import type { BridgeState, BuildPdfInput, Embed } from '../src/types'
 
 const EDITOR_ORIGIN = 'https://tenant.simplepdf.com'
 
@@ -90,6 +90,24 @@ describe(attachEmbed.name, () => {
     replyResult(harness, harness.lastRequestId(), { success: true })
     await expect(promise).resolves.toEqual({ success: true, data: null })
   })
+
+  it('posts an empty documentation input when called without arguments', async () => {
+    const harness = makeHarness()
+    const pending = harness.embed.actions.getDocumentation()
+    expect(harness.posted.at(-1)).toMatchObject({ type: 'GET_DOCUMENTATION', data: {} })
+    replyResult(harness, harness.lastRequestId(), { success: true, data: { kind: 'index', topics: [] } })
+    expect(await pending).toEqual({ success: true, data: { kind: 'index', topics: [] } })
+  })
+
+  it.each(['conflict:editor_modified', 'not_found:job', 'resource:session_limit'])(
+    'preserves the build error %s', async (code) => {
+      const harness = makeHarness()
+      const pending = harness.embed.actions.buildPdf({ action: 'status', jobId: 'job' })
+      const result = { success: false, error: { code, message: 'Build request rejected' } }
+      replyResult(harness, harness.lastRequestId(), result)
+      expect(await pending).toEqual(result)
+    }
+  )
 
   it('forwards a typed editor error and camelCases its details payload', async () => {
     const harness = makeHarness()
@@ -185,11 +203,26 @@ describe(attachEmbed.name, () => {
     vi.spyOn(harness.contentWindow, 'postMessage').mockImplementation(() => {
       throw new Error('dead window')
     })
-    const result = await harness.embed.actions.getFields()
-    expect(result.success).toBe(false)
-    if (!result.success) {
-      expect(result.error.code).toBe('unexpected:unknown')
+    // A dead contentWindow is an injected browser failure, not reproducible through a live host.
+    for (const result of await Promise.all([
+      harness.embed.actions.getFields(),
+      harness.embed.actions.buildPdf({ action: 'build', code: 'Valid source' }),
+      harness.embed.actions.getDocumentation(),
+    ])) {
+      expect(result).toMatchObject({ success: false, error: { code: 'unexpected:unknown' } })
     }
+  })
+
+  // Conversion would collapse job_id onto jobId and post a payload the caller never wrote.
+  it('rejects a snake_case key on a strict SDK action without posting', async () => {
+    const harness = makeHarness()
+    const postedBefore = harness.posted.length
+    const input: BuildPdfInput & { job_id: string } = { action: 'cancel', jobId: 'job', job_id: 'other' }
+    await expect(harness.embed.actions.buildPdf(input)).resolves.toEqual({
+      success: false,
+      error: { code: 'bad_request:invalid_value', message: "'BUILD_PDF' takes camelCase keys (received 'job_id')" },
+    })
+    expect(harness.posted.length).toBe(postedBefore)
   })
 
   it('returns unexpected:malformed_result when the editor reply has no valid result', async () => {

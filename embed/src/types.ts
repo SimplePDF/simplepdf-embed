@@ -5,6 +5,8 @@
 
 import type {
   BatchSetFieldValuesInput,
+  BuildPdfInput,
+  BuildPdfOutput,
   CreateFieldInput,
   CreateFieldOutput,
   DeleteFieldsInput,
@@ -19,6 +21,8 @@ import type {
   FocusFieldOutput,
   GetAnnotatedPageInput,
   GetAnnotatedPageOutput,
+  GetDocumentationInput,
+  GetDocumentationOutput,
   GetDocumentContentInput,
   GetDocumentContentOutput,
   GetFieldsOutput,
@@ -36,6 +40,8 @@ import type {
 export type {
   BatchSetFieldValuesInput,
   BatchValidationFailedDetails,
+  BuildPdfInput,
+  BuildPdfOutput,
   CreateFieldInput,
   CreateFieldOutput,
   DeleteFieldsInput,
@@ -53,6 +59,8 @@ export type {
   FocusFieldOutput,
   GetAnnotatedPageInput,
   GetAnnotatedPageOutput,
+  GetDocumentationInput,
+  GetDocumentationOutput,
   GetDocumentContentInput,
   GetDocumentContentOutput,
   GetFieldsOutput,
@@ -140,6 +148,7 @@ export type EditorEventMap = { [TEvent in EditorEvent as TEvent['type']]: TEvent
 // (a new operation fails the build until added here).
 export type IframeActions = {
   batchSetFieldValues: (input: BatchSetFieldValuesInput) => Promise<BridgeResult>
+  buildPdf: (input: BuildPdfInput) => Promise<BridgeResult<BuildPdfOutput>>
   createField: (input: CreateFieldInput) => Promise<BridgeResult<CreateFieldOutput>>
   deleteFields: (input?: DeleteFieldsInput) => Promise<BridgeResult<DeleteFieldsOutput>>
   deletePages: (input: DeletePagesInput) => Promise<BridgeResult>
@@ -147,6 +156,7 @@ export type IframeActions = {
   download: () => Promise<BridgeResult>
   focusField: (input: FocusFieldInput) => Promise<BridgeResult<FocusFieldOutput>>
   getAnnotatedPage: (input: GetAnnotatedPageInput) => Promise<BridgeResult<GetAnnotatedPageOutput>>
+  getDocumentation: (input?: GetDocumentationInput) => Promise<BridgeResult<GetDocumentationOutput>>
   getDocumentContent: (input?: GetDocumentContentInput) => Promise<BridgeResult<GetDocumentContentOutput>>
   getFields: () => Promise<BridgeResult<GetFieldsOutput>>
   goTo: (input: GoToInput) => Promise<BridgeResult>

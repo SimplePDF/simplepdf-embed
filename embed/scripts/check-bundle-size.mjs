@@ -13,15 +13,16 @@ import { LAZY_CHUNKS } from './lazy-chunks.mjs'
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 
-// Gzip budget (bytes) per entry's local closure. Each cap sits 0.5–1.5 KB above the
-// measured size, so any non-trivial growth trips the gate and gets reviewed.
+// Gzip budget (bytes) per entry's local closure. Each cap sits at most 1.5 KB above the
+// measured size and rises in 0.5 KB steps only for code a feature or fix needs, so any
+// other growth trips the gate and gets reviewed.
 // The zero-dep root carries the bridge + createEmbed (create + attach paths) + its
 // actionable config validation + the WebMCP opt-in hook.
 const BUDGETS = {
   'index.js': 10 * 1024,
   'protocol.js': 3.5 * 1024,
   'schemas.js': 2 * 1024,
-  'tools.js': 4.5 * 1024,
+  'tools.js': 5 * 1024,
   'ai-sdk.js': 5 * 1024,
   'tanstack-ai.js': 5 * 1024,
 }
