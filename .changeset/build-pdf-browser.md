@@ -8,4 +8,4 @@
 - View the first-page preview with the build result and inspect other open-document pages by page number. WebMCP returns each preview as a native image.
 - With WebMCP on (the script tag's default), browser agents get two more tools: `simplepdf_embed_build_pdf` and `simplepdf_embed_get_documentation`.
 - Errors can now carry three new categories, `conflict:`, `not_found:` and `resource:`, and submitting a recipient link that was already used returns `forbidden:recipient_link_used`. Code that switches on error codes should handle these.
-- The TanStack AI tools now also work with `@tanstack/ai` 1.7 and later, alongside 0.38, and still need zod 4.2 or later. With 1.7 or later, tool calls that send `null` for optional fields they leave out, as OpenAI strict mode does, pass validation instead of failing.
+- The TanStack AI tools now need `@tanstack/ai` 1.7 or later, and zod 4.2 or later as before. Tool calls that send `null` for optional fields they leave out, as OpenAI strict mode does, now pass validation instead of failing.
