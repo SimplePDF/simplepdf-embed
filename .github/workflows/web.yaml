@@ -9,6 +9,7 @@ on:
       - embed/**
       - scripts/check-type-resolution.mjs
       - scripts/check-pack.mjs
+      - package.json
       - package-lock.json
       - .github/workflows/web.yaml
   pull_request:
@@ -19,6 +20,7 @@ on:
       - embed/**
       - scripts/check-type-resolution.mjs
       - scripts/check-pack.mjs
+      - package.json
       - package-lock.json
       - .github/workflows/web.yaml
 

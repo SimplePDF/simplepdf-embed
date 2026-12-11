@@ -32,8 +32,9 @@ expectTypeOf<Extract<AdvertisedBuildInput, { action: 'build' }>['code']>().toEqu
 // infer as `T | undefined`.
 expectTypeOf<Required<DeleteFieldsInput>['page']>().toEqualTypeOf<number>()
 expectTypeOf<z.infer<typeof DeleteFieldsInputSchema>>().toExtend<Parameters<IframeActions['deleteFields']>[0]>()
-// A custom implementation typed with the exact input still fits the action.
-expectTypeOf<(input?: DeleteFieldsInput) => ReturnType<IframeActions['deleteFields']>>().toExtend<
+// An implementation takes the argument type: one typed with the exact input cannot handle the
+// `undefined` a caller may now pass, so it does not fit.
+expectTypeOf<(input?: DeleteFieldsInput) => ReturnType<IframeActions['deleteFields']>>().not.toExtend<
   IframeActions['deleteFields']
 >()
 // Every optional option takes `undefined` as well (a member missing `| undefined` fails here):
@@ -47,4 +48,5 @@ expectTypeOf<OptionalKeysSetToUndefined<NonNullable<CreateEmbedOptions['iframeAt
   NonNullable<CreateEmbedOptions['iframeAttrs']>
 >()
 expectTypeOf<OptionalKeysSetToUndefined<EmbedDocument>>().toExtend<EmbedDocument>()
-expectTypeOf<OptionalKeysSetToUndefined<WebMCPOptions>>().toExtend<WebMCPOptions>()
+// WebMCPOptions is also read back (web returns it in `config`), so its members stay exact.
+expectTypeOf<{ enabled: true; exclude: undefined }>().not.toExtend<WebMCPOptions>()

@@ -20,7 +20,7 @@ export const modelContextCandidates = (): unknown[] => {
 // `{ enabled: true }` registers every operation; `exclude` withholds the listed ones
 // by SDK method name (e.g. `submit` when only a person may finalize). `{ enabled: false }`
 // and omitted are one state. The object is the home of every WebMCP-specific setting.
-export type WebMCPOptions = { enabled: false } | { enabled: true; exclude?: readonly MethodName[] | undefined }
+export type WebMCPOptions = { enabled: false } | { enabled: true; exclude?: readonly MethodName[] }
 
 // The one decoder of the option shape: the bridge (start or not), the WebMCP module
 // (what to withhold) and the React layer (a remount key) all read this instead of

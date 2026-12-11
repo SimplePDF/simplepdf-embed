@@ -161,28 +161,27 @@ export type EditorEventMap = { [TEvent in EditorEvent as TEvent['type']]: TEvent
 // editor owns validation and always replies with a typed Result); it posts the request,
 // correlates the reply by request_id, and resolves to a typed BridgeResult — it never
 // throws. Drift-guarded against the generated operation set in ./generated/drift.ts
-// (a new operation fails the build until added here). Method signatures keep an implementation
-// typed with the exact `*Input` assignable (agentic.test-d.ts).
+// (a new operation fails the build until added here).
 export type IframeActions = {
-  batchSetFieldValues(input: BatchSetFieldValuesArgument): Promise<BridgeResult>
-  buildPdf(input: BuildPdfArgument): Promise<BridgeResult<BuildPdfOutput>>
-  createField(input: CreateFieldArgument): Promise<BridgeResult<CreateFieldOutput>>
-  deleteFields(input?: DeleteFieldsArgument): Promise<BridgeResult<DeleteFieldsOutput>>
-  deletePages(input: DeletePagesArgument): Promise<BridgeResult>
-  detectFields(): Promise<BridgeResult<DetectFieldsOutput>>
-  download(): Promise<BridgeResult>
-  focusField(input: FocusFieldArgument): Promise<BridgeResult<FocusFieldOutput>>
-  getAnnotatedPage(input: GetAnnotatedPageArgument): Promise<BridgeResult<GetAnnotatedPageOutput>>
-  getDocumentation(input?: GetDocumentationArgument): Promise<BridgeResult<GetDocumentationOutput>>
-  getDocumentContent(input?: GetDocumentContentArgument): Promise<BridgeResult<GetDocumentContentOutput>>
-  getFields(): Promise<BridgeResult<GetFieldsOutput>>
-  goTo(input: GoToArgument): Promise<BridgeResult>
-  loadDocument(input: LoadDocumentArgument): Promise<BridgeResult>
-  movePage(input: MovePageArgument): Promise<BridgeResult>
-  rotatePage(input: RotatePageArgument): Promise<BridgeResult>
-  selectTool(input: SelectToolArgument): Promise<BridgeResult>
-  setFieldValue(input: SetFieldValueArgument): Promise<BridgeResult>
-  submit(input: SubmitArgument): Promise<BridgeResult>
+  batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>
+  buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>
+  createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>
+  deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>
+  deletePages: (input: DeletePagesArgument) => Promise<BridgeResult>
+  detectFields: () => Promise<BridgeResult<DetectFieldsOutput>>
+  download: () => Promise<BridgeResult>
+  focusField: (input: FocusFieldArgument) => Promise<BridgeResult<FocusFieldOutput>>
+  getAnnotatedPage: (input: GetAnnotatedPageArgument) => Promise<BridgeResult<GetAnnotatedPageOutput>>
+  getDocumentation: (input?: GetDocumentationArgument) => Promise<BridgeResult<GetDocumentationOutput>>
+  getDocumentContent: (input?: GetDocumentContentArgument) => Promise<BridgeResult<GetDocumentContentOutput>>
+  getFields: () => Promise<BridgeResult<GetFieldsOutput>>
+  goTo: (input: GoToArgument) => Promise<BridgeResult>
+  loadDocument: (input: LoadDocumentArgument) => Promise<BridgeResult>
+  movePage: (input: MovePageArgument) => Promise<BridgeResult>
+  rotatePage: (input: RotatePageArgument) => Promise<BridgeResult>
+  selectTool: (input: SelectToolArgument) => Promise<BridgeResult>
+  setFieldValue: (input: SetFieldValueArgument) => Promise<BridgeResult>
+  submit: (input: SubmitArgument) => Promise<BridgeResult>
 }
 
 // `embed.events` — granular, EventEmitter-style subscription to the editor's outbound

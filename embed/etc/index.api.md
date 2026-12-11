@@ -474,25 +474,25 @@ export type GoToInput = {
 
 // @public (undocumented)
 export type IframeActions = {
-    batchSetFieldValues(input: BatchSetFieldValuesArgument): Promise<BridgeResult>;
-    buildPdf(input: BuildPdfArgument): Promise<BridgeResult<BuildPdfOutput>>;
-    createField(input: CreateFieldArgument): Promise<BridgeResult<CreateFieldOutput>>;
-    deleteFields(input?: DeleteFieldsArgument): Promise<BridgeResult<DeleteFieldsOutput>>;
-    deletePages(input: DeletePagesArgument): Promise<BridgeResult>;
-    detectFields(): Promise<BridgeResult<DetectFieldsOutput>>;
-    download(): Promise<BridgeResult>;
-    focusField(input: FocusFieldArgument): Promise<BridgeResult<FocusFieldOutput>>;
-    getAnnotatedPage(input: GetAnnotatedPageArgument): Promise<BridgeResult<GetAnnotatedPageOutput>>;
-    getDocumentation(input?: GetDocumentationArgument): Promise<BridgeResult<GetDocumentationOutput>>;
-    getDocumentContent(input?: GetDocumentContentArgument): Promise<BridgeResult<GetDocumentContentOutput>>;
-    getFields(): Promise<BridgeResult<GetFieldsOutput>>;
-    goTo(input: GoToArgument): Promise<BridgeResult>;
-    loadDocument(input: LoadDocumentArgument): Promise<BridgeResult>;
-    movePage(input: MovePageArgument): Promise<BridgeResult>;
-    rotatePage(input: RotatePageArgument): Promise<BridgeResult>;
-    selectTool(input: SelectToolArgument): Promise<BridgeResult>;
-    setFieldValue(input: SetFieldValueArgument): Promise<BridgeResult>;
-    submit(input: SubmitArgument): Promise<BridgeResult>;
+    batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>;
+    buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>;
+    createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>;
+    deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>;
+    deletePages: (input: DeletePagesArgument) => Promise<BridgeResult>;
+    detectFields: () => Promise<BridgeResult<DetectFieldsOutput>>;
+    download: () => Promise<BridgeResult>;
+    focusField: (input: FocusFieldArgument) => Promise<BridgeResult<FocusFieldOutput>>;
+    getAnnotatedPage: (input: GetAnnotatedPageArgument) => Promise<BridgeResult<GetAnnotatedPageOutput>>;
+    getDocumentation: (input?: GetDocumentationArgument) => Promise<BridgeResult<GetDocumentationOutput>>;
+    getDocumentContent: (input?: GetDocumentContentArgument) => Promise<BridgeResult<GetDocumentContentOutput>>;
+    getFields: () => Promise<BridgeResult<GetFieldsOutput>>;
+    goTo: (input: GoToArgument) => Promise<BridgeResult>;
+    loadDocument: (input: LoadDocumentArgument) => Promise<BridgeResult>;
+    movePage: (input: MovePageArgument) => Promise<BridgeResult>;
+    rotatePage: (input: RotatePageArgument) => Promise<BridgeResult>;
+    selectTool: (input: SelectToolArgument) => Promise<BridgeResult>;
+    setFieldValue: (input: SetFieldValueArgument) => Promise<BridgeResult>;
+    submit: (input: SubmitArgument) => Promise<BridgeResult>;
 };
 
 // @public (undocumented)
@@ -622,7 +622,7 @@ export type WebMCPOptions = {
     enabled: false;
 } | {
     enabled: true;
-    exclude?: readonly MethodName[] | undefined;
+    exclude?: readonly MethodName[];
 };
 
 // (No @packageDocumentation comment for this package)
