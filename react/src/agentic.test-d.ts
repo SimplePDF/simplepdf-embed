@@ -20,7 +20,11 @@ expectTypeOf<ReactToolName>().toEqualTypeOf<CoreToolName>();
 // Under exactOptionalPropertyTypes, every optional prop also takes `undefined`
 // (`locale={maybeLocale}` needs no conditional spread); a prop missing `| undefined` fails here.
 // `mode` stays exact: it tells the inline props from the modal ones.
-type OptionalKeysSetToUndefined<T, TExact extends PropertyKey> = {
-  [K in keyof T]-?: K extends TExact ? T[K] : {} extends Pick<T, K> ? undefined : T[K];
+type OptionalKeysSetToUndefined<TObject, TExact extends PropertyKey> = {
+  [TKey in keyof TObject]-?: TKey extends TExact
+    ? TObject[TKey]
+    : {} extends Pick<TObject, TKey>
+      ? undefined
+      : TObject[TKey];
 };
 expectTypeOf<OptionalKeysSetToUndefined<EmbedPDFProps, 'mode'>>().toExtend<EmbedPDFProps>();

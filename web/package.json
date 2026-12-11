@@ -40,7 +40,6 @@
     "prettier": "^3.10.2",
     "rimraf": "^6.1.4",
     "rollup": "^4.70.2",
-    "rollup-plugin-dts": "^6.5.1",
     "rollup-plugin-typescript2": "^0.37.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

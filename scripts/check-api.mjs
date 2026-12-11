@@ -15,9 +15,11 @@
 //   UPDATE_API_SNAPSHOT=1 node ../scripts/check-api.mjs .    (re-bless an intentional change)
 
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+const EXIT_CODES = { api_drifted: 1, report_without_entry: 2 }
 
 const packageDir = resolve(process.argv[2] ?? '.')
 const pkg = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
@@ -118,10 +120,23 @@ const drifted = entries
   .filter((result) => !result.ok)
 rmSync(requireReportFolder, { recursive: true, force: true })
 
+// A committed report no entry renders means a public entry left `exports`: removing one is a
+// deliberate change, made by deleting its report too.
+const renderedReports = new Set(entries.map((entry) => `${entry.name}.api.md`))
+const orphanedReports = readdirSync(committedReportFolder).filter(
+  (fileName) => fileName.endsWith('.api.md') && !renderedReports.has(fileName),
+)
+for (const fileName of orphanedReports) {
+  console.error(`✗ ${pkg.name}: etc/${fileName} matches no entry in exports (delete it if the entry was removed on purpose)`)
+}
+if (orphanedReports.length > 0) {
+  process.exit(EXIT_CODES.report_without_entry)
+}
+
 if (drifted.length > 0) {
   console.error(
     `\n${drifted.length} entr${drifted.length === 1 ? 'y' : 'ies'} drifted or errored. Review the change; re-bless with UPDATE_API_SNAPSHOT=1 if intended.`,
   )
-  process.exit(1)
+  process.exit(EXIT_CODES.api_drifted)
 }
 console.log(`✓ ${pkg.name}: public API surface matches (${entries.length} entries)`)

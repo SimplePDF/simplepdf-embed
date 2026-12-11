@@ -140,18 +140,7 @@ const tsForEnum = (members) => {
   return members.map((m) => JSON.stringify(m)).join(' | ')
 }
 
-// `shape` is 'input' | 'argument' | 'output' | 'event'. OPERATION shapes take the SDK's
-// camelCase keys (the bridge transforms them to snake on the wire); EVENT payloads are
-// forwarded to onEmbedEvent VERBATIM, so they keep the editor's snake_case to stay
-// compatible with the 1.x EmbedEvent contract. An 'argument' is what a method accepts: its
-// optional members also accept `undefined`, so a consumer under exactOptionalPropertyTypes can
-// pass a zod-parsed value (whose optional keys infer as `T | undefined`) straight through,
-// while the exported 'input' stays exact and keeps `'key' in input` narrowing to `T`.
-const TS_SHAPES = new Set(['input', 'argument', 'output', 'event'])
 const tsForNode = (node, shape) => {
-  if (!TS_SHAPES.has(shape)) {
-    throw new Error(`Unknown TS shape '${shape}' (expected ${[...TS_SHAPES].join(' | ')})`)
-  }
   assertKnownKeywords(node)
   if (node.const !== undefined) {
     return JSON.stringify(node.const)
@@ -193,15 +182,31 @@ const tsForObject = (node, shape) => {
   if (keys.length === 0) {
     return 'Record<string, never>'
   }
-  const members = keys.map((key) => {
-    const name = shape === 'event' ? key : toCamel(key)
-    const type = tsForNode(properties[key], shape)
-    if (required.has(key)) {
-      return `${name}: ${type}`
-    }
-    return shape === 'argument' ? `${name}?: ${type} | undefined` : `${name}?: ${type}`
-  })
+  const members = keys.map((key) =>
+    tsForMember({ key, type: tsForNode(properties[key], shape), isRequired: required.has(key), shape }),
+  )
   return `{ ${members.join('; ')} }`
+}
+
+// OPERATION shapes take the SDK's camelCase keys (the bridge transforms them to snake on the
+// wire); EVENT payloads are forwarded to onEmbedEvent VERBATIM, so they keep the editor's
+// snake_case to stay compatible with the 1.x EmbedEvent contract. An 'argument' is what a method
+// accepts: its optional members also accept `undefined`, so a consumer under
+// exactOptionalPropertyTypes can pass a zod-parsed value (whose optional keys infer as
+// `T | undefined`) straight through, while the exported 'input' stays exact and keeps
+// `'key' in input` narrowing to `T`.
+const tsForMember = ({ key, type, isRequired, shape }) => {
+  switch (shape) {
+    case 'event':
+      return isRequired ? `${key}: ${type}` : `${key}?: ${type}`
+    case 'input':
+    case 'output':
+      return isRequired ? `${toCamel(key)}: ${type}` : `${toCamel(key)}?: ${type}`
+    case 'argument':
+      return isRequired ? `${toCamel(key)}: ${type}` : `${toCamel(key)}?: ${type} | undefined`
+    default:
+      throw new Error(`Unknown TS shape '${shape}' (expected input | argument | output | event)`)
+  }
 }
 
 // ---------------------------------------------------------------------------

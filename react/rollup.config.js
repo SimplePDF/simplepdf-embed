@@ -5,6 +5,8 @@ import typescript6 from '@typescript/typescript6';
 import typescript from 'rollup-plugin-typescript2';
 import { dts } from 'rollup-plugin-dts';
 
+import pkg from './package.json' with { type: 'json' };
+
 // Dual CJS + ESM, for require() and import consumers.
 // react / react-dom / zod / the core are external (peer or dependency), resolved at the
 // consumer rather than bundled in.
@@ -65,17 +67,26 @@ const code = {
 // Runs after the code build, whose per-file declarations stay for deep imports (dist/embed-pdf.d.ts,
 // which `node10` reaches since it ignores `exports`) and whose entry declarations it replaces.
 // One declaration file per entry and module format, with no extensionless relative imports:
-// `.d.ts` for import, `.d.cts` for require, so a CommonJS consumer under node16 resolution
-// gets CommonJS types.
+// `.d.ts` for import, `.d.cts` for require (only the entries `exports` gives a `require`
+// condition), so a CommonJS consumer under node16 resolution gets CommonJS types.
 // CF: https://www.typescriptlang.org/docs/handbook/modules/reference.html#packagejson-exports
-const declarations = {
-  input,
-  output: [
-    { dir: 'dist', format: 'es', entryFileNames: '[name].d.ts', chunkFileNames: 'chunks/[name]-[hash].d.ts' },
-    { dir: 'dist', format: 'es', entryFileNames: '[name].d.cts', chunkFileNames: 'chunks/[name]-[hash].d.cts' },
-  ],
+const declarationsFor = ({ entries, extension }) => ({
+  input: entries,
+  output: {
+    dir: 'dist',
+    format: 'es',
+    entryFileNames: `[name].${extension}`,
+    chunkFileNames: `chunks/[name]-[hash].${extension}`,
+  },
   plugins: [dropStylesheets, dts()],
   external: isExternal,
-};
+});
+const requireEntries = Object.fromEntries(
+  Object.entries(input).filter(([name]) => pkg.exports[name === 'index' ? '.' : `./${name}`].require !== undefined),
+);
 
-export default [code, declarations];
+export default [
+  code,
+  declarationsFor({ entries: input, extension: 'd.ts' }),
+  declarationsFor({ entries: requireEntries, extension: 'd.cts' }),
+];

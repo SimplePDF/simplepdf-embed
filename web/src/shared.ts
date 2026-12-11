@@ -1,5 +1,5 @@
 import { createEmbed, type EmbedDocument, type WebMCPOptions } from '@simplepdf/embed';
-import type { ConfigSetter, EditorConfig, EditorContext, Locale } from './types';
+import type { ConfigSetter, EditorConfig, EditorContext, Locale } from './types.js';
 
 const MODAL_ID = 'simplePDF_modal' as const;
 const MODAL_CLOSE_BUTTON_ID = 'simplePDF_modal_close_button' as const;

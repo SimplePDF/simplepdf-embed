@@ -42,13 +42,17 @@ for (const [subpath, conditions] of Object.entries(pkg.exports)) {
     }
   }
   // Both conditions loaded: they must expose the same runtime exports, so a `require` pointing at
-  // another entry's bundle (which loads fine) fails. A CommonJS module seen from `import` adds
-  // `default` and `module.exports`; `__esModule` is interop metadata.
+  // another entry's bundle (which loads fine) fails, and so does an `import` pointing at a CommonJS
+  // bundle (its namespace adds `default` and `module.exports`). `__esModule` is CommonJS interop
+  // metadata.
   if (loaded.require !== undefined && loaded.import !== undefined) {
-    const interop = new Set(['default', 'module.exports', '__esModule'])
-    const namesOf = (module) => Object.keys(module).filter((name) => !interop.has(name)).sort().join(',')
+    const namesOf = (module) => Object.keys(module).filter((name) => name !== '__esModule').sort().join(',')
     const same = namesOf(loaded.require) === namesOf(loaded.import)
-    console[same ? 'log' : 'error'](`${same ? '✓' : '✗'} ${spec}: require and import expose ${same ? 'the same exports' : `different exports (require: ${namesOf(loaded.require)}; import: ${namesOf(loaded.import)})`}`)
+    if (same) {
+      console.log(`✓ ${spec}: require and import expose the same exports`)
+    } else {
+      console.error(`✗ ${spec}: require and import expose different exports (require: ${namesOf(loaded.require)}; import: ${namesOf(loaded.import)})`)
+    }
     results.push(same)
   }
 }

@@ -25,7 +25,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 
-const EXIT_CODES = { resolution_errors: 1, tsc_failed: 2 }
+const EXIT_CODES = { resolution_errors: 1, tsc_failed: 2, exports_shape_invalid: 3 }
 
 const packageDir = resolve(process.argv[2] ?? '.')
 const pkg = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
@@ -78,7 +78,7 @@ for (const error of shapeErrors) {
   console.error(`✗ exports: ${error}`)
 }
 if (shapeErrors.length > 0) {
-  process.exit(EXIT_CODES.resolution_errors)
+  process.exit(EXIT_CODES.exports_shape_invalid)
 }
 const requireSpecs = subpaths.filter((entry) => entry.hasRequire).map((entry) => entry.spec)
 const allSpecs = subpaths.map((entry) => entry.spec)
@@ -120,40 +120,40 @@ const checkProject = ({ compiler, project }) => {
   for (const [name, source] of Object.entries(project.files)) {
     writeFileSync(join(projectDir, name), `${source}\n`)
   }
-  const run = spawnSync(process.execPath, [compiler.tsc, '-p', projectDir], { encoding: 'utf8' })
-  const diagnostics = `${run.stdout ?? ''}${run.stderr ?? ''}`
+  const tscRun = spawnSync(process.execPath, [compiler.tsc, '-p', projectDir], { encoding: 'utf8' })
+  const diagnostics = `${tscRun.stdout ?? ''}${tscRun.stderr ?? ''}`
     .split('\n')
     .map((line) => line.match(/^(?:(.+?)\(\d+,\d+\): )?error TS\d+:/))
     .filter((match) => match !== null)
   // tsc exits non-zero on any type error, third-party ones included; a non-zero exit with no
   // diagnostic at all means it never type-checked (a crash, a spawn failure).
-  const ran = run.status === 0 || diagnostics.length > 0
+  const ran = tscRun.status === 0 || diagnostics.length > 0
   const ownErrors = diagnostics
     .filter((match) => match[1] === undefined || !match[1].includes('node_modules/'))
     .map((match) => `${label}: ${match.input}`)
-  return { label, ran, ownErrors, failure: `status ${run.status}, ${run.error?.message ?? run.stderr}` }
+  return { label, ran, ownErrors, failure: `status ${tscRun.status}, ${tscRun.error?.message ?? tscRun.stderr}` }
 }
 
 rmSync(scratchDir, { recursive: true, force: true })
-const results = compilers
+const projectChecks = compilers
   .flatMap((compiler) =>
     projects.filter((project) => project.resolution !== 'node10' || compiler.node10).map((project) => ({ compiler, project })),
   )
   .map(checkProject)
 rmSync(scratchDir, { recursive: true, force: true })
 
-const notRun = results.filter((result) => !result.ran)
-for (const result of notRun) {
-  console.error(`✗ tsc did not run (${result.label}): ${result.failure}`)
+const notRun = projectChecks.filter((projectCheck) => !projectCheck.ran)
+for (const projectCheck of notRun) {
+  console.error(`✗ tsc did not run (${projectCheck.label}): ${projectCheck.failure}`)
 }
 if (notRun.length > 0) {
   process.exit(EXIT_CODES.tsc_failed)
 }
-const ownErrors = results.flatMap((result) => result.ownErrors)
+const ownErrors = projectChecks.flatMap((projectCheck) => projectCheck.ownErrors)
 for (const error of ownErrors) {
   console.error(`✗ ${error}`)
 }
 if (ownErrors.length > 0) {
   process.exit(EXIT_CODES.resolution_errors)
 }
-console.log(`✓ ${pkg.name}: ${subpaths.length} subpaths resolve (${results.map((result) => result.label).join(', ')})`)
+console.log(`✓ ${pkg.name}: ${subpaths.length} subpaths resolve (${projectChecks.map((projectCheck) => projectCheck.label).join(', ')})`)

@@ -32,9 +32,15 @@ expectTypeOf<Extract<AdvertisedBuildInput, { action: 'build' }>['code']>().toEqu
 // infer as `T | undefined`.
 expectTypeOf<Required<DeleteFieldsInput>['page']>().toEqualTypeOf<number>()
 expectTypeOf<z.infer<typeof DeleteFieldsInputSchema>>().toExtend<Parameters<IframeActions['deleteFields']>[0]>()
+// A custom implementation typed with the exact input still fits the action.
+expectTypeOf<(input?: DeleteFieldsInput) => ReturnType<IframeActions['deleteFields']>>().toExtend<
+  IframeActions['deleteFields']
+>()
 // Every optional option takes `undefined` as well (a member missing `| undefined` fails here):
 // each optional key set to `undefined` must still be a valid value.
-type OptionalKeysSetToUndefined<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? undefined : T[K] }
+type OptionalKeysSetToUndefined<TObject> = {
+  [TKey in keyof TObject]-?: {} extends Pick<TObject, TKey> ? undefined : TObject[TKey]
+}
 type CreateEmbedOptions = Parameters<typeof createEmbed>[0]
 expectTypeOf<OptionalKeysSetToUndefined<CreateEmbedOptions>>().toExtend<CreateEmbedOptions>()
 expectTypeOf<OptionalKeysSetToUndefined<NonNullable<CreateEmbedOptions['iframeAttrs']>>>().toExtend<
