@@ -4,18 +4,18 @@
 
 ```ts
 
-import type { BridgeLogger } from '@simplepdf/embed';
-import type { BridgeResult } from '@simplepdf/embed';
-import type { EditorEvent } from '@simplepdf/embed';
+import { BridgeLogger } from '@simplepdf/embed';
+import { BridgeResult } from '@simplepdf/embed';
+import { EditorEvent } from '@simplepdf/embed';
 import { EmbedDocument } from '@simplepdf/embed';
 import { FieldType } from '@simplepdf/embed';
-import type { IframeActions } from '@simplepdf/embed';
-import type { Locale } from '@simplepdf/embed';
+import { IframeActions } from '@simplepdf/embed';
+import { Locale } from '@simplepdf/embed';
 import { MethodName } from '@simplepdf/embed';
 import { OverlayToolType } from '@simplepdf/embed';
 import * as React_2 from 'react';
-import type { SelectToolInput } from '@simplepdf/embed';
-import type { SubmitInput } from '@simplepdf/embed';
+import { SelectToolInput } from '@simplepdf/embed';
+import { SubmitInput } from '@simplepdf/embed';
 import { WebMCPOptions } from '@simplepdf/embed';
 
 // @public (undocumented)

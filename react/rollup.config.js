@@ -3,6 +3,7 @@ import postcss from 'postcss';
 import autoprefixer from 'autoprefixer';
 import typescript6 from '@typescript/typescript6';
 import typescript from 'rollup-plugin-typescript2';
+import { dts } from 'rollup-plugin-dts';
 
 // Dual CJS + ESM (so existing require() consumers keep working — this is a non-breaking minor).
 // react / react-dom / zod / the core are external (peer or dependency), resolved at the
@@ -15,10 +16,19 @@ const isExternal = (id) =>
   id === '@simplepdf/embed' ||
   id.startsWith('@simplepdf/embed/');
 
-export default {
-  // Three entries mirroring the core: the zod-free root, plus the opt-in agentic /ai-sdk
-  // (pulls zod) and /tanstack-ai (pulls zod + @tanstack/ai). The root loads neither.
-  input: { index: 'src/index.tsx', 'ai-sdk': 'src/ai-sdk.tsx', 'tanstack-ai': 'src/tanstack-ai.tsx' },
+// Three entries mirroring the core: the zod-free root, plus the opt-in agentic /ai-sdk
+// (pulls zod) and /tanstack-ai (pulls zod + @tanstack/ai). The root loads neither.
+const input = { index: 'src/index.tsx', 'ai-sdk': 'src/ai-sdk.tsx', 'tanstack-ai': 'src/tanstack-ai.tsx' };
+
+// The stylesheet is injected by the JS bundle; its import has no place in the declarations.
+const dropStylesheets = {
+  name: 'drop-stylesheets',
+  resolveId: (id) => (id.endsWith('.scss') ? { id, external: false } : null),
+  load: (id) => (id.endsWith('.scss') ? '' : null),
+};
+
+const code = {
+  input,
   output: [
     {
       dir: 'dist',
@@ -41,15 +51,29 @@ export default {
       outputStyle: 'compressed',
       insert: true,
     }),
-    // Build excludes test files so type-only `*.test-d.ts` assertions (still type-checked by
-    // test:types) never emit declarations into dist / ship to npm.
     // TypeScript 7 ships no compiler API; the plugin compiles through the 6.x compatibility package.
     typescript({
       typescript: typescript6,
       tsconfigOverride: {
+        compilerOptions: { declaration: false },
         exclude: ['node_modules', 'src/**/*.test.ts', 'src/**/*.test.tsx', 'src/**/*.test-d.ts', 'vitest.setup.ts'],
       },
     }),
   ],
   external: isExternal,
 };
+
+// One self-contained declaration file per entry and module format: `.d.ts` for import,
+// `.d.cts` for require, so a CommonJS consumer under node16 resolution gets CommonJS types.
+// CF: https://www.typescriptlang.org/docs/handbook/modules/reference.html#packagejson-exports
+const declarations = {
+  input,
+  output: [
+    { dir: 'dist', format: 'es', entryFileNames: '[name].d.ts', chunkFileNames: 'chunks/[name]-[hash].d.ts' },
+    { dir: 'dist', format: 'es', entryFileNames: '[name].d.cts', chunkFileNames: 'chunks/[name]-[hash].d.cts' },
+  ],
+  plugins: [dropStylesheets, dts()],
+  external: isExternal,
+};
+
+export default [code, declarations];

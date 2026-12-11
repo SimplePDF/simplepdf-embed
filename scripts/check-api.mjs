@@ -1,8 +1,8 @@
 // Customer-facing API drift gate, shared by the workspace packages. For every public export
-// subpath (those with a `types` entry), api-extractor rolls the chunked .d.ts up into a stable,
-// reviewable etc/<entry>.api.md report; the committed report is diffed on every CI run. A change
-// to any customer-facing type fails CI; an intentional change is re-blessed with
-// UPDATE_API_SNAPSHOT=1.
+// subpath (those whose `import` condition has `types`; the `require` declarations carry the
+// same surface), api-extractor rolls the chunked .d.ts up into a stable, reviewable
+// etc/<entry>.api.md report; the committed report is diffed on every CI run. A change to any
+// customer-facing type fails CI; an intentional change is re-blessed with UPDATE_API_SNAPSHOT=1.
 //
 // One run per entry (not a single namespaced barrel): api-extractor does not support wrapping a
 // star-re-exporting module in a namespace, and a per-subpath report pinpoints what changed.
@@ -36,11 +36,11 @@ const MESSAGES = {
 }
 
 const entries = Object.entries(pkg.exports)
-  .filter(([, conditions]) => conditions.types !== undefined)
+  .filter(([, conditions]) => conditions.import?.types !== undefined)
   .map(([subpath, conditions]) => ({
     subpath,
-    name: basename(conditions.types).replace(/\.d\.ts$/, ''),
-    types: conditions.types,
+    name: basename(conditions.import.types).replace(/\.d\.ts$/, ''),
+    types: conditions.import.types,
   }))
   .sort((a, b) => a.name.localeCompare(b.name))
 
