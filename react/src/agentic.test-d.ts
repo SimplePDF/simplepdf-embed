@@ -3,9 +3,7 @@
 // (`*.test.{ts,tsx}` glob). Locks the Vercel-vs-TanStack shape convention and the
 // cross-package tool-name type.
 import { expectTypeOf } from 'vitest';
-import type { ReactNode } from 'react';
 import type { AnyClientTool } from '@tanstack/ai';
-import type { Locale, WebMCPOptions } from '@simplepdf/embed';
 import type { SimplePDFToolName as CoreToolName } from '@simplepdf/embed/tanstack-ai';
 import { useEmbedTools as useVercelTools, type EmbedTools } from './ai-sdk';
 import { useEmbedTools as useTanstackTools, type SimplePDFToolName as ReactToolName } from './tanstack-ai';
@@ -19,10 +17,10 @@ expectTypeOf<ReturnType<typeof useTanstackTools>>().toEqualTypeOf<AnyClientTool[
 // The re-exported tool-name type must not drift from the embed core's.
 expectTypeOf<ReactToolName>().toEqualTypeOf<CoreToolName>();
 
-// Under exactOptionalPropertyTypes, an optional prop still takes a value that may be undefined
-// (`locale={maybeLocale}`), so callers need no conditional spread.
-expectTypeOf<{
-  locale: Locale | undefined;
-  webMCP: WebMCPOptions | undefined;
-  children: ReactNode;
-}>().toExtend<EmbedPDFProps>();
+// Under exactOptionalPropertyTypes, every optional prop also takes `undefined`
+// (`locale={maybeLocale}` needs no conditional spread); a prop missing `| undefined` fails here.
+// `mode` stays exact: it tells the inline props from the modal ones.
+type OptionalKeysSetToUndefined<T, TExact extends PropertyKey> = {
+  [K in keyof T]-?: K extends TExact ? T[K] : {} extends Pick<T, K> ? undefined : T[K];
+};
+expectTypeOf<OptionalKeysSetToUndefined<EmbedPDFProps, 'mode'>>().toExtend<EmbedPDFProps>();
