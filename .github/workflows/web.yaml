@@ -36,7 +36,9 @@ jobs:
         with:
           node-version: "22"
 
+      # From the root: the type-resolution check needs the root's `typescript5`.
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Formatting
