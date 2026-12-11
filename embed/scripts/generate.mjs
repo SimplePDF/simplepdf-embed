@@ -424,11 +424,19 @@ schemaLines.push("import { z } from 'zod'")
 schemaLines.push('')
 
 // Variants sharing a literal-valued key parse as a discriminated union, so a rejected input
-// names the offending field instead of zod's bare union "Invalid input".
+// names the offending field instead of zod's bare union "Invalid input". zod throws on the
+// first parse when two variants share a value, so only a key with distinct values qualifies.
+const literalValuesOf = (node) => (node?.const !== undefined ? [node.const] : (node?.enum ?? null))
+
 const discriminatorOf = (variants) =>
-  Object.keys(variants[0].properties ?? {}).find((key) =>
-    variants.every((variant) => variant.properties?.[key]?.const !== undefined || Array.isArray(variant.properties?.[key]?.enum)),
-  ) ?? null
+  Object.keys(variants[0].properties ?? {}).find((key) => {
+    const values = variants.map((variant) => literalValuesOf(variant.properties?.[key]))
+    if (values.some((variantValues) => variantValues === null)) {
+      return false
+    }
+    const allValues = values.flat()
+    return new Set(allValues).size === allValues.length
+  }) ?? null
 
 const zodForInput = (schema) => {
   const discriminator = schema.anyOf ? discriminatorOf(schema.anyOf) : null

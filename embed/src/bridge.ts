@@ -265,6 +265,7 @@ export const attachEmbed = ({
       const failPending = (error: BridgeError): void => {
         clearTimeout(timeoutId)
         pending.delete(requestId)
+        logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: error.code })
         resolve({ success: false, error })
       }
 
