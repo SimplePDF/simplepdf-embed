@@ -9,6 +9,7 @@
     "jsx": "react",
     "declaration": true,
     "strict": true,
+    "exactOptionalPropertyTypes": true,
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "forceConsistentCasingInFileNames": true,

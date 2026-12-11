@@ -85,29 +85,29 @@ export type EmbedEvent = EditorEvent;
 type CommonEmbedPDFProps = {
   // Your companyIdentifier: the <companyIdentifier>.simplepdf.com subdomain from
   // your SimplePDF account (defaults to the free no-account 'react-editor').
-  companyIdentifier?: string;
-  baseDomain?: string;
+  companyIdentifier?: string | undefined;
+  baseDomain?: string | undefined;
   // The document to open, same typed shape as createEmbed: one of { url } |
   // { dataUrl } | { file }. A SimplePDF documents URL loads directly (prefill etc.).
-  document?: EmbedDocument;
+  document?: EmbedDocument | undefined;
   /** @deprecated Use `document={{ url: '…' }}` instead (still accepted). */
-  documentURL?: string;
-  context?: Record<string, unknown>;
-  locale?: Locale;
-  onEmbedEvent?: (event: EmbedEvent) => void | Promise<void>;
+  documentURL?: string | undefined;
+  context?: Record<string, unknown> | undefined;
+  locale?: Locale | undefined;
+  onEmbedEvent?: ((event: EmbedEvent) => void | Promise<void>) | undefined;
   // Optional: structured logging of the bridge lifecycle + errors.
-  logger?: BridgeLogger;
+  logger?: BridgeLogger | undefined;
   // Register the editor operations as WebMCP tools on YOUR page (same option as
   // createEmbed): `{ enabled: true }` for every operation, `exclude` to withhold some
   // by method name (e.g. `submit`). Off by default.
-  webMCP?: WebMCPOptions;
+  webMCP?: WebMCPOptions | undefined;
 };
 
 type InlineEmbedPDFProps = CommonEmbedPDFProps & {
   // Opt into inline: the editor renders directly in your layout.
   mode: 'inline';
-  className?: string;
-  style?: React.CSSProperties;
+  className?: string | undefined;
+  style?: React.CSSProperties | undefined;
 };
 
 type ModalEmbedPDFProps = CommonEmbedPDFProps & {
@@ -119,18 +119,8 @@ type ModalEmbedPDFProps = CommonEmbedPDFProps & {
 
 export type EmbedPDFProps = InlineEmbedPDFProps | ModalEmbedPDFProps;
 
-type SurfaceProps = {
-  companyIdentifier: string;
-  baseDomain?: string;
-  document?: EmbedDocument;
-  locale?: Locale;
-  context?: Record<string, unknown>;
-  logger?: BridgeLogger;
-  onEmbedEvent?: (event: EmbedEvent) => void | Promise<void>;
-  webMCP?: WebMCPOptions;
-  className?: string;
-  style?: React.CSSProperties;
-};
+type SurfaceProps = Omit<CommonEmbedPDFProps, 'companyIdentifier' | 'documentURL'> &
+  Pick<InlineEmbedPDFProps, 'className' | 'style'> & { companyIdentifier: string };
 
 // Renders a container div and mounts the editor iframe inside it via createEmbed.
 // Mount/unmount of this component drives create/dispose, so the modal gets the

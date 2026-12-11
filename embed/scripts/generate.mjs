@@ -140,12 +140,13 @@ const tsForEnum = (members) => {
   return members.map((m) => JSON.stringify(m)).join(' | ')
 }
 
-// `shape` is 'input' | 'output' | 'event'. OPERATION inputs and outputs take the SDK's
+// `shape` is 'input' | 'argument' | 'output' | 'event'. OPERATION shapes take the SDK's
 // camelCase keys (the bridge transforms them to snake on the wire); EVENT payloads are
 // forwarded to onEmbedEvent VERBATIM, so they keep the editor's snake_case to stay
-// compatible with the 1.x EmbedEvent contract. Only an input's optional members also accept
-// `undefined`, so a consumer under exactOptionalPropertyTypes can pass a zod-parsed value
-// (whose optional keys infer as `T | undefined`) straight through; outputs and events stay exact.
+// compatible with the 1.x EmbedEvent contract. An 'argument' is what a method accepts: its
+// optional members also accept `undefined`, so a consumer under exactOptionalPropertyTypes can
+// pass a zod-parsed value (whose optional keys infer as `T | undefined`) straight through,
+// while the exported 'input' stays exact and keeps `'key' in input` narrowing to `T`.
 const tsForNode = (node, shape) => {
   assertKnownKeywords(node)
   if (node.const !== undefined) {
@@ -194,7 +195,7 @@ const tsForObject = (node, shape) => {
     if (required.has(key)) {
       return `${name}: ${type}`
     }
-    return shape === 'input' ? `${name}?: ${type} | undefined` : `${name}?: ${type}`
+    return shape === 'argument' ? `${name}?: ${type} | undefined` : `${name}?: ${type}`
   })
   return `{ ${members.join('; ')} }`
 }
@@ -351,6 +352,7 @@ contractLines.push(constArray('EXTRACTION_MODES', extractionModes, 'ExtractionMo
 for (const op of contract.operations) {
   const stem = toPascal(op.request_type)
   contractLines.push(`export type ${stem}Input = ${tsForNode(op.input_schema, 'input')}`)
+  contractLines.push(`export type ${stem}Argument = ${tsForNode(op.input_schema, 'argument')}`)
   contractLines.push(`export type ${stem}Output = ${tsForNode(op.output_schema, 'output')}`)
 }
 contractLines.push('')
@@ -602,7 +604,7 @@ driftLines.push('type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : 
 driftLines.push('type AssertTrue<T extends true> = T')
 driftLines.push('')
 driftLines.push('// IframeActions method set must exactly equal the generated operation methods,')
-driftLines.push('// each zod schema must stay mutually assignable to its plain contract type, and')
+driftLines.push('// each zod schema must stay mutually assignable to the argument its method accepts, and')
 driftLines.push('// the hand-maintained EditorEvent union must exactly match the generated outbound events')
 driftLines.push("// (so React's onEmbedEvent forwarders, guarded against EditorEvent, can't miss or invent one).")
 driftLines.push('export type DriftGuards = [')
@@ -611,7 +613,7 @@ driftLines.push('  AssertTrue<Exact<Contract.MethodName, (typeof Contract.OPERAT
 driftLines.push("  AssertTrue<Exact<Contract.OutboundEventType, EditorEvent['type']>>,")
 for (const op of contract.operations) {
   const stem = toPascal(op.request_type)
-  driftLines.push(`  AssertTrue<Exact<Schemas.${stem}Input, Contract.${stem}Input>>,`)
+  driftLines.push(`  AssertTrue<Exact<Schemas.${stem}Input, Contract.${stem}Argument>>,`)
 }
 driftLines.push(']')
 driftLines.push('')

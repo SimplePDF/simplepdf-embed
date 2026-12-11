@@ -4,37 +4,37 @@
 // the single source of truth; nothing in this file restates a wire shape.
 
 import type {
-  BatchSetFieldValuesInput,
-  BuildPdfInput,
+  BatchSetFieldValuesArgument,
+  BuildPdfArgument,
   BuildPdfOutput,
-  CreateFieldInput,
+  CreateFieldArgument,
   CreateFieldOutput,
-  DeleteFieldsInput,
+  DeleteFieldsArgument,
   DeleteFieldsOutput,
-  DeletePagesInput,
+  DeletePagesArgument,
   DetectFieldsOutput,
   DocumentLoadedPayload,
   EditorErrorCode,
   EditorErrorDetailsByCode,
   EditorReadyPayload,
-  FocusFieldInput,
+  FocusFieldArgument,
   FocusFieldOutput,
-  GetAnnotatedPageInput,
+  GetAnnotatedPageArgument,
   GetAnnotatedPageOutput,
-  GetDocumentationInput,
-  GetDocumentationOutput,
-  GetDocumentContentInput,
+  GetDocumentContentArgument,
   GetDocumentContentOutput,
+  GetDocumentationArgument,
+  GetDocumentationOutput,
   GetFieldsOutput,
-  GoToInput,
-  LoadDocumentInput,
-  MovePageInput,
+  GoToArgument,
+  LoadDocumentArgument,
+  MovePageArgument,
   PageFocusedPayload,
-  RotatePageInput,
-  SelectToolInput,
-  SetFieldValueInput,
+  RotatePageArgument,
+  SelectToolArgument,
+  SetFieldValueArgument,
   SubmissionSentPayload,
-  SubmitInput,
+  SubmitArgument,
 } from './generated/contract'
 
 export type {
@@ -147,25 +147,25 @@ export type EditorEventMap = { [TEvent in EditorEvent as TEvent['type']]: TEvent
 // throws. Drift-guarded against the generated operation set in ./generated/drift.ts
 // (a new operation fails the build until added here).
 export type IframeActions = {
-  batchSetFieldValues: (input: BatchSetFieldValuesInput) => Promise<BridgeResult>
-  buildPdf: (input: BuildPdfInput) => Promise<BridgeResult<BuildPdfOutput>>
-  createField: (input: CreateFieldInput) => Promise<BridgeResult<CreateFieldOutput>>
-  deleteFields: (input?: DeleteFieldsInput) => Promise<BridgeResult<DeleteFieldsOutput>>
-  deletePages: (input: DeletePagesInput) => Promise<BridgeResult>
+  batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>
+  buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>
+  createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>
+  deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>
+  deletePages: (input: DeletePagesArgument) => Promise<BridgeResult>
   detectFields: () => Promise<BridgeResult<DetectFieldsOutput>>
   download: () => Promise<BridgeResult>
-  focusField: (input: FocusFieldInput) => Promise<BridgeResult<FocusFieldOutput>>
-  getAnnotatedPage: (input: GetAnnotatedPageInput) => Promise<BridgeResult<GetAnnotatedPageOutput>>
-  getDocumentation: (input?: GetDocumentationInput) => Promise<BridgeResult<GetDocumentationOutput>>
-  getDocumentContent: (input?: GetDocumentContentInput) => Promise<BridgeResult<GetDocumentContentOutput>>
+  focusField: (input: FocusFieldArgument) => Promise<BridgeResult<FocusFieldOutput>>
+  getAnnotatedPage: (input: GetAnnotatedPageArgument) => Promise<BridgeResult<GetAnnotatedPageOutput>>
+  getDocumentation: (input?: GetDocumentationArgument) => Promise<BridgeResult<GetDocumentationOutput>>
+  getDocumentContent: (input?: GetDocumentContentArgument) => Promise<BridgeResult<GetDocumentContentOutput>>
   getFields: () => Promise<BridgeResult<GetFieldsOutput>>
-  goTo: (input: GoToInput) => Promise<BridgeResult>
-  loadDocument: (input: LoadDocumentInput) => Promise<BridgeResult>
-  movePage: (input: MovePageInput) => Promise<BridgeResult>
-  rotatePage: (input: RotatePageInput) => Promise<BridgeResult>
-  selectTool: (input: SelectToolInput) => Promise<BridgeResult>
-  setFieldValue: (input: SetFieldValueInput) => Promise<BridgeResult>
-  submit: (input: SubmitInput) => Promise<BridgeResult>
+  goTo: (input: GoToArgument) => Promise<BridgeResult>
+  loadDocument: (input: LoadDocumentArgument) => Promise<BridgeResult>
+  movePage: (input: MovePageArgument) => Promise<BridgeResult>
+  rotatePage: (input: RotatePageArgument) => Promise<BridgeResult>
+  selectTool: (input: SelectToolArgument) => Promise<BridgeResult>
+  setFieldValue: (input: SetFieldValueArgument) => Promise<BridgeResult>
+  submit: (input: SubmitArgument) => Promise<BridgeResult>
 }
 
 // `embed.events` — granular, EventEmitter-style subscription to the editor's outbound

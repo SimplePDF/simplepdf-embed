@@ -76,10 +76,10 @@ export type BuildPdfInput = {
     code: string;
     fonts?: Array<{
         family: string;
-        weight?: number | undefined;
-        style?: "normal" | "italic" | undefined;
-    }> | undefined;
-    name?: string | undefined;
+        weight?: number;
+        style?: "normal" | "italic";
+    }>;
+    name?: string;
     assets?: Array<{
         path: string;
         dataUrl: string;
@@ -89,9 +89,9 @@ export type BuildPdfInput = {
             code: string;
             width: number;
             height: number;
-            textures?: string[] | undefined;
+            textures?: string[];
         };
-    }> | undefined;
+    }>;
 } | {
     action: "status";
     jobId: string;
@@ -163,19 +163,19 @@ export const createEmbed: (args: CreateEmbedArgs) => Embed;
 export type CreateEmbedArgs = {
     target: string | HTMLElement;
     companyIdentifier: string;
-    baseDomain?: string;
-    document?: EmbedDocument;
-    locale?: Locale;
-    context?: Record<string, unknown>;
+    baseDomain?: string | undefined;
+    document?: EmbedDocument | undefined;
+    locale?: Locale | undefined;
+    context?: Record<string, unknown> | undefined;
     iframeAttrs?: {
-        title?: string;
-        allow?: string;
-        sandbox?: string;
-        className?: string;
-        style?: Partial<CSSStyleDeclaration>;
+        title?: string | undefined;
+        allow?: string | undefined;
+        sandbox?: string | undefined;
+        className?: string | undefined;
+        style?: Partial<CSSStyleDeclaration> | undefined;
     };
-    logger?: BridgeLogger;
-    webMCP?: WebMCPOptions;
+    logger?: BridgeLogger | undefined;
+    webMCP?: WebMCPOptions | undefined;
 };
 
 // @public (undocumented)
@@ -186,7 +186,7 @@ export type CreateFieldInput = {
     width: number;
     height: number;
     page: number;
-    value?: string | undefined;
+    value?: string;
 };
 
 // @public (undocumented)
@@ -196,8 +196,8 @@ export type CreateFieldOutput = {
 
 // @public (undocumented)
 export type DeleteFieldsInput = {
-    fieldIds?: string[] | undefined;
-    page?: number | undefined;
+    fieldIds?: string[];
+    page?: number;
 };
 
 // @public (undocumented)
@@ -271,16 +271,16 @@ export class EmbedConfigError extends Error {
 // @public (undocumented)
 export type EmbedDocument = {
     url: string;
-    name?: string;
-    page?: number;
+    name?: string | undefined;
+    page?: number | undefined;
 } | {
     dataUrl: string;
-    name?: string;
-    page?: number;
+    name?: string | undefined;
+    page?: number | undefined;
 } | {
     file: File | Blob;
-    name?: string;
-    page?: number;
+    name?: string | undefined;
+    page?: number | undefined;
 };
 
 // @public (undocumented)
@@ -335,10 +335,10 @@ export type GetAnnotatedPageOutput = {
 
 // @public (undocumented)
 export type GetDocumentationInput = {
-    topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" | undefined;
+    topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection";
 } | {
     topic: "build_pdf.fonts";
-    query?: string | undefined;
+    query?: string;
 };
 
 // @public (undocumented)
@@ -355,7 +355,7 @@ export type GetDocumentationOutput = {
 
 // @public (undocumented)
 export type GetDocumentContentInput = {
-    extractionMode?: ExtractionMode | undefined;
+    extractionMode?: ExtractionMode;
 };
 
 // @public (undocumented)
@@ -386,32 +386,32 @@ export type GoToInput = {
 
 // @public (undocumented)
 export type IframeActions = {
-    batchSetFieldValues: (input: BatchSetFieldValuesInput) => Promise<BridgeResult>;
-    buildPdf: (input: BuildPdfInput) => Promise<BridgeResult<BuildPdfOutput>>;
-    createField: (input: CreateFieldInput) => Promise<BridgeResult<CreateFieldOutput>>;
-    deleteFields: (input?: DeleteFieldsInput) => Promise<BridgeResult<DeleteFieldsOutput>>;
-    deletePages: (input: DeletePagesInput) => Promise<BridgeResult>;
+    batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>;
+    buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>;
+    createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>;
+    deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>;
+    deletePages: (input: DeletePagesArgument) => Promise<BridgeResult>;
     detectFields: () => Promise<BridgeResult<DetectFieldsOutput>>;
     download: () => Promise<BridgeResult>;
-    focusField: (input: FocusFieldInput) => Promise<BridgeResult<FocusFieldOutput>>;
-    getAnnotatedPage: (input: GetAnnotatedPageInput) => Promise<BridgeResult<GetAnnotatedPageOutput>>;
-    getDocumentation: (input?: GetDocumentationInput) => Promise<BridgeResult<GetDocumentationOutput>>;
-    getDocumentContent: (input?: GetDocumentContentInput) => Promise<BridgeResult<GetDocumentContentOutput>>;
+    focusField: (input: FocusFieldArgument) => Promise<BridgeResult<FocusFieldOutput>>;
+    getAnnotatedPage: (input: GetAnnotatedPageArgument) => Promise<BridgeResult<GetAnnotatedPageOutput>>;
+    getDocumentation: (input?: GetDocumentationArgument) => Promise<BridgeResult<GetDocumentationOutput>>;
+    getDocumentContent: (input?: GetDocumentContentArgument) => Promise<BridgeResult<GetDocumentContentOutput>>;
     getFields: () => Promise<BridgeResult<GetFieldsOutput>>;
-    goTo: (input: GoToInput) => Promise<BridgeResult>;
-    loadDocument: (input: LoadDocumentInput) => Promise<BridgeResult>;
-    movePage: (input: MovePageInput) => Promise<BridgeResult>;
-    rotatePage: (input: RotatePageInput) => Promise<BridgeResult>;
-    selectTool: (input: SelectToolInput) => Promise<BridgeResult>;
-    setFieldValue: (input: SetFieldValueInput) => Promise<BridgeResult>;
-    submit: (input: SubmitInput) => Promise<BridgeResult>;
+    goTo: (input: GoToArgument) => Promise<BridgeResult>;
+    loadDocument: (input: LoadDocumentArgument) => Promise<BridgeResult>;
+    movePage: (input: MovePageArgument) => Promise<BridgeResult>;
+    rotatePage: (input: RotatePageArgument) => Promise<BridgeResult>;
+    selectTool: (input: SelectToolArgument) => Promise<BridgeResult>;
+    setFieldValue: (input: SetFieldValueArgument) => Promise<BridgeResult>;
+    submit: (input: SubmitArgument) => Promise<BridgeResult>;
 };
 
 // @public (undocumented)
 export type LoadDocumentInput = {
     dataUrl: string;
-    name?: string | undefined;
-    page?: number | undefined;
+    name?: string;
+    page?: number;
 };
 
 // Warning: (ae-forgotten-export) The symbol "LOCALES" needs to be exported by the entry point index.d.ts
@@ -475,7 +475,7 @@ export type SelectToolInput = {
 
 // @public (undocumented)
 export type SetFieldValueInput = {
-    animate?: boolean | undefined;
+    animate?: boolean;
     fieldId: string;
     value: string | null;
 };
@@ -499,8 +499,27 @@ export type WebMCPOptions = {
     enabled: false;
 } | {
     enabled: true;
-    exclude?: readonly MethodName[];
+    exclude?: readonly MethodName[] | undefined;
 };
+
+// Warnings were encountered during analysis:
+//
+// dist/types-Dvf77kqO.d.ts:47:5 - (ae-forgotten-export) The symbol "BatchSetFieldValuesArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:48:5 - (ae-forgotten-export) The symbol "BuildPdfArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:49:5 - (ae-forgotten-export) The symbol "CreateFieldArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:50:5 - (ae-forgotten-export) The symbol "DeleteFieldsArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:51:5 - (ae-forgotten-export) The symbol "DeletePagesArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:54:5 - (ae-forgotten-export) The symbol "FocusFieldArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:55:5 - (ae-forgotten-export) The symbol "GetAnnotatedPageArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:56:5 - (ae-forgotten-export) The symbol "GetDocumentationArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:57:5 - (ae-forgotten-export) The symbol "GetDocumentContentArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:59:5 - (ae-forgotten-export) The symbol "GoToArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:60:5 - (ae-forgotten-export) The symbol "LoadDocumentArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:61:5 - (ae-forgotten-export) The symbol "MovePageArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:62:5 - (ae-forgotten-export) The symbol "RotatePageArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:63:5 - (ae-forgotten-export) The symbol "SelectToolArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:64:5 - (ae-forgotten-export) The symbol "SetFieldValueArgument" needs to be exported by the entry point index.d.ts
+// dist/types-Dvf77kqO.d.ts:65:5 - (ae-forgotten-export) The symbol "SubmitArgument" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
