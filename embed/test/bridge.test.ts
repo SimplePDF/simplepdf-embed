@@ -220,7 +220,7 @@ describe(attachEmbed.name, () => {
     const input: BuildPdfInput & { job_id: string } = { action: 'cancel', jobId: 'job', job_id: 'other' }
     await expect(harness.embed.actions.buildPdf(input)).resolves.toEqual({
       success: false,
-      error: { code: 'bad_request:invalid_value', message: "'BUILD_PDF' takes camelCase keys" },
+      error: { code: 'bad_request:invalid_value', message: "'BUILD_PDF' takes camelCase keys (received 'job_id')" },
     })
     expect(harness.posted.length).toBe(postedBefore)
   })

@@ -1,10 +1,9 @@
-import { fromWireData, hasSnakeCaseKey, toWireData } from './case-transform'
+import { findSnakeCaseKey, fromWireData, toWireData } from './case-transform'
 import { STRICT_INPUT_REQUEST_TYPES } from './generated/bridge-vocabulary'
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
 import { isBridgeResultLike } from './result'
 import type { OutboundEventType, WireType } from './generated/contract'
 import type {
-  BridgeError,
   BridgeResult,
   BridgeState,
   EditorEventMap,
@@ -108,6 +107,52 @@ const asPageFocused = (data: Record<string, unknown> | undefined): PageFocusedPa
     return { previous_page: previousPage, current_page: currentPage, total_pages: totalPages }
   }
   return null
+}
+
+// Serializing (circular / BigInt input) can throw; convert that into a Result. Strict
+// inputs reach the editor key-for-key, so its strict validation rejects undeclared keys;
+// SDK callers write them in camelCase, so a snake_case key (which conversion would collapse
+// onto its camelCase twin) is rejected here.
+const serializeRequest = (params: {
+  wireType: WireType
+  requestId: string
+  data: unknown
+  payloadShape: PayloadShape
+}): BridgeResult<string> => {
+  const { wireType, requestId, data, payloadShape } = params
+  const strictInput = STRICT_INPUT_REQUEST_TYPES.some((type) => type === wireType)
+  try {
+    const wireDataResult = ((): BridgeResult<unknown> => {
+      switch (payloadShape) {
+        case 'sdk': {
+          const snakeCaseKey = strictInput ? findSnakeCaseKey(data) : null
+          return snakeCaseKey === null
+            ? { success: true, data: toWireData(data) }
+            : {
+                success: false,
+                error: { code: 'bad_request:invalid_value', message: `'${wireType}' takes camelCase keys (received '${snakeCaseKey}')` },
+              }
+        }
+        case 'wire':
+          return { success: true, data: strictInput ? data : toWireData(data) }
+        default:
+          payloadShape satisfies never
+          return { success: true, data }
+      }
+    })()
+    if (!wireDataResult.success) {
+      return wireDataResult
+    }
+    return { success: true, data: JSON.stringify({ type: wireType, request_id: requestId, data: wireDataResult.data }) }
+  } catch (error) {
+    return {
+      success: false,
+      error: {
+        code: 'unexpected:unknown',
+        message: `Failed to post '${wireType}': ${error instanceof Error ? error.message : String(error)}`,
+      },
+    }
+  }
 }
 
 export const attachEmbed = ({
@@ -235,8 +280,13 @@ export const attachEmbed = ({
         return
       }
 
-      const strictInput = STRICT_INPUT_REQUEST_TYPES.some((type) => type === wireType)
       const requestId = generateRequestId()
+      const outbound = serializeRequest({ wireType, requestId, data, payloadShape })
+      if (!outbound.success) {
+        logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: outbound.error.code })
+        resolve(outbound)
+        return
+      }
       const startedAtMs = Date.now()
       // Log identifiers + timing only — never the payload body (it can carry the
       // document data URL, field values, signatures, or other PII).
@@ -262,41 +312,21 @@ export const attachEmbed = ({
         timeoutId,
       })
 
-      const failPending = (error: BridgeError): void => {
+      // Posting to a dead contentWindow can throw; convert that into a Result rather
+      // than rejecting the promise.
+      try {
+        iframe.contentWindow.postMessage(outbound.data, editorOrigin)
+        logger.debug('iframe.request_posted', { request_id: requestId, type: wireType, char_count: outbound.data.length })
+      } catch (error) {
         clearTimeout(timeoutId)
         pending.delete(requestId)
-        logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: error.code })
-        resolve({ success: false, error })
-      }
-
-      // Serializing (circular / BigInt input) or posting (dead contentWindow) can
-      // throw; convert that into a Result rather than rejecting the promise.
-      try {
-        const wireData = ((): BridgeResult<unknown> => {
-          switch (payloadShape) {
-            case 'sdk':
-              return strictInput && hasSnakeCaseKey(data)
-                ? { success: false, error: { code: 'bad_request:invalid_value', message: `'${wireType}' takes camelCase keys` } }
-                : { success: true, data: toWireData(data) }
-            case 'wire':
-              // Strict inputs reach the editor key-for-key, so its validation sees every unknown key.
-              return { success: true, data: strictInput ? data : toWireData(data) }
-            default:
-              payloadShape satisfies never
-              return { success: true, data }
-          }
-        })()
-        if (!wireData.success) {
-          failPending(wireData.error)
-          return
-        }
-        const outbound = JSON.stringify({ type: wireType, request_id: requestId, data: wireData.data })
-        iframe.contentWindow.postMessage(outbound, editorOrigin)
-        logger.debug('iframe.request_posted', { request_id: requestId, type: wireType, char_count: outbound.length })
-      } catch (error) {
-        failPending({
-          code: 'unexpected:unknown',
-          message: `Failed to post '${wireType}': ${error instanceof Error ? error.message : String(error)}`,
+        logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: 'unexpected:unknown' })
+        resolve({
+          success: false,
+          error: {
+            code: 'unexpected:unknown',
+            message: `Failed to post '${wireType}': ${error instanceof Error ? error.message : String(error)}`,
+          },
         })
       }
     })
