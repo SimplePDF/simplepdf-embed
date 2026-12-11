@@ -36,10 +36,11 @@ Easily add [SimplePDF](https://simplepdf.com) to your React app, by using the `E
 npm install @simplepdf/react-embed-pdf
 ```
 
-The package root (`<EmbedPDF>`, `useEmbed`) has no `zod` dependency. Only the agentic tools, the opt-in [`@simplepdf/react-embed-pdf/ai-sdk`](#agentic--useembedtools-vercel-ai-sdk) subpath, need `zod` (a peer). Install it alongside if you use them (npm 7+ adds it automatically; pnpm / Yarn PnP users must add it explicitly):
+The package root (`<EmbedPDF>`, `useEmbed`) has no `zod` dependency. Only the agentic tools, the opt-in [`@simplepdf/react-embed-pdf/ai-sdk`](#agentic--useembedtools-vercel-ai-sdk) and `@simplepdf/react-embed-pdf/tanstack-ai` subpaths, need `zod` 4.6.7 or later (an optional peer), and the TanStack subpath also `@tanstack/ai` 1.13.1 or later. Install them alongside if you use those subpaths:
 
 ```sh
 npm install zod
+npm install @tanstack/ai # TanStack subpath only
 ```
 
 ## Related documentation

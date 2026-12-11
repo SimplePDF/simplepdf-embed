@@ -4,9 +4,9 @@
 //
 // KEYS ONLY: string / number / boolean values pass through untouched, so a field
 // value that happens to contain underscores is never mangled. Payload keys are the
-// contract's (SDK callers) or an agent's (legacy WebMCP calls also normalize keys);
+// contract's (SDK callers) or an agent's (non-strict operations' WebMCP input is key-normalized);
 // `__proto__` is dropped below (strict operations' WebMCP input skips this transform and
-// the editor's strict parse discards it) and the editor validates every payload, so a
+// the editor's strict parse rejects unknown keys) and the editor validates every payload, so a
 // data-controlled key can neither pollute a prototype nor reach an operation unchecked.
 // The editor `context` is baked into the iframe URL at mount and never travels as an op payload.
 const camelToSnakeKey = (key: string): string => key.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`)
@@ -54,7 +54,13 @@ export const toWireData = (input: unknown): unknown => transformKeysDeep(input, 
 export const findSnakeCaseKey = (value: unknown): string | null => {
   if (Array.isArray(value)) {
     const items: unknown[] = value
-    return items.map(findSnakeCaseKey).find((key) => key !== null) ?? null
+    for (const item of items) {
+      const snakeCaseKey = findSnakeCaseKey(item)
+      if (snakeCaseKey !== null) {
+        return snakeCaseKey
+      }
+    }
+    return null
   }
   if (!isPlainObject(value)) {
     return null

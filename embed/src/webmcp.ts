@@ -99,7 +99,6 @@ const toCallToolResult = (wireType: WireType, result: BridgeResult<unknown>): Ca
       return toBuildPdfToolResult(result)
     case 'GET_ANNOTATED_PAGE':
       return toAnnotatedPageToolResult(result)
-    case 'GET_DOCUMENTATION':
     case 'BATCH_SET_FIELD_VALUES':
     case 'CREATE_FIELD':
     case 'DELETE_FIELDS':
@@ -107,6 +106,7 @@ const toCallToolResult = (wireType: WireType, result: BridgeResult<unknown>): Ca
     case 'DETECT_FIELDS':
     case 'DOWNLOAD':
     case 'FOCUS_FIELD':
+    case 'GET_DOCUMENTATION':
     case 'GET_DOCUMENT_CONTENT':
     case 'GET_FIELDS':
     case 'GO_TO':

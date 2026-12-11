@@ -486,15 +486,20 @@ const isStrictInput = (schema) => (schema.anyOf ?? [schema]).every((variant) => 
 const strictInputRequestTypes = contract.operations
   .filter((op) => isStrictInput(op.input_schema))
   .map((op) => op.request_type)
+const codeWithoutPrefix = editorErrorCodes.find((code) => !code.includes(':'))
+if (codeWithoutPrefix !== undefined) {
+  throw new Error(`Editor error code '${codeWithoutPrefix}' has no '<category>:' prefix`)
+}
 const editorErrorPrefixes = [...new Set(editorErrorCodes.map((code) => code.slice(0, code.indexOf(':') + 1)))]
+const toConstArray = (values) => `[${values.map((value) => JSON.stringify(value)).join(', ')}] as const`
 writeFileSync(
   join(GENERATED_DIR, 'bridge-vocabulary.ts'),
   renderFile([
     '// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.',
     '// Kept separate from the full manifest to preserve the root entry bundle boundary.',
-    `export const METHOD_NAMES = [${methodNames.map((name) => JSON.stringify(name)).join(', ')}] as const`,
-    `export const STRICT_INPUT_REQUEST_TYPES = ${JSON.stringify(strictInputRequestTypes)} as const`,
-    `export const EDITOR_ERROR_PREFIXES = ${JSON.stringify(editorErrorPrefixes)} as const\n`,
+    `export const METHOD_NAMES = ${toConstArray(methodNames)}`,
+    `export const STRICT_INPUT_REQUEST_TYPES = ${toConstArray(strictInputRequestTypes)}`,
+    `export const EDITOR_ERROR_PREFIXES = ${toConstArray(editorErrorPrefixes)}`,
   ]),
 )
 
