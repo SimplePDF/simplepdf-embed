@@ -186,9 +186,12 @@ const tsForObject = (node, camelKeys) => {
   if (keys.length === 0) {
     return 'Record<string, never>'
   }
+  // An optional member also accepts `undefined`, so a consumer under exactOptionalPropertyTypes
+  // can pass a zod-parsed value (whose optional keys infer as `T | undefined`) straight through.
   const members = keys.map((key) => {
-    const optional = required.has(key) ? '' : '?'
-    return `${camelKeys ? toCamel(key) : key}${optional}: ${tsForNode(properties[key], camelKeys)}`
+    const name = camelKeys ? toCamel(key) : key
+    const type = tsForNode(properties[key], camelKeys)
+    return required.has(key) ? `${name}: ${type}` : `${name}?: ${type} | undefined`
   })
   return `{ ${members.join('; ')} }`
 }

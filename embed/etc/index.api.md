@@ -76,10 +76,10 @@ export type BuildPdfInput = {
     code: string;
     fonts?: Array<{
         family: string;
-        weight?: number;
-        style?: "normal" | "italic";
-    }>;
-    name?: string;
+        weight?: number | undefined;
+        style?: "normal" | "italic" | undefined;
+    }> | undefined;
+    name?: string | undefined;
     assets?: Array<{
         path: string;
         dataUrl: string;
@@ -89,9 +89,9 @@ export type BuildPdfInput = {
             code: string;
             width: number;
             height: number;
-            textures?: string[];
+            textures?: string[] | undefined;
         };
-    }>;
+    }> | undefined;
 } | {
     action: "status";
     jobId: string;
@@ -112,9 +112,9 @@ export type BuildPdfOutput = {
         severity: "warning";
         code: "typst" | "shader" | "unsupported_dependency";
         message: string;
-        file?: string;
-        line?: number;
-        column?: number;
+        file?: string | undefined;
+        line?: number | undefined;
+        column?: number | undefined;
     }>;
     preview: {
         success: true;
@@ -143,9 +143,9 @@ export type BuildPdfOutput = {
             severity: "error" | "warning";
             code: "typst" | "shader" | "unsupported_dependency";
             message: string;
-            file?: string;
-            line?: number;
-            column?: number;
+            file?: string | undefined;
+            line?: number | undefined;
+            column?: number | undefined;
         }>;
     };
 } | {
@@ -186,7 +186,7 @@ export type CreateFieldInput = {
     width: number;
     height: number;
     page: number;
-    value?: string;
+    value?: string | undefined;
 };
 
 // @public (undocumented)
@@ -196,8 +196,8 @@ export type CreateFieldOutput = {
 
 // @public (undocumented)
 export type DeleteFieldsInput = {
-    fieldIds?: string[];
-    page?: number;
+    fieldIds?: string[] | undefined;
+    page?: number | undefined;
 };
 
 // @public (undocumented)
@@ -335,10 +335,10 @@ export type GetAnnotatedPageOutput = {
 
 // @public (undocumented)
 export type GetDocumentationInput = {
-    topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection";
+    topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" | undefined;
 } | {
     topic: "build_pdf.fonts";
-    query?: string;
+    query?: string | undefined;
 };
 
 // @public (undocumented)
@@ -355,7 +355,7 @@ export type GetDocumentationOutput = {
 
 // @public (undocumented)
 export type GetDocumentContentInput = {
-    extractionMode?: ExtractionMode;
+    extractionMode?: ExtractionMode | undefined;
 };
 
 // @public (undocumented)
@@ -410,8 +410,8 @@ export type IframeActions = {
 // @public (undocumented)
 export type LoadDocumentInput = {
     dataUrl: string;
-    name?: string;
-    page?: number;
+    name?: string | undefined;
+    page?: number | undefined;
 };
 
 // Warning: (ae-forgotten-export) The symbol "LOCALES" needs to be exported by the entry point index.d.ts
@@ -475,7 +475,7 @@ export type SelectToolInput = {
 
 // @public (undocumented)
 export type SetFieldValueInput = {
-    animate?: boolean;
+    animate?: boolean | undefined;
     fieldId: string;
     value: string | null;
 };
