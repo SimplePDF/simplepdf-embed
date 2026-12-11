@@ -8,8 +8,9 @@ import { createSimplePDFTools, simplePDFToolDefinitions, type SimplePDFToolName 
 import type { z } from 'zod'
 import { SIMPLEPDF_TOOLS } from './tools'
 import type { DeleteFieldsInput as DeleteFieldsInputSchema } from './generated/schemas'
-import type { createEmbed } from './mount'
-import type { DeleteFieldsInput, IframeActions, Locale } from './types'
+import type { createEmbed, EmbedDocument } from './mount'
+import type { DeleteFieldsInput, IframeActions } from './types'
+import type { WebMCPOptions } from './webmcp-shared'
 
 // `loadDocument` is not part of the agentic tool set (it is excluded from TOOL_DEFINITIONS).
 expectTypeOf<SimplePDFToolName>().not.toEqualTypeOf<SimplePDFToolName | 'loadDocument'>()
@@ -31,11 +32,13 @@ expectTypeOf<Extract<AdvertisedBuildInput, { action: 'build' }>['code']>().toEqu
 // infer as `T | undefined`.
 expectTypeOf<Required<DeleteFieldsInput>['page']>().toEqualTypeOf<number>()
 expectTypeOf<z.infer<typeof DeleteFieldsInputSchema>>().toExtend<Parameters<IframeActions['deleteFields']>[0]>()
-// The same holds for createEmbed's options: a value that may be undefined passes as is.
-expectTypeOf<{
-  target: string
-  companyIdentifier: string
-  document: { url: string; page: number | undefined }
-  locale: Locale | undefined
-  webMCP: { enabled: true; exclude: undefined } | undefined
-}>().toExtend<Parameters<typeof createEmbed>[0]>()
+// Every optional option takes `undefined` as well (a member missing `| undefined` fails here):
+// each optional key set to `undefined` must still be a valid value.
+type OptionalKeysSetToUndefined<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? undefined : T[K] }
+type CreateEmbedOptions = Parameters<typeof createEmbed>[0]
+expectTypeOf<OptionalKeysSetToUndefined<CreateEmbedOptions>>().toExtend<CreateEmbedOptions>()
+expectTypeOf<OptionalKeysSetToUndefined<NonNullable<CreateEmbedOptions['iframeAttrs']>>>().toExtend<
+  NonNullable<CreateEmbedOptions['iframeAttrs']>
+>()
+expectTypeOf<OptionalKeysSetToUndefined<EmbedDocument>>().toExtend<EmbedDocument>()
+expectTypeOf<OptionalKeysSetToUndefined<WebMCPOptions>>().toExtend<WebMCPOptions>()

@@ -5,6 +5,14 @@
 ```ts
 
 // @public (undocumented)
+export type BatchSetFieldValuesArgument = {
+    updates: Array<{
+        fieldId: string;
+        value: string | null;
+    }>;
+};
+
+// @public (undocumented)
 export type BatchSetFieldValuesInput = {
     updates: Array<{
         fieldId: string;
@@ -69,6 +77,36 @@ export class BridgeUnwrapError extends Error {
     // (undocumented)
     readonly error: BridgeError;
 }
+
+// @public (undocumented)
+export type BuildPdfArgument = {
+    action: "build";
+    code: string;
+    fonts?: Array<{
+        family: string;
+        weight?: number | undefined;
+        style?: "normal" | "italic" | undefined;
+    }> | undefined;
+    name?: string | undefined;
+    assets?: Array<{
+        path: string;
+        dataUrl: string;
+    } | {
+        path: string;
+        shader: {
+            code: string;
+            width: number;
+            height: number;
+            textures?: string[] | undefined;
+        };
+    }> | undefined;
+} | {
+    action: "status";
+    jobId: string;
+} | {
+    action: "cancel";
+    jobId: string;
+};
 
 // @public (undocumented)
 export type BuildPdfInput = {
@@ -173,9 +211,20 @@ export type CreateEmbedArgs = {
         sandbox?: string | undefined;
         className?: string | undefined;
         style?: Partial<CSSStyleDeclaration> | undefined;
-    };
+    } | undefined;
     logger?: BridgeLogger | undefined;
     webMCP?: WebMCPOptions | undefined;
+};
+
+// @public (undocumented)
+export type CreateFieldArgument = {
+    type: OverlayToolType;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    page: number;
+    value?: string | undefined;
 };
 
 // @public (undocumented)
@@ -195,6 +244,12 @@ export type CreateFieldOutput = {
 };
 
 // @public (undocumented)
+export type DeleteFieldsArgument = {
+    fieldIds?: string[] | undefined;
+    page?: number | undefined;
+};
+
+// @public (undocumented)
 export type DeleteFieldsInput = {
     fieldIds?: string[];
     page?: number;
@@ -203,6 +258,11 @@ export type DeleteFieldsInput = {
 // @public (undocumented)
 export type DeleteFieldsOutput = {
     deletedCount: number;
+};
+
+// @public (undocumented)
+export type DeletePagesArgument = {
+    pages: number[];
 };
 
 // @public (undocumented)
@@ -307,6 +367,11 @@ export type FieldRecord = GetFieldsOutput['fields'][number];
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 // @public (undocumented)
+export type FocusFieldArgument = {
+    fieldId: string;
+};
+
+// @public (undocumented)
 export type FocusFieldInput = {
     fieldId: string;
 };
@@ -317,6 +382,11 @@ export type FocusFieldOutput = {
         type: "user_action_expected";
         message: string;
     };
+};
+
+// @public (undocumented)
+export type GetAnnotatedPageArgument = {
+    page: number;
 };
 
 // @public (undocumented)
@@ -331,6 +401,14 @@ export type GetAnnotatedPageOutput = {
     imageWidth: number;
     imageHeight: number;
     badges: Record<string, string>;
+};
+
+// @public (undocumented)
+export type GetDocumentationArgument = {
+    topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" | undefined;
+} | {
+    topic: "build_pdf.fonts";
+    query?: string | undefined;
 };
 
 // @public (undocumented)
@@ -351,6 +429,11 @@ export type GetDocumentationOutput = {
 } | {
     kind: "topic";
     markdown: string;
+};
+
+// @public (undocumented)
+export type GetDocumentContentArgument = {
+    extractionMode?: ExtractionMode | undefined;
 };
 
 // @public (undocumented)
@@ -377,6 +460,11 @@ export type GetFieldsOutput = {
         value: string | null;
         options: string[] | null;
     }>;
+};
+
+// @public (undocumented)
+export type GoToArgument = {
+    page: number;
 };
 
 // @public (undocumented)
@@ -408,6 +496,13 @@ export type IframeActions = {
 };
 
 // @public (undocumented)
+export type LoadDocumentArgument = {
+    dataUrl: string;
+    name?: string | undefined;
+    page?: number | undefined;
+};
+
+// @public (undocumented)
 export type LoadDocumentInput = {
     dataUrl: string;
     name?: string;
@@ -430,6 +525,12 @@ export type MethodName = (typeof METHOD_NAMES)[number];
 // @public (undocumented)
 export type MissingRequiredFieldsDetails = {
     unfilledRequiredFieldsCount: number;
+};
+
+// @public (undocumented)
+export type MovePageArgument = {
+    fromPage: number;
+    toPage: number;
 };
 
 // @public (undocumented)
@@ -464,13 +565,30 @@ export type PageFocusedPayload = {
 };
 
 // @public (undocumented)
+export type RotatePageArgument = {
+    page: number;
+};
+
+// @public (undocumented)
 export type RotatePageInput = {
     page: number;
 };
 
 // @public (undocumented)
+export type SelectToolArgument = {
+    tool: OverlayToolType | null;
+};
+
+// @public (undocumented)
 export type SelectToolInput = {
     tool: OverlayToolType | null;
+};
+
+// @public (undocumented)
+export type SetFieldValueArgument = {
+    animate?: boolean | undefined;
+    fieldId: string;
+    value: string | null;
 };
 
 // @public (undocumented)
@@ -484,6 +602,11 @@ export type SetFieldValueInput = {
 export type SubmissionSentPayload = {
     document_id: string;
     submission_id: string;
+};
+
+// @public (undocumented)
+export type SubmitArgument = {
+    downloadCopy: boolean;
 };
 
 // @public (undocumented)
@@ -501,25 +624,6 @@ export type WebMCPOptions = {
     enabled: true;
     exclude?: readonly MethodName[] | undefined;
 };
-
-// Warnings were encountered during analysis:
-//
-// dist/types-Dvf77kqO.d.ts:47:5 - (ae-forgotten-export) The symbol "BatchSetFieldValuesArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:48:5 - (ae-forgotten-export) The symbol "BuildPdfArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:49:5 - (ae-forgotten-export) The symbol "CreateFieldArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:50:5 - (ae-forgotten-export) The symbol "DeleteFieldsArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:51:5 - (ae-forgotten-export) The symbol "DeletePagesArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:54:5 - (ae-forgotten-export) The symbol "FocusFieldArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:55:5 - (ae-forgotten-export) The symbol "GetAnnotatedPageArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:56:5 - (ae-forgotten-export) The symbol "GetDocumentationArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:57:5 - (ae-forgotten-export) The symbol "GetDocumentContentArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:59:5 - (ae-forgotten-export) The symbol "GoToArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:60:5 - (ae-forgotten-export) The symbol "LoadDocumentArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:61:5 - (ae-forgotten-export) The symbol "MovePageArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:62:5 - (ae-forgotten-export) The symbol "RotatePageArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:63:5 - (ae-forgotten-export) The symbol "SelectToolArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:64:5 - (ae-forgotten-export) The symbol "SetFieldValueArgument" needs to be exported by the entry point index.d.ts
-// dist/types-Dvf77kqO.d.ts:65:5 - (ae-forgotten-export) The symbol "SubmitArgument" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

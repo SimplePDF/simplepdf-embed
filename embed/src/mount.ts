@@ -86,7 +86,7 @@ export type CreateEmbedArgs = {
     sandbox?: string | undefined
     className?: string | undefined
     style?: Partial<CSSStyleDeclaration> | undefined
-  }
+  } | undefined
   logger?: BridgeLogger | undefined
   // Expose the editor operations as WebMCP tools on YOUR page (`document.modelContext`),
   // where an in-browser agent discovers them; tools inside the editor iframe are not.
