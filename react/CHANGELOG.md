@@ -1,5 +1,31 @@
 # @simplepdf/react-embed-pdf
 
+## 1.15.0
+
+### Minor Changes
+
+- a238949: **Build and revise PDFs directly in the browser editor.**
+  - Use typed JavaScript and React methods for PDF building and task documentation.
+  - View the first-page preview with the build result and inspect other open-document pages by page number. WebMCP returns each preview as a native image.
+  - With WebMCP turned on (on by default only in the script tag), browser agents get two more tools: `simplepdf_embed_build_pdf` and `simplepdf_embed_get_documentation`.
+  - Errors can now carry three new categories, `conflict:`, `not_found:` and `resource:`, and submitting a recipient link that was already used returns `forbidden:recipient_link_used`. Code that switches on error codes should handle these.
+  - The TanStack AI tools now need `@tanstack/ai` 1.13.1 or later. Tool calls that send `null` for optional fields they leave out, as OpenAI strict mode does, now pass validation instead of failing.
+  - The agentic tools now need zod 4.6.7 or later: `@simplepdf/embed`'s `/schemas`, `/tools`, `/ai-sdk` and `/tanstack-ai` entry points, and `@simplepdf/react-embed-pdf`'s `/ai-sdk` and `/tanstack-ai`.
+
+### Patch Changes
+
+- da1e89e: **The TypeScript types now load in more project setups.**
+  - `@simplepdf/react-embed-pdf`'s entry points (`@simplepdf/react-embed-pdf`, `/ai-sdk`, `/tanstack-ai`) no longer fail on TypeScript 6 and 7 with TS2882 (`import './styles.scss'` in the declarations).
+  - CommonJS projects (`require`) get CommonJS type declarations from `@simplepdf/embed` and `@simplepdf/react-embed-pdf`, so TypeScript no longer reports TS1479 under `node16` module resolution.
+  - `@simplepdf/react-embed-pdf`'s types also load in ESM projects that use `node16` or `nodenext` module resolution.
+  - Subpaths such as `@simplepdf/embed/schemas` now have types under `node10` module resolution, the TypeScript 5 default for `"module": "commonjs"`. The `/tanstack-ai` entries stay `import`-only, as in `exports`.
+  - With `exactOptionalPropertyTypes` turned on, methods with optional input fields accept a value parsed by the schemas from `@simplepdf/embed/schemas` as is. Each method's argument type is exported, e.g. `DeleteFieldsArgument`; in that mode, a custom implementation of the actions (a test mock, for example) types its parameters with these argument types, not the stricter `*Input` ones.
+  - In the same mode, `createEmbed` options and `<EmbedPDF>` props accept values that may be `undefined`, except `mode` (which tells inline from modal) and `webMCP.exclude`.
+  - As a result, in that mode `'locale' in options` no longer narrows an option to a defined value.
+- Updated dependencies [a238949]
+- Updated dependencies [da1e89e]
+  - @simplepdf/embed@0.10.0
+
 ## 1.14.1
 
 ### Patch Changes
