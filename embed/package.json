@@ -70,7 +70,7 @@
     "fix:contract": "node scripts/embed-contract.mjs --fix"
   },
   "peerDependencies": {
-    "@tanstack/ai": "^1.7.0",
+    "@tanstack/ai": "^0.38.0 || ^1.7.0",
     "zod": "^4.0.0"
   },
   "peerDependenciesMeta": {
