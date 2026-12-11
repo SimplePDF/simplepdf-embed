@@ -60,5 +60,6 @@ jobs:
 
       # The WordPress plugin copies this fixture out of the installed package (copy-fixtures).
       - name: WordPress fixture is packed
-        run: npm pack --dry-run --json | node -e "const files = JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].files.map((file) => file.path); process.exit(files.includes('src/__tests__/fixtures/pdf-link-cases.json') ? 0 : 1)"
+        run: |
+          npm pack --dry-run --json | node -e "const files = JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].files.map((file) => file.path); process.exit(files.includes('src/__tests__/fixtures/pdf-link-cases.json') ? 0 : 1)"
 
