@@ -7,9 +7,8 @@
 import type { z } from 'zod'
 import { TOOL_DEFINITIONS, type SimplePDFToolName } from './generated/tools'
 import {
-  BuildPdfInput,
-  GetDocumentationInput,
   BatchSetFieldValuesInput,
+  BuildPdfInput,
   CreateFieldInput,
   DeleteFieldsInput,
   DeletePagesInput,
@@ -17,6 +16,7 @@ import {
   DownloadInput,
   FocusFieldInput,
   GetAnnotatedPageInput,
+  GetDocumentationInput,
   GetDocumentContentInput,
   GetFieldsInput,
   GoToInput,
@@ -61,12 +61,10 @@ export const routeToolCall = (
   input: unknown,
 ): Promise<BridgeResult<unknown>> => {
   switch (toolName) {
-    case 'buildPdf':
-      return dispatch(BuildPdfInput, input, (value) => actions.buildPdf(value))
-    case 'getDocumentation':
-      return dispatch(GetDocumentationInput, input ?? {}, (value) => actions.getDocumentation(value))
     case 'batchSetFieldValues':
       return dispatch(BatchSetFieldValuesInput, input, (value) => actions.batchSetFieldValues(value))
+    case 'buildPdf':
+      return dispatch(BuildPdfInput, input, (value) => actions.buildPdf(value))
     case 'createField':
       return dispatch(CreateFieldInput, input, (value) => actions.createField(value))
     case 'deleteFields':
@@ -86,6 +84,8 @@ export const routeToolCall = (
       return dispatch(FocusFieldInput, input, (value) => actions.focusField(value))
     case 'getAnnotatedPage':
       return dispatch(GetAnnotatedPageInput, input, (value) => actions.getAnnotatedPage(value))
+    case 'getDocumentation':
+      return dispatch(GetDocumentationInput, input ?? {}, (value) => actions.getDocumentation(value))
     case 'getDocumentContent':
       return dispatch(GetDocumentContentInput, input ?? {}, (value) => actions.getDocumentContent(value))
     case 'getFields':

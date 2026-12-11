@@ -4,11 +4,9 @@
 // the single source of truth; nothing in this file restates a wire shape.
 
 import type {
+  BatchSetFieldValuesInput,
   BuildPdfInput,
   BuildPdfOutput,
-  GetDocumentationInput,
-  GetDocumentationOutput,
-  BatchSetFieldValuesInput,
   CreateFieldInput,
   CreateFieldOutput,
   DeleteFieldsInput,
@@ -23,6 +21,8 @@ import type {
   FocusFieldOutput,
   GetAnnotatedPageInput,
   GetAnnotatedPageOutput,
+  GetDocumentationInput,
+  GetDocumentationOutput,
   GetDocumentContentInput,
   GetDocumentContentOutput,
   GetFieldsOutput,
@@ -35,15 +35,13 @@ import type {
   SetFieldValueInput,
   SubmissionSentPayload,
   SubmitInput,
-} from './generated/contract.js'
+} from './generated/contract'
 
 export type {
-  BuildPdfInput,
-  BuildPdfOutput,
-  GetDocumentationInput,
-  GetDocumentationOutput,
   BatchSetFieldValuesInput,
   BatchValidationFailedDetails,
+  BuildPdfInput,
+  BuildPdfOutput,
   CreateFieldInput,
   CreateFieldOutput,
   DeleteFieldsInput,
@@ -61,6 +59,8 @@ export type {
   FocusFieldOutput,
   GetAnnotatedPageInput,
   GetAnnotatedPageOutput,
+  GetDocumentationInput,
+  GetDocumentationOutput,
   GetDocumentContentInput,
   GetDocumentContentOutput,
   GetFieldsOutput,
@@ -77,7 +77,7 @@ export type {
   SetFieldValueInput,
   SubmissionSentPayload,
   SubmitInput,
-} from './generated/contract.js'
+} from './generated/contract'
 
 // A single field as reported by get_fields. Alias kept for ergonomics; the
 // shape is owned by the generated GetFieldsOutput.
@@ -147,9 +147,8 @@ export type EditorEventMap = { [TEvent in EditorEvent as TEvent['type']]: TEvent
 // throws. Drift-guarded against the generated operation set in ./generated/drift.ts
 // (a new operation fails the build until added here).
 export type IframeActions = {
-  buildPdf: (input: BuildPdfInput) => Promise<BridgeResult<BuildPdfOutput>>
-  getDocumentation: (input?: GetDocumentationInput) => Promise<BridgeResult<GetDocumentationOutput>>
   batchSetFieldValues: (input: BatchSetFieldValuesInput) => Promise<BridgeResult>
+  buildPdf: (input: BuildPdfInput) => Promise<BridgeResult<BuildPdfOutput>>
   createField: (input: CreateFieldInput) => Promise<BridgeResult<CreateFieldOutput>>
   deleteFields: (input?: DeleteFieldsInput) => Promise<BridgeResult<DeleteFieldsOutput>>
   deletePages: (input: DeletePagesInput) => Promise<BridgeResult>
@@ -157,6 +156,7 @@ export type IframeActions = {
   download: () => Promise<BridgeResult>
   focusField: (input: FocusFieldInput) => Promise<BridgeResult<FocusFieldOutput>>
   getAnnotatedPage: (input: GetAnnotatedPageInput) => Promise<BridgeResult<GetAnnotatedPageOutput>>
+  getDocumentation: (input?: GetDocumentationInput) => Promise<BridgeResult<GetDocumentationOutput>>
   getDocumentContent: (input?: GetDocumentContentInput) => Promise<BridgeResult<GetDocumentContentOutput>>
   getFields: () => Promise<BridgeResult<GetFieldsOutput>>
   goTo: (input: GoToInput) => Promise<BridgeResult>

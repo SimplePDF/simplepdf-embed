@@ -3,8 +3,18 @@
 // source of truth; this script is the only consumer that re-materializes it as
 // TypeScript. Run via `npm run generate` (wired into prebuild + pretest).
 //
-// The bridge vocabulary is separate from the full contract so the zero-dependency
-// root does not download the operations table. Runtime schemas remain opt-in.
+// Outputs, all derived from one source so they cannot hand-drift:
+//   - src/generated/contract.ts          : plain TS types + const tables (locales, error codes,
+//                                          operations, events), zero runtime deps.
+//   - src/generated/bridge-vocabulary.ts : the few runtime values the zero-dep root imports
+//                                          (method names, strict request types, error prefixes),
+//                                          kept apart so the root never loads the operations table.
+//   - src/generated/schemas.ts           : zod schemas (peer dep), opt-in.
+//   - src/generated/webmcp-tools.ts      : each operation's WebMCP tool record, verbatim, read
+//                                          only by the lazily-loaded WebMCP module.
+//   - src/generated/drift.ts             : compile-time guards tying the hand-written types and
+//                                          the zod schemas to the contract.
+//   - src/generated/tools.ts             : the agentic tool registry (object-root input schemas).
 //
 // The JSON Schema vocabulary in embed-api.json is closed and small (object/string/
 // integer/number/boolean/null/array/enum/const/anyOf), so the emitter below covers
@@ -323,7 +333,7 @@ const constArray = (name, values, typeName) => {
 const contractLines = []
 contractLines.push('// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.')
 contractLines.push('// Zero runtime dependencies: the zero-dep root imports only from this module and bridge-vocabulary.ts.')
-contractLines.push("import type { METHOD_NAMES } from './bridge-vocabulary.js'")
+contractLines.push("import type { METHOD_NAMES } from './bridge-vocabulary'")
 contractLines.push('')
 contractLines.push(constArray('LOCALES', contract.locales, 'Locale'))
 contractLines.push(constArray('EDITOR_ERROR_CODES', editorErrorCodes, 'EditorErrorCode'))
@@ -475,14 +485,19 @@ writeFileSync(join(GENERATED_DIR, 'schemas.ts'), renderFile(schemaLines))
 // --- bridge-vocabulary.ts (the small runtime subset used by the root) ---
 
 const methodNames = contract.operations.map((op) => toCamel(op.request_type))
+const isStrictInput = (schema) => (schema.anyOf ?? [schema]).every((variant) => variant.additionalProperties === false)
+const strictInputRequestTypes = contract.operations
+  .filter((op) => isStrictInput(op.input_schema))
+  .map((op) => op.request_type)
+const editorErrorPrefixes = [...new Set(editorErrorCodes.map((code) => code.slice(0, code.indexOf(':') + 1)))]
 writeFileSync(
   join(GENERATED_DIR, 'bridge-vocabulary.ts'),
   renderFile([
     '// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.',
     '// Kept separate from the full manifest to preserve the root entry bundle boundary.',
     `export const METHOD_NAMES = [${methodNames.map((name) => JSON.stringify(name)).join(', ')}] as const`,
-    `export const STRICT_INPUT_REQUEST_TYPES = ${JSON.stringify(contract.operations.filter((op) => (op.input_schema.anyOf ?? [op.input_schema]).every((schema) => schema.additionalProperties === false)).map((op) => op.request_type))} as const`,
-    `export const EDITOR_ERROR_PREFIXES = ${JSON.stringify([...new Set(editorErrorCodes.map((code) => code.slice(0, code.indexOf(':') + 1)))])} as const\n`,
+    `export const STRICT_INPUT_REQUEST_TYPES = ${JSON.stringify(strictInputRequestTypes)} as const`,
+    `export const EDITOR_ERROR_PREFIXES = ${JSON.stringify(editorErrorPrefixes)} as const\n`,
   ]),
 )
 
@@ -602,8 +617,11 @@ const agenticOperations = contract.operations.filter(
 )
 // Provider tools require an object root. The broad advertisement is derived from the
 // same variants; dispatch still validates the exact action-specific input union.
+const distinctSchemas = (schemas) => [...new Map(schemas.map((schema) => [JSON.stringify(schema), schema])).values()]
 const toolInputObject = (schema) => {
-  if (!schema.anyOf) return null
+  if (!schema.anyOf) {
+    return null
+  }
   const variants = schema.anyOf
   if (variants.some((variant) => variant.type !== 'object')) {
     throw new Error('Tool input variants must be objects')
@@ -613,9 +631,7 @@ const toolInputObject = (schema) => {
     type: 'object',
     additionalProperties: false,
     properties: Object.fromEntries(keys.map((key) => {
-      const values = [...new Map(variants.flatMap((variant) =>
-        variant.properties?.[key] ? [[JSON.stringify(variant.properties[key]), variant.properties[key]]] : [],
-      )).values()]
+      const values = distinctSchemas(variants.flatMap((variant) => variant.properties?.[key] ?? []))
       return [key, values.length === 1 ? values[0] : { anyOf: values }]
     })),
     required: keys.filter((key) => variants.every((variant) => variant.required?.includes(key))),

@@ -386,9 +386,8 @@ export type GoToInput = {
 
 // @public (undocumented)
 export type IframeActions = {
-    buildPdf: (input: BuildPdfInput) => Promise<BridgeResult<BuildPdfOutput>>;
-    getDocumentation: (input?: GetDocumentationInput) => Promise<BridgeResult<GetDocumentationOutput>>;
     batchSetFieldValues: (input: BatchSetFieldValuesInput) => Promise<BridgeResult>;
+    buildPdf: (input: BuildPdfInput) => Promise<BridgeResult<BuildPdfOutput>>;
     createField: (input: CreateFieldInput) => Promise<BridgeResult<CreateFieldOutput>>;
     deleteFields: (input?: DeleteFieldsInput) => Promise<BridgeResult<DeleteFieldsOutput>>;
     deletePages: (input: DeletePagesInput) => Promise<BridgeResult>;
@@ -396,6 +395,7 @@ export type IframeActions = {
     download: () => Promise<BridgeResult>;
     focusField: (input: FocusFieldInput) => Promise<BridgeResult<FocusFieldOutput>>;
     getAnnotatedPage: (input: GetAnnotatedPageInput) => Promise<BridgeResult<GetAnnotatedPageOutput>>;
+    getDocumentation: (input?: GetDocumentationInput) => Promise<BridgeResult<GetDocumentationOutput>>;
     getDocumentContent: (input?: GetDocumentContentInput) => Promise<BridgeResult<GetDocumentContentOutput>>;
     getFields: () => Promise<BridgeResult<GetFieldsOutput>>;
     goTo: (input: GoToInput) => Promise<BridgeResult>;

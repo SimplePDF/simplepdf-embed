@@ -5,6 +5,9 @@
 import { expectTypeOf } from 'vitest'
 import type { AnyClientTool } from '@tanstack/ai'
 import { createSimplePDFTools, simplePDFToolDefinitions, type SimplePDFToolName } from './tanstack-ai'
+import type { z } from 'zod'
+import { SIMPLEPDF_TOOLS } from './tools'
+import type { BuildPdfInput } from './types'
 
 // `loadDocument` is not part of the agentic tool set (it is excluded from TOOL_DEFINITIONS).
 expectTypeOf<SimplePDFToolName>().not.toEqualTypeOf<SimplePDFToolName | 'loadDocument'>()
@@ -16,9 +19,6 @@ expectTypeOf<ReturnType<typeof simplePDFToolDefinitions>[number]['name']>().toEq
 expectTypeOf<ReturnType<typeof createSimplePDFTools>>().toEqualTypeOf<AnyClientTool[]>()
 
 // Provider-compatible JSON must retain the canonical discriminated input in TypeScript.
-import type { z } from 'zod'
-import { SIMPLEPDF_TOOLS } from './tools'
-import type { BuildPdfInput } from './types'
 type AdvertisedBuildInput = z.infer<typeof SIMPLEPDF_TOOLS.buildPdf.inputSchema>
 expectTypeOf<AdvertisedBuildInput>().toExtend<BuildPdfInput>()
 expectTypeOf<{ action: 'build' }>().not.toExtend<AdvertisedBuildInput>()

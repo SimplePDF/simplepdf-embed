@@ -42,32 +42,47 @@ const toTextToolResult = (result: BridgeResult<unknown>): CallToolResult => ({
 
 // Both an annotated page and a build preview carry their PNG once as a native MCP image.
 const splitPageImage = (render: unknown): { image: ToolContent; metadata: Record<string, unknown> } | null => {
-  if (typeof render !== 'object' || render === null || !('image_data_url' in render)) return null
+  if (typeof render !== 'object' || render === null || !('image_data_url' in render)) {
+    return null
+  }
   const { image_data_url: image, ...metadata } = render
-  if (typeof image !== 'string' || !image.startsWith(PNG_DATA_URL_PREFIX)) return null
+  if (typeof image !== 'string' || !image.startsWith(PNG_DATA_URL_PREFIX)) {
+    return null
+  }
   return { image: { type: 'image', data: image.slice(PNG_DATA_URL_PREFIX.length), mimeType: 'image/png' }, metadata }
 }
 
 const toAnnotatedPageToolResult = (result: BridgeResult<unknown>): CallToolResult => {
-  if (!result.success) return toTextToolResult(result)
+  if (!result.success) {
+    return toTextToolResult(result)
+  }
   const page = splitPageImage(result.data)
-  if (page === null) return toTextToolResult(result)
+  if (page === null) {
+    return toTextToolResult(result)
+  }
   return {
     content: [page.image, ...toTextToolResult({ success: true, data: page.metadata }).content],
   }
 }
 
 const toBuildPdfToolResult = (result: BridgeResult<unknown>): CallToolResult => {
-  if (!result.success) return toTextToolResult(result)
+  if (!result.success) {
+    return toTextToolResult(result)
+  }
   const job = result.data
-  if (typeof job !== 'object' || job === null || !('preview' in job)) return toTextToolResult(result)
+  if (typeof job !== 'object' || job === null || !('preview' in job)) {
+    return toTextToolResult(result)
+  }
   const preview = job.preview
-  if (
-    typeof preview !== 'object' || preview === null ||
-    !('success' in preview) || preview.success !== true || !('data' in preview)
-  ) return toTextToolResult(result)
+  const previewSucceeded =
+    typeof preview === 'object' && preview !== null && 'success' in preview && preview.success === true
+  if (!previewSucceeded || !('data' in preview)) {
+    return toTextToolResult(result)
+  }
   const page = splitPageImage(preview.data)
-  if (page === null) return toTextToolResult(result)
+  if (page === null) {
+    return toTextToolResult(result)
+  }
   return {
     content: [
       page.image,

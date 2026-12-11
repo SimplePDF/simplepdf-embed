@@ -109,10 +109,8 @@ const asPageFocused = (data: Record<string, unknown> | undefined): PageFocusedPa
   return null
 }
 
-// Serializing (circular / BigInt input) can throw; convert that into a Result. Strict
-// inputs reach the editor key-for-key, so its strict validation rejects undeclared keys;
-// SDK callers write them in camelCase, so a snake_case key (which conversion would collapse
-// onto its camelCase twin) is rejected here.
+// Serializing (circular / BigInt input) can throw; convert that into a Result. A strict
+// input's snake_case key is rejected before posting (case-transform.ts findSnakeCaseKey).
 const serializeRequest = (params: {
   wireType: WireType
   requestId: string
@@ -568,9 +566,8 @@ export const attachEmbed = ({
   // ordering, input validation, and typed errors, and always replies. Each method
   // posts the request and correlates the reply; no client-side validation.
   const methods = {
-    buildPdf: (input) => sendRequest('BUILD_PDF', input),
-    getDocumentation: (input) => sendRequest('GET_DOCUMENTATION', input ?? {}),
     batchSetFieldValues: (input) => sendRequest('BATCH_SET_FIELD_VALUES', input),
+    buildPdf: (input) => sendRequest('BUILD_PDF', input),
     createField: (input) => sendRequest('CREATE_FIELD', input),
     // All-optional input: deleteFields() with no args clears every field.
     deleteFields: (input) => sendRequest('DELETE_FIELDS', input ?? {}),
@@ -579,6 +576,7 @@ export const attachEmbed = ({
     download: () => sendRequest('DOWNLOAD', {}),
     focusField: (input) => sendRequest('FOCUS_FIELD', input),
     getAnnotatedPage: (input) => sendRequest('GET_ANNOTATED_PAGE', input),
+    getDocumentation: (input) => sendRequest('GET_DOCUMENTATION', input ?? {}),
     getDocumentContent: (input) => sendRequest('GET_DOCUMENT_CONTENT', input ?? {}),
     getFields: () => sendRequest('GET_FIELDS', {}),
     goTo: (input) => sendRequest('GO_TO', input),
