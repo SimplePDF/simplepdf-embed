@@ -110,7 +110,8 @@ const projects = [
   },
   {
     resolution: 'node10',
-    compilerOptions: { module: 'commonjs', moduleResolution: 'node10' },
+    // zod's own declarations need interop under node10; every CommonJS consumer of zod sets it.
+    compilerOptions: { module: 'commonjs', moduleResolution: 'node10', esModuleInterop: true },
     files: { 'consumer.ts': typeImports(pkg.exports === undefined ? allSpecs : requireSpecs) },
   },
 ]

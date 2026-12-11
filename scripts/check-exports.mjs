@@ -1,7 +1,7 @@
 // Export-load guard, shared by the workspace packages. Loads every public subpath of a
 // built package per its export conditions (require + import), so an entry that resolves
 // but throws at load (e.g. a CJS bundle requiring an ESM-only peer) fails CI, not the
-// consumer. Run after that package's build.
+// consumer, and compares the two conditions' export names. Run after that package's build.
 //
 //   node ../scripts/check-exports.mjs <packageDir>   (defaults to the cwd)
 
@@ -17,18 +17,29 @@ const load = { require: (spec) => require(spec), import: (spec) => import(spec) 
 const results = []
 for (const [subpath, conditions] of Object.entries(pkg.exports)) {
   const spec = subpath === '.' ? pkg.name : `${pkg.name}/${subpath.slice(2)}`
+  const loaded = {}
   for (const condition of ['require', 'import']) {
     if (conditions[condition] === undefined) {
       continue
     }
     try {
-      await load[condition](spec)
+      loaded[condition] = await load[condition](spec)
       console.log(`✓ ${spec} [${condition}]`)
       results.push(true)
     } catch (error) {
       console.error(`✗ ${spec} [${condition}]: ${error.code ?? error.message}`)
       results.push(false)
     }
+  }
+  // Both conditions loaded: they must expose the same runtime exports, so a `require` pointing at
+  // another entry's bundle (which loads fine) fails. A CommonJS module seen from `import` adds
+  // `default` and `module.exports`; `__esModule` is interop metadata.
+  if (loaded.require !== undefined && loaded.import !== undefined) {
+    const interop = new Set(['default', 'module.exports', '__esModule'])
+    const namesOf = (module) => Object.keys(module).filter((name) => !interop.has(name)).sort().join(',')
+    const same = namesOf(loaded.require) === namesOf(loaded.import)
+    console[same ? 'log' : 'error'](`${same ? '✓' : '✗'} ${spec}: require and import expose ${same ? 'the same exports' : `different exports (require: ${namesOf(loaded.require)}; import: ${namesOf(loaded.import)})`}`)
+    results.push(same)
   }
 }
 

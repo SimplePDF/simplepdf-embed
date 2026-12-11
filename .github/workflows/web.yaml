@@ -8,6 +8,7 @@ on:
       - web/**
       - embed/**
       - scripts/check-type-resolution.mjs
+      - scripts/check-pack.mjs
       - package-lock.json
       - .github/workflows/web.yaml
   pull_request:
@@ -17,6 +18,7 @@ on:
       - web/**
       - embed/**
       - scripts/check-type-resolution.mjs
+      - scripts/check-pack.mjs
       - package-lock.json
       - .github/workflows/web.yaml
 
@@ -60,8 +62,7 @@ jobs:
       - name: Type resolution
         run: npm run check:resolution
 
-      # The WordPress plugin copies this fixture out of the installed package (copy-fixtures).
-      - name: WordPress fixture is packed
-        run: |
-          npm pack --dry-run --json | node -e "const files = JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].files.map((file) => file.path); process.exit(files.includes('src/__tests__/fixtures/pdf-link-cases.json') ? 0 : 1)"
-
+      # Beyond what the manifest points at: the deep declarations (dist/types.d.ts, dist/shared.d.ts)
+      # and the fixture the WordPress plugin copies out of the installed package (copy-fixtures).
+      - name: Packed files
+        run: npm run check:pack

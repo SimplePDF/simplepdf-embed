@@ -11,6 +11,7 @@ on:
       - scripts/check-exports.mjs
       - scripts/check-type-resolution.mjs
       - scripts/drop-unreachable-cjs.mjs
+      - scripts/check-pack.mjs
       - package.json
       - package-lock.json
       - .github/workflows/react.yaml
@@ -24,6 +25,7 @@ on:
       - scripts/check-exports.mjs
       - scripts/check-type-resolution.mjs
       - scripts/drop-unreachable-cjs.mjs
+      - scripts/check-pack.mjs
       - package.json
       - package-lock.json
       - .github/workflows/react.yaml
@@ -87,6 +89,9 @@ jobs:
 
       - name: Type resolution
         run: npm run --workspace @simplepdf/react-embed-pdf check:resolution
+
+      - name: Packed files
+        run: npm run --workspace @simplepdf/react-embed-pdf check:pack
 
       # The committed report is rendered against the locked React types.
       - name: API surface

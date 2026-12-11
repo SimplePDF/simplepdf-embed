@@ -112,7 +112,8 @@
     "check:api": "node ../scripts/check-api.mjs .",
     "check:contract": "node scripts/embed-contract.mjs",
     "fix:contract": "node scripts/embed-contract.mjs --fix",
-    "check:resolution": "node ../scripts/check-type-resolution.mjs ."
+    "check:resolution": "node ../scripts/check-type-resolution.mjs .",
+    "check:pack": "node ../scripts/check-pack.mjs ."
   },
   "peerDependencies": {
     "@tanstack/ai": "^1.13.1",

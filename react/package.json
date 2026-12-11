@@ -67,7 +67,8 @@
     "start": "rollup -c -w",
     "check:exports": "node ../scripts/check-exports.mjs .",
     "check:api": "node ../scripts/check-api.mjs .",
-    "check:resolution": "node ../scripts/check-type-resolution.mjs ."
+    "check:resolution": "node ../scripts/check-type-resolution.mjs .",
+    "check:pack": "node ../scripts/check-pack.mjs ."
   },
   "dependencies": {
     "@simplepdf/embed": "0.9.1"
