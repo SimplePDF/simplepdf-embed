@@ -12,6 +12,13 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 
+const EXIT_CODES = { export_failed: 1, require_esm_enabled: 2 }
+
+if (process.features.require_module === true) {
+  console.error('✗ run with --no-experimental-require-module: with require(esm) on, an ESM `require` target would load')
+  process.exit(EXIT_CODES.require_esm_enabled)
+}
+
 const packageDir = resolve(process.argv[2] ?? '.')
 const pkg = JSON.parse(readFileSync(resolve(packageDir, 'package.json'), 'utf8'))
 const require = createRequire(import.meta.url)
@@ -46,4 +53,4 @@ for (const [subpath, conditions] of Object.entries(pkg.exports)) {
   }
 }
 
-process.exit(results.every(Boolean) ? 0 : 1)
+process.exit(results.every(Boolean) ? 0 : EXIT_CODES.export_failed)

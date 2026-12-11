@@ -68,7 +68,7 @@
     "check:exports": "node --no-experimental-require-module ../scripts/check-exports.mjs .",
     "check:api": "node ../scripts/check-api.mjs .",
     "check:resolution": "node ../scripts/check-type-resolution.mjs .",
-    "check:pack": "node ../scripts/check-pack.mjs ."
+    "check:pack": "node ../scripts/check-pack.mjs . dist/embed-pdf.d.ts dist/not-mounted.d.ts"
   },
   "dependencies": {
     "@simplepdf/embed": "0.9.1"
