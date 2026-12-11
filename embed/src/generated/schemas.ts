@@ -1,7 +1,7 @@
 // AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.
 import { z } from 'zod'
 
-export const BuildPdfInput = z.discriminatedUnion("action", [z.strictObject({
+const BuildPdfInputVariant0 = z.strictObject({
   action: z.literal("build"),
   code: z.string(),
   fonts: z.array(z.strictObject({
@@ -22,20 +22,25 @@ export const BuildPdfInput = z.discriminatedUnion("action", [z.strictObject({
   textures: z.array(z.string()).optional(),
 }),
 })])).optional(),
-}), z.strictObject({
+})
+const BuildPdfInputVariant1 = z.strictObject({
   action: z.literal("status"),
   jobId: z.string(),
-}), z.strictObject({
+})
+const BuildPdfInputVariant2 = z.strictObject({
   action: z.literal("cancel"),
   jobId: z.string(),
-})])
+})
+export const BuildPdfInput: z.ZodUnion<readonly [typeof BuildPdfInputVariant0, typeof BuildPdfInputVariant1, typeof BuildPdfInputVariant2]> = z.discriminatedUnion("action", [BuildPdfInputVariant0, BuildPdfInputVariant1, BuildPdfInputVariant2])
 export type BuildPdfInput = z.infer<typeof BuildPdfInput>
-export const GetDocumentationInput = z.discriminatedUnion("topic", [z.strictObject({
+const GetDocumentationInputVariant0 = z.strictObject({
   topic: z.enum(["build_pdf", "build_pdf.templates", "build_pdf.forms", "build_pdf.assets", "build_pdf.graphics", "build_pdf.shaders", "build_pdf.troubleshooting", "fields", "inspection"]).optional(),
-}), z.strictObject({
+})
+const GetDocumentationInputVariant1 = z.strictObject({
   topic: z.enum(["build_pdf.fonts"]),
   query: z.string().optional(),
-})])
+})
+export const GetDocumentationInput: z.ZodUnion<readonly [typeof GetDocumentationInputVariant0, typeof GetDocumentationInputVariant1]> = z.discriminatedUnion("topic", [GetDocumentationInputVariant0, GetDocumentationInputVariant1])
 export type GetDocumentationInput = z.infer<typeof GetDocumentationInput>
 export const BatchSetFieldValuesInput = z.object({
   updates: z.array(z.object({

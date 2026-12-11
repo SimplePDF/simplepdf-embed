@@ -425,12 +425,20 @@ schemaLines.push('')
 
 // Variants sharing a literal-valued key parse as a discriminated union, so a rejected input
 // names the offending field instead of zod's bare union "Invalid input". zod throws on the
-// first parse when two variants share a value, so only a key with distinct values qualifies.
-const literalValuesOf = (node) => (node?.const !== undefined ? [node.const] : (node?.enum ?? null))
+// first parse when two variants share a value, so only a key with distinct values qualifies;
+// an optional key also matches an absent one, which counts as the value `undefined`.
+const discriminatorValuesOf = (variant, key) => {
+  const node = variant.properties?.[key]
+  const values = node?.const !== undefined ? [node.const] : node?.enum
+  if (!Array.isArray(values)) {
+    return null
+  }
+  return variant.required?.includes(key) ? values : [...values, undefined]
+}
 
 const discriminatorOf = (variants) =>
   Object.keys(variants[0].properties ?? {}).find((key) => {
-    const values = variants.map((variant) => literalValuesOf(variant.properties?.[key]))
+    const values = variants.map((variant) => discriminatorValuesOf(variant, key))
     if (values.some((variantValues) => variantValues === null)) {
       return false
     }
@@ -438,19 +446,25 @@ const discriminatorOf = (variants) =>
     return new Set(allValues).size === allValues.length
   }) ?? null
 
-const zodForInput = (schema) => {
+// zod 4.0's ZodDiscriminatedUnion takes one type argument, so the export is typed as the
+// ZodUnion it extends, which stays valid across the `zod ^4.0.0` peer range.
+const inputSchemaLines = (stem, schema) => {
   const discriminator = schema.anyOf ? discriminatorOf(schema.anyOf) : null
   if (discriminator === null) {
-    return zodForNode(schema, { withDescription: false })
+    return [`export const ${stem}Input = ${zodForNode(schema, { withDescription: false })}`]
   }
-  const variants = schema.anyOf.map((variant) => zodForNode(variant, { withDescription: false }))
-  return `z.discriminatedUnion(${JSON.stringify(discriminator)}, [${variants.join(', ')}])`
+  const variantNames = schema.anyOf.map((_variant, index) => `${stem}InputVariant${index}`)
+  const variantTypes = variantNames.map((variantName) => `typeof ${variantName}`).join(', ')
+  return [
+    ...schema.anyOf.map((variant, index) => `const ${variantNames[index]} = ${zodForNode(variant, { withDescription: false })}`),
+    `export const ${stem}Input: z.ZodUnion<readonly [${variantTypes}]> = z.discriminatedUnion(${JSON.stringify(toCamel(discriminator))}, [${variantNames.join(', ')}])`,
+  ]
 }
 
 for (const op of contract.operations) {
   const stem = toPascal(op.request_type)
   // The description lives on the tool (src/generated/tools.ts); repeating it here sends it to the model twice
-  schemaLines.push(`export const ${stem}Input = ${zodForInput(op.input_schema)}`)
+  schemaLines.push(...inputSchemaLines(stem, op.input_schema))
   // Value + type share the PascalCase name (the canonical zod idiom).
   schemaLines.push(`export type ${stem}Input = z.infer<typeof ${stem}Input>`)
 }
