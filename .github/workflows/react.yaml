@@ -26,7 +26,13 @@ on:
 
 jobs:
   test:
+    name: test (React ${{ matrix.react }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lowest supported major (the `react` peer floor) and the locked one.
+        react: ["18", "19"]
 
     steps:
       - name: Checkout code
@@ -43,6 +49,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Both steps are needed: the manifest pin alone leaves @testing-library/react on the
+      # locked root React 19, so the tests would render with two Reacts.
+      - name: Install React 18
+        if: matrix.react == '18'
+        run: |
+          npm pkg set -w @simplepdf/react-embed-pdf devDependencies.react=^18.3.1 devDependencies.react-dom=^18.3.1 devDependencies.@types/react=^18.3.0 devDependencies.@types/react-dom=^18.3.0
+          npm install --no-save react@^18.3.1 react-dom@^18.3.1 @types/react@^18.3.0 @types/react-dom@^18.3.0
+
       - name: Build the core
         run: npm run --workspace @simplepdf/embed build
 
@@ -50,6 +64,7 @@ jobs:
         run: npm run --workspace @simplepdf/react-embed-pdf build
 
       - name: Formatting
+        if: matrix.react == '19'
         run: npm run --workspace @simplepdf/react-embed-pdf test:format
 
       - name: Types
@@ -61,5 +76,7 @@ jobs:
       - name: Export load
         run: npm run --workspace @simplepdf/react-embed-pdf check:exports
 
+      # The committed report is rendered against the locked React types.
       - name: API surface
+        if: matrix.react == '19'
         run: npm run --workspace @simplepdf/react-embed-pdf check:api
