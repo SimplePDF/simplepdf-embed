@@ -36,7 +36,7 @@ describe('simplePDFToolDefinitions', () => {
         code: 'Hello',
         jobId: null,
         name: null,
-        fonts: [{ family: 'Inter', weight: null, style: null }],
+        fonts: [{ family: 'Inter', weight: null }],
         assets: [{ path: 'wave.png', shader: { code: 'void main() {}', width: 8, height: 8, textures: null } }],
       },
       expected: {
@@ -51,6 +51,15 @@ describe('simplePDFToolDefinitions', () => {
   ])('accepts the nulls OpenAI strict mode sends for omitted optional fields: $name $input', ({ name, input, expected }) => {
     const definition = simplePDFToolDefinitions().find((candidate) => candidate.name === name)
     expect(parseWithStandardSchema(definition?.inputSchema, input)).toEqual(expected)
+  })
+  // Only a declared optional property reads null as omitted; anything else still fails the tool schema.
+  it.each([
+    { name: 'getDocumentation', input: { unexpectedKey: null } },
+    { name: 'buildPdf', input: { action: 'status', jobId: 'job', constructor: null } },
+    { name: 'buildPdf', input: { action: 'build', code: 'Hello', assets: [{ path: 'a.png', dataUrl: 'data:,', shader: null }] } },
+  ])('rejects nulls the schema does not declare: $name $input', ({ name, input }) => {
+    const definition = simplePDFToolDefinitions().find((candidate) => candidate.name === name)
+    expect(() => parseWithStandardSchema(definition?.inputSchema, input)).toThrow()
   })
 })
 

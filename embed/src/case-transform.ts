@@ -5,9 +5,11 @@
 // KEYS ONLY: string / number / boolean values pass through untouched, so a field
 // value that happens to contain underscores is never mangled. Payload keys are the
 // contract's (SDK callers) or an agent's (legacy WebMCP calls also normalize keys);
-// `__proto__` is dropped below and the editor validates every payload, so a
+// `__proto__` is dropped below (strict operations' WebMCP input skips this transform and
+// the editor's strict parse discards it) and the editor validates every payload, so a
 // data-controlled key can neither pollute a prototype nor reach an operation unchecked.
 // The editor `context` is baked into the iframe URL at mount and never travels as an op payload.
+import { isPlainObject } from './is-plain-object'
 
 const camelToSnakeKey = (key: string): string => key.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`)
 
@@ -15,16 +17,7 @@ const snakeToCamelKey = (key: string): string =>
   key.replace(/_([a-z])/g, (_match: string, char: string) => char.toUpperCase())
 
 // Only PLAIN objects are descended into; class instances (Date, Map, Set, …) pass
-// through untouched, so a non-plain value is never silently flattened to `{}`. (Op
-// payloads are JSON, so this is belt-and-braces, but it keeps the transform total.)
-const isPlainObject = (value: unknown): value is Record<string, unknown> => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
-
+// through untouched, so a non-plain value is never silently flattened to `{}`.
 const transformKeysDeep = (value: unknown, mapKey: (key: string) => string): unknown => {
   if (Array.isArray(value)) {
     const items: unknown[] = value
@@ -50,16 +43,16 @@ const transformKeysDeep = (value: unknown, mapKey: (key: string) => string): unk
 export const toWireData = (input: unknown): unknown => transformKeysDeep(input, camelToSnakeKey)
 
 // Strict operations take camelCase keys from SDK callers: a snake_case key would collapse
-// onto its camelCase twin in toWireData, so the bridge rejects it before posting.
-export const hasSnakeCaseKey = (value: unknown): boolean => {
+// onto its camelCase twin in toWireData, so the bridge rejects the first one it finds.
+export const findSnakeCaseKey = (value: unknown): string | null => {
   if (Array.isArray(value)) {
     const items: unknown[] = value
-    return items.some(hasSnakeCaseKey)
+    return items.map(findSnakeCaseKey).find((key) => key !== null) ?? null
   }
   if (!isPlainObject(value)) {
-    return false
+    return null
   }
-  return Object.entries(value).some(([key, item]) => key.includes('_') || hasSnakeCaseKey(item))
+  return Object.entries(value).map(([key, item]) => (key.includes('_') ? key : findSnakeCaseKey(item))).find((key) => key !== null) ?? null
 }
 
 // wire (snake_case) -> SDK (camelCase), applied to SDK operation results. WebMCP results remain wire-shaped.
