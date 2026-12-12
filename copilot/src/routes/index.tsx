@@ -11,6 +11,7 @@ import { Layout } from '../components/layout'
 import {
   DEFAULT_FORM_ID,
   type FormId,
+  getChatMode,
   getDefaultFormIdForLocale,
   getFormsForLocale,
   isFormId,
@@ -146,12 +147,22 @@ export const Route = createFileRoute('/')({
   component: Home,
   validateSearch: (raw: Record<string, unknown>): HomeSearch => {
     const lang = isLanguageCode(raw.lang) ? raw.lang : DEFAULT_LANGUAGE_CODE
+    const url = isEmbeddableUrl(raw.url) ? raw.url : undefined
+    // A `?url=` always loads a document, so it never pairs with the empty-editor
+    // "Create a PDF" entry (whose prompt only builds new PDFs).
+    const form = ((): FormId => {
+      if (!isFormId(raw.form)) {
+        return getDefaultFormIdForLocale(lang)
+      }
+      const opensDocument = url !== undefined
+      return opensDocument && getChatMode(raw.form) === 'create' ? getDefaultFormIdForLocale(lang) : raw.form
+    })()
     return {
-      form: isFormId(raw.form) ? raw.form : getDefaultFormIdForLocale(lang),
+      form,
       lang,
       ...(isShowParam(raw.show) ? { show: raw.show } : {}),
       ...(isModelTab(raw.tab) ? { tab: raw.tab } : {}),
-      ...(isEmbeddableUrl(raw.url) ? { url: raw.url } : {}),
+      ...(url !== undefined ? { url } : {}),
     }
   },
   beforeLoad: async ({ search }) => {
@@ -245,7 +256,7 @@ function Home() {
   const requiresUserUpload = url === undefined && form === 'custom'
   // The "Create a PDF" entry opens an empty editor: the chat starts before any
   // document loads, since the model builds the first one.
-  const createsNewDocument = url === undefined && form === 'create'
+  const createsNewDocument = getChatMode(form) === 'create'
 
   // WORKAROUND: the SimplePDF editor does not currently emit an outbound
   // FIELD_ADDED event when the user drops a field via the toolbar, so the

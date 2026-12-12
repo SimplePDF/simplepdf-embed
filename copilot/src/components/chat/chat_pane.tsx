@@ -38,7 +38,7 @@ import {
   type Vault,
 } from '../../lib/byok'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
-import type { FormId } from '../../lib/demo/forms'
+import { type FormId, getChatMode } from '../../lib/demo/forms'
 import { classifyError } from '../../lib/error-classifier'
 import { getLanguageByCode } from '../../lib/languages'
 import { IS_DEMO_MODE } from '../../lib/mode'
@@ -430,6 +430,8 @@ export const ChatPane = ({
   const [toolbarTool, setToolbarTool] = useState<ToolbarTool>(null)
   const languageRef = useRef(language)
   languageRef.current = language
+  const formRef = useRef(form)
+  formRef.current = form
   // Scroll stickiness matches vercel/ai-chatbot: the hook keeps the view
   // pinned to the bottom of the message list while content streams in, and
   // automatically pauses when the user scrolls up. It resumes once the user
@@ -729,7 +731,10 @@ export const ChatPane = ({
     // injects it itself; bodyFn supplies the rest of the request envelope.
     const bodyFn = (): Omit<ChatRequest, 'messages'> => {
       const languageEntry = getLanguageByCode(languageRef.current)
-      return { language_label: languageEntry !== null ? languageEntry.label : 'English' }
+      return {
+        language_label: languageEntry !== null ? languageEntry.label : 'English',
+        form: formRef.current,
+      }
     }
     // Single stable transport. Routes per-request based on the current BYOK
     // config (read from a ref), so flipping BYOK on/off takes effect
@@ -1313,6 +1318,7 @@ export const ChatPane = ({
         sttActive={sttActive}
         onApplyStt={handleApplyStt}
         onForgetStt={handleForgetStt}
+        chatMode={getChatMode(form)}
       />
       <DownloadModal
         open={isDownloadModalOpen}

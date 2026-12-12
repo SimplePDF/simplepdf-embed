@@ -1,3 +1,5 @@
+import type { ChatMode } from '../../server/tools'
+
 export type FormId =
   | 'w9'
   | 'w4'
@@ -14,6 +16,7 @@ export type FormId =
 
 export type FormConfig = {
   id: FormId
+  chatMode: ChatMode
   useCaseKey: string
   // Optional override for the picker subtext. Falls back to `useCaseKey` when
   // unset. Use when two forms share the same vertical but one needs extra
@@ -33,30 +36,35 @@ const CDN_BASE = 'https://cdn.simplepdf.com/simple-pdf/assets'
 const ALL_FORMS: Record<FormId, FormConfig> = {
   w9: {
     id: 'w9',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.tax',
     labelKey: 'forms.labels.w9',
     pdfUrl: `${CDN_BASE}/demo/fw9.pdf`,
   },
   w4: {
     id: 'w4',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.tax',
     labelKey: 'forms.labels.w4',
     pdfUrl: `${CDN_BASE}/form-copilot/fw4.pdf`,
   },
   i9: {
     id: 'i9',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.hr',
     labelKey: 'forms.labels.i9',
     pdfUrl: `${CDN_BASE}/form-copilot/i-9.pdf`,
   },
   healthcare: {
     id: 'healthcare',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.healthcare',
     labelKey: 'forms.labels.cms1500',
     pdfUrl: `${CDN_BASE}/onboarding/cms-1500.pdf`,
   },
   hr: {
     id: 'hr',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.hr',
     subtitleKey: 'forms.subtitles.mndaScanned',
     labelKey: 'forms.labels.mnda',
@@ -64,24 +72,28 @@ const ALL_FORMS: Record<FormId, FormConfig> = {
   },
   state: {
     id: 'state',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.state',
     labelKey: 'forms.labels.loonheffingen',
     pdfUrl: `${CDN_BASE}/demo/loonheffingen.pdf`,
   },
   state_scanned: {
     id: 'state_scanned',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.stateScanned',
     labelKey: 'forms.labels.loonheffingenScanned',
     pdfUrl: `${CDN_BASE}/demo/loonheffingen-scanned.pdf`,
   },
   cerfa_12485: {
     id: 'cerfa_12485',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.healthcare',
     labelKey: 'forms.labels.cerfa12485',
     pdfUrl: `${CDN_BASE}/form-copilot/cerfa-12485.pdf`,
   },
   cerfa_14598: {
     id: 'cerfa_14598',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.hr',
     subtitleKey: 'forms.subtitles.ruptureConventionnelle',
     labelKey: 'forms.labels.cerfa14598',
@@ -89,18 +101,21 @@ const ALL_FORMS: Record<FormId, FormConfig> = {
   },
   pre_anesthesia: {
     id: 'pre_anesthesia',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.healthcare',
     labelKey: 'forms.labels.preAnesthesia',
     pdfUrl: `${CDN_BASE}/form-copilot/pre-anesthesia.pdf`,
   },
   custom: {
     id: 'custom',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.custom',
     labelKey: 'forms.labels.custom',
     pdfUrl: '',
   },
   create: {
     id: 'create',
+    chatMode: 'create',
     useCaseKey: 'forms.useCases.create',
     labelKey: 'forms.labels.create',
     pdfUrl: '',
@@ -143,6 +158,8 @@ export const getFormsForLocale = (locale: string): LocaleForms => {
   })()
   return { order, forms: ALL_FORMS }
 }
+
+export const getChatMode = (form: FormId): ChatMode => ALL_FORMS[form].chatMode
 
 export const isFormId = (value: unknown): value is FormId =>
   typeof value === 'string' && Object.hasOwn(ALL_FORMS, value)

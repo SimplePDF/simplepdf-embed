@@ -1,12 +1,11 @@
 import { convertToModelMessages, streamText, type UIMessage } from 'ai'
 import { buildSystemPrompt } from '../../server/tools'
+import { getChatMode, isFormId } from '../demo/forms'
 import { formatStreamError } from '../error-classifier'
 import { monitoring, normalizeError } from '../monitoring'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../tools/definitions'
 import { buildBrowserModel, getRequestTuning } from './model'
 import type { ByokConfig } from './providers'
-
-const DEFAULT_SYSTEM_PROMPT = buildSystemPrompt({ action: FINALISATION_ACTION })
 
 const MAX_OUTPUT_TOKENS = 4096
 
@@ -16,6 +15,7 @@ const buildLanguageInstruction = (languageLabel: string): string =>
 type BrowserChatBody = {
   messages: UIMessage[]
   language_label?: string
+  form?: unknown
 }
 
 type RunByokStreamArgs = {
@@ -32,7 +32,7 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
       return null
     }
   })()
-  if (parsed === null || !Array.isArray(parsed.messages)) {
+  if (parsed === null || !Array.isArray(parsed.messages) || !isFormId(parsed.form)) {
     return new Response(JSON.stringify({ error: 'bad_request' }), {
       status: 400,
       headers: { 'content-type': 'application/json' },
@@ -45,15 +45,13 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
 
   const tools = buildCopilotToolDefinitions({ provider: config.provider })
   const modelMessages = await convertToModelMessages(parsed.messages, { tools })
+  const systemContent = buildSystemPrompt({
+    action: FINALISATION_ACTION,
+    mode: getChatMode(parsed.form),
+    customInstructions: config.customInstructions,
+  })
   // Default cached for the demo / no-customisation path; a custom prompt
   // changes per BYOK user so caching it would just churn the breakpoint.
-  const systemContent =
-    config.customInstructions === null
-      ? DEFAULT_SYSTEM_PROMPT
-      : buildSystemPrompt({
-          action: FINALISATION_ACTION,
-          customInstructions: config.customInstructions,
-        })
   const cacheControl =
     config.customInstructions === null
       ? { anthropic: { cacheControl: { type: 'ephemeral' as const } } }

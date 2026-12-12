@@ -20,7 +20,7 @@ import { DEMO_MODELS } from '../../lib/demo/demo_model'
 import { buildSimplepdfUrl } from '../../lib/simplepdf_url'
 import { FINALISATION_ACTION } from '../../lib/tools/definitions'
 import type { DemoGate, ModelTab } from '../../routes/index'
-import { getDefaultSystemPrompt } from '../../server/tools'
+import { type ChatMode, getDefaultSystemPrompt } from '../../server/tools'
 import { LabeledField } from '../ui/labeled_field'
 import { Modal, ModalCloseButton } from '../ui/modal'
 import { DefaultPromptModal } from './default_prompt_modal'
@@ -48,6 +48,8 @@ type ModelPickerModalProps = {
   sttActive: ByokSttConfig | null
   onApplyStt: (config: ByokSttConfig) => void
   onForgetStt: () => void
+  // Which default prompt "View default prompt" shows: the one this chat runs on.
+  chatMode: ChatMode
 }
 
 export const ModelPickerModal = ({
@@ -63,6 +65,7 @@ export const ModelPickerModal = ({
   sttActive,
   onApplyStt,
   onForgetStt,
+  chatMode,
 }: ModelPickerModalProps) => {
   // Conditionally mount the body so state always initializes cleanly from
   // activeConfig on each open. Avoids the "useEffect to sync prop → state"
@@ -83,6 +86,7 @@ export const ModelPickerModal = ({
       sttActive={sttActive}
       onApplyStt={onApplyStt}
       onForgetStt={onForgetStt}
+      chatMode={chatMode}
     />
   )
 }
@@ -222,6 +226,7 @@ const ModelPickerModalBody = ({
   sttActive,
   onApplyStt,
   onForgetStt,
+  chatMode,
 }: ModelPickerBodyProps) => {
   const { t, i18n } = useTranslation()
   const locale = i18n.language
@@ -891,7 +896,7 @@ const ModelPickerModalBody = ({
       <DefaultPromptModal
         open={defaultPromptOpen}
         onClose={() => setDefaultPromptOpen(false)}
-        prompt={getDefaultSystemPrompt(FINALISATION_ACTION)}
+        prompt={getDefaultSystemPrompt({ action: FINALISATION_ACTION, mode: chatMode })}
       />
     </Modal>
   )

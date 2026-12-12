@@ -17,6 +17,7 @@
 // gating decision in one file.
 
 import type { BridgeLogger, LogPayload } from '@simplepdf/embed'
+import type { ChatMode } from '../server/tools'
 
 type RateLimitReason = 'lifetime' | 'system_failure'
 
@@ -51,6 +52,7 @@ export type EventPayloads = {
     remaining_lifetime: number | null
     message_count: number
     language: string
+    chat_mode: ChatMode
   }
 
   // misbehavior.ts (server)

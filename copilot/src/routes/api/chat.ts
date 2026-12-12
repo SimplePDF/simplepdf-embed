@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { convertToModelMessages, streamText, type UIMessage } from 'ai'
 import { CHAT_REQUEST_MAX_BYTES, type ServerErrorBody } from '../../lib/api_envelope'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
+import { getChatMode } from '../../lib/demo/forms'
 import { monitoring, normalizeError } from '../../lib/monitoring'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { applyDemoPreflight } from '../../server/demo/gate'
@@ -10,8 +11,6 @@ import { buildLanguageModel } from '../../server/language_model'
 import { type RateLimitDecision, rateLimiter } from '../../server/rate_limit'
 import { serializeStreamError } from '../../server/stream_error'
 import { buildSystemPrompt, ChatRequestSchema } from '../../server/tools'
-
-const SYSTEM_PROMPT = buildSystemPrompt({ action: FINALISATION_ACTION })
 
 const MAX_DURATION_MS = 60_000
 
@@ -60,13 +59,16 @@ export const Route = createFileRoute('/api/chat')({
           request,
           maxBytes: CHAT_REQUEST_MAX_BYTES,
           schema: ChatRequestSchema,
-          schemaErrorMessage: 'Body does not match { messages: UIMessage[], language_label?: string }',
+          schemaErrorMessage:
+            'Body does not match { messages: UIMessage[], language_label?: string, form: FormId }',
         })
         if (!body.success) {
           return Response.json(body.body satisfies ServerErrorBody, { status: body.status })
         }
         const messages = body.data.messages
         const languageLabel = body.data.language_label ?? 'English'
+        const chatMode = getChatMode(body.data.form)
+        const systemPrompt = buildSystemPrompt({ action: FINALISATION_ACTION, mode: chatMode })
 
         // Fail-closed guard: any time the limiter itself is not operational,
         // block the stream — regardless of whether this particular turn would
@@ -150,7 +152,7 @@ export const Route = createFileRoute('/api/chat')({
         const result = streamText({
           model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey }),
           // The ONLY system messages here are these two, both server-controlled:
-          // a constant prompt + a `languageInstruction` whose only variable is
+          // a constant prompt (picked by the validated form id) + a `languageInstruction` whose only variable is
           // whitelisted by LanguageLabelSchema. The user-supplied `modelMessages`
           // are role-allowlisted to user/assistant (ChatRequestSchema + the
           // filter above), so no caller can smuggle a system message into the
@@ -165,10 +167,10 @@ export const Route = createFileRoute('/api/chat')({
             useAnthropicCache
               ? {
                   role: 'system',
-                  content: SYSTEM_PROMPT,
+                  content: systemPrompt,
                   providerOptions: { anthropic: { cacheControl: { type: 'ephemeral' } } },
                 }
-              : { role: 'system', content: SYSTEM_PROMPT },
+              : { role: 'system', content: systemPrompt },
             { role: 'system', content: languageInstruction },
             ...modelMessages,
           ],
@@ -200,6 +202,7 @@ export const Route = createFileRoute('/api/chat')({
           remaining_lifetime: remainingLifetime,
           message_count: messages.length,
           language: languageLabel,
+          chat_mode: chatMode,
         })
 
         return result.toUIMessageStreamResponse({ onError: serializeStreamError })
