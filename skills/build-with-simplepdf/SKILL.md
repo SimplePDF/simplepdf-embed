@@ -77,11 +77,10 @@ When not already clear (`AskUserQuestion` with `multiSelect: true`, header `PDF 
 
 1. **View or manually edit it** — the user works in the PDF.
 2. **Use my own app controls** — our UI drives the PDF programmatically.
-3. **Let an AI agent help inside the PDF** — conversational/live interaction.
+3. **Let an AI agent help inside the PDF** — conversational/live interaction, including designing a new PDF from scratch.
 4. **Pre-fill forms before the user opens them** — a backend/agent already knows some answers.
-5. **Create a new PDF with an AI agent** — the agent designs the document (an invoice, a form, slides) in an empty editor.
 
-Routing (internal — never shown to the user): 1 → Route A, 2 → Route B, 3 → Agentic control, 4 → Prefill, 5 → Agentic control with an empty editor (`buildPdf` after `getDocumentation({ topic: 'build_pdf' })`). Multiple picks: combine paths rather than forcing an artificial choice.
+Routing (internal — never shown to the user): 1 → Route A, 2 → Route B, 3 → Agentic control, 4 → Prefill. Multiple picks: combine paths rather than forcing an artificial choice.
 
 ### Route A — View / human editor
 
@@ -176,6 +175,8 @@ Never invent a page. Ask where the editor lives, building the options from the r
 Then, only when the chosen page doesn't make it obvious: inline → which section/block hosts it; modal → which existing link/button opens it. One question per turn, as always.
 
 ## Agentic control
+
+When the agent should design a new PDF (an invoice, a form, slides) rather than work on an existing one, mount the editor without a `document` prop in the examples below: `buildPdf` only runs in an empty editor (a loaded document answers `conflict:unmanaged_document`), and the agent reads `getDocumentation({ topic: 'build_pdf' })` first. If the user's intent is unclear, ask whether the agent works on an existing PDF or creates a new one.
 
 Inspect dependencies and existing AI routes first. Only if the repository does not answer it (`AskUserQuestion`, header `AI stack`):
 
