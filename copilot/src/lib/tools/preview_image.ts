@@ -3,36 +3,55 @@ import { readPreviewImage } from './tool_output'
 
 const PREVIEW_QUALITY = 0.8
 
-// Browsers without a WebP encoder (Safari) return a PNG from toDataURL: JPEG then.
-const encodeCanvas = (canvas: HTMLCanvasElement): string => {
-  const webp = canvas.toDataURL('image/webp', PREVIEW_QUALITY)
-  if (webp.startsWith('data:image/webp;')) {
-    return webp
-  }
-  return canvas.toDataURL('image/jpeg', PREVIEW_QUALITY)
-}
+const blobToDataUrl = (blob: Blob): Promise<string | null> =>
+  new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(blob)
+  })
 
-const reencodeImage = async (pngDataUrl: string): Promise<string> => {
+// A browser without an encoder for the type (Safari has no WebP) hands back a
+// PNG: null then, so the caller tries the next format.
+const encodeCanvas = (canvas: HTMLCanvasElement, type: 'image/jpeg' | 'image/webp'): Promise<string | null> =>
+  new Promise((resolve) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob === null || blob.type !== type) {
+          resolve(null)
+          return
+        }
+        void blobToDataUrl(blob).then(resolve)
+      },
+      type,
+      PREVIEW_QUALITY,
+    )
+  })
+
+const reencodeImage = async (imageDataUrl: string): Promise<string> => {
   const image = new Image()
-  image.src = pngDataUrl
+  image.src = imageDataUrl
   await image.decode()
   const canvas = document.createElement('canvas')
   canvas.width = image.naturalWidth
   canvas.height = image.naturalHeight
   const context = canvas.getContext('2d')
   if (context === null) {
-    return pngDataUrl
+    return imageDataUrl
   }
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.drawImage(image, 0, 0)
-  const reencoded = encodeCanvas(canvas)
-  return reencoded.length < pngDataUrl.length ? reencoded : pngDataUrl
+  const reencoded = (await encodeCanvas(canvas, 'image/webp')) ?? (await encodeCanvas(canvas, 'image/jpeg'))
+  if (reencoded === null) {
+    return imageDataUrl
+  }
+  return reencoded.length < imageDataUrl.length ? reencoded : imageDataUrl
 }
 
 // The editor's preview is a lossless PNG, megabytes on a full-page fill; a lossy
 // re-encode keeps what the model needs to review the layout at a fraction of the
-// request size. The PNG stays when it is already the smaller one, or when the
+// request size. The original stays when it is already the smaller one, or when the
 // browser cannot decode it.
 export const reencodeBuildPreview = async (job: unknown): Promise<unknown> => {
   const preview = readPreviewImage(job)

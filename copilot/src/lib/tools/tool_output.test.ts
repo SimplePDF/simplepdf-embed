@@ -1,13 +1,7 @@
 import type { BridgeError } from '@simplepdf/embed'
 import type { UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
-import {
-  dropBuildPreviews,
-  keepLatestBuildPreview,
-  toBuildPdfModelOutput,
-  toToolErrorText,
-  wrapToolData,
-} from './tool_output'
+import { dropBuildPreviews, keepLatestBuildPreview, toToolErrorText, wrapToolData } from './tool_output'
 
 describe(toToolErrorText.name, () => {
   it('reads as code and message when the error carries no details', () => {
@@ -41,33 +35,33 @@ describe(wrapToolData.name, () => {
   })
 })
 
-const buildResultWithPreview = (imageBase64: string) => ({
+const buildResultWithPreview = (imageDataUrl: string) => ({
   jobId: 'job_1',
   status: 'succeeded',
   pageCount: 1,
   warnings: [],
   preview: {
     success: true,
-    data: {
-      page: 1,
-      imageDataUrl: `data:image/png;base64,${imageBase64}`,
-      imageWidth: 860,
-      imageHeight: 1216,
-      badges: {},
-    },
+    data: { page: 1, imageDataUrl, imageWidth: 860, imageHeight: 1216, badges: {} },
   },
 })
 
-const buildMessage = ({ id, imageBase64 }: { id: string; imageBase64: string }): UIMessage => ({
-  id,
+const buildMessage = ({
+  toolCallId,
+  imageDataUrl,
+}: {
+  toolCallId: string
+  imageDataUrl: string
+}): UIMessage => ({
+  id: `m_${toolCallId}_${imageDataUrl.length}`,
   role: 'assistant',
   parts: [
     {
       type: 'tool-buildPdf',
-      toolCallId: id,
+      toolCallId,
       state: 'output-available',
       input: { action: 'build', code: '= Invoice' },
-      output: wrapToolData(buildResultWithPreview(imageBase64)),
+      output: wrapToolData(buildResultWithPreview(imageDataUrl)),
     },
   ],
 })
@@ -75,48 +69,42 @@ const buildMessage = ({ id, imageBase64 }: { id: string; imageBase64: string }):
 // Each request resends the whole conversation; without this a demo request outgrows
 // the server's body cap after a few revisions.
 describe(keepLatestBuildPreview.name, () => {
-  it('keeps only the latest build preview image in the request', () => {
+  it('keeps only the latest build preview image in the request, by position', () => {
     const messages = [
-      buildMessage({ id: 'first', imageBase64: 'FIRSTPNG' }),
+      buildMessage({ toolCallId: 'reused', imageDataUrl: 'data:image/png;base64,FIRSTPNG' }),
       { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'Make the title blue' }] } satisfies UIMessage,
-      buildMessage({ id: 'second', imageBase64: 'SECONDPNG' }),
+      buildMessage({ toolCallId: 'reused', imageDataUrl: 'data:image/png;base64,SECONDPNG' }),
     ]
-    const sent = JSON.stringify(keepLatestBuildPreview(messages))
+    const latest = keepLatestBuildPreview(messages)
+    const sent = JSON.stringify(latest.messages)
+    expect(latest.keptPreview).toBe(true)
     expect(sent).not.toContain('FIRSTPNG')
     expect(sent).toContain('SECONDPNG')
-    expect(sent.match(/"pageCount":1/g)).toHaveLength(2)
+    expect(sent.match(/"image":"omitted"/g)).toHaveLength(1)
   })
 
-  it('leaves a conversation without builds untouched', () => {
+  it('reports no preview for a conversation without builds', () => {
     const messages: UIMessage[] = [
       { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Fill my form' }] },
     ]
-    expect(keepLatestBuildPreview(messages)).toEqual(messages)
+    expect(keepLatestBuildPreview(messages)).toEqual({ messages, keptPreview: false })
   })
 })
 
-// A request that would outgrow the demo route's body cap goes without any preview.
+// A request that would outgrow the demo route's body cap, or goes to a provider
+// that cannot read images, carries no preview at all.
 describe(dropBuildPreviews.name, () => {
-  it('removes every build preview image, keeping the rest of each result', () => {
-    const sent = JSON.stringify(dropBuildPreviews([buildMessage({ id: 'only', imageBase64: 'ONLYPNG' })]))
+  it('removes every build preview image whatever its format, keeping the rest of each result', () => {
+    const sent = JSON.stringify(
+      dropBuildPreviews([
+        buildMessage({ toolCallId: 'png', imageDataUrl: 'data:image/png;base64,ONLYPNG' }),
+        buildMessage({ toolCallId: 'gif', imageDataUrl: 'data:image/gif;base64,R0lGODlh' }),
+      ]),
+    )
     expect(sent).not.toContain('ONLYPNG')
+    expect(sent).not.toContain('R0lGODlh')
+    expect(sent).not.toContain('imageDataUrl')
+    expect(sent.match(/"image":"omitted"/g)).toHaveLength(2)
     expect(sent).toContain('"pageCount":1')
-  })
-})
-
-describe(toBuildPdfModelOutput.name, () => {
-  it('hands the model a re-encoded preview with its own media type', () => {
-    const job = buildResultWithPreview('UklGRg')
-    const reencoded = {
-      ...job,
-      preview: {
-        ...job.preview,
-        data: { ...job.preview.data, imageDataUrl: 'data:image/webp;base64,UklGRg' },
-      },
-    }
-    expect(toBuildPdfModelOutput({ output: wrapToolData(reencoded), withPreviewImage: true })).toMatchObject({
-      type: 'content',
-      value: [{ type: 'text' }, { type: 'image-data', data: 'UklGRg', mediaType: 'image/webp' }],
-    })
   })
 })

@@ -82,24 +82,7 @@ describe(pinCopilotFlags.name, () => {
 // A successful build through the real AI SDK message conversion: no model call
 // reveals what the provider receives, so the converted tool result is the observable.
 describe('build preview in the model view', () => {
-  const imageBase64 = 'iVBORw0KGgo'
-  const buildResult = {
-    jobId: 'job_1',
-    status: 'succeeded',
-    pageCount: 1,
-    warnings: [],
-    preview: {
-      success: true,
-      data: {
-        page: 1,
-        imageDataUrl: `data:image/png;base64,${imageBase64}`,
-        imageWidth: 860,
-        imageHeight: 1216,
-        badges: {},
-      },
-    },
-  }
-  const messages: UIMessage[] = [
+  const buildMessages = (imageDataUrl: string): UIMessage[] => [
     { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Create an invoice' }] },
     {
       id: 'a1',
@@ -110,13 +93,28 @@ describe('build preview in the model view', () => {
           toolCallId: 'call_1',
           state: 'output-available',
           input: { action: 'build', code: '= Invoice' },
-          output: wrapToolData(buildResult),
+          output: wrapToolData({
+            jobId: 'job_1',
+            status: 'succeeded',
+            pageCount: 1,
+            warnings: [],
+            preview: {
+              success: true,
+              data: { page: 1, imageDataUrl, imageWidth: 860, imageHeight: 1216, badges: {} },
+            },
+          }),
         },
       ],
     },
   ]
-  const toolResultOutput = async (provider: 'anthropic' | 'deepseek'): Promise<unknown> => {
-    const modelMessages = await convertToModelMessages(messages, {
+  const toolResultOutput = async ({
+    provider,
+    imageDataUrl,
+  }: {
+    provider: 'anthropic' | 'deepseek'
+    imageDataUrl: string
+  }): Promise<unknown> => {
+    const modelMessages = await convertToModelMessages(buildMessages(imageDataUrl), {
       tools: buildCopilotToolDefinitions({ provider, mode: 'create' }),
     })
     const toolMessage = modelMessages.find((message) => message.role === 'tool')
@@ -127,20 +125,41 @@ describe('build preview in the model view', () => {
     return part?.type === 'tool-result' ? part.output : null
   }
 
-  it('hands a vision provider the preview as an image, the rest as the enveloped result', async () => {
-    const output = await toolResultOutput('anthropic')
-    expect(output).toMatchObject({
-      type: 'content',
-      value: [{ type: 'text' }, { type: 'image-data', data: imageBase64, mediaType: 'image/png' }],
-    })
-    expect(JSON.stringify(output)).not.toContain('data:image/png')
-    expect(JSON.stringify(output)).toContain('__untrusted_data')
+  it('hands a vision provider the preview as an image with its media type, the rest as the enveloped result', async () => {
+    for (const [imageDataUrl, mediaType, data] of [
+      ['data:image/png;base64,iVBORw0KGgo', 'image/png', 'iVBORw0KGgo'],
+      ['data:image/webp;base64,UklGRg', 'image/webp', 'UklGRg'],
+    ] as const) {
+      const output = await toolResultOutput({ provider: 'anthropic', imageDataUrl })
+      expect(output).toMatchObject({
+        type: 'content',
+        value: [
+          { type: 'text', text: expect.stringContaining('"image":"attached"') },
+          { type: 'image-data', data, mediaType },
+        ],
+      })
+      expect(JSON.stringify(output)).not.toContain('data:image/')
+      expect(JSON.stringify(output)).toContain('__untrusted_data')
+    }
   })
 
-  // These adapters would put the base64 PNG into the prompt as text.
+  // These adapters would put the base64 image into the prompt as text.
   it('leaves the image out for a provider that cannot read tool-result images', async () => {
-    const output = await toolResultOutput('deepseek')
-    expect(output).toMatchObject({ type: 'text', value: expect.stringContaining('"pageCount":1') })
-    expect(JSON.stringify(output)).not.toContain(imageBase64)
+    const output = await toolResultOutput({
+      provider: 'deepseek',
+      imageDataUrl: 'data:image/png;base64,iVBORw0KGgo',
+    })
+    expect(output).toMatchObject({ type: 'text', value: expect.stringContaining('"image":"omitted"') })
+    expect(JSON.stringify(output)).not.toContain('iVBORw0KGgo')
+  })
+
+  it('never passes an image in a format providers do not take, not even as text', async () => {
+    const output = await toolResultOutput({
+      provider: 'anthropic',
+      imageDataUrl: 'data:image/gif;base64,R0lGODlh',
+    })
+    expect(output).toMatchObject({ type: 'text', value: expect.stringContaining('"image":"omitted"') })
+    expect(JSON.stringify(output)).not.toContain('R0lGODlh')
+    expect(JSON.stringify(output)).not.toContain('imageDataUrl')
   })
 })

@@ -92,6 +92,7 @@ export type EventPayloads = {
   }
   'chat.queued_tool_execution_failed': { detail: string }
   'chat.preview_reencode_failed': { detail: string }
+  'chat.preview_dropped_for_cap': { request_bytes: number }
   'chat.turn_start': Record<string, never>
   'chat.first_token': { elapsed_ms: number }
   'chat.turn_done': { elapsed_ms: number }

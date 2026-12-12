@@ -1,4 +1,5 @@
 import type { BridgeError } from '@simplepdf/embed'
+import type { SimplePDFToolName } from '@simplepdf/embed/ai-sdk'
 import { getToolName, isToolUIPart, type ToolResultPart, type UIMessage } from 'ai'
 
 // What the model reads back from a tool call. Iframe-sourced data (potentially
@@ -28,41 +29,48 @@ export const toToolErrorText = (error: BridgeError): string => {
   return `${summary}\n${JSON.stringify(wrapToolData(error.details))}`
 }
 
+export const BUILD_PDF_TOOL_NAME = 'buildPdf' satisfies SimplePDFToolName
+
+// The formats every image-reading provider accepts; any other image never reaches
+// the model as an image.
 const PREVIEW_DATA_URL_PATTERN = /^data:(image\/(?:jpeg|png|webp));base64,/
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
+// What the model reads in place of the data URL: whether the image travels
+// beside the result. The creation prompt reviews a preview only when attached.
+type PreviewImageMarker = 'attached' | 'omitted'
+
 type PreviewImage = {
   imageDataUrl: string
-  imageBase64: string
-  mediaType: string
-  jobWithoutImage: Record<string, unknown>
+  image: { base64: string; mediaType: string } | null
+  withMarker: (marker: PreviewImageMarker) => Record<string, unknown>
   withImage: (imageDataUrl: string) => Record<string, unknown>
 }
 
-export const readPreviewImage = (job: unknown): PreviewImage | null => {
-  if (!isRecord(job) || !isRecord(job.preview)) {
-    return null
-  }
-  const { preview } = job
-  if (preview.success !== true || !isRecord(preview.data)) {
-    return null
-  }
-  const { imageDataUrl, ...previewData } = preview.data
-  if (typeof imageDataUrl !== 'string') {
-    return null
-  }
+const readSupportedImage = (imageDataUrl: string): { base64: string; mediaType: string } | null => {
   const match = PREVIEW_DATA_URL_PATTERN.exec(imageDataUrl)
   const mediaType = match?.[1]
   if (match === null || mediaType === undefined) {
     return null
   }
+  return { base64: imageDataUrl.slice(match[0].length), mediaType }
+}
+
+export const readPreviewImage = (job: unknown): PreviewImage | null => {
+  if (!isRecord(job) || !isRecord(job.preview) || !isRecord(job.preview.data)) {
+    return null
+  }
+  const { preview } = job
+  const { imageDataUrl, ...previewData } = job.preview.data
+  if (typeof imageDataUrl !== 'string') {
+    return null
+  }
   return {
     imageDataUrl,
-    imageBase64: imageDataUrl.slice(match[0].length),
-    mediaType,
-    jobWithoutImage: { ...job, preview: { ...preview, data: previewData } },
+    image: readSupportedImage(imageDataUrl),
+    withMarker: (marker) => ({ ...job, preview: { ...preview, data: { ...previewData, image: marker } } }),
     withImage: (nextImageDataUrl) => ({
       ...job,
       preview: { ...preview, data: { ...previewData, imageDataUrl: nextImageDataUrl } },
@@ -72,7 +80,10 @@ export const readPreviewImage = (job: unknown): PreviewImage | null => {
 
 const readWrappedPreviewImage = (
   output: unknown,
-): { imageBase64: string; mediaType: string; outputWithoutImage: Record<string, unknown> } | null => {
+): {
+  image: PreviewImage['image']
+  outputWithMarker: (marker: PreviewImageMarker) => Record<string, unknown>
+} | null => {
   if (!isRecord(output)) {
     return null
   }
@@ -81,14 +92,13 @@ const readWrappedPreviewImage = (
     return null
   }
   return {
-    imageBase64: preview.imageBase64,
-    mediaType: preview.mediaType,
-    outputWithoutImage: { ...output, data: preview.jobWithoutImage },
+    image: preview.image,
+    outputWithMarker: (marker) => ({ ...output, data: preview.withMarker(marker) }),
   }
 }
 
-// A successful build's first-page preview reaches the model as an image, the rest
-// of the result as the usual enveloped JSON.
+// A successful build's first-page preview reaches the model as an image when both
+// the format and the provider allow it; the data URL never reaches it as text.
 export const toBuildPdfModelOutput = ({
   output,
   withPreviewImage,
@@ -100,49 +110,52 @@ export const toBuildPdfModelOutput = ({
   if (preview === null) {
     return { type: 'text', value: JSON.stringify(output) }
   }
-  const text = JSON.stringify(preview.outputWithoutImage)
-  if (!withPreviewImage) {
-    return { type: 'text', value: text }
+  if (!withPreviewImage || preview.image === null) {
+    return { type: 'text', value: JSON.stringify(preview.outputWithMarker('omitted')) }
   }
   return {
     type: 'content',
     value: [
-      { type: 'text', text },
-      { type: 'image-data', data: preview.imageBase64, mediaType: preview.mediaType },
+      { type: 'text', text: JSON.stringify(preview.outputWithMarker('attached')) },
+      { type: 'image-data', data: preview.image.base64, mediaType: preview.image.mediaType },
     ],
   }
 }
 
-const stripBuildPreviews = (
-  messages: UIMessage[],
-  { keepToolCallId }: { keepToolCallId: string | null },
-): UIMessage[] =>
-  messages.map((message) => ({
+type PartPosition = { messageIndex: number; partIndex: number }
+
+const isBuildPreviewPart = (part: UIMessage['parts'][number]): boolean =>
+  isToolUIPart(part) &&
+  getToolName(part) === BUILD_PDF_TOOL_NAME &&
+  part.state === 'output-available' &&
+  readWrappedPreviewImage(part.output) !== null
+
+const stripBuildPreviews = (messages: UIMessage[], { keep }: { keep: PartPosition | null }): UIMessage[] =>
+  messages.map((message, messageIndex) => ({
     ...message,
-    parts: message.parts.map((part) => {
-      if (!isToolUIPart(part) || part.state !== 'output-available' || part.toolCallId === keepToolCallId) {
+    parts: message.parts.map((part, partIndex) => {
+      const isKept = keep !== null && keep.messageIndex === messageIndex && keep.partIndex === partIndex
+      if (isKept || !isToolUIPart(part) || part.state !== 'output-available') {
         return part
       }
-      const preview = getToolName(part) === 'buildPdf' ? readWrappedPreviewImage(part.output) : null
-      return preview === null ? part : { ...part, output: preview.outputWithoutImage }
+      const preview = getToolName(part) === BUILD_PDF_TOOL_NAME ? readWrappedPreviewImage(part.output) : null
+      return preview === null ? part : { ...part, output: preview.outputWithMarker('omitted') }
     }),
   }))
 
 // Every request resends the whole conversation: only the latest build preview
 // stays, so the request does not grow by an image per revision.
-export const keepLatestBuildPreview = (messages: UIMessage[]): UIMessage[] => {
-  const previewToolCallIds = messages.flatMap((message) =>
-    message.parts.flatMap((part) => {
-      const isPreviewOutput =
-        isToolUIPart(part) &&
-        getToolName(part) === 'buildPdf' &&
-        part.state === 'output-available' &&
-        readWrappedPreviewImage(part.output) !== null
-      return isPreviewOutput ? [part.toolCallId] : []
-    }),
+export const keepLatestBuildPreview = (
+  messages: UIMessage[],
+): { messages: UIMessage[]; keptPreview: boolean } => {
+  const positions = messages.flatMap((message, messageIndex) =>
+    message.parts.flatMap((part, partIndex) =>
+      isBuildPreviewPart(part) ? [{ messageIndex, partIndex }] : [],
+    ),
   )
-  return stripBuildPreviews(messages, { keepToolCallId: previewToolCallIds.at(-1) ?? null })
+  const latest = positions.at(-1) ?? null
+  return { messages: stripBuildPreviews(messages, { keep: latest }), keptPreview: latest !== null }
 }
 
 export const dropBuildPreviews = (messages: UIMessage[]): UIMessage[] =>
-  stripBuildPreviews(messages, { keepToolCallId: null })
+  stripBuildPreviews(messages, { keep: null })

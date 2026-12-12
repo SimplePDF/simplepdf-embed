@@ -4,7 +4,7 @@ import type { ChatMode, FinalisationAction } from '../../server/tools'
 import type { ByokProviderId } from '../byok/providers'
 import { IS_DEMO_MODE } from '../mode'
 import type { ToolInput } from './middleware'
-import { toBuildPdfModelOutput } from './tool_output'
+import { BUILD_PDF_TOOL_NAME, toBuildPdfModelOutput } from './tool_output'
 
 // The finalisation tool name + verb depend on deployment mode. The demo
 // (companyIdentifier === 'copilot') exposes only `download`; a SimplePDF
@@ -19,8 +19,6 @@ type SimplePDFToolDefinitions = ReturnType<typeof simplePDFToolDefinitions>
 type ToolDefinition = SimplePDFToolDefinitions[keyof SimplePDFToolDefinitions] & {
   toModelOutput?: Tool<unknown, unknown>['toModelOutput']
 }
-
-export const BUILD_PDF_TOOL_NAME = 'buildPdf' satisfies SimplePDFToolName
 
 // Copilot's LLM tool sets, opted into one by one so an SDK bump never hands the
 // model a tool copilot has not reviewed. Each chat mode gets only what its prompt

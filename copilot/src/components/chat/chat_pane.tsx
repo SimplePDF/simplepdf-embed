@@ -21,6 +21,7 @@ import { useStickToBottom } from 'use-stick-to-bottom'
 import { CHAT_REQUEST_MAX_BYTES } from '../../lib/api_envelope'
 import {
   type ByokConfig,
+  type ByokProviderId,
   type ByokSttConfig,
   type CredentialKey,
   credentialKey,
@@ -43,7 +44,7 @@ import { classifyError } from '../../lib/error-classifier'
 import { getLanguageByCode } from '../../lib/languages'
 import { IS_DEMO_MODE } from '../../lib/mode'
 import { monitoring, normalizeError } from '../../lib/monitoring'
-import { isCopilotToolName, pinCopilotFlags } from '../../lib/tools/definitions'
+import { isCopilotToolName, pinCopilotFlags, readsToolResultImages } from '../../lib/tools/definitions'
 import {
   composeMiddleware,
   type MiddlewareContext,
@@ -52,6 +53,7 @@ import {
 } from '../../lib/tools/middleware'
 import { reencodeBuildPreview } from '../../lib/tools/preview_image'
 import {
+  BUILD_PDF_TOOL_NAME,
   dropBuildPreviews,
   keepLatestBuildPreview,
   toToolErrorText,
@@ -298,19 +300,43 @@ const createCompactionMiddleware = ({ getByokActive }: { getByokActive: () => bo
     if (!result.success) {
       return result
     }
-    if (toolName === 'getFields' && hasFieldsShape(result.data)) {
-      return { success: true, data: { fields: compactFields(result.data.fields) } }
+    switch (toolName) {
+      case 'getFields':
+        if (!hasFieldsShape(result.data)) {
+          return result
+        }
+        return { success: true, data: { fields: compactFields(result.data.fields) } }
+      case 'getDocumentContent': {
+        if (!hasDocumentContentShape(result.data)) {
+          return result
+        }
+        const name = result.data.name === '' ? null : result.data.name
+        const pages = getByokActive() ? result.data.pages : truncatePages(result.data.pages)
+        const compacted: CompactedDocumentContent = { name, pages }
+        return { success: true, data: compacted }
+      }
+      case BUILD_PDF_TOOL_NAME:
+        return { success: true, data: await reencodeBuildPreview(result.data) }
+      case 'batchSetFieldValues':
+      case 'createField':
+      case 'deleteFields':
+      case 'deletePages':
+      case 'detectFields':
+      case 'download':
+      case 'focusField':
+      case 'getAnnotatedPage':
+      case 'getDocumentation':
+      case 'goTo':
+      case 'movePage':
+      case 'rotatePage':
+      case 'selectTool':
+      case 'setFieldValue':
+      case 'submit':
+        return result
+      default:
+        toolName satisfies never
+        return result
     }
-    if (toolName === 'getDocumentContent' && hasDocumentContentShape(result.data)) {
-      const name = result.data.name === '' ? null : result.data.name
-      const pages = getByokActive() ? result.data.pages : truncatePages(result.data.pages)
-      const compacted: CompactedDocumentContent = { name, pages }
-      return { success: true, data: compacted }
-    }
-    if (toolName === 'buildPdf') {
-      return { success: true, data: await reencodeBuildPreview(result.data) }
-    }
-    return result
   }
 }
 
@@ -387,6 +413,27 @@ type ByokState =
   | { kind: 'absent'; vault: Vault }
   | { kind: 'present'; active: ByokConfig; vault: Vault }
 
+const resolveChatProvider = ({
+  byokConfig,
+  demoGate,
+}: {
+  byokConfig: ByokConfig | null
+  demoGate: DemoGate
+}): ByokProviderId | null => {
+  if (byokConfig !== null) {
+    return byokConfig.provider
+  }
+  switch (demoGate.kind) {
+    case 'demo':
+      return DEMO_MODELS[demoGate.model].provider
+    case 'byok':
+      return null
+    default:
+      demoGate satisfies never
+      return null
+  }
+}
+
 const resolveActiveModelLabel = ({
   byokConfig,
   demoGate,
@@ -435,6 +482,8 @@ export const ChatPane = ({
   const chatMode = getChatMode(form)
   const chatModeRef = useRef(chatMode)
   chatModeRef.current = chatMode
+  const demoGateRef = useRef(demoGate)
+  demoGateRef.current = demoGate
   // Scroll stickiness matches vercel/ai-chatbot: the hook keeps the view
   // pinned to the bottom of the message list while content streams in, and
   // automatically pauses when the user scrolls up. It resumes once the user
@@ -745,13 +794,32 @@ export const ChatPane = ({
     return new DefaultChatTransport({
       api: '/api/chat',
       body: bodyFn,
+      // Build previews leave the browser only for a provider that reads images,
+      // only the latest one, and on the demo route only within its size cap.
       prepareSendMessagesRequest: ({ id, messages, body, trigger, messageId }) => {
-        const requestBody = { ...body, id, messages: keepLatestBuildPreview(messages), trigger, messageId }
-        const requestBytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength
-        const fitsChatRoute = byokConfigRef.current !== null || requestBytes <= CHAT_REQUEST_MAX_BYTES
-        return {
-          body: fitsChatRoute ? requestBody : { ...requestBody, messages: dropBuildPreviews(messages) },
+        const toBody = (requestMessages: UIMessage[]) => ({
+          ...body,
+          id,
+          messages: requestMessages,
+          trigger,
+          messageId,
+        })
+        const byokConfig = byokConfigRef.current
+        const provider = resolveChatProvider({ byokConfig, demoGate: demoGateRef.current })
+        if (provider === null || !readsToolResultImages(provider)) {
+          return { body: toBody(dropBuildPreviews(messages)) }
         }
+        const latest = keepLatestBuildPreview(messages)
+        const requestBody = toBody(latest.messages)
+        if (byokConfig !== null || !latest.keptPreview) {
+          return { body: requestBody }
+        }
+        const requestBytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength
+        if (requestBytes <= CHAT_REQUEST_MAX_BYTES) {
+          return { body: requestBody }
+        }
+        monitoring.warn('chat.preview_dropped_for_cap', { request_bytes: requestBytes })
+        return { body: toBody(dropBuildPreviews(messages)) }
       },
       fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         const activeConfig = byokConfigRef.current
