@@ -154,8 +154,19 @@ export const Route = createFileRoute('/')({
       if (!isFormId(raw.form)) {
         return getDefaultFormIdForLocale(lang)
       }
-      const opensDocument = url !== undefined
-      return opensDocument && getChatMode(raw.form) === 'create' ? getDefaultFormIdForLocale(lang) : raw.form
+      if (url === undefined) {
+        return raw.form
+      }
+      const chatMode = getChatMode(raw.form)
+      switch (chatMode) {
+        case 'create':
+          return getDefaultFormIdForLocale(lang)
+        case 'fill':
+          return raw.form
+        default:
+          chatMode satisfies never
+          return raw.form
+      }
     })()
     return {
       form,
@@ -237,26 +248,30 @@ function Home() {
   })()
   const editorLocale = isEditorLocale(lang) ? lang : undefined
   const editorResetKey = url ?? `${currentForm.id}:${lang}`
-  // Readiness is observed via onEmbedEvent (the DOCUMENT_LOADED editor event), keyed
-  // on the editor instance so a remount (form / locale / url change) resets it until
-  // the new document loads — no separate effect, no stale "ready".
-  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  // Readiness is observed via onEmbedEvent (the DOCUMENT_LOADED editor event) and
+  // belongs to the mounted editor: every remount (form / locale / url change)
+  // resets it until that editor loads a document, so coming back to an empty
+  // editor never inherits the "loaded" of an earlier one with the same key.
+  const [readiness, setReadiness] = useState<{ editorKey: string; documentLoaded: boolean }>({
+    editorKey: editorResetKey,
+    documentLoaded: false,
+  })
+  if (readiness.editorKey !== editorResetKey) {
+    setReadiness({ editorKey: editorResetKey, documentLoaded: false })
+  }
   const handleEmbedEvent = useCallback(
     (event: EmbedEvent): void => {
       if (event.type === 'DOCUMENT_LOADED') {
-        setLoadedKey(editorResetKey)
+        setReadiness({ editorKey: editorResetKey, documentLoaded: true })
       }
     },
     [editorResetKey],
   )
-  const isDocumentLoaded = loadedKey === editorResetKey
+  const isDocumentLoaded = readiness.editorKey === editorResetKey && readiness.documentLoaded
   // A `?url=` always supplies the document, so the user is never asked to
   // upload one — only the `custom` demo form (which opens the native file
   // picker) requires an upload.
   const requiresUserUpload = url === undefined && form === 'custom'
-  // The "Create a PDF" entry opens an empty editor: the chat starts before any
-  // document loads, since the model builds the first one.
-  const createsNewDocument = getChatMode(form) === 'create'
 
   // WORKAROUND: the SimplePDF editor does not currently emit an outbound
   // FIELD_ADDED event when the user drops a field via the toolbar, so the
@@ -341,7 +356,6 @@ function Home() {
             resetKey={editorResetKey}
             isReady={isDocumentLoaded}
             requiresUserUpload={requiresUserUpload}
-            createsNewDocument={createsNewDocument}
             language={lang}
             onLanguageChange={handleLanguageChange}
             form={form}

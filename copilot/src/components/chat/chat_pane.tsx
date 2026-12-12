@@ -117,7 +117,6 @@ type ChatPaneProps = {
   resetKey: string
   isReady: boolean
   requiresUserUpload: boolean
-  createsNewDocument: boolean
   language: string
   onLanguageChange: (code: string) => void
   form: FormId
@@ -465,7 +464,6 @@ export const ChatPane = ({
   resetKey,
   isReady,
   requiresUserUpload,
-  createsNewDocument,
   language,
   onLanguageChange,
   form,
@@ -1084,7 +1082,20 @@ export const ChatPane = ({
   // custom-instructions config. Reuses `isVaultLoading` declared next to
   // the byokState block above. Race window is sub-millisecond on warm IDB
   // but the cost of holding is invisible.
-  const isChatReady = isReady || createsNewDocument
+  // The Create entry's chat starts on an empty editor: the model builds the first
+  // document. Every other entry waits for its document.
+  const startsWithoutDocument = ((): boolean => {
+    switch (chatMode) {
+      case 'create':
+        return true
+      case 'fill':
+        return false
+      default:
+        chatMode satisfies never
+        return false
+    }
+  })()
+  const isChatReady = isReady || startsWithoutDocument
   const canSend = isChatReady && !isBusy && !serverLocked && !isVaultLoading
   // Mic is VISIBLE whenever the browser can record; DISABLED (not hidden) while
   // the composer isn't usable. Clicking it resolves Chat-first then STT: open
@@ -1160,8 +1171,8 @@ export const ChatPane = ({
   // A new editor or conversation (form, locale or ?url= switch) ends whatever the
   // previous one had in flight: the turn stops, its pending tool calls never run
   // against the new editor, and they get an error result in the conversation
-  // they belong to, so it stays valid to continue on the way back. Runs before
-  // the hydrate effect below, while `messages` still holds that conversation.
+  // they belong to, so it stays valid to continue on the way back. Then the new
+  // conversation is restored. `messages` still holds the previous one here.
   const sessionKey = `${resetKey}|${cacheKey}`
   const liveSessionKeyRef = useRef(sessionKey)
   useEffect(() => {
@@ -1171,20 +1182,12 @@ export const ChatPane = ({
     liveSessionKeyRef.current = sessionKey
     executionEpochRef.current += 1
     void stop()
+    const previousCacheKey = hydratedCacheKeyRef.current
     const settled = settleOutstandingToolCalls(messagesRef.current, { reason: SWITCHED_EDITOR_REASON })
-    writePersistedMessages(hydratedCacheKeyRef.current, settled)
-    if (hydratedCacheKeyRef.current === cacheKey) {
-      setMessages(settled)
-    }
-  }, [sessionKey, cacheKey, stop, setMessages])
-
-  useEffect(() => {
-    if (hydratedCacheKeyRef.current === cacheKey) {
-      return
-    }
+    writePersistedMessages(previousCacheKey, settled)
     hydratedCacheKeyRef.current = cacheKey
-    setMessages(readPersistedMessages(cacheKey))
-  }, [cacheKey, setMessages])
+    setMessages(previousCacheKey === cacheKey ? settled : readPersistedMessages(cacheKey))
+  }, [sessionKey, cacheKey, stop, setMessages])
 
   const handleStop = useCallback((): void => {
     executionEpochRef.current += 1
@@ -1281,7 +1284,9 @@ export const ChatPane = ({
             if (messages.length === 0) {
               return (
                 <>
-                  {createsNewDocument ? null : <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />}
+                  {startsWithoutDocument ? null : (
+                    <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />
+                  )}
                   {voiceRateLimitPanel}
                 </>
               )
