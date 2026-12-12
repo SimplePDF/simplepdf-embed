@@ -293,33 +293,33 @@ export type LocaleForms = {
   forms: Record<FormId, FormConfig>
 }
 
-const FORM: FormConfig = {
-  id: 'default',
-  // 'fill' runs the form-filling prompt; 'create' the prompt that designs a new PDF.
-  chatMode: 'fill',
-  pdfUrl: 'https://your-cdn.example.com/your-form.pdf',
-  // labelKey + useCaseKey are i18n keys; point them at strings you keep,
-  // or hardcode short labels.
-  labelKey: 'forms.labels.default',
-  useCaseKey: 'forms.useCases.default',
+const FORMS: Record<FormId, FormConfig> = {
+  default: {
+    id: 'default',
+    // 'fill' runs the form-filling prompt and tools; 'create' the ones that design a new PDF.
+    chatMode: 'fill',
+    pdfUrl: 'https://your-cdn.example.com/your-form.pdf',
+    // labelKey + useCaseKey are i18n keys; point them at strings you keep,
+    // or hardcode short labels.
+    labelKey: 'forms.labels.default',
+    useCaseKey: 'forms.useCases.default',
+  },
 }
 
 export const DEFAULT_FORM_ID: FormId = 'default'
-export const getDefaultFormIdForLocale = (_locale: string): FormId => 'default'
-export const getChatMode = (_form: FormId): ChatMode => FORM.chatMode
-export const isFormId = (value: unknown): value is FormId => value === 'default'
-export const getFormsForLocale = (_locale: string): LocaleForms => ({
-  forms: { default: FORM },
-  order: ['default'],
-})
+export const getDefaultFormIdForLocale = (_locale: string): FormId => DEFAULT_FORM_ID
+export const getChatMode = (form: FormId): ChatMode => FORMS[form].chatMode
+export const isFormId = (value: unknown): value is FormId => typeof value === 'string' && Object.hasOwn(FORMS, value)
+export const getFormsForLocale = (_locale: string): LocaleForms => ({ forms: FORMS, order: ['default'] })
 ```
 
-Two follow-up edits — `'custom'` (the demo's upload-your-own flow) is gone from the union, so both comparisons stop compiling:
+Follow-up edits — the demo's ids (`'custom'`, `'create'`, `'w9'`…) are gone from the union, so these stop compiling:
 
 - `routes/index.tsx`: replace the `requiresUserUpload = url === undefined && form === 'custom'` line with `const requiresUserUpload = false` (or keep a `'custom'` member if you want the native-file-picker flow).
 - `components/form_picker.tsx`: the subtitle ternary `form.id === 'custom' ? t('forms.customSubtitle') : …` — drop the ternary, keeping `t(form.subtitleKey ?? form.useCaseKey)`.
+- `src/server/tools.test.ts` and `src/lib/byok/transport.test.ts` send the demo's form ids: use `'default'` for the form-filling cases, and your create id for the creation cases (or delete them if you keep no create entry).
 
-To let the AI design new PDFs too (the demo's "Create a PDF" entry), add a second member with `pdfUrl: ''` and `chatMode: 'create'`: it opens an empty editor with the chat ready and runs the creation prompt.
+To let the AI design new PDFs too (the demo's "Create a PDF" entry), add `'create'` to `FormId` and a `create` entry to `FORMS` with `pdfUrl: ''`, `chatMode: 'create'`, `labelKey: 'forms.labels.create'` and `useCaseKey: 'forms.useCases.create'` (keep those two keys in 6g), and list it in `order`: it opens an empty editor with the chat ready and runs the creation prompt and tools.
 
 Or wire a runtime loader (your own storage) — but the static one is fine for most forks.
 
@@ -402,7 +402,7 @@ welcomeModal.* (whole tree)
 infoModal.* (whole tree EXCEPT infoModal.close — the retained ui/modal.tsx uses it as the close-button aria-label)
 download.* (whole tree)
 cerfaDor.* (whole tree — exists only in fr.json)
-forms.* (whole tree — then add the two keys 6b's template references, forms.labels.default and forms.useCases.default, to each locale you keep, or hardcode the labels instead)
+forms.* (whole tree — then add the two keys 6b's template references, forms.labels.default and forms.useCases.default, to each locale you keep, or hardcode the labels instead; keep forms.labels.create and forms.useCases.create if you kept a create entry)
 ```
 
 Keep `chat.welcomeTitle` / `chat.welcomeBody` / `chat.welcomeCta` and the `chat.errorRateLimited*` keys — the retained chat pane's BYOK empty state (`WelcomeBanner`) and rate-limit panel still render them.
