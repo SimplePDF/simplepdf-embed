@@ -225,6 +225,10 @@ The chat sidebar advertises these tools to the model. Each runs inside the ifram
 | `deletePages` | Remove visible pages and their fields (last remaining page can't be deleted). Destructive, only fired on explicit user request |
 | `rotatePage` | Rotate a visible page 90° clockwise per call. Destructive, only fired on explicit user request |
 | `submit` (Pro mode) / `download` (demo mode) | Finalize: real iframe `SUBMIT` on a Pro fork (lands in BYOS + webhooks) vs. an in-browser `DOWNLOAD` on the hosted demo |
+| `getDocumentation` | Read the editor's PDF authoring guide (Typst) and its tested templates |
+| `buildPdf` | Design a new PDF from Typst source in an empty editor (no document loaded), display it, and return its first-page preview; poll a `running` job with `action: 'status'` |
+
+`buildPdf` only runs in an empty editor: a loaded document answers `conflict:unmanaged_document`, and once someone edits the generated PDF a rebuild answers `conflict:editor_modified`. The default system prompt covers form filling only, so creating a PDF relies on the tool descriptions. A successful build's preview reaches the model as an image on Anthropic, OpenAI and Google; DeepSeek, Mistral and custom OpenAI-compatible endpoints get the result without the image (their AI SDK adapters would send it as base64 text). Each request keeps only the latest preview, and on the demo key an oversized preview is left out to stay within the chat route's request size cap.
 
 Tool input + output schemas + the bridge that posts these events into the iframe live in the [`@simplepdf/embed`](../embed) package (generated from the editor contract); copilot's tool catalogue + middleware live in `src/lib/tools/` (`definitions.ts`, `middleware.ts`, `tool_output.ts` for what the model reads back). System prompt: `src/server/tools.ts`. Public iframe contract these tools exercise: [`documentation/IFRAME.md`](../documentation/IFRAME.md).
 
