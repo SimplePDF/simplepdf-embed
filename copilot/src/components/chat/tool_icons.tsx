@@ -3,6 +3,7 @@ type ToolKind = 'read' | 'write'
 const READING_TOOL_NAMES = new Set<string>([
   'getFields',
   'getDocumentContent',
+  'getDocumentation',
   'detectFields',
   'focusField',
   'goTo',

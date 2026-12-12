@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Henter felt",
       "getDocumentContent": "Leser dokumentet",
+      "getDocumentation": "Leser veiledningen",
       "detectFields": "Registrerer felt",
       "focusField": "Uthever feltet",
       "goTo": "Går til siden",
       "setFieldValue": "Fyller ut feltet",
       "batchSetFieldValues": "Fyller ut feltene",
+      "buildPdf": "Lager PDF-en",
       "selectTool": "Bytter verktøy",
       "deleteFields": "Sletter felt",
       "movePage": "Flytter siden",

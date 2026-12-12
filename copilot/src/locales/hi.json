@@ -203,11 +203,13 @@
     "names": {
       "getFields": "फ़ील्ड पुनः प्राप्त कर रहा है",
       "getDocumentContent": "दस्तावेज़ पढ़ रहा है",
+      "getDocumentation": "गाइड पढ़ रहा है",
       "detectFields": "फ़ील्ड का पता लगा रहा है",
       "focusField": "फ़ील्ड को हाइलाइट कर रहा है",
       "goTo": "पृष्ठ पर जा रहा है",
       "setFieldValue": "फ़ील्ड भर रहा है",
       "batchSetFieldValues": "फ़ील्ड भर रहा है",
+      "buildPdf": "PDF बना रहा है",
       "selectTool": "टूल बदल रहा है",
       "deleteFields": "फ़ील्ड हटा रहा है",
       "movePage": "पृष्ठ स्थानांतरित कर रहा है",

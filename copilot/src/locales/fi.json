@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Haetaan kenttiä",
       "getDocumentContent": "Luetaan asiakirjaa",
+      "getDocumentation": "Luetaan ohjetta",
       "detectFields": "Tunnistetaan kenttiä",
       "focusField": "Korostetaan kenttää",
       "goTo": "Siirrytään sivulle",
       "setFieldValue": "Täytetään kenttää",
       "batchSetFieldValues": "Täytetään kenttiä",
+      "buildPdf": "Luodaan PDF:ää",
       "selectTool": "Vaihdetaan työkalua",
       "deleteFields": "Poistetaan kenttiä",
       "movePage": "Siirretään sivua",

@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Recupero dei campi",
       "getDocumentContent": "Lettura del documento",
+      "getDocumentation": "Lettura della guida",
       "detectFields": "Rilevamento dei campi",
       "focusField": "Evidenziazione del campo",
       "goTo": "Passaggio alla pagina",
       "setFieldValue": "Compilazione del campo",
       "batchSetFieldValues": "Compilazione dei campi",
+      "buildPdf": "Creazione del PDF",
       "selectTool": "Cambio strumento",
       "deleteFields": "Eliminazione dei campi",
       "movePage": "Spostamento della pagina",

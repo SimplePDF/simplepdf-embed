@@ -209,11 +209,13 @@
     "names": {
       "getFields": "Pobieranie pól",
       "getDocumentContent": "Odczytywanie dokumentu",
+      "getDocumentation": "Odczytywanie przewodnika",
       "detectFields": "Wykrywanie pól",
       "focusField": "Podświetlanie pola",
       "goTo": "Przechodzenie do strony",
       "setFieldValue": "Wypełnianie pola",
       "batchSetFieldValues": "Wypełnianie pól",
+      "buildPdf": "Tworzenie pliku PDF",
       "selectTool": "Zmiana narzędzia",
       "deleteFields": "Usuwanie pól",
       "movePage": "Przenoszenie strony",

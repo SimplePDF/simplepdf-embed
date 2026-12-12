@@ -209,11 +209,13 @@
     "names": {
       "getFields": "Отримання полів",
       "getDocumentContent": "Читання документа",
+      "getDocumentation": "Читання посібника",
       "detectFields": "Виявлення полів",
       "focusField": "Виділення поля",
       "goTo": "Перехід на сторінку",
       "setFieldValue": "Заповнення поля",
       "batchSetFieldValues": "Заповнення полів",
+      "buildPdf": "Створення PDF",
       "selectTool": "Зміна інструмента",
       "deleteFields": "Видалення полів",
       "movePage": "Переміщення сторінки",

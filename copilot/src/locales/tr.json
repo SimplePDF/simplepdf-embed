@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Alanlar alınıyor",
       "getDocumentContent": "Belge okunuyor",
+      "getDocumentation": "Kılavuz okunuyor",
       "detectFields": "Alanlar tespit ediliyor",
       "focusField": "Alan vurgulanıyor",
       "goTo": "Sayfaya gidiliyor",
       "setFieldValue": "Alan dolduruluyor",
       "batchSetFieldValues": "Alanlar dolduruluyor",
+      "buildPdf": "PDF oluşturuluyor",
       "selectTool": "Araç değiştiriliyor",
       "deleteFields": "Alanlar siliniyor",
       "movePage": "Sayfa taşınıyor",

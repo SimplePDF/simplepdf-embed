@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Ανάκτηση πεδίων",
       "getDocumentContent": "Ανάγνωση εγγράφου",
+      "getDocumentation": "Ανάγνωση οδηγού",
       "detectFields": "Εντοπισμός πεδίων",
       "focusField": "Επισήμανση πεδίου",
       "goTo": "Μετάβαση στη σελίδα",
       "setFieldValue": "Συμπλήρωση πεδίου",
       "batchSetFieldValues": "Συμπλήρωση πεδίων",
+      "buildPdf": "Δημιουργία PDF",
       "selectTool": "Αλλαγή εργαλείου",
       "deleteFields": "Διαγραφή πεδίων",
       "movePage": "Μετακίνηση σελίδας",

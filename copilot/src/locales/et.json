@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Väljade toomine",
       "getDocumentContent": "Dokumendi lugemine",
+      "getDocumentation": "Juhendi lugemine",
       "detectFields": "Väljade tuvastamine",
       "focusField": "Välja esiletoomine",
       "goTo": "Lehele minemine",
       "setFieldValue": "Välja täitmine",
       "batchSetFieldValues": "Väljade täitmine",
+      "buildPdf": "PDF-i loomine",
       "selectTool": "Tööriista vahetamine",
       "deleteFields": "Väljade kustutamine",
       "movePage": "Lehe teisaldamine",

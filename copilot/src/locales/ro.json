@@ -206,11 +206,13 @@
     "names": {
       "getFields": "Se obțin câmpurile",
       "getDocumentContent": "Se citește documentul",
+      "getDocumentation": "Se citește ghidul",
       "detectFields": "Se detectează câmpurile",
       "focusField": "Se evidențiază câmpul",
       "goTo": "Se trece la pagină",
       "setFieldValue": "Se completează câmpul",
       "batchSetFieldValues": "Se completează câmpurile",
+      "buildPdf": "Se creează PDF-ul",
       "selectTool": "Se schimbă instrumentul",
       "deleteFields": "Se șterg câmpurile",
       "movePage": "Se mută pagina",

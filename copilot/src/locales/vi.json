@@ -201,11 +201,13 @@
     "names": {
       "getFields": "Đang lấy các trường",
       "getDocumentContent": "Đang đọc tài liệu",
+      "getDocumentation": "Đang đọc hướng dẫn",
       "detectFields": "Đang phát hiện các trường",
       "focusField": "Đang làm nổi bật trường",
       "goTo": "Đang chuyển đến trang",
       "setFieldValue": "Đang điền trường",
       "batchSetFieldValues": "Đang điền các trường",
+      "buildPdf": "Đang tạo PDF",
       "selectTool": "Đang chuyển công cụ",
       "deleteFields": "Đang xóa các trường",
       "movePage": "Đang di chuyển trang",

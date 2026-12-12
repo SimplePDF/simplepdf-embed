@@ -201,11 +201,13 @@
     "names": {
       "getFields": "正在获取字段",
       "getDocumentContent": "正在读取文档",
+      "getDocumentation": "正在阅读指南",
       "detectFields": "正在检测字段",
       "focusField": "正在高亮字段",
       "goTo": "正在跳转页面",
       "setFieldValue": "正在填写字段",
       "batchSetFieldValues": "正在填写字段",
+      "buildPdf": "正在生成 PDF",
       "selectTool": "正在切换工具",
       "deleteFields": "正在删除字段",
       "movePage": "正在移动页面",

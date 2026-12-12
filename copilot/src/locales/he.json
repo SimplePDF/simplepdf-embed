@@ -206,11 +206,13 @@
     "names": {
       "getFields": "אחזור שדות",
       "getDocumentContent": "קריאת המסמך",
+      "getDocumentation": "קריאת המדריך",
       "detectFields": "זיהוי שדות",
       "focusField": "הדגשת שדה",
       "goTo": "מעבר לעמוד",
       "setFieldValue": "מילוי שדה",
       "batchSetFieldValues": "מילוי שדות",
+      "buildPdf": "יצירת ה-PDF",
       "selectTool": "החלפת כלי",
       "deleteFields": "מחיקת שדות",
       "movePage": "העברת העמוד",

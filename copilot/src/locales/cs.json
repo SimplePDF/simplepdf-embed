@@ -206,11 +206,13 @@
     "names": {
       "getFields": "Načítám pole",
       "getDocumentContent": "Čtu dokument",
+      "getDocumentation": "Čtu návod",
       "detectFields": "Detekuji pole",
       "focusField": "Zvýrazňuji pole",
       "goTo": "Přecházím na stránku",
       "setFieldValue": "Vyplňuji pole",
       "batchSetFieldValues": "Vyplňuji pole",
+      "buildPdf": "Vytvářím PDF",
       "selectTool": "Přepínám nástroj",
       "deleteFields": "Mažu pole",
       "movePage": "Přesouvám stránku",

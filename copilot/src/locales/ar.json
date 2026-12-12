@@ -215,11 +215,13 @@
     "names": {
       "getFields": "جارٍ استرجاع الحقول",
       "getDocumentContent": "جارٍ قراءة المستند",
+      "getDocumentation": "جارٍ قراءة الدليل",
       "detectFields": "جارٍ اكتشاف الحقول",
       "focusField": "جارٍ تمييز الحقل",
       "goTo": "جارٍ الانتقال إلى الصفحة",
       "setFieldValue": "جارٍ تعبئة الحقل",
       "batchSetFieldValues": "جارٍ تعبئة الحقول",
+      "buildPdf": "جارٍ إنشاء ملف PDF",
       "selectTool": "جارٍ تبديل الأداة",
       "deleteFields": "جارٍ حذف الحقول",
       "movePage": "جارٍ نقل الصفحة",

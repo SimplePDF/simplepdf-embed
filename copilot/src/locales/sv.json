@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Hämtar fälten",
       "getDocumentContent": "Läser dokumentet",
+      "getDocumentation": "Läser guiden",
       "detectFields": "Identifierar fälten",
       "focusField": "Markerar fältet",
       "goTo": "Går till sidan",
       "setFieldValue": "Fyller i fältet",
       "batchSetFieldValues": "Fyller i fälten",
+      "buildPdf": "Skapar PDF:en",
       "selectTool": "Byter verktyg",
       "deleteFields": "Tar bort fält",
       "movePage": "Flyttar sidan",

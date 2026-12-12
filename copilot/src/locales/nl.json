@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Velden ophalen",
       "getDocumentContent": "Document lezen",
+      "getDocumentation": "Handleiding lezen",
       "detectFields": "Velden detecteren",
       "focusField": "Veld markeren",
       "goTo": "Naar de pagina gaan",
       "setFieldValue": "Veld invullen",
       "batchSetFieldValues": "Velden invullen",
+      "buildPdf": "PDF maken",
       "selectTool": "Tool wisselen",
       "deleteFields": "Velden verwijderen",
       "movePage": "Pagina verplaatsen",

@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Felder werden abgerufen",
       "getDocumentContent": "Dokument wird gelesen",
+      "getDocumentation": "Anleitung wird gelesen",
       "detectFields": "Felder werden erkannt",
       "focusField": "Feld wird hervorgehoben",
       "goTo": "Wechsel zur Seite",
       "setFieldValue": "Feld wird ausgefüllt",
       "batchSetFieldValues": "Felder werden ausgefüllt",
+      "buildPdf": "PDF wird erstellt",
       "selectTool": "Werkzeug wird gewechselt",
       "deleteFields": "Felder werden gelöscht",
       "movePage": "Seite wird verschoben",
