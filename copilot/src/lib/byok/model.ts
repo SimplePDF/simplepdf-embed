@@ -9,7 +9,7 @@ import type { ByokConfig } from './providers'
 // OpenAI reasoning models (gpt-5*, o1*, o3*, o4*) count internal reasoning
 // tokens against `max_output_tokens`. Without an effort cap the API defaults
 // to "medium", which eats hundreds of reasoning tokens before any tool call
-// or text, easily truncating a 500-token cap mid-thought. "minimal" is too
+// or text, easily truncating the output cap mid-thought. "minimal" is too
 // dumb for our flow — the model emits zero reasoning tokens per turn and
 // stops evaluating the conditional in the system prompt (e.g. fires
 // detect_fields even when get_fields already returned a non-empty list).

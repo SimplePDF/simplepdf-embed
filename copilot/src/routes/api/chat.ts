@@ -173,7 +173,7 @@ export const Route = createFileRoute('/api/chat')({
             ...modelMessages,
           ],
           maxRetries: 0,
-          maxOutputTokens: 500,
+          maxOutputTokens: 4096,
           tools: buildCopilotToolDefinitions(),
           abortSignal: AbortSignal.timeout(MAX_DURATION_MS),
           onFinish: ({ usage }) => {

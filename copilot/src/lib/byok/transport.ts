@@ -8,7 +8,7 @@ import type { ByokConfig } from './providers'
 
 const DEFAULT_SYSTEM_PROMPT = buildSystemPrompt({ action: FINALISATION_ACTION })
 
-const MAX_OUTPUT_TOKENS = 500
+const MAX_OUTPUT_TOKENS = 4096
 
 const buildLanguageInstruction = (languageLabel: string): string =>
   `Language: reply in ${languageLabel}. If the form itself is in a different language, you may quote its original text verbatim but always explain and converse in ${languageLabel}.`
