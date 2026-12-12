@@ -84,6 +84,8 @@ describe('system prompt per form', () => {
     expect(createPrompt).toContain('designs a new PDF')
     expect(createPrompt).toContain('call getDocumentation with topic "build_pdf"')
     expect(createPrompt).not.toContain('call getFields')
+    expect(createPrompt).toContain('When the result\'s preview says image "attached"')
+    expect(createPrompt).toContain('error.retryable')
     for (const form of ['w9', 'custom', 'pre_anesthesia'] as const) {
       const fillPrompt = buildSystemPrompt({ action, mode: getChatMode(form) })
       expect(fillPrompt).toContain('fills a PDF form')
