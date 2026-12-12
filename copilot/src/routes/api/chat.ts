@@ -139,7 +139,8 @@ export const Route = createFileRoute('/api/chat')({
         const userMessages = messages.filter(
           (message) => message.role === 'user' || message.role === 'assistant',
         )
-        const convertedMessages = await convertToModelMessages(userMessages)
+        const tools = buildCopilotToolDefinitions({ provider: modelProvider })
+        const convertedMessages = await convertToModelMessages(userMessages, { tools })
         const modelMessages = useAnthropicCache
           ? tagLastMessageForCache(convertedMessages)
           : convertedMessages
@@ -174,7 +175,7 @@ export const Route = createFileRoute('/api/chat')({
           ],
           maxRetries: 0,
           maxOutputTokens: 4096,
-          tools: buildCopilotToolDefinitions(),
+          tools,
           abortSignal: AbortSignal.timeout(MAX_DURATION_MS),
           onFinish: ({ usage }) => {
             monitoring.info('chat.finished', {

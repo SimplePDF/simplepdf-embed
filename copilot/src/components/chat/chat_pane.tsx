@@ -49,7 +49,12 @@ import {
   type ToolInput,
   type ToolMiddleware,
 } from '../../lib/tools/middleware'
-import { toToolErrorText, wrapToolData } from '../../lib/tools/tool_output'
+import {
+  keepLatestBuildPreview,
+  omitOversizedPreviewImage,
+  toToolErrorText,
+  wrapToolData,
+} from '../../lib/tools/tool_output'
 import type { TranscribeClientErrorCode, TranscribeFnResult } from '../../lib/voice/error_codes'
 import { isAcceptedRecordingMime, RECORDING_MAX_BYTES } from '../../lib/voice/recording_format'
 import {
@@ -251,8 +256,9 @@ const readFieldHintMetadata = (message: UIMessage): { tools: PlacementTool[]; de
 // change to the `composeMiddleware` call below.
 
 // Compresses get_fields output to drop noise (redundant name == field_id,
-// empty values), and truncates get_document_content to stay inside the
-// shared-key token budget. On BYOK the document-content path is unbounded.
+// empty values), truncates get_document_content to stay inside the
+// shared-key token budget, and drops an oversized build preview image. On BYOK
+// both the document content and the preview are unbounded.
 const createCompactionMiddleware = ({ getByokActive }: { getByokActive: () => boolean }): ToolMiddleware => {
   const compactFields = (fields: FieldRecord[]): CompactedField[] =>
     fields.map((field) => {
@@ -297,6 +303,9 @@ const createCompactionMiddleware = ({ getByokActive }: { getByokActive: () => bo
       const pages = getByokActive() ? result.data.pages : truncatePages(result.data.pages)
       const compacted: CompactedDocumentContent = { name, pages }
       return { success: true, data: compacted }
+    }
+    if (toolName === 'buildPdf' && !getByokActive()) {
+      return { success: true, data: omitOversizedPreviewImage(result.data) }
     }
     return result
   }
@@ -724,6 +733,9 @@ export const ChatPane = ({
     return new DefaultChatTransport({
       api: '/api/chat',
       body: bodyFn,
+      prepareSendMessagesRequest: ({ id, messages, body, trigger, messageId }) => ({
+        body: { ...body, id, messages: keepLatestBuildPreview(messages), trigger, messageId },
+      }),
       fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         const activeConfig = byokConfigRef.current
         if (activeConfig !== null) {

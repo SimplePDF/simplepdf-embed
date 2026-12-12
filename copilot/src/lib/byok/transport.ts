@@ -43,7 +43,8 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
       ? parsed.language_label.trim()
       : 'English'
 
-  const modelMessages = await convertToModelMessages(parsed.messages)
+  const tools = buildCopilotToolDefinitions({ provider: config.provider })
+  const modelMessages = await convertToModelMessages(parsed.messages, { tools })
   // Default cached for the demo / no-customisation path; a custom prompt
   // changes per BYOK user so caching it would just churn the breakpoint.
   const systemContent =
@@ -83,7 +84,7 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
     maxRetries: 0,
     maxOutputTokens,
     providerOptions: tuning.providerOptions,
-    tools: buildCopilotToolDefinitions(),
+    tools,
     onError: ({ error }) => {
       monitoring.error('byok.stream_error', { detail: normalizeError(error) })
     },
