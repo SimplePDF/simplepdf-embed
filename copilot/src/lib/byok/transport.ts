@@ -1,53 +1,45 @@
-import { convertToModelMessages, streamText, type UIMessage } from 'ai'
-import { buildSystemPrompt } from '../../server/tools'
-import { getChatMode, isFormId } from '../demo/forms'
+import { convertToModelMessages, streamText } from 'ai'
+import { buildSystemPrompt, CHAT_MAX_OUTPUT_TOKENS, ChatRequestSchema } from '../../server/tools'
+import { getChatMode } from '../demo/forms'
 import { formatStreamError } from '../error-classifier'
 import { monitoring, normalizeError } from '../monitoring'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../tools/definitions'
 import { buildBrowserModel, getRequestTuning } from './model'
 import type { ByokConfig } from './providers'
 
-const MAX_OUTPUT_TOKENS = 4096
-
 const buildLanguageInstruction = (languageLabel: string): string =>
   `Language: reply in ${languageLabel}. If the form itself is in a different language, you may quote its original text verbatim but always explain and converse in ${languageLabel}.`
-
-type BrowserChatBody = {
-  messages: UIMessage[]
-  language_label?: string
-  form?: unknown
-}
 
 type RunByokStreamArgs = {
   config: ByokConfig
   init: RequestInit | undefined
 }
 
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
 export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promise<Response> => {
   const rawBody = typeof init?.body === 'string' ? init.body : ''
-  const parsed = ((): BrowserChatBody | null => {
-    try {
-      return JSON.parse(rawBody)
-    } catch {
-      return null
-    }
-  })()
-  if (parsed === null || !Array.isArray(parsed.messages) || !isFormId(parsed.form)) {
+  const parsed = ChatRequestSchema.safeParse(parseJson(rawBody))
+  if (!parsed.success) {
     return new Response(JSON.stringify({ error: 'bad_request' }), {
       status: 400,
       headers: { 'content-type': 'application/json' },
     })
   }
-  const languageLabel =
-    typeof parsed.language_label === 'string' && parsed.language_label.trim() !== ''
-      ? parsed.language_label.trim()
-      : 'English'
+  const languageLabel = parsed.data.language_label ?? 'English'
+  const mode = getChatMode(parsed.data.form)
 
-  const tools = buildCopilotToolDefinitions({ provider: config.provider })
-  const modelMessages = await convertToModelMessages(parsed.messages, { tools })
+  const tools = buildCopilotToolDefinitions({ provider: config.provider, mode })
+  const modelMessages = await convertToModelMessages(parsed.data.messages, { tools })
   const systemContent = buildSystemPrompt({
     action: FINALISATION_ACTION,
-    mode: getChatMode(parsed.form),
+    mode,
     customInstructions: config.customInstructions,
   })
   // Default cached for the demo / no-customisation path; a custom prompt
@@ -57,14 +49,13 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
       ? { anthropic: { cacheControl: { type: 'ephemeral' as const } } }
       : undefined
   const tuning = getRequestTuning(config)
-  const maxOutputTokens = Math.max(MAX_OUTPUT_TOKENS, tuning.maxOutputTokensFloor)
   monitoring.info('byok.system_prompt_built', {
     provider: config.provider,
     model: config.model,
     instructions_mode: config.customInstructions?.mode ?? null,
     instructions_length: config.customInstructions?.text.length ?? 0,
     system_prompt_length: systemContent.length,
-    max_output_tokens: maxOutputTokens,
+    max_output_tokens: CHAT_MAX_OUTPUT_TOKENS,
   })
   const result = streamText({
     model: buildBrowserModel(config),
@@ -80,7 +71,7 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
     // coalesce the null to undefined.
     abortSignal: init?.signal ?? undefined,
     maxRetries: 0,
-    maxOutputTokens,
+    maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
     providerOptions: tuning.providerOptions,
     tools,
     onError: ({ error }) => {

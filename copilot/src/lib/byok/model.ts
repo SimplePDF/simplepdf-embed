@@ -29,19 +29,13 @@ const isOpenAiReasoningModel = (config: ByokConfig): boolean => {
 
 type RequestTuning = {
   providerOptions: SharedV2ProviderOptions | undefined
-  // Reasoning tokens count against max_output_tokens, so callers must lift
-  // their default cap to leave room for reasoning + tool calls + text.
-  maxOutputTokensFloor: number
 }
 
 export const getRequestTuning = (config: ByokConfig): RequestTuning => {
   if (isOpenAiReasoningModel(config)) {
-    return {
-      providerOptions: { openai: { reasoningEffort: 'low' } },
-      maxOutputTokensFloor: 4096,
-    }
+    return { providerOptions: { openai: { reasoningEffort: 'low' } } }
   }
-  return { providerOptions: undefined, maxOutputTokensFloor: 0 }
+  return { providerOptions: undefined }
 }
 
 // Single source of truth for the browser-direct LanguageModel wiring shared

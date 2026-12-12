@@ -432,6 +432,9 @@ export const ChatPane = ({
   languageRef.current = language
   const formRef = useRef(form)
   formRef.current = form
+  const chatMode = getChatMode(form)
+  const chatModeRef = useRef(chatMode)
+  chatModeRef.current = chatMode
   // Scroll stickiness matches vercel/ai-chatbot: the hook keeps the view
   // pinned to the bottom of the message list while content streams in, and
   // automatically pauses when the user scrolls up. It resumes once the user
@@ -830,7 +833,7 @@ export const ChatPane = ({
       }
       void enqueueToolExecution(async () => {
         const toolName = toolCall.toolName
-        if (!isCopilotToolName(toolName)) {
+        if (!isCopilotToolName(toolName, { mode: chatModeRef.current })) {
           await Promise.resolve(
             addToolOutput({
               tool: toolName,
@@ -1318,7 +1321,7 @@ export const ChatPane = ({
         sttActive={sttActive}
         onApplyStt={handleApplyStt}
         onForgetStt={handleForgetStt}
-        chatMode={getChatMode(form)}
+        chatMode={chatMode}
       />
       <DownloadModal
         open={isDownloadModalOpen}

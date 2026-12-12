@@ -10,7 +10,7 @@ import { parseJsonBody, shouldChargeAgainstLimit } from '../../server/http'
 import { buildLanguageModel } from '../../server/language_model'
 import { type RateLimitDecision, rateLimiter } from '../../server/rate_limit'
 import { serializeStreamError } from '../../server/stream_error'
-import { buildSystemPrompt, ChatRequestSchema } from '../../server/tools'
+import { buildSystemPrompt, CHAT_MAX_OUTPUT_TOKENS, ChatRequestSchema } from '../../server/tools'
 
 const MAX_DURATION_MS = 60_000
 
@@ -140,7 +140,7 @@ export const Route = createFileRoute('/api/chat')({
         const userMessages = messages.filter(
           (message) => message.role === 'user' || message.role === 'assistant',
         )
-        const tools = buildCopilotToolDefinitions({ provider: modelProvider })
+        const tools = buildCopilotToolDefinitions({ provider: modelProvider, mode: chatMode })
         const convertedMessages = await convertToModelMessages(userMessages, { tools })
         const modelMessages = useAnthropicCache
           ? tagLastMessageForCache(convertedMessages)
@@ -152,7 +152,7 @@ export const Route = createFileRoute('/api/chat')({
         const result = streamText({
           model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey }),
           // The ONLY system messages here are these two, both server-controlled:
-          // a constant prompt (picked by the validated form id) + a `languageInstruction` whose only variable is
+          // the prompt of the validated form id's mode + a `languageInstruction` whose only variable is
           // whitelisted by LanguageLabelSchema. The user-supplied `modelMessages`
           // are role-allowlisted to user/assistant (ChatRequestSchema + the
           // filter above), so no caller can smuggle a system message into the
@@ -175,7 +175,7 @@ export const Route = createFileRoute('/api/chat')({
             ...modelMessages,
           ],
           maxRetries: 0,
-          maxOutputTokens: 4096,
+          maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
           tools,
           abortSignal: AbortSignal.timeout(MAX_DURATION_MS),
           onFinish: ({ usage }) => {

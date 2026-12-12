@@ -76,6 +76,10 @@ export type FinalisationAction = {
 // The shape lives in lib/byok/providers.ts (CustomInstructions); we import
 // it as a type here so a rename / field add propagates.
 
+// One cap for the demo route and BYOK: a buildPdf call writes the whole Typst
+// source as its input, which counts against it.
+export const CHAT_MAX_OUTPUT_TOKENS = 4096
+
 // The "Create a PDF" entry swaps the whole prompt; the form catalogue says which
 // one each form uses (FormConfig.chatMode).
 export type ChatMode = 'create' | 'fill'
