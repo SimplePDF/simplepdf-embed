@@ -6,7 +6,7 @@ import { getChatMode } from '../../lib/demo/forms'
 import { monitoring, normalizeError } from '../../lib/monitoring'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { applyDemoPreflight } from '../../server/demo/gate'
-import { parseJsonBody, shouldChargeAgainstLimit } from '../../server/http'
+import { parseJsonBody, recordChargedDecision, shouldChargeAgainstLimit } from '../../server/http'
 import { buildLanguageModel } from '../../server/language_model'
 import { type RateLimitDecision, rateLimiter } from '../../server/rate_limit'
 import { serializeStreamError } from '../../server/stream_error'
@@ -106,6 +106,9 @@ export const Route = createFileRoute('/api/chat')({
             return { allowed: false, reason: 'system_failure', detail: `threw:${detail}` }
           }
         })()
+        if (decision !== null) {
+          recordChargedDecision({ ipHash, allowed: decision.allowed })
+        }
         if (decision !== null && !decision.allowed) {
           if (decision.reason === 'system_failure') {
             monitoring.error('chat.blocked_system_failure', {

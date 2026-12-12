@@ -210,25 +210,28 @@ export const parseBinaryBody = async ({
 }
 
 // Abuse guard: an attacker can craft a messages array ending in a fake
-// tool-result (role !== 'user') and get unlimited uncounted POSTs. Track how
-// many non-user tail turns a given IP has chained; past the cap, treat the
-// next request as fresh and charge it against the lifetime counter.
+// tool-result (role !== 'user') and get unlimited uncounted POSTs. A request is
+// left uncounted only as one of the continuations an admitted turn earns (the
+// tool-result POSTs of an agent loop): a charged request the limiter allowed
+// grants the next MAX_CONSECUTIVE_NON_USER_TURNS - 1 continuations from that IP,
+// a denied one revokes them, and a continuation with none left is charged like
+// a fresh turn.
 //
-// The counter map is bounded by MAX_TRACKED_IPS; oldest inserted key is
+// The allowance map is bounded by MAX_TRACKED_IPS; oldest inserted key is
 // evicted on overflow to keep memory finite across unique-IP churn.
 const MAX_CONSECUTIVE_NON_USER_TURNS = 10
 const MAX_TRACKED_IPS = 10_000
-const consecutiveNonUserTurns = new Map<string, number>()
+const continuationAllowance = new Map<string, number>()
 
-const touch = (ipHash: string, value: number): void => {
+const setAllowance = (ipHash: string, remaining: number): void => {
   // Re-insert so LRU order reflects most recent activity. `Map` iteration
   // order is insertion order, so delete-then-set moves this key to the end.
-  consecutiveNonUserTurns.delete(ipHash)
-  consecutiveNonUserTurns.set(ipHash, value)
-  if (consecutiveNonUserTurns.size > MAX_TRACKED_IPS) {
-    const oldest = consecutiveNonUserTurns.keys().next().value
+  continuationAllowance.delete(ipHash)
+  continuationAllowance.set(ipHash, remaining)
+  if (continuationAllowance.size > MAX_TRACKED_IPS) {
+    const oldest = continuationAllowance.keys().next().value
     if (oldest !== undefined) {
-      consecutiveNonUserTurns.delete(oldest)
+      continuationAllowance.delete(oldest)
     }
   }
 }
@@ -241,15 +244,21 @@ export const shouldChargeAgainstLimit = ({
   freshUserTurn: boolean
 }): boolean => {
   if (freshUserTurn) {
-    touch(ipHash, 0)
     return true
   }
-  const current = consecutiveNonUserTurns.get(ipHash) ?? 0
-  const next = current + 1
-  if (next >= MAX_CONSECUTIVE_NON_USER_TURNS) {
-    touch(ipHash, 0)
+  const remaining = continuationAllowance.get(ipHash) ?? 0
+  if (remaining <= 0) {
     return true
   }
-  touch(ipHash, next)
+  setAllowance(ipHash, remaining - 1)
   return false
+}
+
+// Called with the limiter's decision on every charged request.
+export const recordChargedDecision = ({ ipHash, allowed }: { ipHash: string; allowed: boolean }): void => {
+  if (!allowed) {
+    continuationAllowance.delete(ipHash)
+    return
+  }
+  setAllowance(ipHash, MAX_CONSECUTIVE_NON_USER_TURNS - 1)
 }
