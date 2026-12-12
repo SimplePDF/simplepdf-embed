@@ -79,8 +79,9 @@ When not already clear (`AskUserQuestion` with `multiSelect: true`, header `PDF 
 2. **Use my own app controls** — our UI drives the PDF programmatically.
 3. **Let an AI agent help inside the PDF** — conversational/live interaction.
 4. **Pre-fill forms before the user opens them** — a backend/agent already knows some answers.
+5. **Create a new PDF with an AI agent** — the agent designs the document (an invoice, a form, slides) in an empty editor.
 
-Routing (internal — never shown to the user): 1 → Route A, 2 → Route B, 3 → Agentic control, 4 → Prefill. Multiple picks: combine paths rather than forcing an artificial choice.
+Routing (internal — never shown to the user): 1 → Route A, 2 → Route B, 3 → Agentic control, 4 → Prefill, 5 → Agentic control with an empty editor (`buildPdf` after `getDocumentation({ topic: 'build_pdf' })`). Multiple picks: combine paths rather than forcing an artificial choice.
 
 ### Route A — View / human editor
 
@@ -135,7 +136,7 @@ export function ControlledEditor() {
 }
 ```
 
-Typical operations: `getFields()`, `setFieldValue({ fieldId, value })`, `getDocumentContent({ extractionMode })`, `getAnnotatedPage({ page })`, `goTo({ page })`, `focusField({ fieldId })`, `selectTool({ tool })`, `detectFields()`, `deleteFields({ fieldIds?, page? })`, `submit({ downloadCopy })`. Verify the exact current method names and input shapes from the installed package/docs before coding.
+Typical operations: `getFields()`, `setFieldValue({ fieldId, value })`, `getDocumentContent({ extractionMode })`, `getAnnotatedPage({ page })`, `goTo({ page })`, `focusField({ fieldId })`, `selectTool({ tool })`, `detectFields()`, `deleteFields({ fieldIds?, page? })`, `submit({ downloadCopy })`, and in an empty editor `getDocumentation({ topic })` and `buildPdf({ action: 'build', code })`. Verify the exact current method names and input shapes from the installed package/docs before coding.
 
 Editor events arrive via the `onEmbedEvent` prop (React) or `embed.events` (core) — the outbound events are `EDITOR_READY`, `DOCUMENT_LOADED`, `PAGE_FOCUSED` and `SUBMISSION_SENT` (`submit()` itself resolves with `data: null`; the event carries the resulting ids). In an empty editor, call `loadDocument()`, `buildPdf()` or `getDocumentation()` without waiting for a document event. `EDITOR_READY` is only emitted in loading-placeholder mode; a normal blank editor does not emit it. Retry `bad_request:editor_not_ready` shortly. Wait for `DOCUMENT_LOADED` before document-dependent operations (and `getFields()` may report an incomplete list before then); handle `bad_request:no_document_loaded` rather than racing the load.
 

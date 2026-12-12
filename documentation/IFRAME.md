@@ -212,6 +212,7 @@ It describes every operation (its `request_type`, input/output JSON Schema, and 
 
 - **Programmatic access (recommended):** [`@simplepdf/embed`](https://github.com/SimplePDF/simplepdf-embed/tree/main/embed) generates its client, zod schemas (`/schemas`), and agentic tool registry (`/tools`, `/ai-sdk`) from this exact contract, use the package and you never read the raw spec.
 - **Agents / LLMs:** point the model at `/embed/json` (or `@simplepdf/embed/ai-sdk`) to discover and drive the editor programmatically.
+- **Creating a new PDF:** `BUILD_PDF` compiles a document (Typst) in the browser and displays it in the editor, and `GET_DOCUMENTATION` serves the authoring guide an agent reads first. Building needs an empty editor (no document loaded); a document someone has edited is never replaced by a build. Both operations, their inputs and their error codes are in `/embed/json`.
 
 ### Wire shape
 
