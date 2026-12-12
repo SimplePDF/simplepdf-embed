@@ -226,7 +226,8 @@
       "hr": "Personalitöö sissejuhatus",
       "state": "Riigi bürokraatia",
       "stateScanned": "Riigi bürokraatia (skaneeritud PDF)",
-      "custom": "Sinu PDF"
+      "custom": "Sinu PDF",
+      "create": "Kirjelda seda vestluses"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -234,7 +235,8 @@
       "mnda": "Vastastikune NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen skaneeritud",
-      "custom": "Vali oma PDF"
+      "custom": "Vali oma PDF",
+      "create": "Loo PDF"
     },
     "customSubtitle": "Iga PDF sobib - jääb sinu seadmesse"
   },

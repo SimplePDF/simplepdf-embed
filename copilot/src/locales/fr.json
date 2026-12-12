@@ -226,7 +226,8 @@
       "hr": "Intégration RH",
       "state": "Bureaucratie publique",
       "stateScanned": "Bureaucratie publique (PDF numérisé)",
-      "custom": "Votre PDF"
+      "custom": "Votre PDF",
+      "create": "Décrivez-le dans le chat"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -234,7 +235,8 @@
       "mnda": "NDA mutuel",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen numérisé",
-      "custom": "Choisir votre propre PDF"
+      "custom": "Choisir votre propre PDF",
+      "create": "Créer un PDF"
     },
     "customSubtitle": "N’importe quel PDF fonctionne - reste sur votre appareil"
   },

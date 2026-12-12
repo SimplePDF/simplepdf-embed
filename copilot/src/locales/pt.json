@@ -226,7 +226,8 @@
       "hr": "Integração de RH",
       "state": "Burocracia estatal",
       "stateScanned": "Burocracia estatal (PDF digitalizado)",
-      "custom": "O seu PDF"
+      "custom": "O seu PDF",
+      "create": "Descreva-o no chat"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -234,7 +235,8 @@
       "mnda": "NDA mútuo",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen digitalizado",
-      "custom": "Escolha o seu PDF"
+      "custom": "Escolha o seu PDF",
+      "create": "Crie um PDF"
     },
     "customSubtitle": "Qualquer PDF funciona - fica no seu dispositivo"
   },

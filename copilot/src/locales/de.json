@@ -226,7 +226,8 @@
       "hr": "HR-Onboarding",
       "state": "Behördenbürokratie",
       "stateScanned": "Behördenbürokratie (gescannte PDF)",
-      "custom": "Ihre PDF"
+      "custom": "Ihre PDF",
+      "create": "Im Chat beschreiben"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -234,7 +235,8 @@
       "mnda": "Gegenseitiges NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen gescannt",
-      "custom": "Eigene PDF auswählen"
+      "custom": "Eigene PDF auswählen",
+      "create": "PDF erstellen"
     },
     "customSubtitle": "Jede PDF funktioniert - bleibt auf deinem Gerät"
   },

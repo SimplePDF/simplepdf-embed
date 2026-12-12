@@ -232,7 +232,8 @@
       "hr": "HR-онбординг",
       "state": "Державна бюрократія",
       "stateScanned": "Державна бюрократія (сканований PDF)",
-      "custom": "Ваш PDF"
+      "custom": "Ваш PDF",
+      "create": "Опишіть його в чаті"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -240,7 +241,8 @@
       "mnda": "Взаємна NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen сканований",
-      "custom": "Виберіть власний PDF"
+      "custom": "Виберіть власний PDF",
+      "create": "Створіть PDF"
     },
     "customSubtitle": "Підходить будь-який PDF - залишається на вашому пристрої"
   },

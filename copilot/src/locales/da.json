@@ -226,7 +226,8 @@
       "hr": "HR-onboarding",
       "state": "Offentligt bureaukrati",
       "stateScanned": "Offentligt bureaukrati (scannet PDF)",
-      "custom": "Din PDF"
+      "custom": "Din PDF",
+      "create": "Beskriv den i chatten"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -234,7 +235,8 @@
       "mnda": "Gensidig NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen scannet",
-      "custom": "Vælg din egen PDF"
+      "custom": "Vælg din egen PDF",
+      "create": "Opret en PDF"
     },
     "customSubtitle": "Enhver PDF fungerer - bliver på din enhed"
   },

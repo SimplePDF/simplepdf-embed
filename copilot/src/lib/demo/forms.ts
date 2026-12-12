@@ -10,6 +10,7 @@ export type FormId =
   | 'cerfa_14598'
   | 'pre_anesthesia'
   | 'custom'
+  | 'create'
 
 export type FormConfig = {
   id: FormId
@@ -98,17 +99,23 @@ const ALL_FORMS: Record<FormId, FormConfig> = {
     labelKey: 'forms.labels.custom',
     pdfUrl: '',
   },
+  create: {
+    id: 'create',
+    useCaseKey: 'forms.useCases.create',
+    labelKey: 'forms.labels.create',
+    pdfUrl: '',
+  },
 }
 
-const EN_ORDER: FormId[] = ['custom', 'w9', 'w4', 'i9', 'healthcare', 'hr']
-const NL_ORDER: FormId[] = ['custom', 'state', 'state_scanned']
-const FR_ORDER: FormId[] = ['custom', 'pre_anesthesia', 'cerfa_12485', 'cerfa_14598']
-const FALLBACK_ORDER: FormId[] = ['custom', 'w9']
+const EN_ORDER: FormId[] = ['custom', 'create', 'w9', 'w4', 'i9', 'healthcare', 'hr']
+const NL_ORDER: FormId[] = ['custom', 'create', 'state', 'state_scanned']
+const FR_ORDER: FormId[] = ['custom', 'create', 'pre_anesthesia', 'cerfa_12485', 'cerfa_14598']
+const FALLBACK_ORDER: FormId[] = ['custom', 'create', 'w9']
 
 export const DEFAULT_FORM_ID: FormId = 'w9'
 
-// Per-locale landing default. The picker order's first non-custom entry is
-// the form a visitor sees on their first paint when no `?form=` is set.
+// Per-locale landing default: the ready-made form a visitor sees on their first
+// paint when no `?form=` is set, never one of the empty-editor entries.
 export const getDefaultFormIdForLocale = (locale: string): FormId => {
   if (locale === 'fr') {
     return 'pre_anesthesia'
@@ -138,14 +145,4 @@ export const getFormsForLocale = (locale: string): LocaleForms => {
 }
 
 export const isFormId = (value: unknown): value is FormId =>
-  value === 'w9' ||
-  value === 'w4' ||
-  value === 'i9' ||
-  value === 'healthcare' ||
-  value === 'hr' ||
-  value === 'state' ||
-  value === 'state_scanned' ||
-  value === 'cerfa_12485' ||
-  value === 'cerfa_14598' ||
-  value === 'pre_anesthesia' ||
-  value === 'custom'
+  typeof value === 'string' && Object.hasOwn(ALL_FORMS, value)

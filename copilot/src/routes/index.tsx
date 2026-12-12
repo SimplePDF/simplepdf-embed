@@ -243,6 +243,9 @@ function Home() {
   // upload one — only the `custom` demo form (which opens the native file
   // picker) requires an upload.
   const requiresUserUpload = url === undefined && form === 'custom'
+  // The "Create a PDF" entry opens an empty editor: the chat starts before any
+  // document loads, since the model builds the first one.
+  const createsNewDocument = url === undefined && form === 'create'
 
   // WORKAROUND: the SimplePDF editor does not currently emit an outbound
   // FIELD_ADDED event when the user drops a field via the toolbar, so the
@@ -327,6 +330,7 @@ function Home() {
             resetKey={editorResetKey}
             isReady={isDocumentLoaded}
             requiresUserUpload={requiresUserUpload}
+            createsNewDocument={createsNewDocument}
             language={lang}
             onLanguageChange={handleLanguageChange}
             form={form}

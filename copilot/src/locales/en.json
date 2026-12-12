@@ -243,7 +243,8 @@
       "hr": "HR onboarding",
       "state": "State bureaucracy",
       "stateScanned": "State bureaucracy (scanned PDF)",
-      "custom": "Your PDF"
+      "custom": "Your PDF",
+      "create": "Describe it in the chat"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -256,7 +257,8 @@
       "cerfa12485": "CERFA 12485 (médecin traitant)",
       "cerfa14598": "CERFA 14598 (rupture conventionnelle)",
       "preAnesthesia": "Questionnaire pré-anesthésique",
-      "custom": "Pick your own PDF"
+      "custom": "Pick your own PDF",
+      "create": "Create a PDF"
     },
     "subtitles": {
       "mndaScanned": "HR onboarding (scanned document)",

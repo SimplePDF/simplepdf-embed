@@ -232,7 +232,8 @@
       "hr": "Onboarding HR",
       "state": "Biurokracja państwowa",
       "stateScanned": "Biurokracja państwowa (zeskanowany PDF)",
-      "custom": "Twój PDF"
+      "custom": "Twój PDF",
+      "create": "Opisz go na czacie"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -240,7 +241,8 @@
       "mnda": "Wzajemne NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen zeskanowany",
-      "custom": "Wybierz własny PDF"
+      "custom": "Wybierz własny PDF",
+      "create": "Utwórz PDF"
     },
     "customSubtitle": "Dowolny PDF zadziała - zostaje na Twoim urządzeniu"
   },

@@ -308,9 +308,9 @@ export const getFormsForLocale = (_locale: string): LocaleForms => ({
 })
 ```
 
-Two follow-up edits — `'custom'` (the demo's upload-your-own flow) is gone from the union, so both comparisons stop compiling:
+Follow-up edits — `'custom'` (the demo's upload-your-own flow) and `'create'` (the demo's "Create a PDF" entry, where the AI designs a new PDF in an empty editor) are gone from the union, so these comparisons stop compiling:
 
-- `routes/index.tsx`: replace the `requiresUserUpload = url === undefined && form === 'custom'` line with `const requiresUserUpload = false` (or keep a `'custom'` member if you want the native-file-picker flow).
+- `routes/index.tsx`: replace the `requiresUserUpload = url === undefined && form === 'custom'` line with `const requiresUserUpload = false` (or keep a `'custom'` member if you want the native-file-picker flow), and the `createsNewDocument = url === undefined && form === 'create'` line with `const createsNewDocument = false` (or keep a `'create'` member, pdfUrl `''`, to let the AI create PDFs).
 - `components/form_picker.tsx`: the subtitle ternary `form.id === 'custom' ? t('forms.customSubtitle') : …` — drop the ternary, keeping `t(form.subtitleKey ?? form.useCaseKey)`.
 
 Or wire a runtime loader (your own storage) — but the static one is fine for most forks.

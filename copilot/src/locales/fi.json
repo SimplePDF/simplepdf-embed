@@ -226,7 +226,8 @@
       "hr": "HR-perehdytys",
       "state": "Valtion byrokratia",
       "stateScanned": "Valtion byrokratia (skannattu PDF)",
-      "custom": "Oma PDF"
+      "custom": "Oma PDF",
+      "create": "Kuvaile se keskustelussa"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -234,7 +235,8 @@
       "mnda": "Molemminpuolinen NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen skannattu",
-      "custom": "Valitse oma PDF"
+      "custom": "Valitse oma PDF",
+      "create": "Luo PDF"
     },
     "customSubtitle": "Mikä tahansa PDF käy - pysyy laitteellasi"
   },

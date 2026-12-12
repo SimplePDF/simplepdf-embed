@@ -229,7 +229,8 @@
       "hr": "Integrare HR",
       "state": "Birocrație de stat",
       "stateScanned": "Birocrație de stat (PDF scanat)",
-      "custom": "PDF-ul tău"
+      "custom": "PDF-ul tău",
+      "create": "Descrie-l în chat"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -237,7 +238,8 @@
       "mnda": "NDA reciproc",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen scanat",
-      "custom": "Alege propriul PDF"
+      "custom": "Alege propriul PDF",
+      "create": "Creează un PDF"
     },
     "customSubtitle": "Orice PDF funcționează - rămâne pe dispozitivul tău"
   },

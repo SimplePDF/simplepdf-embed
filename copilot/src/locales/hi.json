@@ -226,7 +226,8 @@
       "hr": "HR ऑनबोर्डिंग",
       "state": "सरकारी नौकरशाही",
       "stateScanned": "सरकारी नौकरशाही (स्कैन किया गया PDF)",
-      "custom": "आपका PDF"
+      "custom": "आपका PDF",
+      "create": "चैट में उसका वर्णन करें"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -234,7 +235,8 @@
       "mnda": "आपसी NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen स्कैन किया हुआ",
-      "custom": "अपना PDF चुनें"
+      "custom": "अपना PDF चुनें",
+      "create": "PDF बनाएँ"
     },
     "customSubtitle": "कोई भी PDF काम करता है - आपके डिवाइस पर ही रहता है"
   },

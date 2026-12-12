@@ -226,7 +226,8 @@
       "hr": "Ένταξη HR",
       "state": "Κρατική γραφειοκρατία",
       "stateScanned": "Κρατική γραφειοκρατία (σαρωμένο PDF)",
-      "custom": "Το δικό σας PDF"
+      "custom": "Το δικό σας PDF",
+      "create": "Περιγράψτε το στη συνομιλία"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -234,7 +235,8 @@
       "mnda": "Αμοιβαίο NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen σαρωμένο",
-      "custom": "Επιλέξτε το δικό σας PDF"
+      "custom": "Επιλέξτε το δικό σας PDF",
+      "create": "Δημιουργήστε ένα PDF"
     },
     "customSubtitle": "Λειτουργεί με κάθε PDF - μένει στη συσκευή σας"
   },

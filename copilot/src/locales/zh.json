@@ -224,7 +224,8 @@
       "hr": "HR 入职",
       "state": "政府官僚事务",
       "stateScanned": "政府官僚事务（扫描版 PDF）",
-      "custom": "您的 PDF"
+      "custom": "您的 PDF",
+      "create": "在聊天中描述即可"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -232,7 +233,8 @@
       "mnda": "互惠 NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen 扫描版",
-      "custom": "选择您自己的 PDF"
+      "custom": "选择您自己的 PDF",
+      "create": "创建 PDF"
     },
     "customSubtitle": "任何 PDF 都可以 - 保留在你的设备上"
   },

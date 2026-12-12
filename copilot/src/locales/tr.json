@@ -226,7 +226,8 @@
       "hr": "İK işe alım",
       "state": "Devlet bürokrasisi",
       "stateScanned": "Devlet bürokrasisi (taranmış PDF)",
-      "custom": "PDF’iniz"
+      "custom": "PDF’iniz",
+      "create": "Sohbette tarif edin"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -234,7 +235,8 @@
       "mnda": "Karşılıklı NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen taranmış",
-      "custom": "Kendi PDF’inizi seçin"
+      "custom": "Kendi PDF’inizi seçin",
+      "create": "PDF oluşturun"
     },
     "customSubtitle": "Herhangi bir PDF çalışır - cihazınızda kalır"
   },

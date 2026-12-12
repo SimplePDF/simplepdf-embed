@@ -224,7 +224,8 @@
       "hr": "Đón nhận nhân sự",
       "state": "Hành chính nhà nước",
       "stateScanned": "Hành chính nhà nước (PDF đã scan)",
-      "custom": "PDF của bạn"
+      "custom": "PDF của bạn",
+      "create": "Mô tả trong cuộc trò chuyện"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -232,7 +233,8 @@
       "mnda": "NDA song phương",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen đã scan",
-      "custom": "Chọn PDF của riêng bạn"
+      "custom": "Chọn PDF của riêng bạn",
+      "create": "Tạo PDF"
     },
     "customSubtitle": "Mọi PDF đều hoạt động - giữ trên thiết bị của bạn"
   },

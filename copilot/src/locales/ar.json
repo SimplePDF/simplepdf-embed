@@ -238,7 +238,8 @@
       "hr": "تأهيل الموارد البشرية",
       "state": "البيروقراطية الحكومية",
       "stateScanned": "البيروقراطية الحكومية (PDF ممسوح ضوئيًا)",
-      "custom": "PDF الخاص بك"
+      "custom": "PDF الخاص بك",
+      "create": "صِفه في المحادثة"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -246,7 +247,8 @@
       "mnda": "NDA متبادل",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen ممسوح ضوئيًا",
-      "custom": "اختر PDF الخاص بك"
+      "custom": "اختر PDF الخاص بك",
+      "create": "أنشئ ملف PDF"
     },
     "customSubtitle": "أي PDF يعمل - يبقى على جهازك"
   },

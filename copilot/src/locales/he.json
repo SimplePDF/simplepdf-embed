@@ -229,7 +229,8 @@
       "hr": "קליטת HR",
       "state": "בירוקרטיה ממשלתית",
       "stateScanned": "בירוקרטיה ממשלתית (PDF סרוק)",
-      "custom": "ה־PDF שלכם"
+      "custom": "ה־PDF שלכם",
+      "create": "תארו אותו בצ׳אט"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -237,7 +238,8 @@
       "mnda": "NDA הדדי",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen סרוק",
-      "custom": "בחרו PDF משלכם"
+      "custom": "בחרו PDF משלכם",
+      "create": "צרו PDF"
     },
     "customSubtitle": "כל PDF עובד - נשאר במכשיר שלכם"
   },

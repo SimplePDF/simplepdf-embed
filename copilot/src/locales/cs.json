@@ -229,7 +229,8 @@
       "hr": "HR onboarding",
       "state": "Státní byrokracie",
       "stateScanned": "Státní byrokracie (naskenované PDF)",
-      "custom": "Vaše PDF"
+      "custom": "Vaše PDF",
+      "create": "Popište ho v chatu"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -237,7 +238,8 @@
       "mnda": "Vzájemné NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen naskenovaný",
-      "custom": "Vyberte si vlastní PDF"
+      "custom": "Vyberte si vlastní PDF",
+      "create": "Vytvořte PDF"
     },
     "customSubtitle": "Funguje jakékoli PDF - zůstane ve vašem zařízení"
   },

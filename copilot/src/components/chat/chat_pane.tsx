@@ -114,6 +114,7 @@ type ChatPaneProps = {
   resetKey: string
   isReady: boolean
   requiresUserUpload: boolean
+  createsNewDocument: boolean
   language: string
   onLanguageChange: (code: string) => void
   form: FormId
@@ -412,6 +413,7 @@ export const ChatPane = ({
   resetKey,
   isReady,
   requiresUserUpload,
+  createsNewDocument,
   language,
   onLanguageChange,
   form,
@@ -977,7 +979,8 @@ export const ChatPane = ({
   // custom-instructions config. Reuses `isVaultLoading` declared next to
   // the byokState block above. Race window is sub-millisecond on warm IDB
   // but the cost of holding is invisible.
-  const canSend = isReady && !isStreaming && !serverLocked && !isVaultLoading
+  const isChatReady = isReady || createsNewDocument
+  const canSend = isChatReady && !isStreaming && !serverLocked && !isVaultLoading
   // Mic is VISIBLE whenever the browser can record; DISABLED (not hidden) while
   // the composer isn't usable. Clicking it resolves Chat-first then STT: open
   // the picker on a missing capability, else freeze the route + destination and
@@ -1103,7 +1106,7 @@ export const ChatPane = ({
       <ChatPaneHeader
         activeModelLabel={headerModelLabel}
         hasCustomInstructions={byokConfig?.customInstructions != null}
-        isReady={isReady}
+        isReady={isChatReady}
         chatStatusMessage={chatStatusMessage}
         isStreaming={isStreaming}
         onOpenModelPicker={openModelPicker}
@@ -1145,7 +1148,7 @@ export const ChatPane = ({
             if (messages.length === 0) {
               return (
                 <>
-                  <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />
+                  {createsNewDocument ? null : <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />}
                   {voiceRateLimitPanel}
                 </>
               )
