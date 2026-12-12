@@ -52,7 +52,8 @@ jobs:
           NPM_CONFIG_PROVENANCE: true
 
       - name: Announce the release on Discord
-        if: steps.changesets.outputs.published == 'true'
+        # Also after a partial publish: the action lists what reached npm, then fails the step.
+        if: ${{ !cancelled() && steps.changesets.outputs.published == 'true' }}
         run: node scripts/announce-release.mjs
         env:
           PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}
