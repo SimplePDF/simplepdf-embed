@@ -176,7 +176,7 @@ Then, only when the chosen page doesn't make it obvious: inline → which sectio
 
 ## Agentic control
 
-When the agent should design a new PDF (an invoice, a form, slides) rather than work on an existing one, mount the editor without a `document` prop in the examples below: `buildPdf` only runs in an empty editor (a loaded document answers `conflict:unmanaged_document`), and the agent reads `getDocumentation({ topic: 'build_pdf' })` first. If the user's intent is unclear, ask whether the agent works on an existing PDF or creates a new one.
+When the agent should design a new PDF (an invoice, a form, slides) rather than work on an existing one, mount the examples below without a `document` prop: start in an empty, editable editor and read `getDocumentation({ topic: 'build_pdf' })` first. The agent can revise its generated PDF until someone edits it (`conflict:editor_modified`); an independently loaded PDF answers `conflict:unmanaged_document`. If the user's intent is unclear, ask whether the agent works on an existing PDF or creates a new one.
 
 Inspect dependencies and existing AI routes first. Only if the repository does not answer it (`AskUserQuestion`, header `AI stack`):
 

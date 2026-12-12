@@ -190,7 +190,7 @@ await embed.actions.download()
 
 Full set: `batchSetFieldValues`, `buildPdf`, `createField`, `deleteFields`, `deletePages`, `detectFields`, `download`, `focusField`, `getAnnotatedPage`, `getDocumentation`, `getDocumentContent`, `getFields`, `goTo`, `loadDocument`, `movePage`, `rotatePage`, `selectTool`, `setFieldValue`, `submit`.
 
-Start a build in an empty editor. If the job is still `running` after five seconds, call `buildPdf({ action: 'status', jobId })` until it finishes. A failed build reports diagnostics in `error`. A successful build opens the PDF and returns its page count, warnings and a first-page `preview`. Check `preview.success` before reading `preview.data.imageDataUrl`. To inspect another page of the currently open document, call `getAnnotatedPage({ page: 2 })`. Manual edits protect the document from replacement by a subsequent build.
+Start a build in an empty editor. If the job is still `running` after five seconds, call `buildPdf({ action: 'status', jobId })` until it finishes. A failed build reports diagnostics in `error`. A successful build opens the PDF and returns its page count, warnings and a first-page `preview`. Check `preview.success` before reading `preview.data.imageDataUrl`; for a vision-capable model, pass that data URL as image input (WebMCP does this for you). To inspect another page of the currently open document, call `getAnnotatedPage({ page: 2 })`. Manual edits protect the document from replacement by a subsequent build.
 
 Call `getDocumentation()` for the topic index, then `getDocumentation({ topic })` to read a topic.
 
