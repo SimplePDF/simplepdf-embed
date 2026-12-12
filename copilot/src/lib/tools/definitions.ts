@@ -63,6 +63,7 @@ export const pinCopilotFlags = (toolName: SimplePDFToolName, input: ToolInput): 
     case 'setFieldValue':
       return { ...input, animate: true }
     case 'batchSetFieldValues':
+    case 'buildPdf':
     case 'createField':
     case 'deleteFields':
     case 'deletePages':
@@ -70,6 +71,7 @@ export const pinCopilotFlags = (toolName: SimplePDFToolName, input: ToolInput): 
     case 'download':
     case 'focusField':
     case 'getAnnotatedPage':
+    case 'getDocumentation':
     case 'getDocumentContent':
     case 'getFields':
     case 'goTo':
