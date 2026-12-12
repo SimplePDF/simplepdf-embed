@@ -2,8 +2,9 @@ import type { BridgeError } from '@simplepdf/embed'
 import type { UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
 import {
+  dropBuildPreviews,
   keepLatestBuildPreview,
-  omitOversizedPreviewImage,
+  toBuildPdfModelOutput,
   toToolErrorText,
   wrapToolData,
 } from './tool_output'
@@ -94,18 +95,28 @@ describe(keepLatestBuildPreview.name, () => {
   })
 })
 
-describe(omitOversizedPreviewImage.name, () => {
-  it('keeps a preview within the demo budget', () => {
-    const job = buildResultWithPreview('A'.repeat(1000))
-    expect(omitOversizedPreviewImage(job)).toBe(job)
+// A request that would outgrow the demo route's body cap goes without any preview.
+describe(dropBuildPreviews.name, () => {
+  it('removes every build preview image, keeping the rest of each result', () => {
+    const sent = JSON.stringify(dropBuildPreviews([buildMessage({ id: 'only', imageBase64: 'ONLYPNG' })]))
+    expect(sent).not.toContain('ONLYPNG')
+    expect(sent).toContain('"pageCount":1')
   })
+})
 
-  it('drops the image of a preview above the demo budget, keeping its metadata', () => {
-    const omitted = omitOversizedPreviewImage(buildResultWithPreview('A'.repeat(200 * 1024)))
-    expect(JSON.stringify(omitted)).not.toContain('imageDataUrl')
-    expect(omitted).toMatchObject({
-      status: 'succeeded',
-      preview: { success: true, data: { page: 1, imageWidth: 860 } },
+describe(toBuildPdfModelOutput.name, () => {
+  it('hands the model a re-encoded preview with its own media type', () => {
+    const job = buildResultWithPreview('UklGRg')
+    const reencoded = {
+      ...job,
+      preview: {
+        ...job.preview,
+        data: { ...job.preview.data, imageDataUrl: 'data:image/webp;base64,UklGRg' },
+      },
+    }
+    expect(toBuildPdfModelOutput({ output: wrapToolData(reencoded), withPreviewImage: true })).toMatchObject({
+      type: 'content',
+      value: [{ type: 'text' }, { type: 'image-data', data: 'UklGRg', mediaType: 'image/webp' }],
     })
   })
 })

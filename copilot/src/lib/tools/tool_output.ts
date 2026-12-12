@@ -28,14 +28,20 @@ export const toToolErrorText = (error: BridgeError): string => {
   return `${summary}\n${JSON.stringify(wrapToolData(error.details))}`
 }
 
-const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
+const PREVIEW_DATA_URL_PATTERN = /^data:(image\/(?:jpeg|png|webp));base64,/
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
-const splitPreviewImage = (
-  job: unknown,
-): { imageBase64: string; jobWithoutImage: Record<string, unknown> } | null => {
+type PreviewImage = {
+  imageDataUrl: string
+  imageBase64: string
+  mediaType: string
+  jobWithoutImage: Record<string, unknown>
+  withImage: (imageDataUrl: string) => Record<string, unknown>
+}
+
+export const readPreviewImage = (job: unknown): PreviewImage | null => {
   if (!isRecord(job) || !isRecord(job.preview)) {
     return null
   }
@@ -44,26 +50,41 @@ const splitPreviewImage = (
     return null
   }
   const { imageDataUrl, ...previewData } = preview.data
-  if (typeof imageDataUrl !== 'string' || !imageDataUrl.startsWith(PNG_DATA_URL_PREFIX)) {
+  if (typeof imageDataUrl !== 'string') {
+    return null
+  }
+  const match = PREVIEW_DATA_URL_PATTERN.exec(imageDataUrl)
+  const mediaType = match?.[1]
+  if (match === null || mediaType === undefined) {
     return null
   }
   return {
-    imageBase64: imageDataUrl.slice(PNG_DATA_URL_PREFIX.length),
+    imageDataUrl,
+    imageBase64: imageDataUrl.slice(match[0].length),
+    mediaType,
     jobWithoutImage: { ...job, preview: { ...preview, data: previewData } },
+    withImage: (nextImageDataUrl) => ({
+      ...job,
+      preview: { ...preview, data: { ...previewData, imageDataUrl: nextImageDataUrl } },
+    }),
   }
 }
 
-const splitWrappedPreviewImage = (
+const readWrappedPreviewImage = (
   output: unknown,
-): { imageBase64: string; outputWithoutImage: Record<string, unknown> } | null => {
+): { imageBase64: string; mediaType: string; outputWithoutImage: Record<string, unknown> } | null => {
   if (!isRecord(output)) {
     return null
   }
-  const split = splitPreviewImage(output.data)
-  if (split === null) {
+  const preview = readPreviewImage(output.data)
+  if (preview === null) {
     return null
   }
-  return { imageBase64: split.imageBase64, outputWithoutImage: { ...output, data: split.jobWithoutImage } }
+  return {
+    imageBase64: preview.imageBase64,
+    mediaType: preview.mediaType,
+    outputWithoutImage: { ...output, data: preview.jobWithoutImage },
+  }
 }
 
 // A successful build's first-page preview reaches the model as an image, the rest
@@ -75,11 +96,11 @@ export const toBuildPdfModelOutput = ({
   output: unknown
   withPreviewImage: boolean
 }): ToolResultPart['output'] => {
-  const split = splitWrappedPreviewImage(output)
-  if (split === null) {
+  const preview = readWrappedPreviewImage(output)
+  if (preview === null) {
     return { type: 'text', value: JSON.stringify(output) }
   }
-  const text = JSON.stringify(split.outputWithoutImage)
+  const text = JSON.stringify(preview.outputWithoutImage)
   if (!withPreviewImage) {
     return { type: 'text', value: text }
   }
@@ -87,10 +108,25 @@ export const toBuildPdfModelOutput = ({
     type: 'content',
     value: [
       { type: 'text', text },
-      { type: 'image-data', data: split.imageBase64, mediaType: 'image/png' },
+      { type: 'image-data', data: preview.imageBase64, mediaType: preview.mediaType },
     ],
   }
 }
+
+const stripBuildPreviews = (
+  messages: UIMessage[],
+  { keepToolCallId }: { keepToolCallId: string | null },
+): UIMessage[] =>
+  messages.map((message) => ({
+    ...message,
+    parts: message.parts.map((part) => {
+      if (!isToolUIPart(part) || part.state !== 'output-available' || part.toolCallId === keepToolCallId) {
+        return part
+      }
+      const preview = getToolName(part) === 'buildPdf' ? readWrappedPreviewImage(part.output) : null
+      return preview === null ? part : { ...part, output: preview.outputWithoutImage }
+    }),
+  }))
 
 // Every request resends the whole conversation: only the latest build preview
 // stays, so the request does not grow by an image per revision.
@@ -101,32 +137,12 @@ export const keepLatestBuildPreview = (messages: UIMessage[]): UIMessage[] => {
         isToolUIPart(part) &&
         getToolName(part) === 'buildPdf' &&
         part.state === 'output-available' &&
-        splitWrappedPreviewImage(part.output) !== null
+        readWrappedPreviewImage(part.output) !== null
       return isPreviewOutput ? [part.toolCallId] : []
     }),
   )
-  const latestToolCallId = previewToolCallIds.at(-1)
-  return messages.map((message) => ({
-    ...message,
-    parts: message.parts.map((part) => {
-      if (!isToolUIPart(part) || part.state !== 'output-available' || part.toolCallId === latestToolCallId) {
-        return part
-      }
-      const split = getToolName(part) === 'buildPdf' ? splitWrappedPreviewImage(part.output) : null
-      return split === null ? part : { ...part, output: split.outputWithoutImage }
-    }),
-  }))
+  return stripBuildPreviews(messages, { keepToolCallId: previewToolCallIds.at(-1) ?? null })
 }
 
-// The demo server caps a chat request's size: a preview above this budget is left
-// out of the result, the model then builds without seeing it.
-// CF: src/routes/api/chat.ts (MAX_BODY_BYTES)
-const MAX_DEMO_PREVIEW_CHARS = 128 * 1024
-
-export const omitOversizedPreviewImage = (job: unknown): unknown => {
-  const split = splitPreviewImage(job)
-  if (split === null || split.imageBase64.length <= MAX_DEMO_PREVIEW_CHARS) {
-    return job
-  }
-  return split.jobWithoutImage
-}
+export const dropBuildPreviews = (messages: UIMessage[]): UIMessage[] =>
+  stripBuildPreviews(messages, { keepToolCallId: null })

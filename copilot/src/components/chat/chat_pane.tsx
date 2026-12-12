@@ -18,6 +18,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStickToBottom } from 'use-stick-to-bottom'
+import { CHAT_REQUEST_MAX_BYTES } from '../../lib/api_envelope'
 import {
   type ByokConfig,
   type ByokSttConfig,
@@ -49,9 +50,10 @@ import {
   type ToolInput,
   type ToolMiddleware,
 } from '../../lib/tools/middleware'
+import { reencodeBuildPreview } from '../../lib/tools/preview_image'
 import {
+  dropBuildPreviews,
   keepLatestBuildPreview,
-  omitOversizedPreviewImage,
   toToolErrorText,
   wrapToolData,
 } from '../../lib/tools/tool_output'
@@ -257,8 +259,8 @@ const readFieldHintMetadata = (message: UIMessage): { tools: PlacementTool[]; de
 
 // Compresses get_fields output to drop noise (redundant name == field_id,
 // empty values), truncates get_document_content to stay inside the
-// shared-key token budget, and drops an oversized build preview image. On BYOK
-// both the document content and the preview are unbounded.
+// shared-key token budget, and re-encodes the build preview image. On BYOK the
+// document-content path is unbounded.
 const createCompactionMiddleware = ({ getByokActive }: { getByokActive: () => boolean }): ToolMiddleware => {
   const compactFields = (fields: FieldRecord[]): CompactedField[] =>
     fields.map((field) => {
@@ -304,8 +306,8 @@ const createCompactionMiddleware = ({ getByokActive }: { getByokActive: () => bo
       const compacted: CompactedDocumentContent = { name, pages }
       return { success: true, data: compacted }
     }
-    if (toolName === 'buildPdf' && !getByokActive()) {
-      return { success: true, data: omitOversizedPreviewImage(result.data) }
+    if (toolName === 'buildPdf') {
+      return { success: true, data: await reencodeBuildPreview(result.data) }
     }
     return result
   }
@@ -733,9 +735,14 @@ export const ChatPane = ({
     return new DefaultChatTransport({
       api: '/api/chat',
       body: bodyFn,
-      prepareSendMessagesRequest: ({ id, messages, body, trigger, messageId }) => ({
-        body: { ...body, id, messages: keepLatestBuildPreview(messages), trigger, messageId },
-      }),
+      prepareSendMessagesRequest: ({ id, messages, body, trigger, messageId }) => {
+        const requestBody = { ...body, id, messages: keepLatestBuildPreview(messages), trigger, messageId }
+        const requestBytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength
+        const fitsChatRoute = byokConfigRef.current !== null || requestBytes <= CHAT_REQUEST_MAX_BYTES
+        return {
+          body: fitsChatRoute ? requestBody : { ...requestBody, messages: dropBuildPreviews(messages) },
+        }
+      },
       fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         const activeConfig = byokConfigRef.current
         if (activeConfig !== null) {

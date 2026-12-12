@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { convertToModelMessages, streamText, type UIMessage } from 'ai'
-import type { ServerErrorBody } from '../../lib/api_envelope'
+import { CHAT_REQUEST_MAX_BYTES, type ServerErrorBody } from '../../lib/api_envelope'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
 import { monitoring, normalizeError } from '../../lib/monitoring'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../../lib/tools/definitions'
@@ -14,7 +14,6 @@ import { buildSystemPrompt, ChatRequestSchema } from '../../server/tools'
 const SYSTEM_PROMPT = buildSystemPrompt({ action: FINALISATION_ACTION })
 
 const MAX_DURATION_MS = 60_000
-const MAX_BODY_BYTES = 256 * 1024
 
 const isFreshUserTurn = (messages: UIMessage[]): boolean => {
   const last = messages[messages.length - 1]
@@ -59,7 +58,7 @@ export const Route = createFileRoute('/api/chat')({
 
         const body = await parseJsonBody({
           request,
-          maxBytes: MAX_BODY_BYTES,
+          maxBytes: CHAT_REQUEST_MAX_BYTES,
           schema: ChatRequestSchema,
           schemaErrorMessage: 'Body does not match { messages: UIMessage[], language_label?: string }',
         })
