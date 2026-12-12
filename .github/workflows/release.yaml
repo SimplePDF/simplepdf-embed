@@ -38,20 +38,20 @@ jobs:
 
       - name: Create Release Pull Request or Publish
         id: changesets
-        uses: changesets/action@v1
+        # v2 pairs with Changesets CLI v3; v1 cannot see a CLI v3 publish (no tags, releases or Discord post).
+        uses: changesets/action@v2
         with:
-          publish: npm run publish
-          version: npm run version
-          title: "chore: version packages"
-          commit: "chore: version packages"
-          createGithubReleases: true
+          publish-script: npm run publish
+          version-script: npm run version
+          pr-title: "chore: version packages"
+          commit-message: "chore: version packages"
+          create-github-releases: true
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
 
       - name: Announce the release on Discord
         if: steps.changesets.outputs.published == 'true'
         run: node scripts/announce-release.mjs
         env:
-          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.publishedPackages }}
+          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}
           DISCORD_RELEASES_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASES_WEBHOOK_URL }}
