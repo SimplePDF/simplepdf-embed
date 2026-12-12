@@ -51,6 +51,7 @@ import {
   type ToolInput,
   type ToolMiddleware,
 } from '../../lib/tools/middleware'
+import { hasOutstandingToolCalls, settleOutstandingToolCalls } from '../../lib/tools/outstanding_tool_calls'
 import { reencodeBuildPreview } from '../../lib/tools/preview_image'
 import {
   BUILD_PDF_TOOL_NAME,
@@ -391,6 +392,10 @@ const createToolbarSyncMiddleware =
     return result
   }
 
+// Model-facing results of tool calls the visitor abandoned before they finished.
+const SWITCHED_EDITOR_REASON = 'Cancelled: the user moved to another document before this finished.'
+const STOPPED_REASON = 'Cancelled: the user stopped this turn.'
+
 const toUnexpectedToolResult = (error: unknown): BridgeResult<null> => {
   const errorMessage = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
   return {
@@ -568,6 +573,8 @@ export const ChatPane = ({
     maxDurationMs: VOICE_MAX_DURATION_MS,
   })
   const toolExecutionQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const executionEpochRef = useRef(0)
+  const isBusyRef = useRef(false)
   // BYOK state machine. ByokState is hoisted at module scope above; here we
   // derive the two consumer-facing reads (current active config + full
   // vault) once. byokConfigRef mirrors the active config so the AI SDK
@@ -899,9 +906,18 @@ export const ChatPane = ({
       if (toolCall.dynamic) {
         return
       }
+      // A call belongs to the conversation and editor live when it arrived: once
+      // the visitor stops the turn or moves to another editor it neither runs nor
+      // reports back (the abandoned conversation gets an error result instead).
+      const originEpoch = executionEpochRef.current
+      const originMode = chatModeRef.current
+      const isStillLive = (): boolean => executionEpochRef.current === originEpoch
       void enqueueToolExecution(async () => {
+        if (!isStillLive()) {
+          return
+        }
         const toolName = toolCall.toolName
-        if (!isCopilotToolName(toolName, { mode: chatModeRef.current })) {
+        if (!isCopilotToolName(toolName, { mode: originMode })) {
           await Promise.resolve(
             addToolOutput({
               tool: toolName,
@@ -923,6 +939,10 @@ export const ChatPane = ({
           }
         })()
         const elapsedMs = Math.round(performance.now() - startedAt)
+        if (!isStillLive()) {
+          monitoring.info('chat.tool_result_discarded', { tool_name: toolName, elapsed_ms: elapsedMs })
+          return
+        }
         if (result.success) {
           monitoring.info('chat.tool_done', { tool_name: toolName, elapsed_ms: elapsedMs, data: result.data })
         } else {
@@ -1001,13 +1021,19 @@ export const ChatPane = ({
   // way.
   const downloadPrimary = messages.length >= 5
 
+  const messagesRef = useRef(messages)
+  messagesRef.current = messages
   const isStreaming = status === 'streaming' || status === 'submitted'
+  // The AI SDK reports `ready` while a browser-side tool (a build, a fill) still
+  // runs: the chat stays busy until every tool call has its result.
+  const isBusy = isStreaming || hasOutstandingToolCalls(messages)
+  isBusyRef.current = isBusy
   // Sync the streaming + onFieldAdded refs that useDetectUserAddedField is
   // reading. See the hook file for why it takes refs instead of props for
   // these (breaks the circular ordering: hook must be called before
   // useChat because `tools` useMemo references advanceBaseline, but the
   // values these refs carry come from useChat itself).
-  isStreamingRef.current = isStreaming
+  isStreamingRef.current = isBusy
   onFieldAddedRef.current = ({ tools }) => {
     // get_fields reports the full FieldType set; the hint only renders the
     // placement-tool subset (the types a user can drop via the toolbar).
@@ -1016,6 +1042,9 @@ export const ChatPane = ({
       return
     }
     const payload = buildNewFieldMessage({ tools: placementTools })
+    if (isBusyRef.current) {
+      return
+    }
     void sendMessage({ text: payload.text, metadata: payload.metadata })
   }
 
@@ -1056,7 +1085,7 @@ export const ChatPane = ({
   // the byokState block above. Race window is sub-millisecond on warm IDB
   // but the cost of holding is invisible.
   const isChatReady = isReady || createsNewDocument
-  const canSend = isChatReady && !isStreaming && !serverLocked && !isVaultLoading
+  const canSend = isChatReady && !isBusy && !serverLocked && !isVaultLoading
   // Mic is VISIBLE whenever the browser can record; DISABLED (not hidden) while
   // the composer isn't usable. Clicking it resolves Chat-first then STT: open
   // the picker on a missing capability, else freeze the route + destination and
@@ -1128,6 +1157,27 @@ export const ChatPane = ({
     writePersistedMessages(cacheKey, messages)
   }, [cacheKey, messages])
 
+  // A new editor or conversation (form, locale or ?url= switch) ends whatever the
+  // previous one had in flight: the turn stops, its pending tool calls never run
+  // against the new editor, and they get an error result in the conversation
+  // they belong to, so it stays valid to continue on the way back. Runs before
+  // the hydrate effect below, while `messages` still holds that conversation.
+  const sessionKey = `${resetKey}|${cacheKey}`
+  const liveSessionKeyRef = useRef(sessionKey)
+  useEffect(() => {
+    if (liveSessionKeyRef.current === sessionKey) {
+      return
+    }
+    liveSessionKeyRef.current = sessionKey
+    executionEpochRef.current += 1
+    void stop()
+    const settled = settleOutstandingToolCalls(messagesRef.current, { reason: SWITCHED_EDITOR_REASON })
+    writePersistedMessages(hydratedCacheKeyRef.current, settled)
+    if (hydratedCacheKeyRef.current === cacheKey) {
+      setMessages(settled)
+    }
+  }, [sessionKey, cacheKey, stop, setMessages])
+
   useEffect(() => {
     if (hydratedCacheKeyRef.current === cacheKey) {
       return
@@ -1136,10 +1186,17 @@ export const ChatPane = ({
     setMessages(readPersistedMessages(cacheKey))
   }, [cacheKey, setMessages])
 
+  const handleStop = useCallback((): void => {
+    executionEpochRef.current += 1
+    void stop().then(() => {
+      setMessages((current) => settleOutstandingToolCalls(current, { reason: STOPPED_REASON }))
+    })
+  }, [stop, setMessages])
+
   const handleSend = useCallback(
     (prompt: string): void => {
       const trimmed = prompt.trim()
-      if (trimmed === '') {
+      if (trimmed === '' || isBusyRef.current) {
         return
       }
       void sendMessage({ text: trimmed })
@@ -1184,9 +1241,9 @@ export const ChatPane = ({
         hasCustomInstructions={byokConfig?.customInstructions != null}
         isReady={isChatReady}
         chatStatusMessage={chatStatusMessage}
-        isStreaming={isStreaming}
+        isStreaming={isBusy}
         onOpenModelPicker={openModelPicker}
-        onStop={stop}
+        onStop={handleStop}
         language={language}
         onLanguageChange={onLanguageChange}
       />
