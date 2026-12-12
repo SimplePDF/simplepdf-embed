@@ -28,7 +28,7 @@
     "aboutTitle": "Privaatsus algusest peale",
     "aboutIntro": "SimplePDF on üles ehitatud algusest peale tundlike töövoogude jaoks. Need kolm arhitektuurset valikut selgitavad, miks.",
     "aboutBullet1Title": "Dokumenditoimingud brauseris.",
-    "aboutBullet1Body": "PDF-faile muudetakse teie seadmes kohapeal. Dokumendi sisu ennast SimplePDF serveritesse ei laeta.",
+    "aboutBullet1Body": "PDF-faile muudetakse teie seadmes kohapeal. PDF-faili ennast SimplePDF serveritesse ei laeta.",
     "aboutBullet2Title": "Kasuta oma tehisintellekti.",
     "aboutBullet2Body": "Tootmises ühenda oma teenusepakkuja, võtmed, RAG-torud ja sisemised andmed, nii et liiklus jääb teie serveri ja teie AI-virna vahele.",
     "aboutBullet3Title": "Kasuta oma salvestusruumi.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Vali üleval töövoog, et laadida teine vorm.",
     "architectureTitle": "Arhitektuur",
     "architectureSubtext": "Vestlusest kuni esitamiseni on arhitektuur loodud hoidma dokumente ja tundlikke andmeid teie kontrolli all, mitte meie.",
-    "architectureDemoSubtext": "Dokument, mille laadite, ei lahku kunagi teie brauserist. Andmed, mille saadate vestluse kaudu, lähevad teie valitud LLM-i.",
+    "architectureDemoSubtext": "PDF-fail ei lahku kunagi teie brauserist. Teie vestlussõnumid, see, mida Copilot dokumendist loeb, ning tema loodud PDF-i lähtekood ja eelvaated lähevad teie valitud LLM-i.",
     "architectureTabs": {
       "demo": "Selle demo jaoks",
       "production": "Tootmises"
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Laadi täidetud PDF alla",
-    "intro": "Sinu PDF genereeritakse selles brauseri vahelehel. Miski ei lahku sinu seadmest ning SimplePDF-i serverid ei näe kunagi täidetud faili.",
+    "intro": "Sinu PDF genereeritakse selles brauseri vahelehel ja salvestatakse sinu seadmesse: SimplePDF-i serverid ei saa seda kunagi. Sinu vestlussõnumid ning Copiloti loodud PDF-i lähtekood ja eelvaated lähevad sinu valitud tehisintellekti mudelile.",
     "cta": "Laadi alla",
     "upsellHeading": "SimplePDF Copiloti kaugemale viimine",
     "upsellStorage": "SimplePDF-i tasulistes pakettides muutub see Allalaadimine <b>Esita</b>-vooks. Täidetud PDF-id jõuavad automaatselt sinu enda salvestusruumi (S3, Azure Blob Storage või SharePoint) ja sinu süsteemid saavad teate webhookiga või e-postiga. Allalaadimine jääb valikuliseks.",

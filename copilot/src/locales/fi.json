@@ -28,7 +28,7 @@
     "aboutTitle": "Yksityisyys perustasta",
     "aboutIntro": "SimplePDF on rakennettu alusta asti arkaluonteisille työnkuluille. Nämä kolme arkkitehtuurista valintaa selittävät miksi.",
     "aboutBullet1Title": "Asiakirjojen käsittely selaimessa.",
-    "aboutBullet1Body": "PDF-tiedostoja muokataan paikallisesti laitteellasi. Itse asiakirjan sisältöä ei ladata SimplePDF-palvelimille.",
+    "aboutBullet1Body": "PDF-tiedostoja muokataan paikallisesti laitteellasi. Itse PDF-tiedostoa ei ladata SimplePDF-palvelimille.",
     "aboutBullet2Title": "Tuo oma tekoälysi.",
     "aboutBullet2Body": "Tuotannossa kytket oman tarjoajasi, avaimesi, RAG-putket ja sisäiset tietosi, jolloin liikenne pysyy palvelimesi ja tekoälypinosi välillä.",
     "aboutBullet3Title": "Tuo oma tallennustilasi.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Valitse yllä työnkulku ladataksesi eri lomakkeen.",
     "architectureTitle": "Arkkitehtuuri",
     "architectureSubtext": "Keskustelusta lähetykseen arkkitehtuuri on suunniteltu pitämään asiakirjat ja arkaluonteiset tiedot sinun, ei meidän hallinnassamme.",
-    "architectureDemoSubtext": "Lataamasi asiakirja ei poistu koskaan selaimestasi. Keskustelun kautta lähettämäsi tiedot menevät valitsemaasi LLM:ään.",
+    "architectureDemoSubtext": "PDF-tiedosto ei poistu koskaan selaimestasi. Keskusteluviestisi, se mitä Copilot lukee asiakirjasta, sekä sen luoman PDF:n lähdekoodi ja esikatselut menevät valitsemaasi LLM:ään.",
     "architectureTabs": {
       "demo": "Tätä demoa varten",
       "production": "Tuotannossa"
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Lataa täytetty PDF",
-    "intro": "PDF:si luodaan tässä selaimen välilehdessä. Mikään ei poistu laitteeltasi, eivätkä SimplePDF:n palvelimet koskaan näe täytettyä tiedostoa.",
+    "intro": "PDF:si luodaan tässä selaimen välilehdessä ja tallennetaan laitteellesi: SimplePDF:n palvelimet eivät koskaan saa sitä. Keskusteluviestisi sekä Copilotin luoman PDF:n lähdekoodi ja esikatselut menevät valitsemallesi tekoälymallille.",
     "cta": "Lataa",
     "upsellHeading": "Vie SimplePDF Copilot pidemmälle",
     "upsellStorage": "SimplePDF:n maksullisissa sopimuksissa tämä Lataus muuttuu <b>Lähetä</b>-virraksi. Täytetyt PDF-tiedostot päätyvät automaattisesti omaan tallennustilaasi (S3, Azure Blob Storage tai SharePoint), ja järjestelmäsi saavat ilmoituksen webhookilla tai sähköpostilla. Lataaminen on yhä valinnaista.",

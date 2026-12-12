@@ -65,7 +65,7 @@ Browser
                      └─ Vercel AI SDK ──> Anthropic / OpenAI / DeepSeek
 ```
 
-- The PDF editor renders inside the SimplePDF iframe. **PDF data never leaves the browser.**
+- The PDF editor renders inside the SimplePDF iframe. **The PDF file never leaves the browser.** What the model works with does: chat messages, the text and field values tools read from the document, and for a PDF Copilot creates, its Typst source and first-page preview image travel with the chat stream (through your server, or browser-direct to the provider on BYOK).
 - SimplePDF Copilot drives the editor through `postMessage` (focus a field, set a value, navigate, submit)
 - LLM streaming runs through your server via the Vercel AI SDK; you choose the provider
 - Tool calls are executed in the browser, against the iframe. Your server only proxies the chat stream.
@@ -228,7 +228,7 @@ The chat sidebar advertises these tools to the model. Each runs inside the ifram
 | `getDocumentation` | Read the editor's PDF authoring guide (Typst) and its tested templates |
 | `buildPdf` | Design a new PDF from Typst source in an empty editor (no document loaded), display it, and return its first-page preview; poll a `running` job with `action: 'status'` |
 
-`buildPdf` only runs in an empty editor: the **Create a PDF** entry of the form picker (`?form=create`) opens one with the chat ready, a loaded document answers `conflict:unmanaged_document`, and once someone edits the generated PDF a rebuild answers `conflict:editor_modified`. That entry runs its own system prompt (design, build, review the preview, rebuild on revision), picked on the server from the form id; every other form keeps the form-filling prompt (`src/server/tools.ts`). The editor's PNG preview is re-encoded in the browser (WebP, or JPEG where the browser cannot encode WebP) and reaches the model as an image on Anthropic, OpenAI and Google; DeepSeek, Mistral and custom OpenAI-compatible endpoints get the result without the image (their AI SDK adapters would send it as base64 text). Each request keeps only the latest preview, and on the demo key a request that would exceed the chat route's size cap goes without it.
+Each entry gets its own tool set and system prompt, picked on the server from the validated form id (`src/lib/tools/definitions.ts`, `src/server/tools.ts`): the forms get the field and page tools above and the form-filling prompt; the **Create a PDF** entry of the form picker (`?form=create`) gets `buildPdf`, `getDocumentation`, `goTo` and the finalisation tool, and a prompt to design, build, review and rebuild. `buildPdf` only runs in an empty editor: that entry opens one with the chat ready, a loaded document answers `conflict:unmanaged_document`, and once someone edits the generated PDF a rebuild answers `conflict:editor_modified`. The editor's preview is re-encoded in the browser (WebP, or JPEG where the browser cannot encode WebP) and sent only to a provider that reads tool-result images (Anthropic, OpenAI, Google), only the latest one, and on the demo key only when the request stays within the chat route's size cap; otherwise the model reads `image: "omitted"` and never the data URL.
 
 Tool input + output schemas + the bridge that posts these events into the iframe live in the [`@simplepdf/embed`](../embed) package (generated from the editor contract); copilot's tool catalogue + middleware live in `src/lib/tools/` (`definitions.ts`, `middleware.ts`, `tool_output.ts` for what the model reads back). System prompt: `src/server/tools.ts`. Public iframe contract these tools exercise: [`documentation/IFRAME.md`](../documentation/IFRAME.md).
 
@@ -248,7 +248,7 @@ Tool input + output schemas + the bridge that posts these events into the iframe
 
 The architecture is deliberate:
 
-- **Document data stays in the browser.** SimplePDF processes PDFs client-side. The iframe never uploads document bytes to SimplePDF.
+- **PDF files stay in the browser.** SimplePDF processes PDFs client-side. The iframe never uploads the file bytes to SimplePDF. What the model reads from the document, and a created PDF's Typst source and preview image, are part of the chat traffic below.
 - **Chat traffic flows through your server.** You control the provider, the keys, the logs, and any RAG / internal data layered in.
 - **Submission is direct to your storage.** On Premium with [Bring Your Own Storage](https://simplepdf.com/pricing) (S3, Azure Blob, or SharePoint), completed PDFs upload from the browser to your bucket, never to SimplePDF servers.
 - **Voice input is the one exception, and it is opt-in.** Dictation sends the recorded audio clip out of the browser, unlike PDF bytes, dictated audio (which can contain PII/PHI) leaves the device. Two routes, each disclosed before recording: the **demo** route uploads to SimplePDF's server and on to OpenAI (the server keeps no audio and logs no transcript text, only an IP hash, byte size, and elapsed time); the **BYOK** route sends audio **directly to the user's chosen provider, never to SimplePDF** (SimplePDF makes no retention claim for user-selected providers, that's the provider's policy). Audio is sent only on an explicit Record.
@@ -281,7 +281,7 @@ What's actually running when you open <https://copilot.simplepdf.com> or `npm ru
   └─────────────────────────────────┘
 ```
 
-Field data stays in the browser via `postMessage` between the chat sidebar and the editor iframe. Chat traffic flows through the demo's hosted server to a hosted AI provider, or browser-direct when you bring your own API key. The SimplePDF server records only telemetry and metadata; no webhooks, no document storage, no document content.
+Field data stays in the browser via `postMessage` between the chat sidebar and the editor iframe. Chat traffic, including what the model reads from the document and, for a PDF Copilot creates, its Typst source and first-page preview image, flows through the demo's hosted server to a hosted AI provider, or browser-direct when you bring your own API key. A preview is sent only to a provider that reads images (Anthropic, OpenAI, Google). The SimplePDF server records only telemetry and metadata; no webhooks, no document storage, no document content.
 
 ### Using your own SimplePDF account
 

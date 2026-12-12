@@ -28,7 +28,7 @@
     "aboutTitle": "Datenschutz von Anfang an",
     "aboutIntro": "SimplePDF wurde von Grund auf für sensible Workflows entwickelt. Diese drei Architekturentscheidungen erklären warum.",
     "aboutBullet1Title": "Dokumentenverarbeitung im Browser.",
-    "aboutBullet1Body": "PDFs werden lokal auf Ihrem Gerät bearbeitet. Der Dokumenteninhalt selbst wird nicht auf SimplePDF-Server hochgeladen.",
+    "aboutBullet1Body": "PDFs werden lokal auf Ihrem Gerät bearbeitet. Die PDF-Datei selbst wird nicht auf SimplePDF-Server hochgeladen.",
     "aboutBullet2Title": "Nutzen Sie Ihre eigene KI.",
     "aboutBullet2Body": "In der Produktion binden Sie Ihren eigenen Anbieter, Ihre Schlüssel, RAG-Pipelines und internen Daten ein, sodass der Datenverkehr zwischen Ihrem Server und Ihrem KI-Stack bleibt.",
     "aboutBullet3Title": "Nutzen Sie Ihren eigenen Speicher.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Wählen Sie oben einen Workflow aus, um ein anderes Formular zu laden.",
     "architectureTitle": "Architektur",
     "architectureSubtext": "Vom Chat bis zur Einreichung ist die Architektur darauf ausgelegt, Dokumente und sensible Daten unter Ihrer Kontrolle zu halten, nicht unter unserer.",
-    "architectureDemoSubtext": "Das von Ihnen geladene Dokument verlässt Ihren Browser nie. Die Daten, die Sie über den Chat senden, gehen an das von Ihnen gewählte LLM.",
+    "architectureDemoSubtext": "Die PDF-Datei verlässt Ihren Browser nie. Ihre Chatnachrichten, was Copilot aus dem Dokument liest, sowie Quelltext und Vorschauen einer PDF, die es erstellt, gehen an das von Ihnen gewählte LLM.",
     "architectureTabs": {
       "demo": "Für diese Demo",
       "production": "In der Produktion"
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Laden Sie Ihre ausgefüllte PDF herunter",
-    "intro": "Ihre PDF wird in diesem Browser-Tab erzeugt. Nichts verlässt Ihr Gerät, und die Server von SimplePDF sehen die ausgefüllte Datei nie.",
+    "intro": "Ihre PDF wird in diesem Browser-Tab erzeugt und auf Ihrem Gerät gespeichert: Die Server von SimplePDF erhalten sie nie. Ihre Chatnachrichten sowie Quelltext und Vorschauen einer PDF, die Copilot erstellt, gehen an das von Ihnen gewählte KI-Modell.",
     "cta": "Herunterladen",
     "upsellHeading": "SimplePDF Copilot weiterbringen",
     "upsellStorage": "In bezahlten SimplePDF-Plänen wird aus diesem Herunterladen ein <b>Senden</b>-Ablauf. Ausgefüllte PDFs landen automatisch in Ihrem eigenen Speicher (S3, Azure Blob Storage oder SharePoint), und Ihre Systeme werden per Webhook oder E-Mail benachrichtigt. Herunterladen bleibt optional.",

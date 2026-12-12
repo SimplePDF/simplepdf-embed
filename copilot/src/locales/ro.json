@@ -28,7 +28,7 @@
     "aboutTitle": "Confidențialitate prin design",
     "aboutIntro": "SimplePDF este construit de la zero pentru fluxuri de lucru sensibile. Aceste trei alegeri arhitecturale explică de ce.",
     "aboutBullet1Title": "Procesarea documentelor în browser.",
-    "aboutBullet1Body": "PDF-urile sunt editate local pe dispozitivul dumneavoastră. Conținutul documentului în sine nu este încărcat pe serverele SimplePDF.",
+    "aboutBullet1Body": "PDF-urile sunt editate local pe dispozitivul dumneavoastră. Fișierul PDF în sine nu este încărcat pe serverele SimplePDF.",
     "aboutBullet2Title": "Folosește propriul AI.",
     "aboutBullet2Body": "În producție, conectați propriul furnizor, cheile proprii, pipeline-urile RAG și datele interne, astfel încât traficul să rămână între serverul dumneavoastră și stiva dumneavoastră AI.",
     "aboutBullet3Title": "Folosește propriul spațiu de stocare.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Selectați un flux de lucru de mai sus pentru a încărca un alt formular.",
     "architectureTitle": "Arhitectură",
     "architectureSubtext": "De la chat la trimitere, arhitectura este concepută pentru ca documentele și datele sensibile să rămână sub controlul dumneavoastră, nu al nostru.",
-    "architectureDemoSubtext": "Documentul pe care îl încărcați nu părăsește niciodată browserul dumneavoastră. Datele pe care le trimiteți prin chat ajung la LLM-ul pe care l-ați selectat.",
+    "architectureDemoSubtext": "Fișierul PDF nu părăsește niciodată browserul dumneavoastră. Mesajele din chat, ce citește Copilot din document, precum și codul sursă și previzualizările unui PDF pe care îl creează ajung la LLM-ul pe care l-ați selectat.",
     "architectureTabs": {
       "demo": "Pentru această demonstrație",
       "production": "În producție"
@@ -182,7 +182,7 @@
   },
   "download": {
     "title": "Descarcă PDF-ul completat",
-    "intro": "PDF-ul tău este generat în această filă de browser. Nimic nu părăsește dispozitivul tău, iar serverele SimplePDF nu văd niciodată fișierul completat.",
+    "intro": "PDF-ul tău este generat în această filă de browser și salvat pe dispozitivul tău: serverele SimplePDF nu îl primesc niciodată. Mesajele tale din chat, precum și codul sursă și previzualizările unui PDF creat de Copilot, ajung la modelul AI pe care l-ai selectat.",
     "cta": "Descarcă",
     "upsellHeading": "Du SimplePDF Copilot mai departe",
     "upsellStorage": "În planurile SimplePDF plătite, această Descărcare devine un flux <b>Trimite</b>. PDF-urile completate ajung automat în propriul tău spațiu de stocare (S3, Azure Blob Storage sau SharePoint), iar sistemele tale sunt notificate prin webhook sau e-mail. Descărcarea rămâne opțională.",

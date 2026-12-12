@@ -28,7 +28,7 @@
     "aboutTitle": "Quyền riêng tư từ thiết kế",
     "aboutIntro": "SimplePDF được xây dựng từ đầu cho các quy trình nhạy cảm. Ba lựa chọn kiến trúc sau giải thích lý do.",
     "aboutBullet1Title": "Xử lý tài liệu trong trình duyệt.",
-    "aboutBullet1Body": "PDF được chỉnh sửa cục bộ trên thiết bị của bạn. Nội dung tài liệu không được tải lên máy chủ SimplePDF.",
+    "aboutBullet1Body": "PDF được chỉnh sửa cục bộ trên thiết bị của bạn. Bản thân tệp PDF không được tải lên máy chủ SimplePDF.",
     "aboutBullet2Title": "Mang AI của riêng bạn.",
     "aboutBullet2Body": "Trong môi trường production, hãy kết nối nhà cung cấp, khóa, đường ống RAG và dữ liệu nội bộ của riêng bạn để lưu lượng dữ liệu chỉ đi giữa máy chủ của bạn và ngăn xếp AI của bạn.",
     "aboutBullet3Title": "Mang bộ lưu trữ của riêng bạn.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Chọn một quy trình làm việc ở trên để tải biểu mẫu khác.",
     "architectureTitle": "Kiến trúc",
     "architectureSubtext": "Từ trò chuyện đến gửi, kiến trúc được thiết kế để tài liệu và dữ liệu nhạy cảm luôn thuộc quyền kiểm soát của bạn, không phải của chúng tôi.",
-    "architectureDemoSubtext": "Tài liệu bạn tải lên không bao giờ rời khỏi trình duyệt của bạn. Dữ liệu bạn gửi qua trò chuyện đi đến LLM mà bạn đã chọn.",
+    "architectureDemoSubtext": "Tệp PDF không bao giờ rời khỏi trình duyệt của bạn. Tin nhắn trò chuyện của bạn, nội dung Copilot đọc từ tài liệu, cùng mã nguồn và bản xem trước của PDF mà nó tạo, được gửi đến LLM mà bạn đã chọn.",
     "architectureTabs": {
       "demo": "Cho bản demo này",
       "production": "Trong môi trường sản xuất"
@@ -178,7 +178,7 @@
   },
   "download": {
     "title": "Tải xuống PDF đã điền của bạn",
-    "intro": "PDF của bạn được tạo ngay trong tab trình duyệt này. Không có gì rời khỏi thiết bị của bạn, và máy chủ SimplePDF không bao giờ thấy tệp đã điền.",
+    "intro": "PDF của bạn được tạo ngay trong tab trình duyệt này và lưu vào thiết bị của bạn: máy chủ SimplePDF không bao giờ nhận được tệp này. Tin nhắn trò chuyện của bạn, cùng mã nguồn và bản xem trước của PDF do Copilot tạo, được gửi đến mô hình AI mà bạn đã chọn.",
     "cta": "Tải xuống",
     "upsellHeading": "Đưa SimplePDF Copilot đi xa hơn",
     "upsellStorage": "Trên các gói trả phí của SimplePDF, nút Tải xuống này trở thành luồng <b>Gửi</b>. Các PDF đã điền tự động được chuyển vào kho lưu trữ của riêng bạn (S3, Azure Blob Storage hoặc SharePoint), và hệ thống của bạn được thông báo qua webhook hoặc email. Tải xuống vẫn là tùy chọn.",

@@ -28,7 +28,7 @@
     "aboutTitle": "Privacy by design",
     "aboutIntro": "SimplePDF is built from the ground up for sensitive workflows. These three architectural choices are why.",
     "aboutBullet1Title": "In-browser document processing.",
-    "aboutBullet1Body": "PDFs are edited locally on your device. The document content itself is not uploaded to SimplePDF servers.",
+    "aboutBullet1Body": "PDFs are edited locally on your device. The PDF file itself is not uploaded to SimplePDF servers.",
     "aboutBullet2Title": "Bring your own AI.",
     "aboutBullet2Body": "In production, plug in your own provider, keys, RAG pipelines, and internal data so traffic stays between your server and your AI stack.",
     "aboutBullet3Title": "Bring your own storage.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Select a workflow above to load a different form.",
     "architectureTitle": "Architecture",
     "architectureSubtext": "From chat to submission, the architecture is designed to keep documents and sensitive data under your control, not ours.",
-    "architectureDemoSubtext": "The document you load never leaves your browser. The data you send through the chat goes to the LLM you selected.",
+    "architectureDemoSubtext": "The PDF file never leaves your browser. Your chat messages, what Copilot reads from the document, and the source and previews of a PDF it creates go to the LLM you selected.",
     "architectureTabs": {
       "demo": "For this demo",
       "production": "In production"
@@ -197,7 +197,7 @@
   },
   "download": {
     "title": "Download your filled PDF",
-    "intro": "Your PDF is generated in this browser tab. Nothing leaves your device, and SimplePDF's servers never see the filled file.",
+    "intro": "Your PDF file is generated in this browser tab and saved to your device: SimplePDF's servers never receive it. Your chat messages, and the source and previews of a PDF Copilot creates, go to the AI model you selected.",
     "cta": "Download",
     "upsellHeading": "Taking SimplePDF Copilot further",
     "upsellStorage": "On paid SimplePDF plans, this Download becomes a <b>Submit</b> flow. Filled PDFs land automatically in your own storage (S3, Azure Blob Storage, or SharePoint), and your systems get notified via webhook or email. Download stays optional.",

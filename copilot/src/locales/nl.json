@@ -28,7 +28,7 @@
     "aboutTitle": "Privacy by design",
     "aboutIntro": "SimplePDF is vanaf de basis gebouwd voor gevoelige workflows. Deze drie architecturale keuzes leggen uit waarom.",
     "aboutBullet1Title": "Documentverwerking in de browser.",
-    "aboutBullet1Body": "PDF’s worden lokaal op uw apparaat bewerkt. De inhoud van het document zelf wordt niet geüpload naar SimplePDF-servers.",
+    "aboutBullet1Body": "PDF’s worden lokaal op uw apparaat bewerkt. Het PDF-bestand zelf wordt niet geüpload naar SimplePDF-servers.",
     "aboutBullet2Title": "Uw eigen AI meebrengen.",
     "aboutBullet2Body": "In productie sluit u uw eigen provider, sleutels, RAG-pipelines en interne data aan, zodat het verkeer tussen uw server en uw AI-stack blijft.",
     "aboutBullet3Title": "Uw eigen opslag meebrengen.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Selecteer hierboven een workflow om een ander formulier te laden.",
     "architectureTitle": "Architectuur",
     "architectureSubtext": "Van chat tot indiening, de architectuur is ontworpen om documenten en gevoelige data onder uw controle te houden, niet die van ons.",
-    "architectureDemoSubtext": "Het document dat u laadt verlaat nooit uw browser. De gegevens die u via de chat verstuurt gaan naar de LLM die u hebt geselecteerd.",
+    "architectureDemoSubtext": "Het PDF-bestand verlaat nooit uw browser. Uw chatberichten, wat Copilot uit het document leest, en de broncode en voorbeelden van een PDF die het maakt, gaan naar de LLM die u hebt geselecteerd.",
     "architectureTabs": {
       "demo": "Voor deze demo",
       "production": "In productie"
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Download uw ingevulde PDF",
-    "intro": "Uw PDF wordt in dit browsertabblad gegenereerd. Niets verlaat uw apparaat en de servers van SimplePDF zien het ingevulde bestand nooit.",
+    "intro": "Uw PDF wordt in dit browsertabblad gegenereerd en op uw apparaat opgeslagen: de servers van SimplePDF ontvangen hem nooit. Uw chatberichten, en de broncode en voorbeelden van een PDF die Copilot maakt, gaan naar het AI-model dat u hebt geselecteerd.",
     "cta": "Downloaden",
     "upsellHeading": "SimplePDF Copilot verder brengen",
     "upsellStorage": "Bij betaalde SimplePDF-abonnementen wordt deze Download een <b>Verzenden</b>-flow. Ingevulde PDF’s komen automatisch in uw eigen opslag (S3, Azure Blob Storage of SharePoint), en uw systemen krijgen een melding via webhook of e-mail. Downloaden blijft optioneel.",

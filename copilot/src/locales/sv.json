@@ -28,7 +28,7 @@
     "aboutTitle": "Integritet från grunden",
     "aboutIntro": "SimplePDF är byggd från grunden för känsliga arbetsflöden. Dessa tre arkitektoniska val förklarar varför.",
     "aboutBullet1Title": "Dokumentbehandling i webbläsaren.",
-    "aboutBullet1Body": "PDF-filer redigeras lokalt på din enhet. Själva dokumentinnehållet laddas inte upp till SimplePDF-servrar.",
+    "aboutBullet1Body": "PDF-filer redigeras lokalt på din enhet. Själva PDF-filen laddas inte upp till SimplePDF-servrar.",
     "aboutBullet2Title": "Ta med din egen AI.",
     "aboutBullet2Body": "I produktion kopplar du in din egen leverantör, nycklar, RAG-pipelines och interna data så att trafiken stannar mellan din server och din AI-stack.",
     "aboutBullet3Title": "Ta med din egen lagring.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Välj ett arbetsflöde ovan för att ladda ett annat formulär.",
     "architectureTitle": "Arkitektur",
     "architectureSubtext": "Från chatt till inlämning är arkitekturen utformad för att hålla dokument och känsliga data under din kontroll, inte vår.",
-    "architectureDemoSubtext": "Dokumentet du laddar lämnar aldrig din webbläsare. Datan du skickar via chatten går till den LLM du har valt.",
+    "architectureDemoSubtext": "PDF-filen lämnar aldrig din webbläsare. Dina chattmeddelanden, det Copilot läser i dokumentet, samt källkoden och förhandsvisningarna av en PDF den skapar, går till den LLM du har valt.",
     "architectureTabs": {
       "demo": "För denna demo",
       "production": "I produktion"
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Ladda ner din ifyllda PDF",
-    "intro": "Din PDF genereras i den här webbläsarfliken. Ingenting lämnar din enhet, och SimplePDF:s servrar ser aldrig den ifyllda filen.",
+    "intro": "Din PDF genereras i den här webbläsarfliken och sparas på din enhet: SimplePDF:s servrar tar aldrig emot den. Dina chattmeddelanden, samt källkoden och förhandsvisningarna av en PDF som Copilot skapar, går till den AI-modell du har valt.",
     "cta": "Ladda ner",
     "upsellHeading": "Ta SimplePDF Copilot vidare",
     "upsellStorage": "Med betalda SimplePDF-planer blir den här Nedladdningen ett <b>Skicka in</b>-flöde. Ifyllda PDF-filer hamnar automatiskt i ditt eget lager (S3, Azure Blob Storage eller SharePoint) och dina system får besked via webhook eller e-post. Nedladdning förblir valfritt.",

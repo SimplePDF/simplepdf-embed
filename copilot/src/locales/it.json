@@ -28,7 +28,7 @@
     "aboutTitle": "Privacy by design",
     "aboutIntro": "SimplePDF è stato progettato dall’inizio per flussi di lavoro sensibili. Queste tre scelte architetturali spiegano perché.",
     "aboutBullet1Title": "Elaborazione dei documenti nel browser.",
-    "aboutBullet1Body": "I PDF vengono modificati localmente sul tuo dispositivo. Il contenuto del documento non viene caricato sui server SimplePDF.",
+    "aboutBullet1Body": "I PDF vengono modificati localmente sul tuo dispositivo. Il file PDF in sé non viene caricato sui server SimplePDF.",
     "aboutBullet2Title": "Porta la tua IA.",
     "aboutBullet2Body": "In produzione, collega il tuo provider, le tue chiavi, le pipeline RAG e i dati interni, così il traffico resta tra il tuo server e il tuo stack IA.",
     "aboutBullet3Title": "Porta il tuo storage.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Seleziona sopra un flusso di lavoro per caricare un modulo diverso.",
     "architectureTitle": "Architettura",
     "architectureSubtext": "Dalla chat all’invio, l’architettura è progettata per tenere documenti e dati sensibili sotto il tuo controllo, non il nostro.",
-    "architectureDemoSubtext": "Il documento che carichi non lascia mai il tuo browser. I dati che invii tramite la chat vanno all’LLM che hai selezionato.",
+    "architectureDemoSubtext": "Il file PDF non lascia mai il tuo browser. I tuoi messaggi in chat, ciò che Copilot legge dal documento, e il codice sorgente e le anteprime di un PDF che crea vanno all’LLM che hai selezionato.",
     "architectureTabs": {
       "demo": "Per questa demo",
       "production": "In produzione"
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Scarica il tuo PDF compilato",
-    "intro": "Il tuo PDF viene generato in questa scheda del browser. Nulla lascia il tuo dispositivo e i server di SimplePDF non vedono mai il file compilato.",
+    "intro": "Il tuo PDF viene generato in questa scheda del browser e salvato sul tuo dispositivo: i server di SimplePDF non lo ricevono mai. I tuoi messaggi in chat, insieme al codice sorgente e alle anteprime di un PDF creato da Copilot, vanno al modello di IA che hai selezionato.",
     "cta": "Scarica",
     "upsellHeading": "Portare SimplePDF Copilot oltre",
     "upsellStorage": "Con i piani SimplePDF a pagamento, questo Scarica diventa un flusso <b>Invia</b>. I PDF compilati arrivano automaticamente nel tuo storage (S3, Azure Blob Storage o SharePoint) e i tuoi sistemi vengono notificati tramite webhook o e-mail. Scaricare resta opzionale.",

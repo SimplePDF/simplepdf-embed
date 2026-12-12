@@ -28,7 +28,7 @@
     "aboutTitle": "Soukromí od základu",
     "aboutIntro": "SimplePDF je od základu navržen pro citlivé pracovní postupy. Tyto tři architektonické volby vysvětlují proč.",
     "aboutBullet1Title": "Zpracování dokumentů v prohlížeči.",
-    "aboutBullet1Body": "PDF se upravují lokálně ve vašem zařízení. Samotný obsah dokumentu se na servery SimplePDF nenahrává.",
+    "aboutBullet1Body": "PDF se upravují lokálně ve vašem zařízení. Samotný soubor PDF se na servery SimplePDF nenahrává.",
     "aboutBullet2Title": "Použijte vlastní AI.",
     "aboutBullet2Body": "V produkci zapojte vlastního poskytovatele, klíče, RAG pipeline a interní data, aby provoz zůstával mezi vaším serverem a vaším AI stackem.",
     "aboutBullet3Title": "Použijte vlastní úložiště.",
@@ -37,7 +37,7 @@
     "useCasesFooter": "Vyberte výše pracovní postup a načtěte jiný formulář.",
     "architectureTitle": "Architektura",
     "architectureSubtext": "Od chatu po odeslání je architektura navržena tak, aby dokumenty a citlivá data zůstávala pod vaší kontrolou, ne pod naší.",
-    "architectureDemoSubtext": "Dokument, který načtete, nikdy neopustí váš prohlížeč. Data, která posíláte přes chat, jdou do LLM, který jste vybrali.",
+    "architectureDemoSubtext": "Soubor PDF nikdy neopustí váš prohlížeč. Vaše zprávy v chatu, to, co Copilot z dokumentu přečte, a zdroj a náhledy PDF, které vytvoří, jdou do LLM, který jste vybrali.",
     "architectureTabs": {
       "demo": "Pro toto demo",
       "production": "V produkci"
@@ -182,7 +182,7 @@
   },
   "download": {
     "title": "Stáhněte si vyplněné PDF",
-    "intro": "Vaše PDF se generuje v této záložce prohlížeče. Nic neopouští vaše zařízení a servery SimplePDF vyplněný soubor nikdy nevidí.",
+    "intro": "Vaše PDF se generuje v této záložce prohlížeče a ukládá se do vašeho zařízení: servery SimplePDF ho nikdy nedostanou. Vaše zprávy v chatu a zdroj a náhledy PDF, které Copilot vytvoří, jdou do AI modelu, který jste vybrali.",
     "cta": "Stáhnout",
     "upsellHeading": "Posuňte SimplePDF Copilot dál",
     "upsellStorage": "V placených plánech SimplePDF se toto Stáhnutí promění v <b>Odeslat</b> proces. Vyplněná PDF automaticky putují do vašeho vlastního úložiště (S3, Azure Blob Storage nebo SharePoint) a vaše systémy dostanou oznámení přes webhook nebo e-mail. Stahování zůstává volitelné.",
