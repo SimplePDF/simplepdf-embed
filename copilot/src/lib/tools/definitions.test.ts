@@ -1,5 +1,6 @@
 import { convertToModelMessages, type UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
+import type { ChatMode } from '../../server/tools'
 import {
   buildCopilotToolDefinitions,
   FINALISATION_ACTION,
@@ -9,7 +10,7 @@ import {
 import { wrapToolData } from './tool_output'
 
 describe('copilot tool catalogue', () => {
-  const toolNames = (mode: 'create' | 'fill'): string[] =>
+  const toolNames = (mode: ChatMode): string[] =>
     Object.keys(buildCopilotToolDefinitions({ provider: 'anthropic', mode }))
 
   it('gives a fill entry exactly its form tools and the finalisation tool, never the builder', () => {

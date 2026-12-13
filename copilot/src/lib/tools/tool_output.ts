@@ -34,7 +34,8 @@ export const BUILD_PDF_TOOL_NAME = 'buildPdf' satisfies SimplePDFToolName
 
 // The formats every image-reading provider accepts; any other image never reaches
 // the model as an image.
-const PREVIEW_DATA_URL_PATTERN = /^data:(image\/(?:jpeg|png|webp));base64,/
+const PREVIEW_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
+type PreviewMediaType = (typeof PREVIEW_MEDIA_TYPES)[number]
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
@@ -45,18 +46,17 @@ type PreviewImageMarker = 'attached' | 'omitted'
 
 type PreviewImage = {
   imageDataUrl: string
-  image: { base64: string; mediaType: string } | null
+  image: { base64: string; mediaType: PreviewMediaType } | null
   withMarker: (marker: PreviewImageMarker) => Record<string, unknown>
   withImage: (imageDataUrl: string) => Record<string, unknown>
 }
 
-const readSupportedImage = (imageDataUrl: string): { base64: string; mediaType: string } | null => {
-  const match = PREVIEW_DATA_URL_PATTERN.exec(imageDataUrl)
-  const mediaType = match?.[1]
-  if (match === null || mediaType === undefined) {
+const readSupportedImage = (imageDataUrl: string): { base64: string; mediaType: PreviewMediaType } | null => {
+  const mediaType = PREVIEW_MEDIA_TYPES.find((type) => imageDataUrl.startsWith(`data:${type};base64,`))
+  if (mediaType === undefined) {
     return null
   }
-  return { base64: imageDataUrl.slice(match[0].length), mediaType }
+  return { base64: imageDataUrl.slice(`data:${mediaType};base64,`.length), mediaType }
 }
 
 export const readPreviewImage = (job: unknown): PreviewImage | null => {

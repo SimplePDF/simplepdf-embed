@@ -7,7 +7,7 @@ import type { ToolInput } from './middleware'
 import { BUILD_PDF_TOOL_NAME, toBuildPdfModelOutput } from './tool_output'
 
 // The finalisation tool name + verb depend on deployment mode. The demo
-// (companyIdentifier === 'copilot') exposes only `download`; a SimplePDF
+// (companyIdentifier === 'spdf-copilot') exposes only `download`; a SimplePDF
 // customer fork exposes only `submit` and routes through the SUBMIT iframe
 // event. The system prompt is parameterised so the LLM gets the exact tool name
 // in scope.
@@ -169,7 +169,7 @@ export const pinCopilotFlags = (toolName: SimplePDFToolName, input: ToolInput): 
     case 'setFieldValue':
       return { ...input, animate: true }
     case 'batchSetFieldValues':
-    case 'buildPdf':
+    case BUILD_PDF_TOOL_NAME:
     case 'createField':
     case 'deleteFields':
     case 'deletePages':

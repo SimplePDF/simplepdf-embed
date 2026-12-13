@@ -135,7 +135,7 @@ export function ControlledEditor() {
 }
 ```
 
-Typical operations: `getFields()`, `setFieldValue({ fieldId, value })`, `getDocumentContent({ extractionMode })`, `getAnnotatedPage({ page })`, `goTo({ page })`, `focusField({ fieldId })`, `selectTool({ tool })`, `detectFields()`, `deleteFields({ fieldIds?, page? })`, `submit({ downloadCopy })`, and in an empty editor `getDocumentation({ topic })` and `buildPdf({ action: 'build', code })`. Verify the exact current method names and input shapes from the installed package/docs before coding.
+Typical operations: `getFields()`, `setFieldValue({ fieldId, value })`, `getDocumentContent({ extractionMode })`, `getAnnotatedPage({ page })`, `goTo({ page })`, `focusField({ fieldId })`, `selectTool({ tool })`, `detectFields()`, `deleteFields({ fieldIds?, page? })`, `submit({ downloadCopy })`, `getDocumentation({ topic })` (in any editor), and `buildPdf({ action: 'build', code })` (in an empty editor, then on its own generated PDF until someone edits it). Verify the exact current method names and input shapes from the installed package/docs before coding.
 
 Editor events arrive via the `onEmbedEvent` prop (React) or `embed.events` (core) — the outbound events are `EDITOR_READY`, `DOCUMENT_LOADED`, `PAGE_FOCUSED` and `SUBMISSION_SENT` (`submit()` itself resolves with `data: null`; the event carries the resulting ids). In an empty editor, call `loadDocument()`, `buildPdf()` or `getDocumentation()` without waiting for a document event. `EDITOR_READY` is only emitted in loading-placeholder mode; a normal blank editor does not emit it. Retry `bad_request:editor_not_ready` shortly. Wait for `DOCUMENT_LOADED` before document-dependent operations (and `getFields()` may report an incomplete list before then); handle `bad_request:no_document_loaded` rather than racing the load.
 
@@ -235,6 +235,12 @@ streamText({ model, tools: simplePDFToolDefinitions() });
 ```
 
 The split is intentional: the server/model knows the tool definitions; execution happens in the browser where the live editor exists. Never write server-side `execute` handlers that try to manipulate a browser iframe from the backend.
+
+For an agent that designs PDFs (the example above without `document`), the loop needs three more things; Copilot implements all three (https://raw.githubusercontent.com/SimplePDF/simplepdf-embed/main/copilot/src/lib/tools/tool_output.ts, https://raw.githubusercontent.com/SimplePDF/simplepdf-embed/main/copilot/src/lib/chat_turn.ts):
+
+- **Continue after tool results**: `useChat({ sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls })`, so the agent reads the guide, builds, and polls `buildPdf({ action: 'status', jobId })` while a build is `running`. Stop continuing once the user stops the turn or leaves: the SDK can send again after an aborted stream.
+- **Never forward the raw build result as text**: its `preview.data.imageDataUrl` is a data URL that can run to megabytes. Remove it from the text the model reads, and for a vision model hand it over as an image with a `toModelOutput` on the server's `buildPdf` definition (text-only providers serialize an image into the prompt as base64).
+- **Treat results as untrusted data**: wrap what the editor returns, and the text the model reads in a preview image, as data the system prompt says never to obey.
 
 Vercel AI SDK changes frequently — inspect the installed `ai` / `@ai-sdk/react` version and current docs before writing `useChat`, `streamText`, tool-loop or message-transport code.
 
