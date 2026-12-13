@@ -95,6 +95,8 @@ export const getErrorDisplayMessage = (error: Error): string => {
   return envelope?.message ?? error.message
 }
 
+export const isUnreadableReplyStatus = (status: number): boolean => status >= 200 && status < 300
+
 export const classifyError = (error: Error): KnownErrorKind | null => {
   // Upstream HTML check first — these are infra errors where the App
   // container itself is unreachable, so neither the JSON envelope nor the
@@ -107,7 +109,7 @@ export const classifyError = (error: Error): KnownErrorKind | null => {
   // here means the response arrived but the SDK could not read the reply.
   const envelope = parseStreamErrorMessage(error.message)
   if (envelope !== null) {
-    if (envelope.statusCode >= 200 && envelope.statusCode < 300) {
+    if (isUnreadableReplyStatus(envelope.statusCode)) {
       return 'unreadable_reply'
     }
     if (envelope.statusCode === 429) {
@@ -140,7 +142,7 @@ export const classifyError = (error: Error): KnownErrorKind | null => {
   return null
 }
 
-// Called server-side by the BYOK transport to serialize a stream-level error
+// Used by the hosted and BYOK transports to serialize a stream-level error
 // with its upstream HTTP status so the client can still recover the status
 // after the AI SDK rebuilds the error as a plain Error.
 export const formatStreamError = (error: unknown): string => {

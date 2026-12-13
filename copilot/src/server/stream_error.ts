@@ -1,3 +1,5 @@
+import { formatStreamError, isUnreadableReplyStatus } from '../lib/error-classifier'
+
 // Serialises a stream-level error from the provider into a payload the client
 // classifier will recognise. /api/chat is the only place that hits this — BYOK
 // bypasses the server entirely — so an upstream auth / billing / quota refusal
@@ -34,6 +36,9 @@ export const getUpstreamStatus = (error: unknown): number | null => {
 
 export const serializeStreamError = (error: unknown): string => {
   const status = getUpstreamStatus(error)
+  if (status !== null && isUnreadableReplyStatus(status)) {
+    return formatStreamError(error)
+  }
   if (status !== null && DEMO_KEY_REJECTED_STATUSES.has(status)) {
     return JSON.stringify({
       error: 'rate_limited',
