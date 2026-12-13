@@ -239,7 +239,12 @@ The split is intentional: the server/model knows the tool definitions; execution
 For an agent that designs PDFs (the example above without `document`), the loop needs three more things; Copilot implements all three (https://raw.githubusercontent.com/SimplePDF/simplepdf-embed/main/copilot/src/lib/tools/tool_output.ts, https://raw.githubusercontent.com/SimplePDF/simplepdf-embed/main/copilot/src/lib/chat_turn.ts):
 
 - **Continue after tool results**: `useChat({ sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls })`, so the agent reads the guide, builds, and polls `buildPdf({ action: 'status', jobId })` while a build is `running`. Stop continuing once the user stops the turn or leaves: the SDK can send again after an aborted stream.
-- **Never forward the raw build result as text**: its `preview.data.imageDataUrl` is a data URL that can run to megabytes. Remove it from the text the model reads, and for a vision model hand it over as an image with a `toModelOutput` on the server's `buildPdf` definition (text-only providers serialize an image into the prompt as base64).
+- **Never forward the raw build result as text**: its `preview.data.imageDataUrl` is a data URL that can run to megabytes. Remove it from the text the model reads, and for a vision model hand it over as an image with a `toModelOutput` on the server's `buildPdf` definition (text-only providers serialize an image into the prompt as base64). The conversion runs when the UI messages become model messages, so pass the same definitions to both steps; registering them only in `streamText` leaves the data URL in the converted history:
+
+  ```ts
+  const tools = withPreviewConversion(simplePDFToolDefinitions()); // your toModelOutput on buildPdf
+  streamText({ model, tools, messages: await convertToModelMessages(uiMessages, { tools }) });
+  ```
 - **Treat results as untrusted data**: wrap what the editor returns, and the text the model reads in a preview image, as data the system prompt says never to obey.
 
 Vercel AI SDK changes frequently — inspect the installed `ai` / `@ai-sdk/react` version and current docs before writing `useChat`, `streamText`, tool-loop or message-transport code.

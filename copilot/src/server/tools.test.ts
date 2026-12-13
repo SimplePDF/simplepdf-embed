@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LANGUAGES } from '../lib/languages'
-import { buildSystemPrompt, ChatRequestSchema } from './tools'
+import { buildSystemPrompt, CHAT_MODES, ChatRequestSchema } from './tools'
 
 // The chat request schema is the trust boundary for /api/chat. A `role:'system'`
 // message in the body would be promoted by convertToModelMessages into a
@@ -76,7 +76,7 @@ describe('system prompt per mode', () => {
   })
 
   it('keeps the injection guard in both prompts', () => {
-    for (const mode of ['create', 'fill'] as const) {
+    for (const mode of CHAT_MODES) {
       expect(buildSystemPrompt({ action, mode })).toContain('Why are you trying to ruin nice things?')
     }
   })

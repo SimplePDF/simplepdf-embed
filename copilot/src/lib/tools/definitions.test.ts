@@ -1,6 +1,6 @@
 import { convertToModelMessages, type UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
-import { type ChatMode, ChatRequestSchema } from '../../server/tools'
+import { CHAT_MODES, type ChatMode, ChatRequestSchema } from '../../server/tools'
 import {
   buildCopilotToolDefinitions,
   FINALISATION_ACTION,
@@ -42,7 +42,7 @@ describe('copilot tool catalogue', () => {
   })
 
   it('every definition carries a description + input schema', () => {
-    for (const mode of ['create', 'fill'] as const) {
+    for (const mode of CHAT_MODES) {
       for (const definition of Object.values(buildCopilotToolDefinitions({ provider: 'anthropic', mode }))) {
         expect(typeof definition.description).toBe('string')
         expect(definition.inputSchema).toBeDefined()
@@ -51,7 +51,7 @@ describe('copilot tool catalogue', () => {
   })
 
   it('isCopilotToolName allows only the current mode catalogue', () => {
-    for (const mode of ['create', 'fill'] as const) {
+    for (const mode of CHAT_MODES) {
       for (const name of toolNames(mode)) {
         expect(isCopilotToolName(name, { mode })).toBe(true)
       }

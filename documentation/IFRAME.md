@@ -200,7 +200,7 @@ import { createSimplePDFExecutor } from "@simplepdf/embed/ai-sdk";
 const execute = createSimplePDFExecutor({ embed });
 ```
 
-In React, `@simplepdf/react-embed-pdf/ai-sdk`'s `useEmbedTools(embedRef)` is the same registry pre-bound to the live editor, drop it straight into `useChat({ tools })`.
+In React, `@simplepdf/react-embed-pdf/ai-sdk`'s `useEmbedTools(embedRef)` is the same registry pre-bound to the live editor: the current AI SDK's `useChat` has no `tools` option, so run the model's calls from `onToolCall` with it and report each result with `addToolOutput`.
 
 ---
 

@@ -317,7 +317,7 @@ Follow-up edits — the demo's ids (`'custom'`, `'create'`, `'w9'`…) are gone 
 
 - `routes/index.tsx`: replace the `requiresUserUpload = url === undefined && form === 'custom'` line with `const requiresUserUpload = false` (or keep a `'custom'` member if you want the native-file-picker flow).
 - `components/form_picker.tsx`: the subtitle ternary `form.id === 'custom' ? t('forms.customSubtitle') : …` — drop the ternary, keeping `t(form.subtitleKey ?? form.useCaseKey)`.
-- `src/server/tools.test.ts` and `src/lib/byok/transport.test.ts` send the demo's form ids: use `'default'` for the form-filling cases, and your create id for the creation cases (or delete them if you keep no create entry).
+- The tests that send the demo's form ids (`src/server/tools.test.ts`, `src/lib/byok/transport.test.ts`, `src/lib/tools/definitions.test.ts`, `src/lib/chat_turn.test.ts`, `src/lib/chat_transport.test.ts`): use `'default'` for the form-filling cases and your create id for the creation cases. Without a create entry, `'default'` also works in `chat_turn.test.ts` and `chat_transport.test.ts` (their turns only need a valid form id, so the Stop, switch and credential coverage stays), and the creation-prompt assertions in `tools.test.ts` and the build-history cases in `definitions.test.ts` and `transport.test.ts` go.
 
 To let the AI design new PDFs too (the demo's "Create a PDF" entry), add `'create'` to `FormId` and a `create` entry to `FORMS` with `pdfUrl: ''`, `chatMode: 'create'`, `labelKey: 'forms.labels.create'` and `useCaseKey: 'forms.useCases.create'` (keep those two keys in 6g), and list it in `order`: it opens an empty editor with the chat ready and runs the creation prompt and tools.
 

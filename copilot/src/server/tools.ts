@@ -108,7 +108,8 @@ export const CHAT_MAX_OUTPUT_TOKENS = 4096
 
 // The "Create a PDF" entry swaps the whole prompt; the form catalogue says which
 // one each form uses (FormConfig.chatMode).
-export type ChatMode = 'create' | 'fill'
+export const CHAT_MODES = ['create', 'fill'] as const
+export type ChatMode = (typeof CHAT_MODES)[number]
 
 const buildGuards = (
   task: string,
