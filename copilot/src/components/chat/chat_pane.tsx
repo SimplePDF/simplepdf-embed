@@ -5,7 +5,7 @@ import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { getRouteApi } from '@tanstack/react-router'
 import type { UIMessage } from 'ai'
-import { ArrowUp, Mic, X } from 'lucide-react'
+import { ArrowRight, ArrowUp, FilePlus2, FileText, Mic, X } from 'lucide-react'
 import {
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
@@ -65,6 +65,7 @@ import { hasOutstandingToolCalls, settleAbandonedToolCalls } from '../../lib/too
 import {
   BUILD_PDF_TOOL_NAME,
   omitPreviewImage,
+  readPreviewImage,
   toToolErrorText,
   wrapToolData,
 } from '../../lib/tools/tool_output'
@@ -123,6 +124,7 @@ type ChatPaneProps = {
   actions: EmbedActions
   resetKey: string
   isReady: boolean
+  onViewPdf: () => void
   requiresUserUpload: boolean
   language: string
   onLanguageChange: (code: string) => void
@@ -265,10 +267,12 @@ const readFieldHintMetadata = (message: UIMessage): { tools: PlacementTool[]; de
 // out for a provider that cannot read it. On BYOK the document-content path is
 // unbounded.
 const createCompactionMiddleware = ({
-  getDestination,
+  turns,
+  onBuildPreview,
   demoGate,
 }: {
-  getDestination: () => ChatDestination | null
+  turns: TurnController
+  onBuildPreview: (image: string | null) => void
   demoGate: () => DemoGate
 }): ToolMiddleware => {
   const compactFields = (fields: FieldRecord[]): CompactedField[] =>
@@ -302,6 +306,7 @@ const createCompactionMiddleware = ({
     return kept
   }
   return async ({ toolName }, next) => {
+    const turn = turns.current()
     const result = await next()
     if (!result.success) {
       return result
@@ -317,7 +322,7 @@ const createCompactionMiddleware = ({
           return result
         }
         const name = result.data.name === '' ? null : result.data.name
-        const destination = getDestination()
+        const destination = turn?.destination ?? null
         const isBrowserDirect =
           destination !== null && describeDestination({ destination, demoGate: demoGate() }).browserDirect
         const pages = isBrowserDirect ? result.data.pages : truncatePages(result.data.pages)
@@ -325,7 +330,12 @@ const createCompactionMiddleware = ({
         return { success: true, data: compacted }
       }
       case BUILD_PDF_TOOL_NAME: {
-        const destination = getDestination()
+        // Keep the latest page locally even when the provider cannot take images.
+        if (turn !== null && turns.current() === turn) {
+          const preview = readPreviewImage(result.data)
+          onBuildPreview(preview?.image ? preview.imageDataUrl : null)
+        }
+        const destination = turn?.destination ?? null
         const provider =
           destination === null ? null : describeDestination({ destination, demoGate: demoGate() }).provider
         if (provider === null || !readsToolResultImages(provider)) {
@@ -472,6 +482,7 @@ export const ChatPane = ({
   actions,
   resetKey,
   isReady,
+  onViewPdf,
   requiresUserUpload,
   language,
   onLanguageChange,
@@ -483,6 +494,7 @@ export const ChatPane = ({
   const navigate = homeRoute.useNavigate()
   const search = homeRoute.useSearch()
   const isDownloadModalOpen = search.show === 'download'
+  const [buildPreview, setBuildPreview] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const draftRef = useRef(draft)
   draftRef.current = draft
@@ -872,7 +884,8 @@ export const ChatPane = ({
     const sharedMiddleware: ToolMiddleware[] = [
       createToolbarSyncMiddleware({ onChange: setToolbarTool }),
       createCompactionMiddleware({
-        getDestination: () => turns.current()?.destination ?? null,
+        turns,
+        onBuildPreview: setBuildPreview,
         demoGate: () => demoGateRef.current,
       }),
     ]
@@ -942,6 +955,7 @@ export const ChatPane = ({
 
   const sessionChatRef = useRef<{ key: string; chat: Chat<UIMessage> } | null>(null)
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
+    setBuildPreview(null)
     sessionChatRef.current = {
       key: conversationKey,
       chat: createSessionChat({
@@ -1101,7 +1115,7 @@ export const ChatPane = ({
   const isComposerInteractive = canSend && voice.status === 'idle'
 
   useEffect(() => {
-    if (canSend) {
+    if (canSend && window.matchMedia('(min-width: 64rem)').matches) {
       inputRef.current?.focus()
     }
   }, [canSend])
@@ -1212,7 +1226,7 @@ export const ChatPane = ({
   )
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" data-recording={voice.status === 'recording'}>
       <ChatPaneHeader
         activeModelLabel={headerModelLabel}
         hasCustomInstructions={byokConfig?.customInstructions != null}
@@ -1260,7 +1274,25 @@ export const ChatPane = ({
                 <>
                   {modeBehaviour.formFillingAids ? (
                     <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />
-                  ) : null}
+                  ) : (
+                    <div className="m-auto flex max-w-sm flex-col items-center gap-3 p-5 text-center lg:hidden">
+                      <FilePlus2
+                        className="size-16 rounded-2xl bg-sky-50 p-3 text-sky-600"
+                        aria-hidden="true"
+                      />
+                      <h2 className="text-xl font-semibold text-slate-900">{t('forms.labels.create')}</h2>
+                      <p className="text-sm text-slate-600">{t('forms.useCases.create')}</p>
+                      <button
+                        type="button"
+                        onClick={() => handleSend(t('mobile.example'))}
+                        disabled={!canSend}
+                        className="mt-4 flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 text-left text-sm font-medium text-sky-700 disabled:opacity-50"
+                      >
+                        {t('mobile.example')}
+                        <ArrowRight className="shrink-0" size={18} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                   {voiceRateLimitPanel}
                 </>
               )
@@ -1286,6 +1318,25 @@ export const ChatPane = ({
                       return null
                   }
                 })}
+                {isReady && modeBehaviour.startsWithoutDocument ? (
+                  <button
+                    type="button"
+                    onClick={onViewPdf}
+                    disabled={voice.status === 'recording'}
+                    className="block w-full overflow-hidden rounded-xl border border-slate-200 text-sm font-semibold text-sky-700 shadow-sm lg:hidden"
+                  >
+                    {buildPreview !== null ? (
+                      <span className="block h-[min(22dvh,12rem)] overflow-hidden bg-slate-100 px-5 pt-4">
+                        <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white shadow-sm" />
+                      </span>
+                    ) : null}
+                    <span className="flex items-center gap-2 p-3">
+                      <FileText size={18} aria-hidden="true" />
+                      {t('mobile.viewPdf')}
+                      <ArrowRight className="ml-auto" size={18} aria-hidden="true" />
+                    </span>
+                  </button>
+                ) : null}
                 {isStreaming ? <ThinkingIndicator /> : null}
                 {error !== undefined && error !== dismissedError ? (
                   <ErrorBanner
@@ -1316,7 +1367,7 @@ export const ChatPane = ({
           })()}
         </div>
       </div>
-      <div className="p-3">
+      <div className={serverLocked ? 'hidden p-3 lg:block' : 'p-3 max-lg:py-2'}>
         {/* `rate_limited` is the shared demo cap — shown as the demo-limit +
             share entry in the chat above, not as an inline composer error. */}
         {voice.lastError !== null && voice.lastError !== 'rate_limited' ? (
@@ -1343,15 +1394,10 @@ export const ChatPane = ({
           onMouseDown={handleComposerMouseDown}
           className={`flex items-end gap-2 ${isComposerInteractive ? 'cursor-text' : ''}`}
         >
-          {/* One composer box (P070-03) shared by every voice state, so
-              clicking the mic causes NO layout shift: the textarea ↔
-              recording prompt swap in the top row and the mic+send ↔ recording
-              controls swap in the same action row. The container owns the
-              border / 12px radius / focus ring / uniform padding; its children
-              are borderless. Inline `borderWidth` survives the embed's Tailwind
-              reset. */}
+          {/* The mobile composer fits on one row until the recording disclosure
+              needs its own line. Inline `borderWidth` survives the embed reset. */}
           <div
-            className="flex flex-1 flex-col gap-1 rounded-xl border border-solid border-slate-200 bg-white p-3 transition-colors focus-within:border-sky-600"
+            className="flex min-w-0 flex-1 flex-col gap-1 rounded-xl max-lg:rounded-3xl max-lg:p-2 max-lg:has-[textarea]:flex-row max-lg:has-[textarea]:items-end border border-solid border-slate-200 bg-white p-3 transition-colors focus-within:border-sky-600"
             style={{ borderWidth: '1px' }}
           >
             {voice.status === 'idle' ? (
@@ -1364,15 +1410,16 @@ export const ChatPane = ({
                     // Enter sends; Shift+Enter inserts a newline. Mirrors the
                     // pattern users already know from Slack / iMessage / vercel
                     // AI chatbot.
-                    if (event.key === 'Enter' && !event.shiftKey) {
+                    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault()
                       handleSend(draft)
                     }
                   }}
                   disabled={!canSend}
+                  aria-label={inputPlaceholder}
                   placeholder={inputPlaceholder}
                   rows={1}
-                  className="block w-full resize-none overflow-y-auto border-0 bg-transparent text-sm leading-5 text-slate-800 placeholder-slate-400 focus:outline-none disabled:text-slate-400"
+                  className="block w-full resize-none overflow-y-auto border-0 bg-transparent text-base max-lg:min-w-0 max-lg:py-3 max-lg:pl-2 max-lg:placeholder:whitespace-nowrap max-lg:placeholder:text-ellipsis max-lg:max-h-[25dvh] lg:text-sm leading-5 text-slate-800 placeholder-slate-400 focus:outline-none disabled:text-slate-400"
                   // Height is managed by the auto-resize useLayoutEffect, with a
                   // short transition so growth feels intentional rather than jumpy.
                   style={{ transition: 'height 120ms ease-out' }}
@@ -1384,7 +1431,7 @@ export const ChatPane = ({
                       onClick={handleMicClick}
                       disabled={!canSend}
                       aria-label={t('voice.micLabel')}
-                      className="flex h-9 w-9 flex-none items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+                      className="flex size-11 lg:size-9 flex-none items-center justify-center rounded-full lg:rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
                     >
                       <Mic size={18} aria-hidden="true" />
                     </button>
@@ -1393,7 +1440,7 @@ export const ChatPane = ({
                     type="submit"
                     disabled={!canSend || draft.trim() === ''}
                     aria-label={t('chat.send')}
-                    className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                    className="flex size-11 lg:size-9 flex-none items-center justify-center rounded-full lg:rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                   >
                     <ArrowUp size={18} strokeWidth={3} aria-hidden="true" />
                   </button>

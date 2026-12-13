@@ -1,4 +1,5 @@
 import { getRouteApi } from '@tanstack/react-router'
+import { ChatLines, Page } from 'iconoir-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FormId, getChatMode, getFormsForLocale } from '../lib/demo/forms'
@@ -8,9 +9,6 @@ import { CerfaDorModal } from './easter-eggs/cerfa_dor_modal'
 import { FormPicker } from './form_picker'
 
 const CERFA_DOR_LOGO_URL = 'https://cdn.simplepdf.com/simple-pdf/assets/form-copilot/cerfa-dor.jpeg'
-const MOBILE_ILLUSTRATION_URL =
-  'https://cdn.simplepdf.com/simple-pdf/assets/common/form-copilot-illustration.png'
-
 const homeRoute = getRouteApi('/')
 
 type LayoutProps = {
@@ -18,41 +16,62 @@ type LayoutProps = {
   currentFormId: FormId
   editor: ReactNode
   chat: ReactNode
+  showPdf: boolean
+  onShowPdf: (open: boolean) => void
+  documentLoaded: boolean
 }
 
-export const Layout = ({ locale, currentFormId, editor, chat }: LayoutProps) => {
+export const Layout = ({
+  locale,
+  currentFormId,
+  editor,
+  chat,
+  showPdf,
+  onShowPdf,
+  documentLoaded,
+}: LayoutProps) => {
   const { t } = useTranslation()
-  const learnMoreHref = buildSimplepdfUrl({ locale, path: '/copilot', query: { s: 'copilot' } })
+  const tabClass =
+    'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full text-sm font-semibold text-slate-500 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 disabled:text-slate-400'
   return (
-    <div className="flex h-screen flex-col bg-slate-50">
+    <div className="flex h-dvh flex-col bg-slate-50 lg:h-screen">
       <Header locale={locale} currentFormId={currentFormId} />
-      <main className="hidden min-h-0 flex-1 gap-4 p-4 lg:flex">
-        <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+      <main className="workspace min-h-0 flex-1 lg:flex lg:gap-4 lg:p-4" data-pdf={showPdf}>
+        <section
+          id="pdf"
+          className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white lg:rounded-lg lg:border lg:border-slate-200 lg:shadow-sm"
+        >
           {editor}
         </section>
-        <aside className="flex w-[380px] min-w-[296px] flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+        <aside
+          id="chat"
+          className="flex flex-col overflow-hidden bg-white lg:w-[380px] lg:min-w-[296px] lg:rounded-lg lg:border lg:border-slate-200 lg:shadow-sm"
+        >
           {chat}
         </aside>
       </main>
-      <div className="flex flex-1 items-center justify-center p-6 lg:hidden">
-        <div className="flex w-full max-w-md flex-col items-center gap-6 text-center">
-          <h1 className="text-2xl font-semibold text-slate-900">{t('mobileFallback.headline')}</h1>
-          <img
-            src={MOBILE_ILLUSTRATION_URL}
-            alt=""
-            aria-hidden="true"
-            className="block h-auto w-full max-w-xs object-contain"
-          />
-          <p className="max-w-[300px] text-base font-medium text-slate-900">{t('header.tagline')}</p>
-          <a
-            href={learnMoreHref}
-            target="_blank"
-            rel="noreferrer"
-            className="text-sm font-medium text-sky-700 hover:text-sky-800 underline underline-offset-4"
-          >
-            {t('mobileFallback.learnMore')}
-          </a>
-        </div>
+      <div className="flex shrink-0 justify-center border-t border-slate-100 bg-white px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
+        <button
+          type="button"
+          className={tabClass}
+          aria-pressed={!showPdf}
+          aria-controls="chat"
+          onClick={() => onShowPdf(false)}
+        >
+          <ChatLines width={24} height={24} aria-hidden="true" />
+          {t('chat.modelPicker.tabChat')}
+        </button>
+        <button
+          type="button"
+          className={tabClass}
+          aria-pressed={showPdf}
+          aria-controls="pdf"
+          disabled={!documentLoaded && currentFormId === 'create'}
+          onClick={() => onShowPdf(true)}
+        >
+          <Page width={24} height={24} aria-hidden="true" />
+          PDF
+        </button>
       </div>
     </div>
   )
@@ -125,13 +144,13 @@ const Header = ({ locale, currentFormId }: HeaderProps) => {
 
   const brandHref = buildSimplepdfUrl({ locale, query: { s: 'copilot' } })
   return (
-    <header className="flex items-center justify-between gap-3 bg-sky-700 px-4 py-3 md:gap-4 md:px-6">
-      <div className="flex min-w-0 items-center gap-2 md:gap-3">
+    <header className="flex items-center justify-between gap-3 bg-sky-700 px-3 py-1.5 lg:gap-4 lg:px-6 lg:py-3">
+      <div className="flex max-lg:shrink-0 min-w-0 items-center gap-2 md:gap-3">
         <a
           href={brandHref}
           target="_blank"
           rel="noreferrer"
-          className="flex items-center gap-1.5 rounded text-white hover:opacity-80"
+          className="flex min-w-0 items-center gap-1.5 rounded text-white hover:opacity-80"
         >
           <img
             src="https://cdn.simplepdf.com/simple-pdf/assets/common/logo-white.png"
@@ -139,20 +158,23 @@ const Header = ({ locale, currentFormId }: HeaderProps) => {
             aria-hidden="true"
             className="h-[34px] w-[34px] flex-none"
           />
-          <span className="truncate text-base font-semibold md:text-lg">{t('header.brand')}</span>
+          <span aria-hidden="true" className="text-sm font-semibold lg:hidden">
+            Copilot
+          </span>
+          <span className="max-lg:sr-only truncate text-lg font-semibold">{t('header.brand')}</span>
         </a>
-        <span className="mt-0.5 hidden text-sm font-medium text-white md:inline">{t('header.tagline')}</span>
+        <span className="mt-0.5 hidden text-sm font-medium text-white lg:inline">{t('header.tagline')}</span>
         <button
           type="button"
           onClick={openInfoModal}
           aria-label={t('header.whatIsThisDemo')}
-          className="flex h-5 w-5 flex-none items-center justify-center rounded-full border border-white/40 text-[11px] font-semibold text-white/80 transition hover:border-white hover:text-white"
+          className="flex h-5 w-5 max-lg:relative max-lg:after:absolute max-lg:after:size-11 flex-none items-center justify-center rounded-full border border-white/40 text-[11px] font-semibold text-white/80 transition hover:border-white hover:text-white"
         >
           ?
         </button>
       </div>
-      <div className="flex items-center gap-3 text-xs md:gap-4">
-        <div className="hidden items-center gap-2 lg:flex">
+      <div className="flex min-w-0 items-center gap-3 text-xs md:gap-4">
+        <div className="flex min-w-0 items-center gap-2">
           <FormPicker value={currentFormId} options={localeForms} onChange={switchForm} />
           {isFrench ? (
             <button
@@ -160,7 +182,7 @@ const Header = ({ locale, currentFormId }: HeaderProps) => {
               onClick={openCerfaDorModal}
               aria-label={t('cerfaDor.buttonAria')}
               title={t('cerfaDor.buttonTitle')}
-              className="flex h-9 w-9 flex-none items-center justify-center rounded-lg border border-amber-200 bg-amber-50/60 p-0.5 transition-all hover:border-amber-400 hover:shadow-sm"
+              className="hidden h-9 w-9 flex-none lg:flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50/60 p-0.5 transition-all hover:border-amber-400 hover:shadow-sm"
             >
               <img
                 src={CERFA_DOR_LOGO_URL}
@@ -175,7 +197,7 @@ const Header = ({ locale, currentFormId }: HeaderProps) => {
           href={brandHref}
           target="_blank"
           rel="noreferrer"
-          className="hidden text-white/70 hover:text-white md:inline"
+          className="hidden text-white/70 hover:text-white lg:inline"
         >
           {t('header.poweredBy')}
         </a>

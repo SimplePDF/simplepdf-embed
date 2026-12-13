@@ -6,9 +6,9 @@
     "useCase": "Lastet PDF",
     "poweredBy": "Drevet av SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot oppleves best på skrivebordet",
-    "learnMore": "Les mer om SimplePDF Copilot"
+  "mobile": {
+    "example": "Lag en påmeldingsliste for frivillige til en strandrydding.",
+    "viewPdf": "Vis PDF"
   },
   "infoModal": {
     "title": "AI-assistert skjemautfylling, med et menneske i løkken",

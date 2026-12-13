@@ -6,9 +6,9 @@
     "useCase": "Geladen PDF",
     "poweredBy": "Mogelijk gemaakt door SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot komt het best tot zijn recht op desktop",
-    "learnMore": "Meer weten over SimplePDF Copilot"
+  "mobile": {
+    "example": "Maak een inschrijflijst voor vrijwilligers voor een strandschoonmaak.",
+    "viewPdf": "Pdf bekijken"
   },
   "infoModal": {
     "title": "AI-ondersteund formulieren invullen, met een mens in de loop",

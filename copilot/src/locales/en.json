@@ -6,9 +6,9 @@
     "useCase": "Loaded PDF",
     "poweredBy": "Powered by SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot is best experienced on desktop",
-    "learnMore": "Learn more about SimplePDF Copilot"
+  "mobile": {
+    "example": "Create a volunteer sign-up sheet for a beach cleanup.",
+    "viewPdf": "View PDF"
   },
   "infoModal": {
     "title": "AI-assisted form filling, with a human in the loop",

@@ -6,9 +6,9 @@
     "useCase": "Laetud PDF",
     "poweredBy": "Jooksutab SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot töötab kõige paremini arvutis",
-    "learnMore": "Loe lähemalt SimplePDF Copiloti kohta"
+  "mobile": {
+    "example": "Koosta vabatahtlike registreerimisleht rannakoristuseks.",
+    "viewPdf": "Vaata PDF-i"
   },
   "infoModal": {
     "title": "Tehisintellekti abil vormide täitmine, inimene silmusesse",

@@ -6,9 +6,9 @@
     "useCase": "PDF שנטען",
     "poweredBy": "מופעל על ידי SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot מיטבי לחוויה במחשב שולחני",
-    "learnMore": "מידע נוסף על SimplePDF Copilot"
+  "mobile": {
+    "example": "צור טופס הרשמה למתנדבים לניקוי חוף הים.",
+    "viewPdf": "הצגת PDF"
   },
   "infoModal": {
     "title": "מילוי טפסים בסיוע בינה מלאכותית, עם אדם בלולאה",

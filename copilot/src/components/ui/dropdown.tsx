@@ -123,7 +123,7 @@ export const Dropdown = <T,>({
   const selectedKey = getItemKey(selectedItem)
 
   return (
-    <div ref={containerRef} className="relative text-xs">
+    <div ref={containerRef} className="relative min-w-0 text-xs">
       <button
         type="button"
         disabled={disabled}
@@ -138,17 +138,17 @@ export const Dropdown = <T,>({
           open()
         }}
         onKeyDown={search === undefined ? handleKeyDown : undefined}
-        className="flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-slate-700 transition hover:border-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex max-w-full items-center gap-1 rounded max-lg:min-h-11 max-lg:px-3 border border-slate-200 bg-white px-2 py-1 text-slate-700 transition hover:border-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <span className="mt-[2px] text-[10px] font-medium uppercase tracking-wide text-slate-400">
+        <span className="max-lg:sr-only mt-[2px] text-[10px] font-medium uppercase tracking-wide text-slate-400">
           {label}
         </span>
-        <span className="font-medium">{renderTriggerValue(selectedItem)}</span>
+        <span className="font-medium max-lg:truncate max-lg:text-sm">{renderTriggerValue(selectedItem)}</span>
         <span className="text-slate-400">▾</span>
       </button>
       {isOpen ? (
         <div
-          className={`absolute right-0 z-10 mt-1 ${panelWidthClass} rounded-md border border-slate-200 bg-white shadow-lg`}
+          className={`absolute right-0 z-10 mt-1 max-lg:fixed max-lg:inset-x-3 max-lg:w-auto ${panelWidthClass} rounded-md border border-slate-200 bg-white shadow-lg`}
         >
           {search !== undefined ? (
             <div className="border-b border-slate-100 p-2">
@@ -161,11 +161,11 @@ export const Dropdown = <T,>({
                 }}
                 onKeyDown={handleKeyDown}
                 placeholder={search.placeholder}
-                className="w-full rounded border border-slate-200 px-2 py-1 text-xs text-slate-700 placeholder-slate-400 focus:border-sky-600 focus:outline-none"
+                className="w-full rounded border border-slate-200 px-2 py-1 text-xs max-lg:text-base text-slate-700 placeholder-slate-400 focus:border-sky-600 focus:outline-none"
               />
             </div>
           ) : null}
-          <ul className="max-h-60 overflow-y-auto py-1">
+          <ul className="max-h-60 max-lg:max-h-[min(22rem,calc(100dvh-11rem))] overflow-y-auto py-1">
             {visibleItems.length === 0 ? (
               <li className="px-3 py-2 text-slate-400">{search?.noMatchesLabel ?? ''}</li>
             ) : (
@@ -178,7 +178,7 @@ export const Dropdown = <T,>({
                       type="button"
                       onClick={() => handleSelect(item)}
                       onMouseEnter={() => setHighlightIndex(index)}
-                      className={`flex w-full items-center justify-between px-3 py-1.5 text-left ${
+                      className={`flex w-full items-center justify-between px-3 py-1.5 text-left max-lg:min-h-11 max-lg:text-sm ${
                         isHighlighted ? 'bg-sky-50 text-sky-700' : 'text-slate-700'
                       }`}
                     >

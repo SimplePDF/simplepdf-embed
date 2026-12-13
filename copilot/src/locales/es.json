@@ -6,9 +6,9 @@
     "useCase": "PDF cargado",
     "poweredBy": "Con tecnología de SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot se disfruta mejor en un ordenador",
-    "learnMore": "Más información sobre SimplePDF Copilot"
+  "mobile": {
+    "example": "Crea una hoja de inscripción de voluntarios para limpiar una playa.",
+    "viewPdf": "Ver PDF"
   },
   "infoModal": {
     "title": "Completado de formularios asistido por IA, con un humano en el proceso",

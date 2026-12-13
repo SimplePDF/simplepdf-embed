@@ -24,10 +24,6 @@ const COMPACT_TAGLINE_LOCALES = ['en', 'vi', 'zh'] as const
 // SSR pass can include the markup directly in the initial HTML — the open
 // state is seeded from the welcome-dismissed cookie read server-side. No
 // portal target on the server, no localStorage, no hydration mismatch.
-//
-// Mobile gating happens in CSS (`hidden lg:flex`): the modal HTML ships to
-// every visitor but is invisible below 1024px, where Layout's mobile
-// fallback ("SimplePDF Copilot is best experienced on desktop") takes over.
 export const WelcomeModal = ({ open, onClose, onOpenInfo }: WelcomeModalProps): ReactElement | null => {
   const { t, i18n } = useTranslation()
   const activeLocale = i18n.language.toLowerCase()

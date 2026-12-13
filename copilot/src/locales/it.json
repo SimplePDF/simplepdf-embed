@@ -6,9 +6,9 @@
     "useCase": "PDF caricato",
     "poweredBy": "Alimentato da SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot dà il meglio su desktop",
-    "learnMore": "Scopri di più su SimplePDF Copilot"
+  "mobile": {
+    "example": "Crea un foglio di iscrizione per i volontari che puliranno la spiaggia.",
+    "viewPdf": "Visualizza PDF"
   },
   "infoModal": {
     "title": "Compilazione di moduli assistita dall’IA, con un umano nel ciclo",

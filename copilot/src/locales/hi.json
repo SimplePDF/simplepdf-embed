@@ -6,9 +6,9 @@
     "useCase": "लोड किया गया PDF",
     "poweredBy": "SimplePDF द्वारा संचालित"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot का अनुभव डेस्कटॉप पर सबसे अच्छा है",
-    "learnMore": "SimplePDF Copilot के बारे में और जानें"
+  "mobile": {
+    "example": "समुद्र तट की सफ़ाई के लिए स्वयंसेवकों का पंजीकरण फ़ॉर्म बनाएँ।",
+    "viewPdf": "PDF देखें"
   },
   "infoModal": {
     "title": "AI-सहायता से फ़ॉर्म भरना, लूप में मानव के साथ",
