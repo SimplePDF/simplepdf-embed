@@ -154,6 +154,216 @@ export type BuildPdfOutput = {
         line?: number;
         column?: number;
     }>;
+    lint?: {
+        coverage: "complete";
+        findings: Array<{
+            page: number;
+            hint: string;
+            rule: "widget_overlap" | "text_overlap" | "text_field_overlap";
+            severity: "error";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            second: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "text_clipped";
+            severity: "error";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow";
+            severity: "warning";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "low_contrast";
+            severity: "warning";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            foreground: string;
+            background: string;
+            ratio: number;
+            minimum: 4.5 | 3;
+            suggestion: {
+                foreground: string;
+                ratio: number;
+            } | {
+                background: string;
+                ratio: number;
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "blank_page";
+            severity: "warning";
+        }>;
+        omitted?: number;
+    } | {
+        coverage: "partial";
+        findings: Array<{
+            page: number;
+            hint: string;
+            rule: "widget_overlap" | "text_overlap" | "text_field_overlap";
+            severity: "error";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            second: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "text_clipped";
+            severity: "error";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow";
+            severity: "warning";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "low_contrast";
+            severity: "warning";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            foreground: string;
+            background: string;
+            ratio: number;
+            minimum: 4.5 | 3;
+            suggestion: {
+                foreground: string;
+                ratio: number;
+            } | {
+                background: string;
+                ratio: number;
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "blank_page";
+            severity: "warning";
+        }>;
+        omitted?: number;
+        skipped: Array<{
+            rule: "widget_overlap" | "text_overlap" | "text_field_overlap" | "text_clipped" | "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow" | "low_contrast" | "blank_page";
+            reason: "work_limit" | "unsupported_layout";
+            pages: number[];
+            example?: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        }>;
+    } | {
+        coverage: "unavailable";
+        reason: "work_limit" | "internal_error";
+    };
     preview: {
         success: true;
         data: {
