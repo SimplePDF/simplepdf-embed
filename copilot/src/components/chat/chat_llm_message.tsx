@@ -69,13 +69,13 @@ const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
   }
 }
 
-type BuildStatus = ReturnType<typeof buildStatus> | 'limit' | 'replyTimeout'
+type BuildStatus = ReturnType<typeof buildStatus> | 'limit' | 'replyTimeout' | 'reviewing'
 
 const BuildNotice = ({ status }: { status: BuildStatus }) => {
   const { t } = useTranslation()
   const stopped = status === 'stopped'
   const ready = status === 'succeeded'
-  const running = status === 'running'
+  const running = status === 'running' || status === 'reviewing'
   const Icon = running ? FilePenLine : ready ? CircleCheck : stopped ? CircleStop : CircleAlert
   return (
     <div role="status" className="my-1 flex items-start gap-2 text-sm leading-5">
@@ -84,7 +84,9 @@ const BuildNotice = ({ status }: { status: BuildStatus }) => {
         size={17}
         className={`mt-0.5 shrink-0 ${ready ? 'text-emerald-700' : running || stopped ? 'text-slate-500' : 'text-amber-700'}`}
       />
-      <span>{running ? t('toolInvocation.names.buildPdf') : t(`toolInvocation.build.${status}`)}</span>
+      <span>
+        {status === 'running' ? t('toolInvocation.names.buildPdf') : t(`toolInvocation.build.${status}`)}
+      </span>
     </div>
   )
 }
@@ -98,6 +100,7 @@ type RenderBlock =
 
 const toBlocks = (message: UIMessage): RenderBlock[] => {
   const blocks: RenderBlock[] = []
+  let buildIndex = -1
   message.parts.forEach((part, index) => {
     const key = `${message.id}_${index}`
     if (isTextUIPart(part)) {
@@ -117,12 +120,10 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
             (message.metadata === REPLY_CUT_OFF && part.input === undefined))
         )
           return
-        const status = buildStatus(part)
-        if (last?.kind === 'build') {
-          last.status = status
-        } else {
-          blocks.push({ kind: 'build', key, status })
-        }
+        // A retry can follow a documentation lookup or explanatory text.
+        if (buildIndex !== -1) blocks.splice(buildIndex, 1)
+        buildIndex = blocks.length
+        blocks.push({ kind: 'build', key, status: buildStatus(part) })
         return
       }
       const entry: ToolInvocationPart = { key, toolName, state: toRenderableState(part.state) }
@@ -157,6 +158,9 @@ export const ChatLLMMessage = ({ message, active }: ChatLLMMessageProps): ReactE
       <div className="max-lg:min-w-0 max-lg:wrap-anywhere lg:min-w-[296px] max-w-full rounded-xl bg-slate-100 py-2 pl-3 pr-5 text-sm leading-relaxed text-slate-900">
         {blocks.map((block) => {
           if (block.kind === 'build') {
+            if (active && block.status === 'layout') {
+              return <BuildNotice key={block.key} status="reviewing" />
+            }
             const status =
               block.status === 'running' && (!active || block !== blocks.at(-1)) ? 'unknown' : block.status
             return <BuildNotice key={block.key} status={status} />

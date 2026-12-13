@@ -11,7 +11,8 @@ import { ChatLLMMessage } from './chat_llm_message'
 it('shows only the latest build outcome and keeps editor diagnostics private', async () => {
   await i18nReady
   const message: UIMessage = { id: 'm', role: 'assistant', parts: [] }
-  const render = () => renderToStaticMarkup(<ChatLLMMessage message={message} active={false} />)
+  const render = (active = false) =>
+    renderToStaticMarkup(<ChatLLMMessage message={message} active={active} />)
   for (const result of [
     { status: 'running' },
     { status: 'failed', error: { code: 'compile_error', message: 'private source' } },
@@ -26,10 +27,19 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
   }
   expect(render()).toContain(i18n.t('toolInvocation.build.layout'))
   expect(render()).not.toContain('private source')
+  expect(render(true)).not.toContain(i18n.t('toolInvocation.build.layout'))
+  expect(render(true)).toContain(i18n.t('toolInvocation.build.reviewing'))
   message.metadata = REPLY_TIMEOUT
   expect(render()).toContain(i18n.t('toolInvocation.build.layout'))
   expect(render()).toContain(i18n.t('toolInvocation.build.replyTimeout'))
   message.metadata = undefined
+  message.parts.push({
+    type: 'tool-getDocumentation',
+    toolCallId: 'guide',
+    state: 'output-available',
+    input: {},
+    output: {},
+  })
   message.parts.push({
     type: 'tool-buildPdf',
     toolCallId: 'retry',
@@ -39,6 +49,7 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
   })
   const retry = render()
   expect(retry).toContain(i18n.t('toolInvocation.build.succeeded'))
+  expect(retry).not.toContain(i18n.t('toolInvocation.build.layout'))
   expect(retry.match(/role="status"/g)).toHaveLength(1)
 
   // A later review reply can time out even after the PDF opened.

@@ -22,7 +22,12 @@ const SERVER_ERROR_TO_STATUS = {
 const isServerErrorKey = (value: string): value is ServerErrorBody['error'] =>
   Object.hasOwn(SERVER_ERROR_TO_STATUS, value)
 
-export type KnownErrorKind = 'authentication' | 'server' | 'demo_rate_limited' | 'service_unavailable'
+export type KnownErrorKind =
+  | 'authentication'
+  | 'server'
+  | 'demo_rate_limited'
+  | 'service_unavailable'
+  | 'unreadable_reply'
 
 // Detects upstream / infra error pages (DO App Platform 503, generic load
 // balancer HTML, etc.) where `error.message` is the raw HTML response body.
@@ -98,12 +103,13 @@ export const classifyError = (error: Error): KnownErrorKind | null => {
   if (isUpstreamHtmlError(error.message)) {
     return 'service_unavailable'
   }
-  // Envelope first. An envelope-shaped message means the error went through
-  // /api/chat — the server-paid demo path. BYOK never reaches that endpoint,
-  // so envelope-sourced 429 / auth failures are unambiguously demo-side and
-  // earn the amber "Thanks for trying the demo!" panel.
+  // Both hosted and browser-direct streams can wrap an SDK error. A 2xx
+  // here means the response arrived but the SDK could not read the reply.
   const envelope = parseStreamErrorMessage(error.message)
   if (envelope !== null) {
+    if (envelope.statusCode >= 200 && envelope.statusCode < 300) {
+      return 'unreadable_reply'
+    }
     if (envelope.statusCode === 429) {
       return 'demo_rate_limited'
     }

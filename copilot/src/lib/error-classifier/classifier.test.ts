@@ -126,6 +126,11 @@ describe(classifyError.name, () => {
     expect(classifyError(buildAnthropic401Error())).toBe('authentication')
   })
 
+  it('distinguishes an unreadable provider reply from an HTTP failure', () => {
+    const error = Object.assign(new Error('Failed to process successful response'), { statusCode: 200 })
+    expect(classifyError(new Error(formatStreamError(error)))).toBe('unreadable_reply')
+  })
+
   it('classifies a 401 envelope as "authentication"', () => {
     const error = new Error(JSON.stringify({ statusCode: 401, message: 'invalid x-api-key' }))
     expect(classifyError(error)).toBe('authentication')
