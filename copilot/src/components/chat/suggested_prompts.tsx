@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   Calendar,
-  CheckCircleSolid,
   ClipboardCheck,
   Healthcare,
   HomeSimpleDoor,
@@ -101,7 +100,7 @@ export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: C
   ))
   return (
     <div dir={i18n.dir()} className="mx-auto w-full max-w-md p-5 pt-6 text-center">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="flex flex-wrap gap-3">
         {(
           [
             { id: featured, label: t('mobile.fill'), Icon: PageEdit, selected: !creating },
@@ -116,13 +115,10 @@ export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: C
               setPicked(null)
               if (!selected) onSwitch(id)
             }}
-            className="flex min-h-28 min-w-0 flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-start text-base font-semibold leading-5 text-slate-700 shadow-sm hover:border-blue-300 aria-pressed:border-sky-600 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 aria-pressed:ring-1 aria-pressed:ring-sky-600"
+            className="flex min-h-20 flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-2 py-3 text-xl font-semibold tracking-tight text-slate-700 shadow-sm hover:border-blue-300 aria-pressed:border-sky-600 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 aria-pressed:ring-1 aria-pressed:ring-sky-600"
           >
-            <span className="flex w-full items-start justify-between">
-              <Icon className="size-8" aria-hidden="true" />
-              {selected ? <CheckCircleSolid className="size-5 text-sky-600" aria-hidden="true" /> : null}
-            </span>
-            <span className="wrap-anywhere">{label}</span>
+            <Icon className="size-10 shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap">{label}</span>
           </button>
         ))}
       </div>
