@@ -6,9 +6,9 @@
     "useCase": "Завантажений PDF",
     "poweredBy": "Працює на SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot найкраще працює на настільному комп’ютері",
-    "learnMore": "Дізнайтеся більше про SimplePDF Copilot"
+  "mobile": {
+    "example": "Створи форму реєстрації волонтерів для прибирання пляжу.",
+    "viewPdf": "Переглянути PDF"
   },
   "infoModal": {
     "title": "Заповнення форм за допомогою ШІ, з людиною в циклі",

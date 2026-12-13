@@ -6,9 +6,9 @@
     "useCase": "PDF đã tải",
     "poweredBy": "Được cung cấp bởi SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot trải nghiệm tốt nhất trên máy tính",
-    "learnMore": "Tìm hiểu thêm về SimplePDF Copilot"
+  "mobile": {
+    "example": "Tạo phiếu đăng ký tình nguyện viên dọn rác bãi biển.",
+    "viewPdf": "Xem PDF"
   },
   "infoModal": {
     "title": "Điền biểu mẫu có hỗ trợ AI, với con người trong quy trình",

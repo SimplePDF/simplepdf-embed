@@ -6,9 +6,9 @@
     "useCase": "已加载的 PDF",
     "poweredBy": "由 SimplePDF 提供支持"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot 在桌面设备上体验最佳",
-    "learnMore": "详细了解 SimplePDF Copilot"
+  "mobile": {
+    "example": "创建一份海滩清洁活动志愿者报名表。",
+    "viewPdf": "查看 PDF"
   },
   "infoModal": {
     "title": "AI 辅助填写表单，同时保留人工审核",

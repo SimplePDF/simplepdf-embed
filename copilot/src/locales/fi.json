@@ -6,9 +6,9 @@
     "useCase": "Ladattu PDF",
     "poweredBy": "Toteuttaja: SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot toimii parhaiten tietokoneella",
-    "learnMore": "Lue lisää SimplePDF Copilotista"
+  "mobile": {
+    "example": "Luo ilmoittautumislomake rannan siivoustalkoisiin.",
+    "viewPdf": "Näytä PDF"
   },
   "infoModal": {
     "title": "Tekoälyavusteinen lomakkeiden täyttö, ihminen mukana",

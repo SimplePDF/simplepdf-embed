@@ -85,3 +85,43 @@ button:not(:disabled),
   animation: pdf-copilot-hourglass-flip 2s ease-in-out infinite;
 }
 
+/* Keep both panes mounted at full size so the iframe can lay out the document
+   while the user chats, and a switch preserves the draft and scroll position. */
+@variant max-lg {
+  .workspace {
+    position: relative;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    --tools-height: 52px;
+  }
+  #chat, #pdf {
+    grid-area: 1 / 1;
+    min-height: 0;
+  }
+  #pdf {
+    margin-top: var(--tools-height);
+  }
+  .pdf-tools {
+    visibility: hidden;
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--tools-height);
+    padding: 3px 6px;
+  }
+  #chat {
+    isolation: isolate;
+  }
+  /* Keep the microphone controls in sight even if permission resolves
+     after the user has switched tabs or rotated the phone. */
+  .workspace:has([data-recording="true"]) + .mobile-tabs {
+    display: none;
+  }
+  .workspace[data-pdf="true"]:not(:has([data-recording="true"])) {
+    #chat {
+      visibility: hidden;
+    }
+    .pdf-tools {
+      visibility: visible;
+    }
+  }
+}

@@ -47,12 +47,14 @@ export const ChatPaneHeader = ({
   const hasActiveModel = activeModelLabel !== null
   const showModelAffordance = hasActiveModel && isReady
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+    <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 max-lg:py-1.5">
       {/* `min-w-0` lets the header's text flex-children shrink below their
           intrinsic width so `truncate` can actually ellipsis on narrow
           panes instead of forcing overflow. */}
       <div className="min-w-0">
-        <h2 className="truncate text-sm font-semibold leading-5 text-slate-900">{t('chat.heading')}</h2>
+        <h2 className="max-lg:sr-only truncate text-sm font-semibold leading-5 text-slate-900">
+          {t('chat.heading')}
+        </h2>
         {/* Same leading/height on both branches so the transition from a
             status message to the model affordance doesn't jump the header
             vertically. `block + leading-4 + h-4 + truncate` forces both
@@ -60,11 +62,11 @@ export const ChatPaneHeader = ({
             regardless of user-agent button defaults and prevents long
             translations from wrapping into a second (then clipped) line. */}
         {showModelAffordance ? (
-          <span className="flex h-4 items-center gap-1.5 truncate leading-4">
+          <span className="flex h-4 max-lg:h-11 items-center gap-1.5 truncate leading-4">
             <button
               type="button"
               onClick={onOpenModelPicker}
-              className="truncate text-left text-xs font-medium leading-4 text-sky-600 hover:text-sky-700"
+              className="truncate text-left text-xs max-lg:h-11 max-lg:text-sm font-medium leading-4 text-sky-600 hover:text-sky-700"
             >
               {activeModelLabel}
             </button>

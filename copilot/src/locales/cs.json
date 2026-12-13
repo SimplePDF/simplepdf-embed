@@ -6,9 +6,9 @@
     "useCase": "Načtené PDF",
     "poweredBy": "Pohoní SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot si nejlépe vychutnáte na počítači",
-    "learnMore": "Zjistěte více o SimplePDF Copilot"
+  "mobile": {
+    "example": "Vytvoř přihlášku pro dobrovolníky na úklid pláže.",
+    "viewPdf": "Zobrazit PDF"
   },
   "infoModal": {
     "title": "Vyplňování formulářů s podporou AI, s člověkem ve smyčce",
