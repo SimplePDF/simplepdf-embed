@@ -533,8 +533,6 @@ export const ChatPane = ({
   })
   const attachments = chatMode === 'create' ? pictures.items : []
   const fileInput = useRef<HTMLInputElement>(null)
-  const draftRef = useRef(draft)
-  draftRef.current = draft
   const [toolbarTool, setToolbarTool] = useState<ToolbarTool>(null)
   const languageRef = useRef(language)
   languageRef.current = language
@@ -555,9 +553,8 @@ export const ChatPane = ({
   // recording can't silently change destination and the request gate can detect
   // a mid-recording revoke (P070-02 V4/V5). Set by handleVoiceRecord below.
   const frozenSttRef = useRef<SttResolution | null>(null)
-  // The user's typed text at record-start, so streaming deltas + the final
-  // transcript compose onto it instead of clobbering it.
-  const voiceDraftPrefixRef = useRef('')
+  // History navigation can switch composers while dictation is pending.
+  const voiceDraftRef = useRef({ draft, setDraft })
   const handleVoiceTranscribe = useCallback(
     async ({
       blob,
@@ -609,23 +606,17 @@ export const ChatPane = ({
     },
     [],
   )
-  const handleVoiceTranscriptDelta = useCallback(
-    (textSoFar: string) => {
-      const draft = joinVoiceDraft(voiceDraftPrefixRef.current, textSoFar)
-      setDraft(draft)
-    },
-    [setDraft],
-  )
+  const handleVoiceTranscriptDelta = useCallback((text: string) => {
+    const origin = voiceDraftRef.current
+    origin.setDraft(joinVoiceDraft(origin.draft, text))
+  }, [])
   const handleVoiceTranscript = useCallback(
     (text: string) => {
-      const draft = joinVoiceDraft(voiceDraftPrefixRef.current, text)
-      setDraft(draft)
-      // The textarea only re-mounts once status returns to idle, so focus must
-      // wait for the commit — focusing synchronously here would no-op (the
-      // composer is still showing the voice bar).
-      requestAnimationFrame(() => inputRef.current?.focus())
+      handleVoiceTranscriptDelta(text)
+      // The input remounts when the recorder returns to idle.
+      if (voiceDraftRef.current.setDraft === setDraft) requestAnimationFrame(() => inputRef.current?.focus())
     },
-    [setDraft],
+    [handleVoiceTranscriptDelta, setDraft],
   )
   const voice = useAudioRecorder({
     transcribe: handleVoiceTranscribe,
@@ -685,7 +676,8 @@ export const ChatPane = ({
   }, [])
 
   const handleApplyByok = useCallback(
-    (next: ByokConfig): void => {
+    async (next: ByokConfig): Promise<boolean> => {
+      if ((await saveCredential(next)).kind !== 'saved') return false
       if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'apply', config: next } })) {
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
@@ -699,7 +691,7 @@ export const ChatPane = ({
         }
         return { kind: 'present', active: next, vault }
       })
-      void saveCredential(next)
+      return true
     },
     [turns],
   )
@@ -709,7 +701,8 @@ export const ChatPane = ({
   // active is preserved. Mirrors the vault-level semantics so UI and storage
   // stay in lockstep.
   const handleForgetByok = useCallback(
-    (key: CredentialKey): void => {
+    async (key: CredentialKey): Promise<boolean> => {
+      if ((await removeCredential(key)).kind !== 'removed') return false
       if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'forget', key } })) {
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
@@ -728,17 +721,15 @@ export const ChatPane = ({
           ? { kind: 'absent', vault: nextVault }
           : { kind: 'present', active: nextActive, vault: nextVault }
       })
-      void removeCredential(key)
+      return true
     },
     [turns],
   )
 
-  // STT BYOK lives in its own vault slot; saving/forgetting it never touches
-  // the Chat credential. The durable write goes through the serialized vault
-  // mutation (same as Chat's saveCredential/removeCredential); the local
-  // byokState is updated optimistically so the picker reflects it immediately.
-  const handleApplyStt = useCallback((config: ByokSttConfig): void => {
+  // Speech and Chat have separate vault slots. Update each only after the write commits.
+  const handleApplyStt = useCallback(async (config: ByokSttConfig): Promise<boolean> => {
     const key = sttCredentialKey(config)
+    if ((await saveSttCredential(config)).kind !== 'saved') return false
     setByokState((current) => {
       if (current.kind === 'loading') {
         return current
@@ -752,10 +743,11 @@ export const ChatPane = ({
         },
       }
     })
-    void saveSttCredential(config)
+    return true
   }, [])
 
-  const handleForgetStt = useCallback((key: CredentialKey): void => {
+  const handleForgetStt = useCallback(async (key: CredentialKey): Promise<boolean> => {
+    if ((await removeSttCredential(key)).kind !== 'removed') return false
     setByokState((current) => {
       if (current.kind === 'loading') {
         return current
@@ -771,7 +763,7 @@ export const ChatPane = ({
         },
       }
     })
-    void removeSttCredential(key)
+    return true
   }, [])
 
   const sttActive: ByokSttConfig | null =
@@ -1167,10 +1159,10 @@ export const ChatPane = ({
       return
     }
     frozenSttRef.current = stt
-    voiceDraftPrefixRef.current = draftRef.current
+    voiceDraftRef.current = { draft, setDraft }
     setVoiceDestination(sttDestination(stt))
     void voice.record()
-  }, [byokVault, demoGate, navigate, voice.record])
+  }, [byokVault, demoGate, navigate, voice.record, draft, setDraft])
   const hasUserMessage = messages.some((message) => message.role === 'user')
   const chatStatusMessage = useMemo((): string => {
     if (!hasActiveModel) {
@@ -1410,7 +1402,7 @@ export const ChatPane = ({
                         language={language}
                         onSwitch={switchForm}
                         onSelect={handleSend}
-                        disabled={!canSend || !attachmentsReady}
+                        disabled={!canSend || draft !== '' || attachments.length > 0}
                       />
                     )}
                   </fieldset>

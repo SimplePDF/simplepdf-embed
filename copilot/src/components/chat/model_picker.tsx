@@ -1,13 +1,5 @@
 import { Cog } from 'lucide-react'
-import {
-  type ReactElement,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { type ReactElement, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type ByokConfig,
@@ -43,20 +35,20 @@ type ModelPickerProps = {
   onClose: () => void
   activeConfig: ByokConfig | null
   demoGate: DemoGate
-  onApply: (config: ByokConfig) => void
+  onApply: (config: ByokConfig) => Promise<boolean>
   // Removes the credential at the given key (the one currently displayed in
   // the picker). Other saved credentials at different keys stay so the user
   // can switch back.
-  onForget: (key: CredentialKey) => void
+  onForget: (key: CredentialKey) => Promise<boolean>
   // Saved models remain selectable and removable when the catalogue changes.
   credentials: Record<CredentialKey, ByokConfig>
   // Speech-to-Text tab (P070-02). The active tab is URL-driven (?tab=).
   tab: ModelTab
   onTabChange: (tab: ModelTab) => void
   sttActive: ByokSttConfig | null
-  onApplyStt: (config: ByokSttConfig) => void
+  onApplyStt: (config: ByokSttConfig) => Promise<boolean>
   sttCredentials: Record<CredentialKey, ByokSttConfig>
-  onForgetStt: (key: CredentialKey) => void
+  onForgetStt: (key: CredentialKey) => Promise<boolean>
   // Which default prompt "View default prompt" shows: the one this chat runs on.
   chatMode: ChatMode
 }
@@ -228,7 +220,8 @@ export const ModelPicker = ({
   const [defaultPromptOpen, setDefaultPromptOpen] = useState(false)
   const [comingSoon, setComingSoon] = useState<Extract<ProviderEntry, { supported: false }> | null>(null)
   const [validation, setValidation] = useState<ValidationState>({ kind: 'idle' })
-  const validationControllerRef = useRef<AbortController | null>(null)
+  const [storage, setStorage] = useState<'idle' | 'pending' | 'failed'>('idle')
+  const pendingActionRef = useRef<AbortController | null>(null)
 
   // Derived: only persisted as a CustomInstructions when there is text. Empty
   // text means "no custom instructions" regardless of which mode is selected.
@@ -261,13 +254,23 @@ export const ModelPicker = ({
     setCustomInstructionsMode(mode)
   }
 
+  const commit = async (result: Promise<boolean>) => {
+    cancelPendingAction()
+    const controller = new AbortController()
+    pendingActionRef.current = controller
+    setStorage('pending')
+    const committed = await result
+    if (controller.signal.aborted) return
+    pendingActionRef.current = null
+    if (committed) onClose()
+    else setStorage('failed')
+  }
+
   const handleForget = (): void => {
     if (draftCredentialKey === null) {
       return
     }
-    cancelPendingValidation()
-    onForget(draftCredentialKey)
-    onClose()
+    void commit(onForget(draftCredentialKey))
   }
 
   // AbortController is a browser API. matches the CLAUDE.md carve-out for
@@ -276,13 +279,13 @@ export const ModelPicker = ({
   // state on a dead tree; aborting here kills the in-flight request too.
   useEffect(() => {
     return () => {
-      validationControllerRef.current?.abort()
+      pendingActionRef.current?.abort()
     }
   }, [])
 
-  const cancelPendingValidation = (): void => {
-    validationControllerRef.current?.abort()
-    validationControllerRef.current = null
+  const cancelPendingAction = (): void => {
+    pendingActionRef.current?.abort()
+    pendingActionRef.current = null
   }
 
   // Restores draft state from a previously saved credential so the user
@@ -314,7 +317,7 @@ export const ModelPicker = ({
           item.models.some((model) => credentialKey({ provider: item.id, model: model.id }) === key)),
     )
     if (!entry) return
-    cancelPendingValidation()
+    cancelPendingAction()
     setValidation({ kind: 'idle' })
     setComingSoon(entry.supported ? null : entry)
     setSelectedProvider(entry.supported ? entry.id : null)
@@ -340,45 +343,29 @@ export const ModelPicker = ({
   }
 
   const handleKeyChange = (value: string): void => {
-    cancelPendingValidation()
+    cancelPendingAction()
     setApiKeyDraft(value)
     setValidation({ kind: 'idle' })
   }
 
   const handleBaseUrlChange = (value: string): void => {
-    cancelPendingValidation()
+    cancelPendingAction()
     setApiKeyDraft('')
     setBaseUrlDraft(value)
     setValidation({ kind: 'idle' })
   }
 
   const handleModelNameChange = (value: string): void => {
-    cancelPendingValidation()
+    cancelPendingAction()
     setModelNameDraft(value)
     setSelectedModelId(value.trim() === '' ? null : value.trim())
     setValidation({ kind: 'idle' })
   }
 
   const handleCancel = (): void => {
-    cancelPendingValidation()
+    cancelPendingAction()
     onClose()
   }
-
-  // STT save/forget close the picker, matching the Chat tab.
-  const handleApplySttAndClose = useCallback(
-    (config: ByokSttConfig): void => {
-      onApplyStt(config)
-      onClose()
-    },
-    [onApplyStt, onClose],
-  )
-  const handleForgetSttAndClose = useCallback(
-    (key: CredentialKey): void => {
-      onForgetStt(key)
-      onClose()
-    },
-    [onForgetStt, onClose],
-  )
 
   const providerSpec = selectedProvider === null ? null : findProvider(selectedProvider)
   const providerLabel = providerSpec === null ? '' : t(providerSpec.labelKey)
@@ -459,18 +446,17 @@ export const ModelPicker = ({
     if (pending === null) {
       return
     }
-    cancelPendingValidation()
+    cancelPendingAction()
     if (isInstructionsOnlyUpdate) {
       // Skip the probe: only customInstructions changed against an already
-      // validated credential. Save synchronously so a probe-time network
+      // validated credential. Save directly so a probe-time network
       // blip can't drop the user's edit.
       setValidation({ kind: 'idle' })
-      onApply(pending)
-      onClose()
+      await commit(onApply(pending))
       return
     }
     const controller = new AbortController()
-    validationControllerRef.current = controller
+    pendingActionRef.current = controller
     setValidation({ kind: 'validating' })
     // Validation always runs. even for the custom + empty-key case. The
     // probe catches bad URLs / wrong model names before the user commits;
@@ -480,25 +466,24 @@ export const ModelPicker = ({
     if (controller.signal.aborted) {
       return
     }
-    validationControllerRef.current = null
+    pendingActionRef.current = null
     if (!result.ok) {
       setValidation({ kind: 'error', reason: result.kind })
       return
     }
     setValidation({ kind: 'idle' })
-    onApply(pending)
-    onClose()
+    await commit(onApply(pending))
   }
 
   // Keep the speech draft in the picker when rotation moves the controls into a portal.
   const speechPanel = useSttProviderPanel({
     activeStt: sttActive,
     credentials: sttCredentials,
-    onApply: handleApplySttAndClose,
-    onForget: handleForgetSttAndClose,
+    onApply: (config) => void commit(onApplyStt(config)),
+    onForget: (key) => void commit(onForgetStt(key)),
   })
   const controls = (
-    <>
+    <fieldset disabled={storage === 'pending'} className="min-w-0">
       {children}
       <div className="flex items-start justify-between gap-4">
         <h2 id="model-picker-title" className="text-lg font-semibold text-slate-900">
@@ -804,7 +789,12 @@ export const ModelPicker = ({
           </div>
         )}
       </div>
-    </>
+      {storage === 'failed' ? (
+        <p role="alert" className="mt-2 text-sm text-rose-700">
+          {t('chat.modelPicker.storageError')}
+        </p>
+      ) : null}
+    </fieldset>
   )
   return (
     <>

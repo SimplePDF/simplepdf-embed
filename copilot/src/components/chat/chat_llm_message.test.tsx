@@ -6,6 +6,7 @@ import { i18n, i18nReady } from '../../lib/i18n'
 import { settleAbandonedToolCalls } from '../../lib/tools/tool_call_state'
 import { wrapToolData } from '../../lib/tools/tool_output'
 import { ChatLLMMessage } from './chat_llm_message'
+import { replyNotice } from './chat_reply'
 
 // A provider controls how many status polls and retries land in a single
 // message. Exercise that sequence without depending on its timing.
@@ -27,6 +28,7 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
     })
   }
   expect(render()).toContain(i18n.t('toolInvocation.build.layout'))
+  expect(replyNotice(message)).toBe('error')
   expect(render()).not.toContain('private source')
   expect(render(true)).not.toContain(i18n.t('toolInvocation.build.layout'))
   expect(render(true)).toContain(i18n.t('toolInvocation.build.reviewing'))
@@ -73,6 +75,8 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
   )
   expect(render()).toContain(i18n.t('toolInvocation.build.draft'))
   message.parts.push({ type: 'text', text: 'Your PDF is ready.' })
+  expect(replyNotice(stopped)).toBeNull()
+  expect(replyNotice(message)).toBe('info')
   const retry = render()
   expect(retry).toContain(i18n.t('toolInvocation.build.succeeded'))
   expect(retry).not.toContain(i18n.t('toolInvocation.build.layout'))
@@ -89,4 +93,27 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
   expect(reviewed).toContain(i18n.t('toolInvocation.build.draft'))
   expect(reviewed).toContain(i18n.t('toolInvocation.build.replyTimeout'))
   expect(reviewed).not.toContain(i18n.t('toolInvocation.build.timeout'))
+})
+
+// Only the provider chooses the order and targets of tool retries in a reply.
+it('keeps the error badge until the failed field update itself succeeds', () => {
+  const update = { type: 'tool-setFieldValue', input: { fieldId: 'a', value: '1' } } as const
+  const message: UIMessage = {
+    id: 'm',
+    role: 'assistant',
+    parts: [
+      { ...update, toolCallId: 'first', state: 'output-error', errorText: 'Failed' },
+      {
+        ...update,
+        toolCallId: 'second',
+        input: { ...update.input, fieldId: 'b' },
+        state: 'output-available',
+        output: {},
+      },
+      { type: 'text', text: 'Updated one field.' },
+    ],
+  }
+  expect(replyNotice(message)).toBe('error')
+  message.parts.push({ ...update, toolCallId: 'retry', state: 'output-available', output: {} })
+  expect(replyNotice(message)).toBe('info')
 })

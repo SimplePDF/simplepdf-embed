@@ -48,8 +48,9 @@ export const dispatchSttUnderFreshCredential = async <TResult>({
           vault !== null && vault.sttActive === frozenKey ? (vault.sttCredentials[frozenKey] ?? null) : null
         if (
           fresh === null ||
-          sttCredentialKey(fresh) !== frozenKey ||
-          (frozen.provider === 'custom' && (fresh.provider !== 'custom' || fresh.baseUrl !== frozen.baseUrl))
+          fresh.provider !== frozen.provider ||
+          fresh.model !== frozen.model ||
+          (frozen.provider === 'custom' && fresh.provider === 'custom' && fresh.baseUrl !== frozen.baseUrl)
         ) {
           return { kind: 'revoked' }
         }

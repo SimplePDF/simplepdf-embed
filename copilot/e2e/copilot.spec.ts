@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { MAX_IMAGES } from '../src/lib/tools/build_images'
 
 const origin = 'http://localhost:3001'
 test.use({
@@ -42,6 +43,7 @@ test('a Create draft survives language changes and stays out of Fill', async ({ 
   await (await choice).setFiles({ name: 'icon.jpg', mimeType: 'image/jpeg', buffer: picture })
   const thumbnail = page.locator('form img')
   await expect(thumbnail).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Patient intake form' })).toBeDisabled()
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await button('Fill').click()
   await expect(draft).toHaveValue('')
@@ -62,8 +64,8 @@ test('one excess file gives one visible warning and leaves valid pictures sendab
   const picture = { name: 'icon.png', mimeType: 'image/png', buffer: await picker.screenshot() }
   const choice = page.waitForEvent('filechooser')
   await picker.click()
-  await (await choice).setFiles(Array(21).fill(picture))
-  await expect(page.locator('form img')).toHaveCount(20)
+  await (await choice).setFiles(Array(MAX_IMAGES + 1).fill(picture))
+  await expect(page.locator('form img')).toHaveCount(MAX_IMAGES)
   await expect(page.locator('form [role="alert"]')).toContainText('Image limit')
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
 })
@@ -88,6 +90,12 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
   await expect(key).toHaveValue('temporary')
   await page.locator('#stt-base-url').fill('http://localhost:8001/v1')
   await expect(key).toHaveValue('')
+  await page.getByRole('button', { name: 'Forget configuration' }).click()
+  await expect(page.getByRole('button', { name: 'Add images' })).toBeVisible()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await settings.click()
+  await page.getByRole('tab', { name: 'Speech-to-Text' }).click()
+  await expect(select).toHaveValue('')
 })
 
 test('desktop model selection focuses the first input after a committed choice', async ({ page }) => {
@@ -100,4 +108,21 @@ test('desktop model selection focuses the first input after a committed choice',
   await expect(select).toBeFocused()
   await select.selectOption('custom')
   await expect(page.locator('#custom-base-url')).toBeFocused()
+})
+
+test('pasting several pictures keeps each address private to its host', async ({ page }) => {
+  const draft = page.getByRole('textbox')
+  const urls = ['one', 'two', 'three', 'four', 'five', 'six'].map(
+    (name) => `${origin}/${name}.png?sig=${name}!`,
+  )
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('sig=')) requests.push(request.url())
+  })
+  const clipboard = `![A](${urls[0]})![B](${urls[1]}) ![C](<${urls[2]}>) ![D](${urls[3]} "Title") ${urls[4]},${urls[5]}`
+  await page.evaluate((text) => navigator.clipboard.writeText(text), clipboard)
+  await draft.press('ControlOrMeta+v')
+  await expect.poll(() => requests).toEqual(urls)
+  await expect(draft).not.toHaveValue(/sig=/)
+  await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)
 })

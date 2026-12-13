@@ -74,7 +74,7 @@ export type BuildStatus =
 type RenderBlock =
   | { kind: 'build'; key: string; status: BuildStatus }
   | { kind: 'text'; key: string; text: string }
-  | { kind: 'tool-group'; key: string; parts: ToolInvocationPart[] }
+  | { kind: 'tool-group'; key: string; parts: (ToolInvocationPart & { input: unknown })[] }
 
 export const toBlocks = (message: UIMessage): RenderBlock[] => {
   const blocks: RenderBlock[] = []
@@ -104,7 +104,7 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
         blocks.push({ kind: 'build', key, status: buildStatus(part) })
         return
       }
-      const entry: ToolInvocationPart = { key, toolName, state: toRenderableState(part.state) }
+      const entry = { key, toolName, input: part.input, state: toRenderableState(part.state) }
       if (last !== undefined && last.kind === 'tool-group') {
         last.parts.push(entry)
         return
@@ -124,21 +124,22 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
   return blocks
 }
 
-// Only the last attempt at a tool matters when an earlier call was retried.
+// A successful retry clears its own error. Updating another field cannot clear it.
 export const replyNotice = (message: UIMessage) => {
   if (message.metadata === ABANDONED_REPLY) return null
   const blocks = toBlocks(message)
-  const seen = new Set<string>()
-  for (const block of blocks.reverse()) {
+  const failures = new Set<string>()
+  for (const block of blocks) {
     switch (block.kind) {
       case 'build':
         if (block.status === 'stopped') return null
         if (block.status !== 'succeeded') return 'error'
         break
       case 'tool-group':
-        for (const part of block.parts.reverse()) {
-          if (!seen.has(part.toolName) && part.state === 'output-error') return 'error'
-          seen.add(part.toolName)
+        for (const part of block.parts) {
+          if (part.state === 'output-error') failures.add(JSON.stringify([part.toolName, part.input]))
+          else if (part.state === 'output-available' && failures.size)
+            failures.delete(JSON.stringify([part.toolName, part.input]))
         }
         break
       case 'text':
@@ -147,5 +148,6 @@ export const replyNotice = (message: UIMessage) => {
         block satisfies never
     }
   }
+  if (failures.size) return 'error'
   return blocks.some((block) => block.kind === 'text' || block.kind === 'build') ? 'info' : null
 }

@@ -25,9 +25,12 @@ describe('dispatchSttUnderFreshCredential', () => {
 
   // A second tab can replace the single custom slot while recording. Check
   // the dispatch decision without opening a microphone or sending audio.
-  it('revokes a recording if the saved endpoint changed before dispatch', async () => {
+  it.each([
+    { baseUrl: 'http://localhost:8001/v1' },
+    { model: 'other' },
+  ])('revokes a recording if the custom destination changed before dispatch (%o)', async (change) => {
     const frozen = { ...stt, provider: 'custom', baseUrl: 'http://localhost:8000/v1' } as const
-    await saveSttCredential({ ...frozen, baseUrl: 'http://localhost:8001/v1' })
+    await saveSttCredential({ ...frozen, ...change })
     const result = await dispatchSttUnderFreshCredential({
       frozen,
       signal: freshSignal(),

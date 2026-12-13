@@ -364,7 +364,7 @@ The file imports `DemoGate`, `readDemoGate`, `readWelcomeDismissed`, and `writeW
 ```ts
 import type { DemoModel } from '../lib/demo/demo_model'
 
-// Keep the full union: retained code (chat_pane, model_picker_modal, voice
+// Keep the full union: retained code (chat_pane, model_picker, voice
 // capability resolution) branches on both members with exhaustive switches.
 export type DemoGate = { kind: 'byok' } | { kind: 'demo'; model: DemoModel }
 

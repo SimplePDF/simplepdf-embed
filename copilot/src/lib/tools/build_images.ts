@@ -1,6 +1,7 @@
 import type { BuildPdfInput } from '@simplepdf/embed'
+import { fromMarkdown } from 'mdast-util-from-markdown'
+import { visit } from 'unist-util-visit'
 import type { ToolInput } from './middleware'
-import { blobToDataUrl } from './preview_image'
 
 type Asset = NonNullable<Extract<BuildPdfInput, { action: 'build' }>['assets']>[number]
 export type LocalImage = Extract<Asset, { dataUrl: string }> & {
@@ -19,24 +20,47 @@ export type Attachment = { id: string } & (
 // never turn a pending or failed image back into outbound prompt text.
 export const pastedImages = (text: string) => {
   const urls = new Set<string>()
-  const draft = text.replace(
-    /(?:!\[[^\]\n]*\]\((https?:\/\/[^\s<>"]+)\))|https?:\/\/[^\s<>"`]+/gi,
-    (raw, markdownUrl?: string) => {
-      const url =
-        markdownUrl ??
-        raw.replace(/[.,!?;:'\]}。，！？]+$/, '').replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
+  // Keep the pasted order. A Markdown destination can contain balanced
+  // parentheses, a title or a signed query beside another image.
+  const plainText = (part: string) =>
+    part.replace(/https?:\/\/[^\s<>"`]+?(?=[,;](?:https?:\/\/)|[\s<>"`]|$)/gi, (raw) => {
+      const url = /[?#]/.test(raw)
+        ? raw
+        : raw.replace(/[.,!?;:'\]}。，！？]+$/, '').replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
       if (
-        !markdownUrl &&
         text.trim() !== raw &&
         !/\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic)$/i.test(url.split(/[?#]/, 1)[0])
       )
         return raw
       urls.add(url)
-      return markdownUrl ? '' : raw.slice(url.length)
-    },
-  )
+      return raw.slice(url.length)
+    })
+  let draft = ''
+  let offset = 0
+  if (text.includes('![')) {
+    visit(fromMarkdown(text), 'image', ({ url, position }) => {
+      if (
+        !/^https?:\/\//i.test(url) ||
+        position?.start.offset === undefined ||
+        position.end.offset === undefined
+      )
+        return
+      draft += plainText(text.slice(offset, position.start.offset))
+      urls.add(url)
+      offset = position.end.offset
+    })
+  }
+  draft += plainText(text.slice(offset))
   return { draft, urls: [...urls] }
 }
+
+export const blobToDataUrl = (blob: Blob): Promise<string | null> =>
+  new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(blob)
+  })
 
 // Match the iframe's per-image and aggregate limits before keeping bytes in chat.
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024

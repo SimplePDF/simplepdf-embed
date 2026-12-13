@@ -35,7 +35,16 @@ const prepareMessages = ({
   if (provider === null || !readsToolResultImages(provider)) {
     return { messages: dropBuildPreviews(ownModeMessages), enforceRequestCap: false }
   }
-  const latest = keepLatestBuildPreview(ownModeMessages)
+  // Claude signs thinking against the exact preceding messages. Replacing
+  // a page preview invalidates those signatures. Leave the local trace intact.
+  const history =
+    provider === 'anthropic' && getChatMode(form) === 'create'
+      ? ownModeMessages.map((message) => ({
+          ...message,
+          parts: message.parts.filter((part) => part.type !== 'reasoning'),
+        }))
+      : ownModeMessages
+  const latest = keepLatestBuildPreview(history)
   return { messages: latest.messages, enforceRequestCap: !browserDirect && latest.keptPreview }
 }
 
