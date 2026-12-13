@@ -35,7 +35,7 @@ export const Layout = ({
   const { t } = useTranslation()
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
   const tabClass =
-    'flex h-11 w-16 items-center justify-center rounded-full text-slate-500 aria-pressed:bg-slate-100 aria-pressed:text-slate-950 disabled:text-slate-300'
+    'flex h-11 w-16 items-center justify-center rounded-full text-slate-500 aria-pressed:bg-blue-100 aria-pressed:text-slate-950 disabled:text-slate-300'
   const ChatIcon = tab === 'chat' ? ChatLinesSolid : ChatLines
   return (
     <div className="flex h-dvh flex-col bg-slate-50 lg:h-screen">

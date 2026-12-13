@@ -599,7 +599,9 @@ export const ModelPicker = ({
               demoBadgeLabel={t('chat.modelPicker.demoRateLimitedBadge')}
             />
             <section>
-              <p className="text-xs text-slate-600">{t('chat.modelPicker.byokIntro')}</p>
+              <p className="border border-transparent px-3 py-2 text-xs text-slate-600">
+                {t('chat.modelPicker.byokIntro')}
+              </p>
 
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {PROVIDER_ENTRIES.map((entry: ProviderEntry) => {

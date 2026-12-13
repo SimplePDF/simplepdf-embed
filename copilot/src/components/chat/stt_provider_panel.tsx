@@ -55,8 +55,8 @@ const ProviderCard = ({
     aria-pressed={selected}
     className={`flex flex-col items-start gap-1 rounded-md border px-3 py-2 text-left text-xs transition ${selected ? 'border-sky-600 text-sky-700' : 'border-slate-200 text-slate-700 hover:border-sky-600'}`}
   >
-    <span className="flex w-full items-center justify-between gap-2">
-      <span className="flex items-center gap-2 font-medium">
+    <span className="flex w-full items-center justify-between gap-2 max-lg:flex-wrap">
+      <span className="flex items-center gap-2 font-medium max-lg:flex-wrap">
         {label}
         {badge !== null ? (
           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide text-emerald-700">
@@ -179,7 +179,9 @@ export const SttProviderPanel = ({
 
   return (
     <section className="space-y-3">
-      <p className="text-xs text-slate-600">{t('chat.modelPicker.stt.intro')}</p>
+      <p className="border border-transparent px-3 py-2 text-xs text-slate-600">
+        {t('chat.modelPicker.stt.intro')}
+      </p>
 
       <div className="grid grid-cols-2 gap-2">
         <ProviderCard
