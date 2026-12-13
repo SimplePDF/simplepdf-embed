@@ -36,6 +36,7 @@ type ProviderReply =
   | 'invalid_build_call'
   | 'other_mode_tool_call'
   | 'truncated_build_call'
+  | 'rejected_call_at_output_limit'
   | 'valid_and_invalid_calls'
   | 'slow_text'
   | 'streaming_arguments'
@@ -99,6 +100,11 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'truncated_build_call':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_cut', CALLS.truncated)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
+      )
+      return
+    case 'rejected_call_at_output_limit':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bad', CALLS.invalid)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
       )
       return
     case 'other_mode_tool_call':
@@ -335,6 +341,18 @@ describe('a reply cut off by the output limit', () => {
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Try again' })
     expect(providerRequests[1]).toContain('reached its output limit')
+  })
+  // Some providers close the cut-off call themselves, and the SDK then rejects
+  // its arguments: the turn ends there too instead of sending the error back.
+  it('ends the turn when the provider closed the cut-off call and the SDK rejected it', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push('rejected_call_at_output_limit', 'slow_text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    await settle(300)
+    expect(harness.turns.current()).toBeNull()
+    expect(providerRequests).toHaveLength(1)
   })
 })
 

@@ -94,7 +94,7 @@ export type EventPayloads = {
   'chat.preview_reencode_failed': { detail: string }
   'chat.tool_result_discarded': { tool_name: string; elapsed_ms: number }
   'chat.field_hint_dropped': Record<string, never>
-  'chat.tool_call_truncated': { tool_names: string[] }
+  'chat.reply_cut_off': { tool_names: string[] }
   'chat.send_without_destination_dropped': Record<string, never>
   'chat.preview_dropped_for_cap': { request_bytes: number }
   'chat.turn_start': Record<string, never>
