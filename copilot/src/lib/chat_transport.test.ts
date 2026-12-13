@@ -58,7 +58,7 @@ describe('hosted chat request body', () => {
   })
 
   it('retains the current lint once across revisions, omitted images, failed previews and stale polls', async () => {
-    const lint = { version: 1, coverage: 'complete', findings: [] }
+    const lint = { coverage: 'complete', findings: [] }
     const warnings = (jobId: string) => [{ severity: 'warning', code: 'typst', message: jobId + ' warning' }]
     const call = (jobId: string, action: 'build' | 'status', status: 'running' | 'succeeded'): UIMessage => ({
       id: action + jobId,

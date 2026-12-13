@@ -61,13 +61,13 @@
     "useCasesFooter": "在上方选择一个工作流以加载不同的表单。",
     "architectureTitle": "架构",
     "architectureSubtext": "从聊天到提交，采用自有存储（BYOS）的部署让文档和敏感数据始终由您控制，而非我们。",
-    "architectureDemoSubtext": "PDF 文件永远不会离开您的浏览器。您的聊天消息、Copilot 从文档中读取的字段值和文本，以及它创建的 PDF 的源代码，外加其预览（当模型能读取图像且预览未超出请求大小限制时），会发送到您所选择的 LLM。",
+    "architectureDemoSubtext": "PDF 文件永远不会离开您的浏览器。您的聊天消息、Copilot 从文档中读取的字段值和文本，以及它创建的 PDF 的源代码和版面检查结果，外加其预览（当模型能读取图像且预览未超出请求大小限制时），会发送到您所选择的 LLM。",
     "architectureTabs": {
       "demo": "适用于此演示",
       "production": "在生产环境中"
     },
-    "architectureDemoDescription": "此演示运行在共享的 SimplePDF 账户上。浏览器同时承载 SimplePDF Copilot 和 SimplePDF 编辑器（在 iframe 中加载），两者通过 postMessage 客户端工具调用通信；PDF 文件永远不会离开浏览器。模型所处理的内容（您的聊天消息、Copilot 从文档中读取的字段值和文本，以及 Copilot 创建的 PDF 的源代码，外加在模型能读取图像且未超出请求大小限制时的页面预览）经由 SimplePDF Copilot 服务器发送到托管的 AI 提供商，或在您自带 API 密钥时由浏览器直接发送。SimplePDF 编辑器服务器是独立的：它仅记录遥测数据和元数据，从不接收文档。",
-    "architectureDescription": "浏览器在 iframe 内运行 SimplePDF Copilot 和 SimplePDF 编辑器；两者通过 postMessage 客户端工具调用通信，PDF 文件在编辑期间始终保留在浏览器中。模型所处理的内容（聊天消息、Copilot 从文档中读取的字段值和文本，以及所创建 PDF 的源代码，外加在模型能读取图像且未超出请求大小限制时的页面预览）通过您的服务器代理到您的 AI 栈（提供商、密钥、RAG、内部数据）。此图展示的是已配置自有存储（BYOS）的部署：SimplePDF 服务器仅接收遥测数据和元数据，从不接触文档本身；完成的文档从编辑器直接上传到您的存储（S3、Azure Blob Storage 或 SharePoint），绕过 SimplePDF 服务器。未配置 BYOS 时，提交内容存储在 SimplePDF 托管的存储中。当提交完成时，可选的 webhook 可通知您的服务器。webhook 仅携带元数据，从不携带文档内容。",
+    "architectureDemoDescription": "此演示运行在共享的 SimplePDF 账户上。浏览器同时承载 SimplePDF Copilot 和 SimplePDF 编辑器（在 iframe 中加载），两者通过 postMessage 客户端工具调用通信；PDF 文件永远不会离开浏览器。模型所处理的内容（您的聊天消息、Copilot 从文档中读取的字段值和文本，以及 Copilot 创建的 PDF 的源代码和版面检查结果，外加在模型能读取图像且未超出请求大小限制时的页面预览）经由 SimplePDF Copilot 服务器发送到托管的 AI 提供商，或在您自带 API 密钥时由浏览器直接发送。SimplePDF 编辑器服务器是独立的：它仅记录遥测数据和元数据，从不接收文档。",
+    "architectureDescription": "浏览器在 iframe 内运行 SimplePDF Copilot 和 SimplePDF 编辑器；两者通过 postMessage 客户端工具调用通信，PDF 文件在编辑期间始终保留在浏览器中。模型所处理的内容（聊天消息、Copilot 从文档中读取的字段值和文本，以及所创建 PDF 的源代码和版面检查结果，外加在模型能读取图像且未超出请求大小限制时的页面预览）通过您的服务器代理到您的 AI 栈（提供商、密钥、RAG、内部数据）。此图展示的是已配置自有存储（BYOS）的部署：SimplePDF 服务器仅接收遥测数据和元数据，从不接触文档本身；完成的文档从编辑器直接上传到您的存储（S3、Azure Blob Storage 或 SharePoint），绕过 SimplePDF 服务器。未配置 BYOS 时，提交内容存储在 SimplePDF 托管的存储中。当提交完成时，可选的 webhook 可通知您的服务器。webhook 仅携带元数据，从不携带文档内容。",
     "tryThisForm": "试试这个表单 →",
     "useCases": {
       "healthcare": {

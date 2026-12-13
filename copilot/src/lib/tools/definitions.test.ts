@@ -106,11 +106,11 @@ describe(pinCopilotFlags.name, () => {
 // reveals what the provider receives, so the converted tool result is the observable.
 describe('build preview in the model view', () => {
   const lint = {
-    version: 1,
     coverage: 'complete',
     findings: [
       {
         rule: 'widget_overlap',
+        severity: 'error',
         page: 1,
         first: { x: 48, y: 212, width: 220, height: 28 },
         second: { x: 48, y: 237, width: 220, height: 28 },

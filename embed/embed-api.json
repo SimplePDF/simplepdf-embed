@@ -77,7 +77,7 @@
   "operations": [
     {
       "request_type": "BUILD_PDF",
-      "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a clean first-page preview and advisory native widget overlap checks. Edits block rebuilding. No sharing.",
+      "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a clean first-page preview. Read lint for layout checks and repair hints. Edits block rebuilding. No sharing.",
       "input_schema": {
         "anyOf": [
           {
@@ -198,7 +198,7 @@
             "additionalProperties": false
           }
         ],
-        "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a clean first-page preview and advisory native widget overlap checks. Edits block rebuilding. No sharing."
+        "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a clean first-page preview. Read lint for layout checks and repair hints. Edits block rebuilding. No sharing."
       },
       "output_schema": {
         "anyOf": [
@@ -264,10 +264,6 @@
                   {
                     "type": "object",
                     "properties": {
-                      "version": {
-                        "type": "number",
-                        "const": 1
-                      },
                       "coverage": {
                         "type": "string",
                         "const": "complete"
@@ -275,78 +271,199 @@
                       "findings": {
                         "type": "array",
                         "items": {
-                          "type": "object",
-                          "properties": {
-                            "rule": {
-                              "type": "string",
-                              "const": "widget_overlap"
-                            },
-                            "page": {
-                              "type": "integer"
-                            },
-                            "first": {
+                          "anyOf": [
+                            {
                               "type": "object",
                               "properties": {
-                                "x": {
-                                  "type": "number"
+                                "page": {
+                                  "type": "integer"
                                 },
-                                "y": {
-                                  "type": "number"
+                                "hint": {
+                                  "type": "string"
                                 },
-                                "width": {
-                                  "type": "number"
+                                "occurrences": {
+                                  "type": "integer"
                                 },
-                                "height": {
-                                  "type": "number"
+                                "rule": {
+                                  "type": "string",
+                                  "enum": ["widget_overlap", "text_overlap", "text_field_overlap"]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "second": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
                                 }
                               },
-                              "required": ["x", "y", "width", "height"],
+                              "required": ["page", "hint", "rule", "severity", "first", "second"],
                               "additionalProperties": false
                             },
-                            "second": {
+                            {
                               "type": "object",
                               "properties": {
-                                "x": {
-                                  "type": "number"
+                                "page": {
+                                  "type": "integer"
                                 },
-                                "y": {
-                                  "type": "number"
+                                "hint": {
+                                  "type": "string"
                                 },
-                                "width": {
-                                  "type": "number"
+                                "occurrences": {
+                                  "type": "integer"
                                 },
-                                "height": {
-                                  "type": "number"
+                                "rule": {
+                                  "type": "string",
+                                  "const": "text_clipped"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
                                 }
                               },
-                              "required": ["x", "y", "width", "height"],
+                              "required": ["page", "hint", "rule", "severity", "first"],
                               "additionalProperties": false
                             },
-                            "hint": {
-                              "type": "string"
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "occurrences": {
+                                  "type": "integer"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "field_misalignment",
+                                    "uneven_spacing",
+                                    "field_too_small",
+                                    "low_contrast",
+                                    "orphan_heading",
+                                    "page_overflow"
+                                  ]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": ["page", "hint", "rule", "severity", "first"],
+                              "additionalProperties": false
                             },
-                            "occurrences": {
-                              "type": "integer"
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "occurrences": {
+                                  "type": "integer"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "blank_page"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                }
+                              },
+                              "required": ["page", "hint", "rule", "severity"],
+                              "additionalProperties": false
                             }
-                          },
-                          "required": ["rule", "page", "first", "second", "hint"],
-                          "additionalProperties": false
+                          ]
                         }
                       },
                       "omitted": {
                         "type": "integer"
                       }
                     },
-                    "required": ["version", "coverage", "findings"],
+                    "required": ["coverage", "findings"],
                     "additionalProperties": false
                   },
                   {
                     "type": "object",
                     "properties": {
-                      "version": {
-                        "type": "number",
-                        "const": 1
-                      },
                       "coverage": {
                         "type": "string",
                         "const": "partial"
@@ -354,62 +471,187 @@
                       "findings": {
                         "type": "array",
                         "items": {
-                          "type": "object",
-                          "properties": {
-                            "rule": {
-                              "type": "string",
-                              "const": "widget_overlap"
-                            },
-                            "page": {
-                              "type": "integer"
-                            },
-                            "first": {
+                          "anyOf": [
+                            {
                               "type": "object",
                               "properties": {
-                                "x": {
-                                  "type": "number"
+                                "page": {
+                                  "type": "integer"
                                 },
-                                "y": {
-                                  "type": "number"
+                                "hint": {
+                                  "type": "string"
                                 },
-                                "width": {
-                                  "type": "number"
+                                "occurrences": {
+                                  "type": "integer"
                                 },
-                                "height": {
-                                  "type": "number"
+                                "rule": {
+                                  "type": "string",
+                                  "enum": ["widget_overlap", "text_overlap", "text_field_overlap"]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "second": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
                                 }
                               },
-                              "required": ["x", "y", "width", "height"],
+                              "required": ["page", "hint", "rule", "severity", "first", "second"],
                               "additionalProperties": false
                             },
-                            "second": {
+                            {
                               "type": "object",
                               "properties": {
-                                "x": {
-                                  "type": "number"
+                                "page": {
+                                  "type": "integer"
                                 },
-                                "y": {
-                                  "type": "number"
+                                "hint": {
+                                  "type": "string"
                                 },
-                                "width": {
-                                  "type": "number"
+                                "occurrences": {
+                                  "type": "integer"
                                 },
-                                "height": {
-                                  "type": "number"
+                                "rule": {
+                                  "type": "string",
+                                  "const": "text_clipped"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
                                 }
                               },
-                              "required": ["x", "y", "width", "height"],
+                              "required": ["page", "hint", "rule", "severity", "first"],
                               "additionalProperties": false
                             },
-                            "hint": {
-                              "type": "string"
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "occurrences": {
+                                  "type": "integer"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "field_misalignment",
+                                    "uneven_spacing",
+                                    "field_too_small",
+                                    "low_contrast",
+                                    "orphan_heading",
+                                    "page_overflow"
+                                  ]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": ["page", "hint", "rule", "severity", "first"],
+                              "additionalProperties": false
                             },
-                            "occurrences": {
-                              "type": "integer"
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "occurrences": {
+                                  "type": "integer"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "blank_page"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                }
+                              },
+                              "required": ["page", "hint", "rule", "severity"],
+                              "additionalProperties": false
                             }
-                          },
-                          "required": ["rule", "page", "first", "second", "hint"],
-                          "additionalProperties": false
+                          ]
                         }
                       },
                       "omitted": {
@@ -422,11 +664,31 @@
                           "properties": {
                             "rule": {
                               "type": "string",
-                              "const": "widget_overlap"
+                              "enum": [
+                                "widget_overlap",
+                                "text_overlap",
+                                "text_field_overlap",
+                                "text_clipped",
+                                "field_misalignment",
+                                "uneven_spacing",
+                                "field_too_small",
+                                "low_contrast",
+                                "orphan_heading",
+                                "page_overflow",
+                                "blank_page"
+                              ]
                             },
                             "reason": {
-                              "type": "string",
-                              "const": "work_limit"
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": "work_limit"
+                                },
+                                {
+                                  "type": "string",
+                                  "const": "unsupported_layout"
+                                }
+                              ]
                             },
                             "pages": {
                               "type": "array",
@@ -440,16 +702,12 @@
                         }
                       }
                     },
-                    "required": ["version", "coverage", "findings", "skipped"],
+                    "required": ["coverage", "findings", "skipped"],
                     "additionalProperties": false
                   },
                   {
                     "type": "object",
                     "properties": {
-                      "version": {
-                        "type": "number",
-                        "const": 1
-                      },
                       "coverage": {
                         "type": "string",
                         "const": "unavailable"
@@ -467,11 +725,11 @@
                         ]
                       }
                     },
-                    "required": ["version", "coverage", "reason"],
+                    "required": ["coverage", "reason"],
                     "additionalProperties": false
                   }
                 ],
-                "description": "Native widget overlaps only. Boxes use PDF points from the top left. Counts include repeats on checked pages. Omitted counts additional groups."
+                "description": "Advisory layout checks on the published source. Pages start at 1. Boxes use points from the top left. Omitted counts other groups. See build_pdf.troubleshooting."
               },
               "preview": {
                 "anyOf": [
@@ -598,7 +856,7 @@
                 ]
               }
             },
-            "required": ["job_id", "status", "page_count", "warnings", "lint", "preview"],
+            "required": ["job_id", "status", "page_count", "warnings", "preview"],
             "additionalProperties": false
           },
           {
@@ -716,7 +974,7 @@
       ],
       "tool": {
         "name": "simplepdf_embed_build_pdf",
-        "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a clean first-page preview and advisory native widget overlap checks. Edits block rebuilding. No sharing.",
+        "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a clean first-page preview. Read lint for layout checks and repair hints. Edits block rebuilding. No sharing.",
         "input_schema": {
           "anyOf": [
             {

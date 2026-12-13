@@ -154,12 +154,14 @@ export type BuildPdfOutput = {
         line?: number;
         column?: number;
     }>;
-    lint: {
-        version: 1;
+    lint?: {
         coverage: "complete";
         findings: Array<{
-            rule: "widget_overlap";
             page: number;
+            hint: string;
+            occurrences?: number;
+            rule: "widget_overlap" | "text_overlap" | "text_field_overlap";
+            severity: "error";
             first: {
                 x: number;
                 y: number;
@@ -172,16 +174,46 @@ export type BuildPdfOutput = {
                 width: number;
                 height: number;
             };
+        } | {
+            page: number;
             hint: string;
             occurrences?: number;
+            rule: "text_clipped";
+            severity: "error";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            };
+        } | {
+            page: number;
+            hint: string;
+            occurrences?: number;
+            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "low_contrast" | "orphan_heading" | "page_overflow";
+            severity: "warning";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            };
+        } | {
+            page: number;
+            hint: string;
+            occurrences?: number;
+            rule: "blank_page";
+            severity: "warning";
         }>;
         omitted?: number;
     } | {
-        version: 1;
         coverage: "partial";
         findings: Array<{
-            rule: "widget_overlap";
             page: number;
+            hint: string;
+            occurrences?: number;
+            rule: "widget_overlap" | "text_overlap" | "text_field_overlap";
+            severity: "error";
             first: {
                 x: number;
                 y: number;
@@ -194,17 +226,44 @@ export type BuildPdfOutput = {
                 width: number;
                 height: number;
             };
+        } | {
+            page: number;
             hint: string;
             occurrences?: number;
+            rule: "text_clipped";
+            severity: "error";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            };
+        } | {
+            page: number;
+            hint: string;
+            occurrences?: number;
+            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "low_contrast" | "orphan_heading" | "page_overflow";
+            severity: "warning";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            };
+        } | {
+            page: number;
+            hint: string;
+            occurrences?: number;
+            rule: "blank_page";
+            severity: "warning";
         }>;
         omitted?: number;
         skipped: Array<{
-            rule: "widget_overlap";
-            reason: "work_limit";
+            rule: "widget_overlap" | "text_overlap" | "text_field_overlap" | "text_clipped" | "field_misalignment" | "uneven_spacing" | "field_too_small" | "low_contrast" | "orphan_heading" | "page_overflow" | "blank_page";
+            reason: "work_limit" | "unsupported_layout";
             pages: number[];
         }>;
     } | {
-        version: 1;
         coverage: "unavailable";
         reason: "work_limit" | "internal_error";
     };
