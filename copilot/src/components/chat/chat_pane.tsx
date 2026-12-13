@@ -434,6 +434,19 @@ type ByokState =
   | { kind: 'absent'; vault: Vault }
   | { kind: 'present'; active: ByokConfig; vault: Vault }
 
+const vaultOf = (state: ByokState): Vault => {
+  switch (state.kind) {
+    case 'loading':
+      return EMPTY_VAULT
+    case 'absent':
+    case 'present':
+      return state.vault
+    default:
+      state satisfies never
+      return EMPTY_VAULT
+  }
+}
+
 const resolveActiveModelLabel = ({
   byokConfig,
   demoGate,
@@ -579,7 +592,7 @@ export const ChatPane = ({
   // render commit and effect-flush would read a stale ref.
   const [byokState, setByokState] = useState<ByokState>({ kind: 'loading' })
   const byokConfig: ByokConfig | null = byokState.kind === 'present' ? byokState.active : null
-  const byokVault: Vault = byokState.kind === 'loading' ? EMPTY_VAULT : byokState.vault
+  const byokVault = vaultOf(byokState)
   const isVaultLoading = byokState.kind === 'loading'
   const chatDestination = resolveChatDestination({ isVaultLoading, byokConfig, demoGate })
   const chatDestinationRef = useRef<ChatDestination | null>(chatDestination)
@@ -622,7 +635,7 @@ export const ChatPane = ({
       }
       const key = credentialKey(next)
       setByokState((current) => {
-        const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
+        const baseVault = vaultOf(current)
         const vault: Vault = {
           ...baseVault,
           active: key,
@@ -645,7 +658,7 @@ export const ChatPane = ({
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
       setByokState((current) => {
-        const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
+        const baseVault = vaultOf(current)
         if (!(key in baseVault.credentials)) {
           return current
         }

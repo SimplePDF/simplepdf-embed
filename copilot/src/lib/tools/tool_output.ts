@@ -152,10 +152,14 @@ const stripPreviewsAt = (messages: UIMessage[], positions: PreviewPosition[]): U
   if (positions.length === 0) {
     return messages
   }
+  const strippedParts = new Set(
+    positions.map(({ messageIndex, partIndex }) => `${messageIndex}:${partIndex}`),
+  )
+  const strippedMessages = new Set(positions.map(({ messageIndex }) => messageIndex))
   const isStripped = (messageIndex: number, partIndex: number): boolean =>
-    positions.some((position) => position.messageIndex === messageIndex && position.partIndex === partIndex)
+    strippedParts.has(`${messageIndex}:${partIndex}`)
   return messages.map((message, messageIndex) => {
-    if (!positions.some((position) => position.messageIndex === messageIndex)) {
+    if (!strippedMessages.has(messageIndex)) {
       return message
     }
     return {
