@@ -66,7 +66,20 @@ describe('system prompt per mode', () => {
   it('gives each mode its own prompt', () => {
     const createPrompt = buildSystemPrompt({ action, mode: 'create' })
     expect(createPrompt).toContain('designs a new PDF')
+    expect(createPrompt).toContain('first tool call MUST be buildPdf with action "build" for pages only')
+    expect(createPrompt).toContain(
+      'Never combine stages or issue two builds together. Wait for the result, check it',
+    )
+    expect(createPrompt.match(/^\d+\. [^.]+\./gm)).toEqual([
+      '1. Pages.',
+      '2. Layout.',
+      '3. Fields.',
+      '4. Details.',
+      '5. Illustrations and pictures.',
+      '6. Polish.',
+    ])
     expect(createPrompt).toContain('call getDocumentation with topic "build_pdf"')
+    expect(createPrompt).toContain('Never reset a revision to empty pages')
     expect(createPrompt).not.toContain('call getFields')
     expect(createPrompt).toContain('When the result\'s preview says image "attached"')
     expect(createPrompt).toContain('error.retryable')
