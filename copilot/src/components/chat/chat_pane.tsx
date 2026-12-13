@@ -452,29 +452,9 @@ const toUnexpectedToolResult = (error: unknown): BridgeResult<null> => {
   }
 }
 
-// BYOK lifecycle as a discriminated union. `loading` covers the async vault
-// read so the rest of the UI doesn't briefly render the "no model" CTA on a
-// reload that does have credentials saved. `absent` means the user has not
-// configured BYOK; `present` carries both the active config (currently
-// driving chat) and the full vault (so the modal can pre-fill credentials
-// when the user picks a different provider:model that they have used before).
-type ByokState =
-  | { kind: 'loading' }
-  | { kind: 'absent'; vault: Vault }
-  | { kind: 'present'; active: ByokConfig; vault: Vault }
-
-const vaultOf = (state: ByokState): Vault => {
-  switch (state.kind) {
-    case 'loading':
-      return EMPTY_VAULT
-    case 'absent':
-    case 'present':
-      return state.vault
-    default:
-      state satisfies never
-      return EMPTY_VAULT
-  }
-}
+// A browser that cannot open the vault can still use a validated Chat
+// provider for this tab. Speech requires a fresh, revocable stored credential.
+type ByokState = { kind: 'loading' | 'session' | 'stored'; vault: Vault }
 
 const resolveActiveModelLabel = ({
   byokConfig,
@@ -637,9 +617,10 @@ export const ChatPane = ({
   // fixes the destination for every request it leads to). The mid-render
   // assignment cannot move into a useEffect: any event handler firing between
   // render commit and effect-flush would read a stale ref.
-  const [byokState, setByokState] = useState<ByokState>({ kind: 'loading' })
-  const byokConfig: ByokConfig | null = byokState.kind === 'present' ? byokState.active : null
-  const byokVault = vaultOf(byokState)
+  const [byokState, setByokState] = useState<ByokState>({ kind: 'loading', vault: EMPTY_VAULT })
+  const byokVault = byokState.vault
+  const sessionOnly = byokState.kind === 'session'
+  const byokConfig = byokVault.active === null ? null : (byokVault.credentials[byokVault.active] ?? null)
   const isVaultLoading = byokState.kind === 'loading'
   const chatDestination = resolveChatDestination({ isVaultLoading, byokConfig, demoGate })
   const chatDestinationRef = useRef<ChatDestination | null>(chatDestination)
@@ -659,41 +640,32 @@ export const ChatPane = ({
   useEffect(() => {
     void (async () => {
       const result = await loadVault()
-      if (result.kind !== 'loaded') {
-        // empty / stale / unavailable / error all collapse to "no BYOK active";
-        // load_failed already logged inside the vault layer.
-        setByokState({ kind: 'absent', vault: EMPTY_VAULT })
-        return
-      }
-      const activeKey = result.vault.active
-      const active = activeKey === null ? null : (result.vault.credentials[activeKey] ?? null)
-      setByokState(
-        active === null
-          ? { kind: 'absent', vault: result.vault }
-          : { kind: 'present', active, vault: result.vault },
-      )
+      setByokState({
+        kind: result.kind === 'unavailable' || result.kind === 'error' ? 'session' : 'stored',
+        vault: result.kind === 'loaded' ? result.vault : EMPTY_VAULT,
+      })
     })()
   }, [])
 
   const handleApplyByok = useCallback(
     async (next: ByokConfig): Promise<boolean> => {
-      if ((await saveCredential(next)).kind !== 'saved') return false
+      if (!sessionOnly && (await saveCredential(next)).kind !== 'saved') return false
       if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'apply', config: next } })) {
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
       const key = credentialKey(next)
       setByokState((current) => {
-        const baseVault = vaultOf(current)
+        const baseVault = current.vault
         const vault: Vault = {
           ...baseVault,
           active: key,
           credentials: { ...baseVault.credentials, [key]: next },
         }
-        return { kind: 'present', active: next, vault }
+        return { ...current, vault }
       })
       return true
     },
-    [turns],
+    [turns, sessionOnly],
   )
 
   // Removes the credential at the given key (the one currently displayed in
@@ -702,28 +674,23 @@ export const ChatPane = ({
   // stay in lockstep.
   const handleForgetByok = useCallback(
     async (key: CredentialKey): Promise<boolean> => {
-      if ((await removeCredential(key)).kind !== 'removed') return false
+      if (!sessionOnly && (await removeCredential(key)).kind !== 'removed') return false
       if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'forget', key } })) {
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
       setByokState((current) => {
-        const baseVault = vaultOf(current)
+        const baseVault = current.vault
         if (!(key in baseVault.credentials)) {
           return current
         }
         const remaining = { ...baseVault.credentials }
         delete remaining[key]
         const nextActiveKey = baseVault.active === key ? null : baseVault.active
-        const nextActive: ByokConfig | null =
-          nextActiveKey === null ? null : (remaining[nextActiveKey] ?? null)
-        const nextVault: Vault = { ...baseVault, active: nextActiveKey, credentials: remaining }
-        return nextActive === null
-          ? { kind: 'absent', vault: nextVault }
-          : { kind: 'present', active: nextActive, vault: nextVault }
+        return { ...current, vault: { ...baseVault, active: nextActiveKey, credentials: remaining } }
       })
       return true
     },
-    [turns],
+    [turns, sessionOnly],
   )
 
   // Speech and Chat have separate vault slots. Update each only after the write commits.
@@ -1218,11 +1185,14 @@ export const ChatPane = ({
   // Synchronize the SDK's latest reply with the mobile navigation. A tab
   // switch alone never re-announces a reply the visitor has already read.
   const latest = messages.at(-1)
+  const attachmentFailed =
+    chatMode === 'create' &&
+    (pictures.skipped || overLimit || attachments.some((item) => 'failedUrl' in item))
   useEffect(() => {
-    const failed = voice.lastError !== null || (error && error !== dismissedError)
+    const failed = attachmentFailed || voice.lastError !== null || (error && error !== dismissedError)
     const settled = !isBusy && latest?.role === 'assistant'
     onNotice(failed ? 'error' : settled ? replyNotice(latest) : null)
-  }, [latest, isBusy, error, dismissedError, voice.lastError, onNotice])
+  }, [latest, isBusy, error, dismissedError, voice.lastError, attachmentFailed, onNotice])
 
   // Ends the live turn: nothing it started runs, reports or sends again. The
   // visible conversation keeps a valid shape: a call still streaming its
@@ -1284,7 +1254,7 @@ export const ChatPane = ({
     voice.dismissError()
     // Genuine activity: refresh the vault's lastUsed so the 30-day idle
     // expiry only fires for users who actually stop coming back.
-    if (chatDestinationRef.current?.kind === 'byok') {
+    if (!sessionOnly && chatDestinationRef.current?.kind === 'byok') {
       void touchLastUsed()
     }
     setDraft('')
@@ -1336,6 +1306,7 @@ export const ChatPane = ({
           <ModelPicker
             onClose={closeModal}
             activeConfig={byokConfig}
+            sessionOnly={sessionOnly}
             demoGate={demoGate}
             onApply={handleApplyByok}
             onForget={handleForgetByok}

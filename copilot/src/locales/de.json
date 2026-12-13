@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "Demo · Nutzung gedeckelt",
       "byokSecurityTitle": "Im Browser verschlüsselt",
       "byokSecurityBody": "Schlüssel werden in diesem Browser verschlüsselt gespeichert und direkt an Ihren Anbieter gesendet. Wer diesen Browser verwendet, kann sie nutzen. Dieser Browser löscht die gespeicherten Kopien, wenn {{days}} Tage lang kein Schlüssel verwendet wurde.",
+      "sessionOnly": "Speichern ist nicht möglich. Der Chat verwendet diese Einstellungen, bis du den Tab neu lädst oder schließt.",
       "storageError": "Die gespeicherten Einstellungen in diesem Browser konnten nicht aktualisiert werden. Versuche es erneut.",
       "modelSectionTitle": "Modell",
       "recommendedBadge": "Empfohlen",

@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "demo · utilização limitada",
       "byokSecurityTitle": "Criptografia neste navegador",
       "byokSecurityBody": "As chaves são armazenadas de forma criptografada neste navegador e enviadas diretamente ao seu provedor. Qualquer pessoa que use este navegador pode utilizá-las. Este navegador apaga as cópias guardadas após {{days}} dias sem usar nenhuma chave.",
+      "sessionOnly": "O armazenamento não está disponível. O chat usará esta configuração até você recarregar ou fechar esta aba.",
       "storageError": "Não foi possível atualizar as configurações salvas neste navegador. Tente novamente.",
       "modelSectionTitle": "Modelo",
       "recommendedBadge": "Recomendado",

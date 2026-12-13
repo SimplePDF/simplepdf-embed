@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "demo · rajoitettu käyttö",
       "byokSecurityTitle": "Salattu tässä selaimessa",
       "byokSecurityBody": "Avaimet tallennetaan salattuina tähän selaimeen ja lähetetään suoraan palveluntarjoajallesi. Kaikki tämän selaimen käyttäjät voivat käyttää niitä. Selain poistaa tallennetut kopiot, jos mitään avainta ei käytetä {{days}} päivään.",
+      "sessionOnly": "Tallennustila ei ole käytettävissä. Keskustelu käyttää tätä asetusta, kunnes lataat välilehden uudelleen tai suljet sen.",
       "storageError": "Selaimeen tallennettujen asetusten päivitys epäonnistui. Yritä uudelleen.",
       "modelSectionTitle": "Malli",
       "recommendedBadge": "Suositeltu",

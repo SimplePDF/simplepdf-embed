@@ -111,6 +111,7 @@
       "demoRateLimitedBadge": "demo · capped usage",
       "byokSecurityTitle": "Encrypted in this browser",
       "byokSecurityBody": "Keys are stored encrypted in this browser and sent directly to your provider. Anyone using this browser can use them. This browser clears the saved copies after {{days}} days without using any key.",
+      "sessionOnly": "Storage is unavailable. Chat will use this configuration only until you reload or close this tab.",
       "storageError": "Couldn’t update saved settings in this browser. Try again.",
       "forgetKey": "Forget configuration",
       "modelSectionTitle": "Model",

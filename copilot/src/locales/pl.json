@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "demo · ograniczone użycie",
       "byokSecurityTitle": "Szyfrowanie w tej przeglądarce",
       "byokSecurityBody": "Klucze są przechowywane w tej przeglądarce w postaci zaszyfrowanej i wysyłane bezpośrednio do dostawcy. Każdy użytkownik tej przeglądarki może z nich korzystać. Przeglądarka usuwa zapisane kopie po {{days}} dniach bez użycia żadnego klucza.",
+      "sessionOnly": "Pamięć jest niedostępna. Czat będzie używać tych ustawień do odświeżenia lub zamknięcia karty.",
       "storageError": "Nie udało się zmienić ustawień zapisanych w tej przeglądarce. Spróbuj ponownie.",
       "modelSectionTitle": "Model",
       "recommendedBadge": "Zalecane",

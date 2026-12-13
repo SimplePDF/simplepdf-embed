@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "demo · gebruik beperkt",
       "byokSecurityTitle": "Versleuteld in deze browser",
       "byokSecurityBody": "Sleutels worden versleuteld in deze browser opgeslagen en rechtstreeks naar je provider gestuurd. Iedereen die deze browser gebruikt, kan ze gebruiken. Deze browser verwijdert de opgeslagen kopieën als je {{days}} dagen geen sleutel gebruikt.",
+      "sessionOnly": "Opslag is niet beschikbaar. De chat gebruikt deze instellingen totdat je dit tabblad opnieuw laadt of sluit.",
       "storageError": "De opgeslagen instellingen in deze browser konden niet worden bijgewerkt. Probeer het opnieuw.",
       "modelSectionTitle": "Model",
       "recommendedBadge": "Aanbevolen",

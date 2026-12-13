@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "démo · usage plafonné",
       "byokSecurityTitle": "Chiffrement dans ce navigateur",
       "byokSecurityBody": "Les clés sont stockées chiffrées dans ce navigateur et envoyées directement à votre fournisseur. Toute personne utilisant ce navigateur peut s’en servir. Ce navigateur efface les copies enregistrées après {{days}} jours sans utilisation d’aucune clé.",
+      "sessionOnly": "Le stockage est indisponible. Le chat utilisera cette configuration jusqu’au rechargement ou à la fermeture de cet onglet.",
       "storageError": "Impossible de modifier les paramètres enregistrés dans ce navigateur. Réessayez.",
       "modelSectionTitle": "Modèle",
       "recommendedBadge": "Recommandé",

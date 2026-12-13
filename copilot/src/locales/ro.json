@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "demo · utilizare limitată",
       "byokSecurityTitle": "Criptare în acest browser",
       "byokSecurityBody": "Cheile sunt stocate criptat în acest browser și trimise direct furnizorului tău. Oricine utilizează acest browser le poate folosi. Browserul șterge copiile salvate după {{days}} de zile în care nu folosești nicio cheie.",
+      "sessionOnly": "Stocarea nu este disponibilă. Chatul va folosi aceste setări până când reîncarci sau închizi fila.",
       "storageError": "Nu s-au putut actualiza setările salvate în acest browser. Încearcă din nou.",
       "modelSectionTitle": "Model",
       "recommendedBadge": "Recomandat",

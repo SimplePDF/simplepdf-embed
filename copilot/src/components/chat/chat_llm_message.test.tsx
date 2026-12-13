@@ -97,7 +97,7 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
 
 // Only the provider chooses the order and targets of tool retries in a reply.
 it('keeps the error badge until the failed field update itself succeeds', () => {
-  const update = { type: 'tool-setFieldValue', input: { fieldId: 'a', value: '1' } } as const
+  const update = { type: 'tool-setFieldValue', input: { fieldId: 'a', value: 'yes' } } as const
   const message: UIMessage = {
     id: 'm',
     role: 'assistant',
@@ -114,6 +114,25 @@ it('keeps the error badge until the failed field update itself succeeds', () => 
     ],
   }
   expect(replyNotice(message)).toBe('error')
-  message.parts.push({ ...update, toolCallId: 'retry', state: 'output-available', output: {} })
+  const batch = {
+    type: 'tool-batchSetFieldValues',
+    input: { updates: [update.input, { fieldId: 'c', value: 'text' }] },
+  } as const
+  message.parts.push({ ...batch, toolCallId: 'batch', state: 'output-error', errorText: 'Rejected' })
+  message.parts.push({
+    ...update,
+    input: { fieldId: 'a', value: 'checked' },
+    toolCallId: 'retry',
+    state: 'output-available',
+    output: {},
+  })
+  expect(replyNotice(message)).toBe('error')
+  message.parts.push({
+    ...batch,
+    input: { updates: [{ fieldId: 'c', value: 'fixed' }] },
+    toolCallId: 'corrected',
+    state: 'output-available',
+    output: {},
+  })
   expect(replyNotice(message)).toBe('info')
 })

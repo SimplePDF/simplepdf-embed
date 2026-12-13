@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "demo · piiratud kasutus",
       "byokSecurityTitle": "Selles brauseris krüptitud",
       "byokSecurityBody": "Võtmed salvestatakse selles brauseris krüptitult ja saadetakse otse teenusepakkujale. Kõik selle brauseri kasutajad saavad neid kasutada. Brauser kustutab salvestatud koopiad, kui ühtki võtit pole {{days}} päeva kasutatud.",
+      "sessionOnly": "Salvestamine pole võimalik. Vestlus kasutab neid sätteid kuni vahekaardi uuesti laadimise või sulgemiseni.",
       "storageError": "Selles brauseris salvestatud sätteid ei saanud muuta. Proovi uuesti.",
       "modelSectionTitle": "Mudel",
       "recommendedBadge": "Soovitatud",

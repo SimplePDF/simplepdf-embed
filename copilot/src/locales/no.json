@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "demo · begrenset bruk",
       "byokSecurityTitle": "Kryptert i denne nettleseren",
       "byokSecurityBody": "Nøkler lagres kryptert i denne nettleseren og sendes direkte til leverandøren din. Alle som bruker nettleseren, kan bruke dem. Nettleseren sletter de lagrede kopiene etter {{days}} dager uten bruk av noen nøkkel.",
+      "sessionOnly": "Lagring er utilgjengelig. Chatten bruker disse innstillingene til du laster fanen på nytt eller lukker den.",
       "storageError": "Kunne ikke oppdatere lagrede innstillinger i denne nettleseren. Prøv igjen.",
       "modelSectionTitle": "Modell",
       "recommendedBadge": "Anbefalt",

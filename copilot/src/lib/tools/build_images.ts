@@ -23,7 +23,7 @@ export const pastedImages = (text: string) => {
   // Keep the pasted order. A Markdown destination can contain balanced
   // parentheses, a title or a signed query beside another image.
   const plainText = (part: string) =>
-    part.replace(/https?:\/\/[^\s<>"`]+?(?=[,;](?:https?:\/\/)|[\s<>"`]|$)/gi, (raw) => {
+    part.replace(/https?:\/\/[^\s|<>"`]+?(?=[,;](?:https?:\/\/)|[\s|<>"`]|$)/gi, (raw) => {
       const url = /[?#]/.test(raw)
         ? raw
         : raw.replace(/[.,!?;:'\]}。，！？]+$/, '').replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
@@ -38,15 +38,28 @@ export const pastedImages = (text: string) => {
   let draft = ''
   let offset = 0
   if (text.includes('![')) {
-    visit(fromMarkdown(text), 'image', ({ url, position }) => {
+    const tree = fromMarkdown(text)
+    const referenced = new Set<string>()
+    const definitions = new Map<string, string>()
+    visit(tree, (node) => {
+      if (node.type === 'imageReference') referenced.add(node.identifier)
+      if (node.type === 'definition' && !definitions.has(node.identifier))
+        definitions.set(node.identifier, node.url)
+    })
+    visit(tree, (node) => {
+      if (node.type !== 'image' && node.type !== 'imageReference' && node.type !== 'definition') return
+      if (node.type === 'definition' && !referenced.has(node.identifier)) return
+      const url = node.type === 'imageReference' ? definitions.get(node.identifier) : node.url
+      const { position } = node
       if (
+        !url ||
         !/^https?:\/\//i.test(url) ||
         position?.start.offset === undefined ||
         position.end.offset === undefined
       )
         return
       draft += plainText(text.slice(offset, position.start.offset))
-      urls.add(url)
+      if (node.type !== 'definition') urls.add(url)
       offset = position.end.offset
     })
   }

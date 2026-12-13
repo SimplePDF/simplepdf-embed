@@ -1,3 +1,4 @@
+import { BatchSetFieldValuesInput, SetFieldValueInput } from '@simplepdf/embed/schemas'
 import {
   type DynamicToolUIPart,
   getToolName,
@@ -124,6 +125,21 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
   return blocks
 }
 
+// A failed batch writes nothing. A correction can fix one or many of
+// those fields, with different values or in a different order.
+const operationTargets = (toolName: string, input: unknown) => {
+  if (toolName === 'setFieldValue') {
+    const field = SetFieldValueInput.safeParse(input)
+    if (field.success) return [`field:${field.data.fieldId}`]
+  }
+  if (toolName === 'batchSetFieldValues') {
+    const batch = BatchSetFieldValuesInput.safeParse(input)
+    if (batch.success && batch.data.updates.length)
+      return batch.data.updates.map(({ fieldId }) => `field:${fieldId}`)
+  }
+  return [JSON.stringify([toolName, input])]
+}
+
 // A successful retry clears its own error. Updating another field cannot clear it.
 export const replyNotice = (message: UIMessage) => {
   if (message.metadata === ABANDONED_REPLY) return null
@@ -137,9 +153,11 @@ export const replyNotice = (message: UIMessage) => {
         break
       case 'tool-group':
         for (const part of block.parts) {
-          if (part.state === 'output-error') failures.add(JSON.stringify([part.toolName, part.input]))
-          else if (part.state === 'output-available' && failures.size)
-            failures.delete(JSON.stringify([part.toolName, part.input]))
+          if (part.state !== 'output-error' && !failures.size) continue
+          for (const target of operationTargets(part.toolName, part.input)) {
+            if (part.state === 'output-error') failures.add(target)
+            else if (part.state === 'output-available') failures.delete(target)
+          }
         }
         break
       case 'text':

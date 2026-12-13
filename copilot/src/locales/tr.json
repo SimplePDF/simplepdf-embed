@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "demo · kullanım sınırlı",
       "byokSecurityTitle": "Bu tarayıcıda şifrelenir",
       "byokSecurityBody": "Anahtarlar bu tarayıcıda şifrelenerek saklanır ve doğrudan sağlayıcınıza gönderilir. Tarayıcıyı kullanan herkes bunları kullanabilir. Tarayıcı, {{days}} gün boyunca hiçbir anahtar kullanılmazsa kayıtlı kopyaları siler.",
+      "sessionOnly": "Depolama kullanılamıyor. Sohbet bu ayarları sekmeyi yeniden yükleyene veya kapatana kadar kullanır.",
       "storageError": "Bu tarayıcıdaki kayıtlı ayarlar güncellenemedi. Tekrar deneyin.",
       "modelSectionTitle": "Model",
       "recommendedBadge": "Önerilen",

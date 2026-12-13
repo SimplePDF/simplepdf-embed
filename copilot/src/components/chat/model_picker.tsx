@@ -34,6 +34,7 @@ type ModelPickerProps = {
   children?: ReactNode
   onClose: () => void
   activeConfig: ByokConfig | null
+  sessionOnly: boolean
   demoGate: DemoGate
   onApply: (config: ByokConfig) => Promise<boolean>
   // Removes the credential at the given key (the one currently displayed in
@@ -180,6 +181,7 @@ export const ModelPicker = ({
   children,
   onClose,
   activeConfig,
+  sessionOnly,
   demoGate,
   onApply,
   onForget,
@@ -767,7 +769,11 @@ export const ModelPicker = ({
 
             {selectedProvider !== null ? (
               <>
-                <StoredOnDeviceNote />
+                {sessionOnly ? (
+                  <p className="text-xs text-slate-600">{t('chat.modelPicker.sessionOnly')}</p>
+                ) : (
+                  <StoredOnDeviceNote />
+                )}
                 <ModalFooterActions
                   showForget={isUpdatingExisting}
                   forgetLabel={t('chat.modelPicker.forgetKey')}

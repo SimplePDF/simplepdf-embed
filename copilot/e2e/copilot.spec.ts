@@ -112,17 +112,24 @@ test('desktop model selection focuses the first input after a committed choice',
 
 test('pasting several pictures keeps each address private to its host', async ({ page }) => {
   const draft = page.getByRole('textbox')
-  const urls = ['one', 'two', 'three', 'four', 'five', 'six'].map(
+  const urls = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'].map(
     (name) => `${origin}/${name}.png?sig=${name}!`,
   )
+  urls.push(`${origin}/content?sig=private`)
   const requests: string[] = []
   page.on('request', (request) => {
     if (request.url().includes('sig=')) requests.push(request.url())
   })
-  const clipboard = `![A](${urls[0]})![B](${urls[1]}) ![C](<${urls[2]}>) ![D](${urls[3]} "Title") ${urls[4]},${urls[5]}`
+  const clipboard = `![A](${urls[0]})![B](${urls[1]}) ![C](<${urls[2]}>) ![D](${urls[3]} "Title") ${urls[4]},${urls[5]}
+|${urls[6]}|${urls[7]}|
+![Logo][brand]
+
+[brand]: ${urls[8]}
+[more]: ${origin}/read`
   await page.evaluate((text) => navigator.clipboard.writeText(text), clipboard)
   await draft.press('ControlOrMeta+v')
   await expect.poll(() => requests).toEqual(urls)
-  await expect(draft).not.toHaveValue(/sig=/)
+  await expect(draft).not.toHaveValue(/sig=|!\[Logo\]/)
+  await expect(draft).toHaveValue(/\[more\]/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)
 })

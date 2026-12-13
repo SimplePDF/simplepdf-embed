@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "演示 · 限额使用",
       "byokSecurityTitle": "在此浏览器中加密保存",
       "byokSecurityBody": "密钥加密保存在此浏览器中，并直接发送给你的服务提供商。使用此浏览器的任何人都能使用这些密钥。连续 {{days}} 天未使用任何密钥后，浏览器会删除已保存的副本。",
+      "sessionOnly": "无法使用浏览器存储。重新加载或关闭此标签页后，聊天配置将失效。",
       "storageError": "无法更新保存在此浏览器中的设置。请重试。",
       "modelSectionTitle": "模型",
       "recommendedBadge": "推荐",

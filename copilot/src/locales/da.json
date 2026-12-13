@@ -112,6 +112,7 @@
       "demoRateLimitedBadge": "demo · begrænset brug",
       "byokSecurityTitle": "Krypteret i denne browser",
       "byokSecurityBody": "Nøgler gemmes krypteret i denne browser og sendes direkte til din udbyder. Alle, der bruger browseren, kan bruge dem. Browseren sletter de gemte kopier efter {{days}} dage uden brug af nogen nøgle.",
+      "sessionOnly": "Lagerplads er ikke tilgængelig. Chatten bruger kun indstillingerne, indtil du genindlæser eller lukker fanen.",
       "storageError": "De gemte indstillinger i denne browser kunne ikke opdateres. Prøv igen.",
       "modelSectionTitle": "Model",
       "recommendedBadge": "Anbefalet",
