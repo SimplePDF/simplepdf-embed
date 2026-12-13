@@ -1,5 +1,5 @@
 import { DefaultChatTransport, type UIMessage } from 'ai'
-import type { DemoGate } from '../server/demo/loader_helpers'
+import type { DemoGate } from '../routes/index'
 import type { ChatRequest } from '../server/tools'
 import { CHAT_REQUEST_MAX_BYTES } from './api_envelope'
 import { describeDestination, fetchForLiveTurn, type TurnController } from './chat_turn'

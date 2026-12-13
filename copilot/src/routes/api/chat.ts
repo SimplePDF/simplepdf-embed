@@ -10,7 +10,12 @@ import { parseJsonBody } from '../../server/http'
 import { buildLanguageModel } from '../../server/language_model'
 import { type ChatAdmission, rateLimiter } from '../../server/rate_limit'
 import { serializeStreamError } from '../../server/stream_error'
-import { buildSystemPrompt, CHAT_MAX_OUTPUT_TOKENS, ChatRequestSchema } from '../../server/tools'
+import {
+  buildLanguageInstruction,
+  buildSystemPrompt,
+  CHAT_MAX_OUTPUT_TOKENS,
+  ChatRequestSchema,
+} from '../../server/tools'
 
 const MAX_DURATION_MS = 60_000
 
@@ -47,8 +52,17 @@ const tagLastMessageForCache = (messages: Awaited<ReturnType<typeof convertToMod
 
 export const chatPostHandler = async ({ request }: { request: Request }): Promise<Response> => {
   const preflight = await applyDemoPreflight(request)
-  if (preflight.kind === 'response') {
-    return preflight.response
+  switch (preflight.kind) {
+    case 'response':
+      return preflight.response
+    case 'allowed':
+      break
+    default:
+      preflight satisfies never
+      return Response.json(
+        { error: 'service_unavailable', reason: 'preflight_unknown' } satisfies ServerErrorBody,
+        { status: 503 },
+      )
   }
   const { ipHash, resolution } = preflight
 
@@ -103,31 +117,49 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
   const charged = admission.charged
   const decision = admission.charged ? admission.decision : null
   if (decision !== null && !decision.allowed) {
-    if (decision.reason === 'system_failure') {
-      monitoring.error('chat.blocked_system_failure', {
-        ip_hash: ipHash,
-        detail: decision.detail,
-      })
-      return Response.json(
-        { error: 'service_unavailable', reason: 'rate_limit_unavailable' },
-        { status: 503 },
-      )
+    switch (decision.reason) {
+      case 'system_failure':
+        monitoring.error('chat.blocked_system_failure', {
+          ip_hash: ipHash,
+          detail: decision.detail,
+        })
+        return Response.json(
+          { error: 'service_unavailable', reason: 'rate_limit_unavailable' } satisfies ServerErrorBody,
+          { status: 503 },
+        )
+      case 'lifetime':
+        monitoring.info('chat.rate_limited', { ip_hash: ipHash, reason: decision.reason })
+        return Response.json(
+          {
+            error: 'rate_limited',
+            reason: decision.reason,
+          } satisfies ServerErrorBody,
+          { status: 429 },
+        )
+      default:
+        decision satisfies never
+        return Response.json(
+          { error: 'service_unavailable', reason: 'rate_limit_unavailable' } satisfies ServerErrorBody,
+          { status: 503 },
+        )
     }
-    monitoring.info('chat.rate_limited', { ip_hash: ipHash, reason: decision.reason })
-    return Response.json(
-      {
-        error: 'rate_limited',
-        reason: decision.reason,
-      } satisfies ServerErrorBody,
-      { status: 429 },
-    )
   }
 
   // Anthropic supports prompt caching via providerOptions; DeepSeek
   // does not. Skip the cache tags on non-Anthropic models so the
   // provider doesn't reject the request.
   const modelProvider = DEMO_MODELS[resolution.model].provider
-  const useAnthropicCache = modelProvider === 'anthropic'
+  const useAnthropicCache = ((): boolean => {
+    switch (modelProvider) {
+      case 'anthropic':
+        return true
+      case 'deepseek':
+        return false
+      default:
+        modelProvider satisfies never
+        return false
+    }
+  })()
   // Belt-and-suspenders: only user/assistant turns reach the model.
   // ChatRequestSchema already rejects other roles (a `role:'system'` body
   // message would be promoted to a system message and merged into the
@@ -137,7 +169,7 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
   const tools = buildCopilotToolDefinitions({ provider: modelProvider, mode: chatMode })
   const convertedMessages = await convertToModelMessages(userMessages, { tools })
   const modelMessages = useAnthropicCache ? tagLastMessageForCache(convertedMessages) : convertedMessages
-  const languageInstruction = `Language: reply in ${languageLabel}. If the form itself is in a different language, you may quote its original text verbatim but always explain and converse in ${languageLabel}.`
+  const languageInstruction = buildLanguageInstruction(languageLabel)
 
   const streamStartedAt = Date.now()
 

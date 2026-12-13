@@ -22,8 +22,10 @@ const LanguageLabelSchema = z
   .transform((value) => (KNOWN_LANGUAGE_LABELS.includes(value) ? value : 'English'))
   .catch('English')
 
-// ai-sdk's convertToModelMessages validates the full message shape at the call
-// site; Zod here enforces "must be an array" AND a role allowlist. The role
+// The envelope this schema guarantees: messages is an array of objects with an
+// allowlisted role and parts that are objects with a string `type`; the rest of
+// the UIMessage shape is not validated here (convertToModelMessages converts it,
+// it does not check it). The role
 // check is a SECURITY boundary, not cosmetics: convertToModelMessages promotes a
 // `role:'system'` body message into a system-role model message that Anthropic
 // merges into the system prompt, so an un-allowlisted body could inject
@@ -236,6 +238,11 @@ const buildModePrompt = ({ action, mode }: { action: FinalisationAction; mode: C
 
 // BYOK users can append (recommended) or replace the entire prompt. The
 // demo path always passes customInstructions=null and is unaffected.
+// The reply-language rule both chat paths send next to the system prompt; its
+// only variable is a label LanguageLabelSchema whitelists.
+export const buildLanguageInstruction = (languageLabel: string): string =>
+  `Language: reply in ${languageLabel}. If the form itself is in a different language, you may quote its original text verbatim but always explain and converse in ${languageLabel}.`
+
 export const buildSystemPrompt = ({
   action,
   mode,

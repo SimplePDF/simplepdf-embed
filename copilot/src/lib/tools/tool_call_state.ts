@@ -1,4 +1,4 @@
-import { type DynamicToolUIPart, isToolUIPart, type ToolUIPart, type UIMessage } from 'ai'
+import { type DynamicToolUIPart, getToolName, isToolUIPart, type ToolUIPart, type UIMessage } from 'ai'
 
 type MessagePart = UIMessage['parts'][number]
 type ToolCallPart = ToolUIPart | DynamicToolUIPart
@@ -125,4 +125,47 @@ export const settleAbandonedToolCalls = (
       }
     }),
   }))
+}
+
+const isStreamingArguments = (part: ToolCallPart): boolean => {
+  const phase = toolCallPhase(part)
+  switch (phase) {
+    case 'streaming':
+      return true
+    case 'awaiting_result':
+    case 'settled':
+      return false
+    default:
+      phase satisfies never
+      return false
+  }
+}
+
+// A reply that ended while a call was still streaming its arguments (the
+// provider's output limit cut it off) leaves a call that can never run: it gets
+// an error result, without its partial arguments, so it stops showing as running
+// and the model learns why. Calls waiting for their editor result are untouched.
+export const settleTruncatedToolCalls = (
+  messages: UIMessage[],
+  { reason }: { reason: string },
+): { messages: UIMessage[]; truncatedToolNames: string[] } => {
+  const truncatedToolNames = messages.flatMap((message) =>
+    message.parts.flatMap((part) =>
+      isToolUIPart(part) && isStreamingArguments(part) ? [getToolName(part)] : [],
+    ),
+  )
+  if (truncatedToolNames.length === 0) {
+    return { messages, truncatedToolNames }
+  }
+  return {
+    truncatedToolNames,
+    messages: messages.map((message) => ({
+      ...message,
+      parts: message.parts.map((part) =>
+        isToolUIPart(part) && isStreamingArguments(part)
+          ? toErrorResult({ ...part, input: {} }, reason)
+          : part,
+      ),
+    })),
+  }
 }

@@ -43,9 +43,25 @@ export const Dropdown = <T,>({
   const [query, setQuery] = useState('')
   const [highlightIndex, setHighlightIndex] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const visibleItems: readonly T[] = search !== undefined && query !== '' ? search.filter(query) : items
+
+  // Resets on open and close only: a setState per parent render loops under a streamed reply (React #185)
+  const close = useCallback((): void => {
+    setIsOpen(false)
+    setQuery('')
+  }, [])
+
+  const open = (): void => {
+    const selectedIndex = items.findIndex((item) => getItemKey(item) === getItemKey(selectedItem))
+    const usesSearch = search !== undefined
+    setHighlightIndex(usesSearch || selectedIndex === -1 ? 0 : selectedIndex)
+    setIsOpen(true)
+  }
+
+  const focusOnMount = useCallback((element: HTMLInputElement | null): void => {
+    element?.focus()
+  }, [])
 
   useEffect(() => {
     if (!isOpen) {
@@ -60,34 +76,20 @@ export const Dropdown = <T,>({
       if (target instanceof Node && container.contains(target)) {
         return
       }
-      setIsOpen(false)
+      close()
     }
     window.addEventListener('mousedown', handleClickOutside)
     return () => {
       window.removeEventListener('mousedown', handleClickOutside)
     }
-  }, [isOpen])
-
-  useEffect(() => {
-    if (!isOpen) {
-      setQuery('')
-      return
-    }
-    if (search !== undefined) {
-      setHighlightIndex(0)
-      searchInputRef.current?.focus()
-      return
-    }
-    const selectedIndex = items.findIndex((item) => getItemKey(item) === getItemKey(selectedItem))
-    setHighlightIndex(selectedIndex === -1 ? 0 : selectedIndex)
-  }, [isOpen, search, items, selectedItem, getItemKey])
+  }, [isOpen, close])
 
   const handleSelect = useCallback(
     (item: T): void => {
       onSelect(item)
-      setIsOpen(false)
+      close()
     },
-    [onSelect],
+    [onSelect, close],
   )
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
@@ -114,7 +116,7 @@ export const Dropdown = <T,>({
     }
     if (event.key === 'Escape') {
       event.preventDefault()
-      setIsOpen(false)
+      close()
     }
   }
 
@@ -129,7 +131,11 @@ export const Dropdown = <T,>({
           if (disabled) {
             return
           }
-          setIsOpen((open) => !open)
+          if (isOpen) {
+            close()
+            return
+          }
+          open()
         }}
         onKeyDown={search === undefined ? handleKeyDown : undefined}
         className="flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-slate-700 transition hover:border-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
@@ -147,7 +153,7 @@ export const Dropdown = <T,>({
           {search !== undefined ? (
             <div className="border-b border-slate-100 p-2">
               <input
-                ref={searchInputRef}
+                ref={focusOnMount}
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value)

@@ -1,14 +1,16 @@
 import { convertToModelMessages, streamText } from 'ai'
-import { buildSystemPrompt, CHAT_MAX_OUTPUT_TOKENS, ChatRequestSchema } from '../../server/tools'
+import {
+  buildLanguageInstruction,
+  buildSystemPrompt,
+  CHAT_MAX_OUTPUT_TOKENS,
+  ChatRequestSchema,
+} from '../../server/tools'
 import { getChatMode } from '../demo/forms'
 import { formatStreamError } from '../error-classifier'
 import { monitoring, normalizeError } from '../monitoring'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../tools/definitions'
 import { buildBrowserModel, getRequestTuning } from './model'
 import type { ByokConfig } from './providers'
-
-const buildLanguageInstruction = (languageLabel: string): string =>
-  `Language: reply in ${languageLabel}. If the form itself is in a different language, you may quote its original text verbatim but always explain and converse in ${languageLabel}.`
 
 type RunByokStreamArgs = {
   config: ByokConfig

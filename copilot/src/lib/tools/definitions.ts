@@ -50,17 +50,12 @@ const CREATE_TOOL_NAMES = [
   'goTo',
 ] satisfies readonly SimplePDFToolName[]
 
-const toolNamesFor = (mode: ChatMode): readonly SimplePDFToolName[] => {
-  switch (mode) {
-    case 'create':
-      return [...CREATE_TOOL_NAMES, FINALISATION_ACTION.toolName]
-    case 'fill':
-      return [...FILL_TOOL_NAMES, FINALISATION_ACTION.toolName]
-    default:
-      mode satisfies never
-      return [...FILL_TOOL_NAMES, FINALISATION_ACTION.toolName]
-  }
+const TOOL_NAMES_BY_MODE: Record<ChatMode, readonly SimplePDFToolName[]> = {
+  create: [...CREATE_TOOL_NAMES, FINALISATION_ACTION.toolName],
+  fill: [...FILL_TOOL_NAMES, FINALISATION_ACTION.toolName],
 }
+
+const toolNamesFor = (mode: ChatMode): readonly SimplePDFToolName[] => TOOL_NAMES_BY_MODE[mode]
 
 const otherMode = (mode: ChatMode): ChatMode => {
   switch (mode) {

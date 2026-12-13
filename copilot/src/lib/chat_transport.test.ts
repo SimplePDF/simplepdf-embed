@@ -1,7 +1,15 @@
 import type { UIMessage } from 'ai'
 import { describe, expect, it, vi } from 'vitest'
+import type { ChatMode } from '../server/tools'
 import { createChatTransport } from './chat_transport'
 import { createSessionChat, createTurnController } from './chat_turn'
+import { type FormId, getChatMode } from './demo/forms'
+
+// A single-form fork sets TEST_FORM to its own form id; the rejected call below
+// is a tool of the other mode.
+const TEST_FORM: FormId = 'create'
+const OTHER_MODE_TOOL = { create: 'getFields', fill: 'buildPdf' } as const satisfies Record<ChatMode, string>
+const otherModeToolType: `tool-${string}` = `tool-${OTHER_MODE_TOOL[getChatMode(TEST_FORM)]}`
 
 // What the hosted route receives, captured at the browser's fetch.
 const sendHosted = async ({
@@ -16,7 +24,7 @@ const sendHosted = async ({
   const transport = createChatTransport({
     turns,
     getLanguageLabel: () => 'English',
-    getForm: () => 'create',
+    getForm: () => TEST_FORM,
     getDemoGate: () => ({ kind: 'demo', model: 'anthropic_haiku_4_5' }),
     fetchHosted: (_input, init) => {
       bodies.push(typeof init?.body === 'string' ? init.body : '')
@@ -31,7 +39,7 @@ const sendHosted = async ({
     executeToolCall: () => {},
     onError: () => {},
   })
-  turns.start({ destination: { kind: 'hosted' }, form: 'create', chatKey })
+  turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey })
   void chat.sendMessage({ text: 'Create an invoice' })
   await vi.waitFor(() => expect(bodies).toHaveLength(1))
   return JSON.parse(bodies[0] ?? '{}')
@@ -48,11 +56,11 @@ describe('hosted chat request body', () => {
     expect(JSON.stringify(body)).not.toContain('link=private')
   })
 
-  // A Create model calling getFields leaves a rejected call that the boundary
-  // would refuse on every later request.
+  // A model calling a tool of the other mode leaves a rejected call that the
+  // boundary would refuse on every later request.
   it("leaves out another mode's rejected call", async () => {
     const body = await sendHosted({
-      chatKey: 'create:en|en',
+      chatKey: `${TEST_FORM}:en|en`,
       messages: [
         { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Create an invoice' }] },
         {
@@ -60,7 +68,7 @@ describe('hosted chat request body', () => {
           role: 'assistant',
           parts: [
             {
-              type: 'tool-getFields',
+              type: otherModeToolType,
               toolCallId: 'call_1',
               state: 'output-error',
               input: {},
@@ -70,6 +78,6 @@ describe('hosted chat request body', () => {
         },
       ],
     })
-    expect(JSON.stringify(body)).not.toContain('tool-getFields')
+    expect(JSON.stringify(body)).not.toContain(otherModeToolType)
   })
 })

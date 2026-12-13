@@ -32,18 +32,18 @@
     "aboutBullet2Title": "Použijte vlastní AI.",
     "aboutBullet2Body": "V produkci zapojte vlastního poskytovatele, klíče, RAG pipeline a interní data, aby provoz zůstával mezi vaším serverem a vaším AI stackem.",
     "aboutBullet3Title": "Použijte vlastní úložiště.",
-    "aboutBullet3Body": "Hotové dokumenty se z prohlížeče posílají přímo do vašeho úložiště, čímž se zajistí, že citlivá data zůstanou ve vaší infrastruktuře.",
+    "aboutBullet3Body": "Když máte nastavené vlastní úložiště, hotové dokumenty se do něj z prohlížeče posílají přímo, takže citlivá data zůstanou ve vaší infrastruktuře.",
     "useCasesTitle": "Příklady pracovních postupů",
     "useCasesFooter": "Vyberte výše pracovní postup a načtěte jiný formulář.",
     "architectureTitle": "Architektura",
-    "architectureSubtext": "Od chatu po odeslání je architektura navržena tak, aby dokumenty a citlivá data zůstávala pod vaší kontrolou, ne pod naší.",
-    "architectureDemoSubtext": "Soubor PDF nikdy neopustí váš prohlížeč. Vaše zprávy v chatu, hodnoty polí a text, které Copilot z dokumentu přečte, a zdroj PDF, které vytvoří, a pokud model umí číst obrázky, i jeho náhledy, jdou do LLM, který jste vybrali.",
+    "architectureSubtext": "Od chatu po odeslání udrží nasazení s vlastním úložištěm (BYOS) dokumenty a citlivá data pod vaší kontrolou, ne pod naší.",
+    "architectureDemoSubtext": "Soubor PDF nikdy neopustí váš prohlížeč. Vaše zprávy v chatu, hodnoty polí a text, které Copilot z dokumentu přečte, a zdroj PDF, které vytvoří, plus jeho náhledy, pokud model umí číst obrázky a náhledy se vejdou do limitu velikosti požadavku, jdou do LLM, který jste vybrali.",
     "architectureTabs": {
       "demo": "Pro toto demo",
       "production": "V produkci"
     },
-    "architectureDemoDescription": "Tato ukázka běží na sdíleném účtu SimplePDF. Prohlížeč hostuje SimplePDF Copilot i editor SimplePDF (načtený v iframe), které spolu komunikují přes klientská volání nástrojů postMessage; soubor PDF nikdy neopustí prohlížeč. To, s čím model pracuje (vaše zprávy v chatu, hodnoty polí a text, které Copilot z dokumentu přečte, a u PDF, které Copilot vytvoří, jeho zdroj a, pokud model umí číst obrázky, náhledy stránek), jde k hostovanému poskytovateli AI přes server SimplePDF Copilot, nebo přímo z vašeho prohlížeče, pokud použijete vlastní API klíč. Server editoru SimplePDF je oddělený: zaznamenává jen telemetrii a metadata a dokument nikdy nedostane.",
-    "architectureDescription": "Prohlížeč spouští SimplePDF Copilot a editor SimplePDF uvnitř iframe; komunikují přes klientská volání nástrojů postMessage a soubor PDF zůstává během úprav v prohlížeči. To, s čím model pracuje (zprávy v chatu, hodnoty polí a text, které Copilot z dokumentu přečte, a u vytvořeného PDF jeho zdroj a, pokud je to podporováno, náhledy stránek), se přes váš server předává vašemu AI stacku (poskytovatel, klíče, RAG, interní data). Server SimplePDF přijímá pouze telemetrii a metadata a samotný dokument nikdy nevidí. Hotový dokument se nahrává přímo z editoru do vašeho úložiště (S3, Azure Blob Storage nebo SharePoint) mimo server SimplePDF. Po dokončení odeslání může volitelný webhook upozornit váš server. Webhook obsahuje pouze metadata, nikdy obsah dokumentu.",
+    "architectureDemoDescription": "Tato ukázka běží na sdíleném účtu SimplePDF. Prohlížeč hostuje SimplePDF Copilot i editor SimplePDF (načtený v iframe), které spolu komunikují přes klientská volání nástrojů postMessage; soubor PDF nikdy neopustí prohlížeč. To, s čím model pracuje (vaše zprávy v chatu, hodnoty polí a text, které Copilot z dokumentu přečte, a u PDF, které Copilot vytvoří, jeho zdroj plus náhledy stránek, pokud model umí číst obrázky a náhledy se vejdou do limitu velikosti požadavku), jde k hostovanému poskytovateli AI přes server SimplePDF Copilot, nebo přímo z vašeho prohlížeče, pokud použijete vlastní API klíč. Server editoru SimplePDF je oddělený: zaznamenává jen telemetrii a metadata a dokument nikdy nedostane.",
+    "architectureDescription": "Prohlížeč spouští SimplePDF Copilot a editor SimplePDF uvnitř iframe; komunikují přes klientská volání nástrojů postMessage a soubor PDF zůstává během úprav v prohlížeči. To, s čím model pracuje (zprávy v chatu, hodnoty polí a text, které Copilot z dokumentu přečte, a u vytvořeného PDF jeho zdroj plus náhledy stránek, pokud model umí číst obrázky a náhledy se vejdou do limitu velikosti požadavku), se přes váš server předává vašemu AI stacku (poskytovatel, klíče, RAG, interní data). Tento diagram ukazuje nasazení s nastaveným vlastním úložištěm (BYOS): server SimplePDF přijímá pouze telemetrii a metadata a samotný dokument nikdy nevidí a hotový dokument se nahrává přímo z editoru do vašeho úložiště (S3, Azure Blob Storage nebo SharePoint) mimo server SimplePDF. Bez BYOS se odeslané dokumenty ukládají do úložiště spravovaného SimplePDF. Po dokončení odeslání může volitelný webhook upozornit váš server. Webhook obsahuje pouze metadata, nikdy obsah dokumentu.",
     "tryThisForm": "Vyzkoušet tento formulář →",
     "useCases": {
       "healthcare": {
@@ -182,10 +182,10 @@
   },
   "download": {
     "title": "Stáhněte si vyplněné PDF",
-    "intro": "Vaše PDF se generuje v této záložce prohlížeče a ukládá se do vašeho zařízení: servery SimplePDF ho nikdy nedostanou. Vaše zprávy v chatu, hodnoty polí a text, které Copilot z dokumentu přečte, a zdroj PDF, které vytvoří, a pokud model umí číst obrázky, i jeho náhledy, jdou do AI modelu, který jste vybrali.",
+    "intro": "Vaše PDF se generuje v této záložce prohlížeče a ukládá se do vašeho zařízení: servery SimplePDF ho nikdy nedostanou. Vaše zprávy v chatu, hodnoty polí a text, které Copilot z dokumentu přečte, a zdroj PDF, které vytvoří, plus jeho náhledy, pokud model umí číst obrázky a náhledy se vejdou do limitu velikosti požadavku, jdou do AI modelu, který jste vybrali.",
     "cta": "Stáhnout",
     "upsellHeading": "Posuňte SimplePDF Copilot dál",
-    "upsellStorage": "V placených plánech SimplePDF se toto Stáhnutí promění v <b>Odeslat</b> proces. Vyplněná PDF automaticky putují do vašeho vlastního úložiště (S3, Azure Blob Storage nebo SharePoint) a vaše systémy dostanou oznámení přes webhook nebo e-mail. Stahování zůstává volitelné.",
+    "upsellStorage": "V placených plánech SimplePDF se toto Stáhnutí promění v <b>Odeslat</b> proces. Jakmile připojíte vlastní úložiště (S3, Azure Blob Storage nebo SharePoint), vyplněná PDF do něj automaticky putují a vaše systémy dostanou oznámení přes webhook nebo e-mail. Stahování zůstává volitelné.",
     "upsellFields": "PDF formuláře bývají nepřehledné. Přicházejí naskenované bez připravených polí, nebo se špatnými názvy polí, které nutí AI víc pracovat. Placené plány SimplePDF tohle řeší také, a to povinnými poli, výchozími hodnotami a aliasy polí.",
     "upsellCta": "Napište nám",
     "upsellPricing": "Prohlédnout firemní plány",

@@ -43,7 +43,8 @@ import {
   credentialChangeEndsTurn,
   describeDestination,
   type ExecuteToolCall,
-  routeFieldHint,
+  resolveChatDestination,
+  sendFieldHint,
   type TurnController,
 } from '../../lib/chat_turn'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
@@ -433,6 +434,19 @@ type ByokState =
   | { kind: 'absent'; vault: Vault }
   | { kind: 'present'; active: ByokConfig; vault: Vault }
 
+const vaultOf = (state: ByokState): Vault => {
+  switch (state.kind) {
+    case 'loading':
+      return EMPTY_VAULT
+    case 'absent':
+    case 'present':
+      return state.vault
+    default:
+      state satisfies never
+      return EMPTY_VAULT
+  }
+}
+
 const resolveActiveModelLabel = ({
   byokConfig,
   demoGate,
@@ -570,18 +584,19 @@ export const ChatPane = ({
   // automatic continuation) and settles what it left pending.
   const abandonLiveTurnRef = useRef<(reason: string) => void>(() => {})
   // BYOK state machine. ByokState is hoisted at module scope above; here we
-  // derive the two consumer-facing reads (current active config + full
-  // vault) once. byokConfigRef mirrors the active config so a visitor message
-  // starts its turn with the latest value (the turn then fixes the destination
-  // for every request it leads to). The mid-render assignment cannot move into
-  // a useEffect: any event handler firing between render commit and
-  // effect-flush would read a stale ref.
+  // derive the consumer-facing reads (current active config, full vault, and
+  // where a new turn may go) once. chatDestinationRef mirrors the destination
+  // so a visitor message starts its turn with the latest value (the turn then
+  // fixes the destination for every request it leads to). The mid-render
+  // assignment cannot move into a useEffect: any event handler firing between
+  // render commit and effect-flush would read a stale ref.
   const [byokState, setByokState] = useState<ByokState>({ kind: 'loading' })
   const byokConfig: ByokConfig | null = byokState.kind === 'present' ? byokState.active : null
-  const byokVault: Vault = byokState.kind === 'loading' ? EMPTY_VAULT : byokState.vault
+  const byokVault = vaultOf(byokState)
   const isVaultLoading = byokState.kind === 'loading'
-  const byokConfigRef = useRef<ByokConfig | null>(byokConfig)
-  byokConfigRef.current = byokConfig
+  const chatDestination = resolveChatDestination({ isVaultLoading, byokConfig, demoGate })
+  const chatDestinationRef = useRef<ChatDestination | null>(chatDestination)
+  chatDestinationRef.current = chatDestination
   // The picker snapshots activeConfig at modal-body mount; opening it
   // before the vault read resolves would freeze the body to "no credential"
   // and force a close-and-reopen to pick up the saved one. Hold the open
@@ -620,7 +635,7 @@ export const ChatPane = ({
       }
       const key = credentialKey(next)
       setByokState((current) => {
-        const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
+        const baseVault = vaultOf(current)
         const vault: Vault = {
           ...baseVault,
           active: key,
@@ -643,7 +658,7 @@ export const ChatPane = ({
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
       setByokState((current) => {
-        const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
+        const baseVault = vaultOf(current)
         if (!(key in baseVault.credentials)) {
           return current
         }
@@ -995,26 +1010,23 @@ export const ChatPane = ({
     if (placementTools.length === 0) {
       return
     }
-    const route = routeFieldHint({
-      turn: turns.current(),
+    const sent = sendFieldHint({
+      turns,
+      chat: sessionChat,
       chatKey: conversationKey,
-      hasHistory: sessionChat.messages.length > 0,
+      form: formRef.current,
+      destination: chatDestination,
+      message: buildNewFieldMessage({ tools: placementTools }),
     })
-    switch (route) {
-      case 'ride_live_turn':
-        break
-      case 'start_turn':
-        startTurn()
-        break
-      case 'drop':
+    switch (sent) {
+      case 'sent':
+        return
+      case 'dropped':
         monitoring.info('chat.field_hint_dropped', {})
         return
       default:
-        route satisfies never
-        return
+        sent satisfies never
     }
-    const payload = buildNewFieldMessage({ tools: placementTools })
-    void sendMessage({ text: payload.text, metadata: payload.metadata })
   }
 
   // Access is blocked only until the visitor brings their own key. BYOK runs
@@ -1046,15 +1058,12 @@ export const ChatPane = ({
         return null
     }
   })()
-  // Hold the send button disabled until the vault read settles. Without this
-  // guard, a message dispatched during the IDB load window would route to the
-  // demo path (because byokConfigRef.current is still null), and the LLM
-  // would run with the canonical default prompt instead of the user's BYOK +
-  // custom-instructions config. Reuses `isVaultLoading` declared next to
-  // the byokState block above. Race window is sub-millisecond on warm IDB
-  // but the cost of holding is invisible.
+  // The send button stays disabled while no destination resolves (the vault
+  // read is pending, or the deployment needs the visitor's own provider): a
+  // message dispatched during the IDB load window would otherwise go to the
+  // demo path instead of the visitor's BYOK + custom-instructions config.
   const isChatReady = isReady || modeBehaviour.startsWithoutDocument
-  const canSend = isChatReady && !isBusy && !serverLocked && !isVaultLoading
+  const canSend = isChatReady && !isBusy && chatDestination !== null
   // Mic is VISIBLE whenever the browser can record; DISABLED (not hidden) while
   // the composer isn't usable. Clicking it resolves Chat-first then STT: open
   // the picker on a missing capability, else freeze the route + destination and
@@ -1148,18 +1157,17 @@ export const ChatPane = ({
 
   // Every message the visitor sends starts a turn bound to the current
   // destination, form and chat; its automatic steps stay there.
-  const startTurn = useCallback((): void => {
-    const destination: ChatDestination =
-      byokConfigRef.current === null ? { kind: 'hosted' } : { kind: 'byok', config: byokConfigRef.current }
-    turns.start({ destination, form: formRef.current, chatKey: conversationKey })
-  }, [turns, conversationKey])
-
   const sendUserMessage = useCallback(
     (message: { text: string }): void => {
-      startTurn()
+      const destination = chatDestinationRef.current
+      if (destination === null) {
+        monitoring.info('chat.send_without_destination_dropped', {})
+        return
+      }
+      turns.start({ destination, form: formRef.current, chatKey: conversationKey })
       void sendMessage(message)
     },
-    [startTurn, sendMessage],
+    [turns, conversationKey, sendMessage],
   )
 
   const handleSend = useCallback(
@@ -1174,7 +1182,7 @@ export const ChatPane = ({
       voice.dismissError()
       // Genuine activity: refresh the vault's lastUsed so the 30-day idle
       // expiry only fires for users who actually stop coming back.
-      if (byokConfigRef.current !== null) {
+      if (chatDestinationRef.current?.kind === 'byok') {
         void touchLastUsed()
       }
       setDraft('')

@@ -80,8 +80,8 @@ export type RateLimiter = {
 // expires: the next charged request replaces it, a denial revokes it. The whole
 // consume-or-charge decision is one atomic step.
 const CONTINUATIONS_PER_TURN = 9
-// Bounds the in-memory allowances like the lifetime counters' churn: the oldest
-// entry is evicted first.
+// Bounds the in-memory allowances: past this many, the one written longest ago
+// is evicted first.
 const MAX_TRACKED_ALLOWANCES = 10_000
 
 const validateLifetime = (lifetime: number): { ok: true } | { ok: false; detail: string } => {
