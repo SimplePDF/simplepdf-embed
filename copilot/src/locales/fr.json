@@ -6,8 +6,28 @@
     "useCase": "PDF chargé",
     "poweredBy": "Propulsé par SimplePDF"
   },
+  "createExamples": {
+    "hint": "Décrivez votre besoin ou essayez un exemple.",
+    "more": "Plus d’exemples",
+    "less": "Moins d’exemples",
+    "intake": {
+      "label": "Fiche patient",
+      "prompt": "Créez une fiche patient vierge et remplissable d’une page pour un cabinet dentaire. Utilisez des touches turquoise et de fines vagues. Prévoyez les coordonnées, un contact d’urgence, des cases pour les antécédents et des lignes distinctes pour les allergies et les traitements."
+    },
+    "rental": {
+      "label": "Dossier de location",
+      "prompt": "Créez un dossier de location remplissable d’une page avec une silhouette urbaine. Prévoyez un champ distinct pour chaque coordonnée, la date d’emménagement, l’emploi, les locations précédentes et deux références."
+    },
+    "expense": {
+      "label": "Validation de frais",
+      "prompt": "Créez un formulaire vierge de validation de frais d’une page avec des titres bleu marine. Ajoutez un tableau modifiable avec date, libellé et montant, un total, un choix entre accord et refus et un espace pour les remarques et la signature du responsable."
+    },
+    "calendar": {
+      "label": "Calendrier illustré",
+      "prompt": "Créez un calendrier {{year}} remplissable, un mois par page. Utilisez un shader pour illustrer un lac de montagne aux couleurs des saisons. Commencez le lundi, vérifiez les dates et placez quatre lignes modifiables distinctes dans chaque jour."
+    }
+  },
   "mobile": {
-    "example": "Crée une fiche d’inscription pour les bénévoles d’un nettoyage de plage.",
     "viewPdf": "Voir le PDF"
   },
   "infoModal": {
@@ -200,6 +220,18 @@
     "fallbackName": "Appel de {{tool}}",
     "groupSummary_one": "{{count}} action",
     "groupSummary_other": "{{count}} actions",
+    "build": {
+      "succeeded": "PDF créé.",
+      "stopped": "Création du PDF arrêtée.",
+      "limit": "Le modèle a atteint sa limite de réponse. Demandez moins de pages ou une mise en page plus simple.",
+      "layout": "Échec de la mise en page. Essayez une version plus simple.",
+      "replyTimeout": "Copilot n’a pas pu répondre à temps. Réessayez.",
+      "timeout": "Délai dépassé. Essayez avec moins de pages.",
+      "load": "Impossible d’ouvrir le PDF. Réessayez.",
+      "conflict": "Impossible de remplacer le PDF ouvert.",
+      "failed": "Impossible de créer le PDF. Réessayez.",
+      "unknown": "État du PDF inconnu. Demandez à Copilot de vérifier."
+    },
     "names": {
       "getFields": "Récupération des champs",
       "getDocumentContent": "Lecture du document",

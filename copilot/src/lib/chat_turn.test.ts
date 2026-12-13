@@ -6,7 +6,10 @@ import {
   lastAssistantMessageIsCompleteWithToolCalls,
   type UIMessage,
 } from 'ai'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ChatLLMMessage } from '../components/chat/chat_llm_message'
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import { type ByokConfig, credentialKey } from './byok'
@@ -20,11 +23,14 @@ import {
   createTurnController,
   credentialChangeEndsTurn,
   type ExecuteToolCall,
+  REPLY_CUT_OFF,
+  REPLY_TIMEOUT,
   resolveChatDestination,
   sendFieldHint,
   type TurnController,
 } from './chat_turn'
 import { type FormId, getChatMode } from './demo/forms'
+import { i18n, i18nReady } from './i18n'
 import { settleAbandonedToolCalls } from './tools/tool_call_state'
 
 // The production chat wiring (createSessionChat, createChatTransport) on the real
@@ -35,6 +41,7 @@ type ProviderReply =
   | 'build_call'
   | 'invalid_build_call'
   | 'other_mode_tool_call'
+  | 'empty_at_output_limit'
   | 'truncated_build_call'
   | 'rejected_call_at_output_limit'
   | 'valid_and_invalid_calls'
@@ -96,6 +103,9 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bad', CALLS.invalid)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
       )
+      return
+    case 'empty_at_output_limit':
+      response.end(`${chunk({ role: 'assistant' })}${chunk({}, 'length')}data: [DONE]\n\n`)
       return
     case 'truncated_build_call':
       response.end(
@@ -326,13 +336,63 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
   })
 })
 
-describe('a reply cut off by the output limit', () => {
+describe('a reply cut off before completion', () => {
+  it.each(['abort', 'error'])('handles a hosted %s before the reply completes', async (end) => {
+    const turns = createTurnController()
+    const chunks =
+      end === 'abort'
+        ? [
+            { type: 'start' },
+            { type: 'reasoning-start', id: 'r' },
+            { type: 'reasoning-delta', id: 'r', delta: 'private' },
+            { type: 'abort' },
+          ]
+        : [
+            { type: 'start' },
+            { type: 'tool-input-start', toolCallId: 'call', toolName: CALLS.toolName },
+            { type: 'tool-input-delta', toolCallId: 'call', inputTextDelta: CALLS.truncated },
+            { type: 'error', errorText: 'Connection lost' },
+          ]
+    const chat = createSessionChat({
+      chatKey: TEST_CHAT_KEY,
+      turns,
+      messages: [],
+      transport: new DefaultChatTransport({
+        fetch: async () => new Response(chunks.map((part) => `data: ${JSON.stringify(part)}\n\n`).join('')),
+      }),
+      executeToolCall: () => {
+        throw new Error('Unexpected tool call')
+      },
+      onError: () => {},
+    })
+    turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey: TEST_CHAT_KEY })
+    await chat.sendMessage({ text: 'Create a calendar' })
+    if (end === 'abort') {
+      expect(chat.messages.at(-1)?.metadata).toBe(REPLY_TIMEOUT)
+    } else {
+      expect(chat.error?.message).toContain('Connection lost')
+      expect(chat.messages.at(-1)?.metadata).toBeUndefined()
+      expect(chat.messages.at(-1)?.parts.find(isToolUIPart)).toMatchObject({ state: 'output-error' })
+    }
+    expect(turns.current()).toBeNull()
+  })
+
+  it('marks a turn that spent the entire budget before producing any visible text or tool call', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push('empty_at_output_limit')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create a calendar' })
+    expect(chat.messages.at(-1)).toMatchObject({ role: 'assistant', metadata: REPLY_CUT_OFF })
+    expect(harness.turns.current()).toBeNull()
+  })
   it('settles the unfinished call with an error, ends the turn, and gives the model the reason on the next message', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY, holdBuilds: true })
     replies.push('truncated_build_call', 'slow_text')
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
+    expect(chat.messages.at(-1)?.metadata).toBe(REPLY_CUT_OFF)
     const cutCall = chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))
     expect(cutCall).toMatchObject({ state: 'output-error', input: {} })
     expect(harness.pendingReports).toEqual([])
@@ -350,6 +410,12 @@ describe('a reply cut off by the output limit', () => {
     replies.push('rejected_call_at_output_limit', 'slow_text')
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
+    await i18nReady
+    const message = chat.messages.at(-1)
+    if (!message) throw new Error('Missing reply')
+    const html = renderToStaticMarkup(createElement(ChatLLMMessage, { message, active: false }))
+    expect(html).toContain(i18n.t('toolInvocation.build.limit'))
+    expect(html.match(/role="status"/g)).toHaveLength(1)
     await settle(300)
     expect(harness.turns.current()).toBeNull()
     expect(providerRequests).toHaveLength(1)

@@ -6,8 +6,28 @@
     "useCase": "Geladene PDF",
     "poweredBy": "Unterstützt von SimplePDF"
   },
+  "createExamples": {
+    "hint": "Beschreibe dein Vorhaben oder probiere ein Beispiel aus.",
+    "more": "Mehr Beispiele",
+    "less": "Weniger Beispiele",
+    "intake": {
+      "label": "Patientenaufnahme",
+      "prompt": "Erstelle einen leeren, ausfüllbaren Aufnahmebogen für eine Zahnarztpraxis auf einer Seite. Nutze türkise Akzente und dezente Wellen. Ergänze Kontaktdaten, Notfallkontakt, Kästchen zur Krankengeschichte und getrennte Zeilen für Allergien und Medikamente."
+    },
+    "rental": {
+      "label": "Mietbewerbung",
+      "prompt": "Erstelle eine einseitige, ausfüllbare Mietbewerbung mit einer schlichten Stadtsilhouette. Verwende eigene Felder für Kontaktdaten, Einzugsdatum, Beruf, bisherige Mietverhältnisse und zwei Referenzen."
+    },
+    "expense": {
+      "label": "Kostengenehmigung",
+      "prompt": "Erstelle ein leeres einseitiges Formular zur Kostengenehmigung mit dunkelblauen Überschriften. Ergänze ausfüllbare Zeilen für Datum, Beschreibung und Betrag, die Summe, Genehmigung oder Ablehnung sowie Platz für Kommentar und Unterschrift der Führungskraft."
+    },
+    "calendar": {
+      "label": "Illustrierter Kalender",
+      "prompt": "Erstelle einen ausfüllbaren Kalender für {{year}} mit einem Monat pro Seite. Gestalte mit einem Shader einen Bergsee in wechselnden Jahreszeitenfarben. Beginne montags, prüfe die Daten und platziere vier getrennte ausfüllbare Zeilen pro Tag."
+    }
+  },
   "mobile": {
-    "example": "Erstelle eine Anmeldeliste für eine freiwillige Strandsäuberung.",
     "viewPdf": "PDF ansehen"
   },
   "infoModal": {
@@ -200,6 +220,18 @@
     "fallbackName": "{{tool}} wird aufgerufen",
     "groupSummary_one": "{{count}} Aktion",
     "groupSummary_other": "{{count}} Aktionen",
+    "build": {
+      "succeeded": "PDF erstellt.",
+      "stopped": "PDF-Erstellung gestoppt.",
+      "limit": "Die Antwort war zu lang. Bitte um weniger Seiten oder ein einfacheres Design.",
+      "layout": "Das Layout konnte nicht erstellt werden. Versuche ein einfacheres Design.",
+      "replyTimeout": "Copilot konnte nicht rechtzeitig antworten. Versuche es erneut.",
+      "timeout": "Zeitlimit erreicht. Versuche es mit weniger Seiten.",
+      "load": "Das PDF ließ sich nicht öffnen. Versuche es erneut.",
+      "conflict": "Das offene PDF kann nicht ersetzt werden.",
+      "failed": "PDF konnte nicht erstellt werden. Versuche es erneut.",
+      "unknown": "PDF-Status unbekannt. Bitte Copilot, ihn zu prüfen."
+    },
     "names": {
       "getFields": "Felder werden abgerufen",
       "getDocumentContent": "Dokument wird gelesen",

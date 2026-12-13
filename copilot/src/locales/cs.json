@@ -6,8 +6,28 @@
     "useCase": "Načtené PDF",
     "poweredBy": "Pohoní SimplePDF"
   },
+  "createExamples": {
+    "hint": "Popište, co potřebujete, nebo zkuste příklad.",
+    "more": "Další příklady",
+    "less": "Méně příkladů",
+    "intake": {
+      "label": "Vstupní dotazník pacienta",
+      "prompt": "Vytvořte prázdný jednostránkový dotazník pro pacienty zubní ordinace s tyrkysovými prvky a jemnými vlnami. Přidejte pole pro kontaktní údaje, nouzový kontakt, zaškrtávací políčka pro anamnézu a samostatné řádky pro alergie a léky."
+    },
+    "rental": {
+      "label": "Žádost o pronájem",
+      "prompt": "Vytvořte jednostránkovou vyplnitelnou žádost o pronájem s jednoduchou siluetou města. Přidejte samostatná pole pro kontaktní údaje, datum nastěhování, zaměstnání, předchozí nájmy a dvě reference."
+    },
+    "expense": {
+      "label": "Schválení výdajů",
+      "prompt": "Vytvořte prázdný jednostránkový formulář pro schválení výdajů s tmavomodrými nadpisy. Přidejte upravitelné řádky pro datum, popis a částku, součet, volbu schválit či zamítnout a místo pro poznámky a podpis vedoucího."
+    },
+    "calendar": {
+      "label": "Ilustrovaný kalendář",
+      "prompt": "Vytvořte vyplnitelný kalendář na rok {{year}}, každý měsíc na jedné stránce. Pomocí shaderu vykreslete horské jezero v barvách ročních období. Týdny začněte pondělím, ověřte data a do každého dne vložte čtyři samostatné vyplnitelné řádky."
+    }
+  },
   "mobile": {
-    "example": "Vytvoř přihlášku pro dobrovolníky na úklid pláže.",
     "viewPdf": "Zobrazit PDF"
   },
   "infoModal": {
@@ -203,6 +223,18 @@
     "groupSummary_one": "{{count}} akce",
     "groupSummary_few": "{{count}} akce",
     "groupSummary_other": "{{count}} akcí",
+    "build": {
+      "succeeded": "PDF vytvořeno.",
+      "stopped": "Vytváření PDF zastaveno.",
+      "limit": "Model dosáhl limitu délky odpovědi. Požádejte o méně stránek nebo jednodušší návrh.",
+      "layout": "Rozvržení se nezdařilo. Zkuste jednodušší návrh.",
+      "replyTimeout": "Copilot neodpověděl včas. Zkuste to znovu.",
+      "timeout": "Čas vypršel. Zkuste méně stránek.",
+      "load": "PDF se nepodařilo otevřít. Zkuste to znovu.",
+      "conflict": "Otevřené PDF nelze nahradit.",
+      "failed": "PDF se nepodařilo vytvořit. Zkuste to znovu.",
+      "unknown": "Stav PDF není znám. Požádejte Copilot o kontrolu."
+    },
     "names": {
       "getFields": "Načítám pole",
       "getDocumentContent": "Čtu dokument",

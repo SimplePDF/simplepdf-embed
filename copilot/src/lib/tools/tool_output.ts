@@ -1,4 +1,4 @@
-import type { BridgeError } from '@simplepdf/embed'
+import type { BridgeError, BuildPdfOutput } from '@simplepdf/embed'
 import type { SimplePDFToolName } from '@simplepdf/embed/ai-sdk'
 import { getToolName, isToolUIPart, type ToolResultPart, type UIMessage } from 'ai'
 import { readToolOutput, replaceToolOutput } from './tool_call_state'
@@ -39,6 +39,42 @@ type PreviewMediaType = (typeof PREVIEW_MEDIA_TYPES)[number]
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
+
+// A successful call can still describe a pending or failed job. Only show
+// known outcomes. Diagnostics may include generated source or document text.
+const buildFailures = {
+  compile_error: 'layout',
+  unsupported_dependency: 'layout',
+  invalid_pdf: 'layout',
+  font_unavailable: 'layout',
+  resource_limit: 'layout',
+  compile_timeout: 'timeout',
+  job_timeout: 'timeout',
+  editor_load_failed: 'load',
+  editor_conflict: 'conflict',
+  engine_initialization_failed: 'failed',
+  worker_crashed: 'failed',
+  internal_error: 'failed',
+} as const satisfies Record<Extract<BuildPdfOutput, { status: 'failed' }>['error']['code'], string>
+
+export const readBuildStatus = (output: unknown) => {
+  const job = isRecord(output) ? output.data : null
+  if (!isRecord(job)) return 'unknown'
+  switch (job.status) {
+    case 'running':
+    case 'succeeded':
+      return job.status
+    case 'cancelled':
+    case 'superseded':
+      return 'stopped'
+    case 'failed': {
+      const code = isRecord(job.error) ? job.error.code : null
+      return Object.entries(buildFailures).find(([key]) => key === code)?.[1] ?? 'failed'
+    }
+    default:
+      return 'unknown'
+  }
+}
 
 // What the model reads in place of the data URL: whether the image travels
 // beside the result. The creation prompt reviews a preview only when attached.

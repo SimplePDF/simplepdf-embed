@@ -6,8 +6,28 @@
     "useCase": "PDF carregado",
     "poweredBy": "Com tecnologia SimplePDF"
   },
+  "createExamples": {
+    "hint": "Descreva o que precisa ou experimente um exemplo.",
+    "more": "Mais exemplos",
+    "less": "Menos exemplos",
+    "intake": {
+      "label": "Ficha do paciente",
+      "prompt": "Crie uma ficha de admissão dentária em branco, preenchível e de uma página. Use apontamentos em verde-azulado e ondas discretas. Inclua dados de contacto, contacto de emergência, caixas de seleção para o historial clínico e linhas separadas para alergias e medicamentos."
+    },
+    "rental": {
+      "label": "Pedido de arrendamento",
+      "prompt": "Crie um pedido de arrendamento preenchível de uma página com uma silhueta urbana simples. Inclua campos distintos para contactos, data de entrada, emprego, arrendamentos anteriores e duas referências."
+    },
+    "expense": {
+      "label": "Aprovação de despesas",
+      "prompt": "Crie um formulário em branco de uma página para aprovar despesas com títulos azul-marinho. Inclua linhas editáveis para data, descrição e valor, um total, a opção de aprovar ou recusar e espaço para comentários e assinatura do responsável."
+    },
+    "calendar": {
+      "label": "Calendário ilustrado",
+      "prompt": "Crie um calendário preenchível de {{year}}, um mês por página. Use um shader para ilustrar um lago de montanha com as cores de cada estação. Comece à segunda-feira, verifique as datas e coloque quatro linhas editáveis independentes em cada dia."
+    }
+  },
   "mobile": {
-    "example": "Cria uma ficha de inscrição para voluntários numa limpeza de praia.",
     "viewPdf": "Ver PDF"
   },
   "infoModal": {
@@ -200,6 +220,18 @@
     "fallbackName": "A chamar {{tool}}",
     "groupSummary_one": "{{count}} acção",
     "groupSummary_other": "{{count}} acções",
+    "build": {
+      "succeeded": "PDF criado.",
+      "stopped": "Criação do PDF interrompida.",
+      "limit": "O modelo atingiu o limite da resposta. Peça menos páginas ou um design mais simples.",
+      "layout": "Falha na disposição da página. Tente um design mais simples.",
+      "replyTimeout": "O Copilot não respondeu a tempo. Tente novamente.",
+      "timeout": "Tempo esgotado. Tente com menos páginas.",
+      "load": "Não foi possível abrir o PDF. Tente novamente.",
+      "conflict": "Não é possível substituir o PDF aberto.",
+      "failed": "Não foi possível criar o PDF. Tente novamente.",
+      "unknown": "Estado do PDF desconhecido. Peça ao Copilot para verificar."
+    },
     "names": {
       "getFields": "A obter os campos",
       "getDocumentContent": "A ler o documento",

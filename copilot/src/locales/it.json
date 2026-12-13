@@ -6,8 +6,28 @@
     "useCase": "PDF caricato",
     "poweredBy": "Alimentato da SimplePDF"
   },
+  "createExamples": {
+    "hint": "Descrivi cosa ti serve o prova un esempio.",
+    "more": "Altri esempi",
+    "less": "Meno esempi",
+    "intake": {
+      "label": "Scheda paziente",
+      "prompt": "Crea una scheda paziente vuota e compilabile di una pagina per uno studio dentistico. Usa dettagli verde petrolio e onde delicate. Includi recapiti, contatto di emergenza, caselle per l’anamnesi e righe separate per allergie e farmaci."
+    },
+    "rental": {
+      "label": "Domanda di affitto",
+      "prompt": "Crea una domanda di affitto compilabile di una pagina con un semplice profilo urbano. Inserisci campi distinti per recapiti, data di ingresso, lavoro, affitti precedenti e due referenze."
+    },
+    "expense": {
+      "label": "Approvazione spese",
+      "prompt": "Crea un modulo vuoto di una pagina per approvare le spese con titoli blu scuro. Includi righe modificabili per data, descrizione e importo, un totale, la scelta tra approvazione e rifiuto e spazio per commenti e firma del responsabile."
+    },
+    "calendar": {
+      "label": "Calendario illustrato",
+      "prompt": "Crea un calendario compilabile per il {{year}}, un mese per pagina. Usa uno shader per illustrare un lago di montagna con colori stagionali. Inizia di lunedì, verifica le date e inserisci quattro righe compilabili separate in ogni giorno."
+    }
+  },
   "mobile": {
-    "example": "Crea un foglio di iscrizione per i volontari che puliranno la spiaggia.",
     "viewPdf": "Visualizza PDF"
   },
   "infoModal": {
@@ -200,6 +220,18 @@
     "fallbackName": "Chiamata a {{tool}}",
     "groupSummary_one": "{{count}} azione",
     "groupSummary_other": "{{count}} azioni",
+    "build": {
+      "succeeded": "PDF creato.",
+      "stopped": "Creazione del PDF interrotta.",
+      "limit": "Il modello ha raggiunto il limite di risposta. Chiedi meno pagine o un design più semplice.",
+      "layout": "Impaginazione non riuscita. Prova un layout più semplice.",
+      "replyTimeout": "Copilot non ha risposto in tempo. Riprova.",
+      "timeout": "Tempo scaduto. Prova con meno pagine.",
+      "load": "Impossibile aprire il PDF. Riprova.",
+      "conflict": "Impossibile sostituire il PDF aperto.",
+      "failed": "Impossibile creare il PDF. Riprova.",
+      "unknown": "Stato del PDF sconosciuto. Chiedi a Copilot di verificare."
+    },
     "names": {
       "getFields": "Recupero dei campi",
       "getDocumentContent": "Lettura del documento",

@@ -6,8 +6,28 @@
     "useCase": "已加载的 PDF",
     "poweredBy": "由 SimplePDF 提供支持"
   },
+  "createExamples": {
+    "hint": "描述你的需求，或试试下面的示例。",
+    "more": "更多示例",
+    "less": "收起示例",
+    "intake": {
+      "label": "患者登记表",
+      "prompt": "为牙科诊所制作一页可填写的空白患者登记表。用蓝绿色点缀和淡淡的波浪纹。添加联系方式、紧急联系人、病史复选框，并为过敏史和用药情况分别留出可填写的行。"
+    },
+    "rental": {
+      "label": "租房申请表",
+      "prompt": "制作一页可填写的租房申请表，配上简洁的城市天际线插画。为联系方式、入住日期、工作情况、租房记录和两位推荐人分别设置独立的字段。"
+    },
+    "expense": {
+      "label": "费用审批表",
+      "prompt": "制作一页空白费用审批表，标题用深蓝色。添加可编辑的日期、用途和金额栏，另设合计、批准或拒绝选项，并为主管意见和签名预留空间。"
+    },
+    "calendar": {
+      "label": "插画日历",
+      "prompt": "制作一份可填写的 {{year}} 年日历，每月一页。使用着色器绘制随四季变色的高山湖泊。每周从周一开始，核对日期，并在每天的格子里放置四行可独立编辑的输入框。"
+    }
+  },
   "mobile": {
-    "example": "创建一份海滩清洁活动志愿者报名表。",
     "viewPdf": "查看 PDF"
   },
   "infoModal": {
@@ -198,6 +218,18 @@
     "fallbackName": "调用 {{tool}}",
     "groupSummary_one": "{{count}} 项操作",
     "groupSummary_other": "{{count}} 项操作",
+    "build": {
+      "succeeded": "PDF 已创建。",
+      "stopped": "已停止生成 PDF。",
+      "limit": "模型已达到回复长度上限。请减少页数或简化设计。",
+      "layout": "无法完成排版。请尝试更简单的设计。",
+      "replyTimeout": "Copilot 回复超时。请重试。",
+      "timeout": "生成超时。请减少页数。",
+      "load": "无法打开 PDF。请重试。",
+      "conflict": "无法替换已打开的 PDF。",
+      "failed": "无法创建 PDF。请重试。",
+      "unknown": "PDF 状态未知。请让 Copilot 检查。"
+    },
     "names": {
       "getFields": "正在获取字段",
       "getDocumentContent": "正在读取文档",

@@ -5,7 +5,7 @@ import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { getRouteApi } from '@tanstack/react-router'
 import type { UIMessage } from 'ai'
-import { ArrowRight, ArrowUp, FilePlus2, FileText, Mic, X } from 'lucide-react'
+import { ArrowRight, ArrowUp, FileText, Mic, X } from 'lucide-react'
 import {
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
@@ -93,7 +93,7 @@ import { useAudioRecorder } from './hooks/use_audio_recorder'
 import { type FieldAddedEvent, useDetectUserAddedField } from './hooks/use_detect_user_added_field'
 import { useVoiceInputSupport } from './hooks/use_voice_input_support'
 import { ModelPickerModal } from './model_picker_modal'
-import { SuggestedPrompts } from './suggested_prompts'
+import { CreateExamples, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
 import { TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
 import { VoiceInputBar } from './voice_input_bar'
@@ -917,8 +917,16 @@ export const ChatPane = ({
         await report({ kind: 'error', errorText: `Unknown tool: ${toolName}` })
         return
       }
-      const startedAt = performance.now()
       const callInput = toToolInput(input)
+      // The editor needs animation frames to publish a new PDF. A hidden tab
+      // can miss its 10-second deadline. Let the model and status polls run.
+      if (toolName === BUILD_PDF_TOOL_NAME && callInput.action === 'build' && document.hidden) {
+        await new Promise<void>((resolve) => {
+          document.addEventListener('visibilitychange', () => resolve(), { once: true })
+        })
+        if (!isStillLive()) return
+      }
+      const startedAt = performance.now()
       monitoring.info('chat.tool_call', { tool_name: toolName, input: callInput })
       const result = await (async (): Promise<BridgeResult<unknown>> => {
         try {
@@ -943,12 +951,8 @@ export const ChatPane = ({
         input: callInput,
         error: result.error,
       })
-      // Bridge-level failures (iframe returned success: false, or we hit a
-      // timeout / bridge-disposed / bad_input) surface as real tool errors,
-      // not as a success envelope carrying an error payload. This lights
-      // up the red state on the tool-invocation card and lets the LLM's
-      // tool-error recovery rules fire instead of it treating the failure
-      // as a normal data response.
+      // Report bridge failures as tool errors so the model can recover
+      // and the chat can show the appropriate failure notice.
       await report({ kind: 'error', errorText: toToolErrorText(result.error) })
     }).catch((toolExecutionError: unknown) => {
       monitoring.error('chat.queued_tool_execution_failed', {
@@ -1116,7 +1120,11 @@ export const ChatPane = ({
     }
     return t('chat.subtitleWaiting')
   }, [hasActiveModel, requiresUserUpload, t])
-  const inputPlaceholder = canSend ? t('chat.inputPlaceholderReady') : chatStatusMessage
+  const inputPlaceholder = canSend
+    ? t('chat.inputPlaceholderReady')
+    : isBusy && modeBehaviour.startsWithoutDocument
+      ? t('chat.thinking')
+      : chatStatusMessage
   // The composer only behaves as a text target when the textarea is mounted
   // (idle, not recording) and actually editable. Gates both the text cursor
   // and the click-to-focus redirect so neither signals "type here" while the
@@ -1287,23 +1295,7 @@ export const ChatPane = ({
                   {modeBehaviour.formFillingAids ? (
                     <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />
                   ) : (
-                    <div className="m-auto flex max-w-sm flex-col items-center gap-3 p-5 text-center lg:hidden">
-                      <FilePlus2
-                        className="size-16 rounded-2xl bg-sky-50 p-3 text-sky-600"
-                        aria-hidden="true"
-                      />
-                      <h2 className="text-xl font-semibold text-slate-900">{t('forms.labels.create')}</h2>
-                      <p className="text-sm text-slate-600">{t('forms.useCases.create')}</p>
-                      <button
-                        type="button"
-                        onClick={() => handleSend(t('mobile.example'))}
-                        disabled={!canSend}
-                        className="mt-4 flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 text-left text-sm font-medium text-sky-700 disabled:opacity-50"
-                      >
-                        {t('mobile.example')}
-                        <ArrowRight className="shrink-0" size={18} aria-hidden="true" />
-                      </button>
-                    </div>
+                    <CreateExamples onSelect={handleSend} disabled={!canSend} />
                   )}
                   {voiceRateLimitPanel}
                 </>
@@ -1320,7 +1312,13 @@ export const ChatPane = ({
                     case 'user':
                       return <ChatUserMessage key={message.id} message={message} />
                     case 'assistant':
-                      return <ChatLLMMessage key={message.id} message={message} />
+                      return (
+                        <ChatLLMMessage
+                          key={message.id}
+                          message={message}
+                          active={isBusy && message === messages.at(-1)}
+                        />
+                      )
                     case 'system':
                       // System messages aren't rendered in the chat surface;
                       // they're applied by the SDK at request time.

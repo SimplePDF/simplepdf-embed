@@ -6,8 +6,28 @@
     "useCase": "PDF încărcat",
     "poweredBy": "Susținut de SimplePDF"
   },
+  "createExamples": {
+    "hint": "Descrie ce ai nevoie sau încearcă un exemplu.",
+    "more": "Mai multe exemple",
+    "less": "Mai puține exemple",
+    "intake": {
+      "label": "Fișa pacientului",
+      "prompt": "Creează o fișă de pacient necompletată, editabilă, de o pagină pentru un cabinet stomatologic, cu accente turcoaz și valuri discrete. Include date de contact, contact de urgență, casete pentru istoricul medical și rânduri separate pentru alergii și medicamente."
+    },
+    "rental": {
+      "label": "Cerere de închiriere",
+      "prompt": "Creează o cerere de închiriere editabilă de o pagină, cu o siluetă urbană simplă. Adaugă câmpuri separate pentru date de contact, data mutării, locul de muncă, istoricul chiriilor și două referințe."
+    },
+    "expense": {
+      "label": "Aprobarea cheltuielilor",
+      "prompt": "Creează un formular necompletat de o pagină pentru aprobarea cheltuielilor, cu titluri bleumarin. Include rânduri editabile pentru dată, descriere și sumă, totalul, opțiuni de aprobare sau respingere și spațiu pentru comentariile și semnătura managerului."
+    },
+    "calendar": {
+      "label": "Calendar ilustrat",
+      "prompt": "Creează un calendar editabil pentru {{year}}, cu o lună pe pagină. Folosește un shader pentru a ilustra un lac de munte în culori de sezon. Începe săptămânile lunea, verifică datele și pune patru rânduri editabile separate în fiecare zi."
+    }
+  },
   "mobile": {
-    "example": "Creează o fișă de înscriere pentru voluntarii care vor curăța plaja.",
     "viewPdf": "Vezi PDF-ul"
   },
   "infoModal": {
@@ -203,6 +223,18 @@
     "groupSummary_one": "{{count}} acțiune",
     "groupSummary_few": "{{count}} acțiuni",
     "groupSummary_other": "{{count}} de acțiuni",
+    "build": {
+      "succeeded": "PDF creat.",
+      "stopped": "Crearea PDF-ului a fost oprită.",
+      "limit": "Modelul a atins limita de răspuns. Cere mai puține pagini sau un design mai simplu.",
+      "layout": "Aranjarea în pagină a eșuat. Încearcă un design mai simplu.",
+      "replyTimeout": "Copilot nu a răspuns la timp. Încearcă din nou.",
+      "timeout": "Timpul a expirat. Încearcă mai puține pagini.",
+      "load": "PDF-ul nu a putut fi deschis. Încearcă din nou.",
+      "conflict": "PDF-ul deschis nu poate fi înlocuit.",
+      "failed": "PDF-ul nu a putut fi creat. Încearcă din nou.",
+      "unknown": "Starea PDF-ului este necunoscută. Cere-i lui Copilot să verifice."
+    },
     "names": {
       "getFields": "Se obțin câmpurile",
       "getDocumentContent": "Se citește documentul",

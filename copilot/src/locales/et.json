@@ -6,8 +6,28 @@
     "useCase": "Laetud PDF",
     "poweredBy": "Jooksutab SimplePDF"
   },
+  "createExamples": {
+    "hint": "Kirjelda oma soovi või proovi näidet.",
+    "more": "Rohkem näiteid",
+    "less": "Vähem näiteid",
+    "intake": {
+      "label": "Patsiendi ankeet",
+      "prompt": "Loo hambakliinikule tühi üheleheküljeline täidetav patsiendiankeet türkiissiniste detailide ja õrna lainemustriga. Lisa kontaktandmed, hädaabikontakt, märkeruudud haigusloo jaoks ning eraldi read allergiatele ja ravimitele."
+    },
+    "rental": {
+      "label": "Üüritaotlus",
+      "prompt": "Loo üheleheküljeline täidetav üüritaotlus lihtsa linnasiluetiga. Lisa eraldi väljad kontaktandmete, sissekolimise kuupäeva, töökoha, varasemate üüripindade ja kahe soovitaja jaoks."
+    },
+    "expense": {
+      "label": "Kulude kinnitamine",
+      "prompt": "Loo tühi üheleheküljeline kulude kinnitamise vorm tumesiniste pealkirjadega. Lisa täidetavad read kuupäeva, kirjelduse ja summa jaoks, kogusumma, kinnitamise või tagasilükkamise valik ning ruum juhi märkuste ja allkirja jaoks."
+    },
+    "calendar": {
+      "label": "Illustreeritud kalender",
+      "prompt": "Loo täidetav kalender aastaks {{year}}, üks kuu leheküljel. Joonista varjutaja abil mägijärv aastaaegade värvides. Alusta nädalaid esmaspäevast, kontrolli kuupäevi ja lisa igasse päeva neli eraldi täidetavat rida."
+    }
+  },
   "mobile": {
-    "example": "Koosta vabatahtlike registreerimisleht rannakoristuseks.",
     "viewPdf": "Vaata PDF-i"
   },
   "infoModal": {
@@ -200,6 +220,18 @@
     "fallbackName": "{{tool}} väljakutsumine",
     "groupSummary_one": "{{count}} toiming",
     "groupSummary_other": "{{count}} toimingut",
+    "build": {
+      "succeeded": "PDF on loodud.",
+      "stopped": "PDF-i loomine peatati.",
+      "limit": "Vastuse pikkuse piir sai täis. Küsi vähem lehti või lihtsamat kujundust.",
+      "layout": "Paigutus ei õnnestunud. Proovi lihtsamat kujundust.",
+      "replyTimeout": "Copilot ei vastanud õigel ajal. Proovi uuesti.",
+      "timeout": "Aeg sai otsa. Proovi vähemate lehtedega.",
+      "load": "PDF-i ei saanud avada. Proovi uuesti.",
+      "conflict": "Avatud PDF-i ei saa asendada.",
+      "failed": "PDF-i ei saanud luua. Proovi uuesti.",
+      "unknown": "PDF-i olek on teadmata. Palu Copilotil kontrollida."
+    },
     "names": {
       "getFields": "Väljade toomine",
       "getDocumentContent": "Dokumendi lugemine",

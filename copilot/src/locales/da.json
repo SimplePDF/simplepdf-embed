@@ -6,8 +6,28 @@
     "useCase": "Indlæst PDF",
     "poweredBy": "Drevet af SimplePDF"
   },
+  "createExamples": {
+    "hint": "Beskriv dit behov, eller prøv et eksempel.",
+    "more": "Flere eksempler",
+    "less": "Færre eksempler",
+    "intake": {
+      "label": "Patientskema",
+      "prompt": "Lav et tomt patientskema på én side til en tandklinik med turkise detaljer og diskrete bølger. Tilføj felter til kontaktoplysninger, nødkontakt, afkrydsningsfelter til sygehistorik og separate linjer til allergier og medicin."
+    },
+    "rental": {
+      "label": "Lejeansøgning",
+      "prompt": "Lav en udfyldelig lejeansøgning på én side med en enkel bysilhuet. Brug separate felter til kontaktoplysninger, indflytningsdato, arbejde, tidligere lejemål og to referencer."
+    },
+    "expense": {
+      "label": "Udgiftsgodkendelse",
+      "prompt": "Lav en tom formular på én side til godkendelse af udgifter med mørkeblå overskrifter. Tilføj redigerbare rækker til dato, beskrivelse og beløb, en total, valg mellem godkendelse og afvisning samt plads til lederens kommentarer og underskrift."
+    },
+    "calendar": {
+      "label": "Illustreret kalender",
+      "prompt": "Lav en udfyldelig kalender for {{year}} med én måned pr. side. Brug en shader til at vise en bjergsø i årstidernes farver. Start ugen mandag, kontrollér datoerne, og giv hver dag fire separate linjer, der kan udfyldes."
+    }
+  },
   "mobile": {
-    "example": "Lav en tilmeldingsliste til frivillige til en strandrensning.",
     "viewPdf": "Vis PDF"
   },
   "infoModal": {
@@ -200,6 +220,18 @@
     "fallbackName": "Kalder {{tool}}",
     "groupSummary_one": "{{count}} handling",
     "groupSummary_other": "{{count}} handlinger",
+    "build": {
+      "succeeded": "PDF oprettet.",
+      "stopped": "Oprettelsen af PDF’en er stoppet.",
+      "limit": "Svaret blev for langt. Bed om færre sider eller et enklere design.",
+      "layout": "Layoutet virkede ikke. Prøv et enklere design.",
+      "replyTimeout": "Copilot svarede ikke i tide. Prøv igen.",
+      "timeout": "Tiden er gået. Prøv med færre sider.",
+      "load": "PDF’en kunne ikke åbnes. Prøv igen.",
+      "conflict": "Den åbne PDF kan ikke erstattes.",
+      "failed": "PDF’en kunne ikke oprettes. Prøv igen.",
+      "unknown": "Ukendt PDF-status. Bed Copilot om at tjekke."
+    },
     "names": {
       "getFields": "Henter felter",
       "getDocumentContent": "Læser dokumentet",

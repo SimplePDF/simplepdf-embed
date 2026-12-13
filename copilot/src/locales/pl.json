@@ -6,8 +6,28 @@
     "useCase": "Załadowany PDF",
     "poweredBy": "Napędzane przez SimplePDF"
   },
+  "createExamples": {
+    "hint": "Opisz, czego potrzebujesz, lub wypróbuj przykład.",
+    "more": "Więcej przykładów",
+    "less": "Mniej przykładów",
+    "intake": {
+      "label": "Formularz pacjenta",
+      "prompt": "Utwórz pusty, jednostronicowy formularz do wypełnienia dla pacjenta gabinetu dentystycznego. Użyj turkusowych akcentów i delikatnych fal. Dodaj dane kontaktowe, kontakt alarmowy, pola wyboru dotyczące historii chorób i osobne wiersze na alergie i leki."
+    },
+    "rental": {
+      "label": "Wniosek o najem",
+      "prompt": "Utwórz jednostronicowy wniosek o najem do wypełnienia z prostą panoramą miasta. Dodaj osobne pola na dane kontaktowe, datę wprowadzenia, zatrudnienie, historię najmu i dwie referencje."
+    },
+    "expense": {
+      "label": "Akceptacja wydatków",
+      "prompt": "Utwórz pusty, jednostronicowy formularz akceptacji wydatków z granatowymi nagłówkami. Dodaj edytowalne wiersze na datę, opis i kwotę, sumę, wybór między akceptacją i odrzuceniem oraz miejsce na uwagi i podpis kierownika."
+    },
+    "calendar": {
+      "label": "Ilustrowany kalendarz",
+      "prompt": "Utwórz kalendarz do wypełnienia na rok {{year}}, po jednym miesiącu na stronie. Użyj shadera do zilustrowania górskiego jeziora w kolorach pór roku. Zacznij tygodnie od poniedziałku, sprawdź daty i dodaj cztery niezależne edytowalne wiersze na każdy dzień."
+    }
+  },
   "mobile": {
-    "example": "Utwórz listę zapisów dla wolontariuszy do sprzątania plaży.",
     "viewPdf": "Pokaż PDF"
   },
   "infoModal": {
@@ -206,6 +226,18 @@
     "groupSummary_few": "{{count}} akcje",
     "groupSummary_many": "{{count}} akcji",
     "groupSummary_other": "{{count}} akcji",
+    "build": {
+      "succeeded": "Utworzono PDF.",
+      "stopped": "Tworzenie PDF zatrzymane.",
+      "limit": "Model osiągnął limit długości odpowiedzi. Poproś o mniej stron lub prostszy projekt.",
+      "layout": "Nie udało się utworzyć układu. Wypróbuj prostszy projekt.",
+      "replyTimeout": "Copilot nie odpowiedział na czas. Spróbuj ponownie.",
+      "timeout": "Minął limit czasu. Spróbuj z mniejszą liczbą stron.",
+      "load": "Nie udało się otworzyć PDF. Spróbuj ponownie.",
+      "conflict": "Nie można zastąpić otwartego PDF.",
+      "failed": "Nie udało się utworzyć PDF. Spróbuj ponownie.",
+      "unknown": "Stan PDF jest nieznany. Poproś Copilot o sprawdzenie."
+    },
     "names": {
       "getFields": "Pobieranie pól",
       "getDocumentContent": "Odczytywanie dokumentu",

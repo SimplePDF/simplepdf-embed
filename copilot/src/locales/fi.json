@@ -6,8 +6,28 @@
     "useCase": "Ladattu PDF",
     "poweredBy": "Toteuttaja: SimplePDF"
   },
+  "createExamples": {
+    "hint": "Kuvaile tarpeesi tai kokeile esimerkkiä.",
+    "more": "Lisää esimerkkejä",
+    "less": "Vähemmän esimerkkejä",
+    "intake": {
+      "label": "Potilaan esitietolomake",
+      "prompt": "Luo hammasklinikalle tyhjä, täytettävä yksisivuinen esitietolomake. Käytä turkooseja yksityiskohtia ja hillittyä aaltokuviota. Lisää yhteystiedot, hätäyhteyshenkilö, valintaruudut sairaushistorialle ja erilliset rivit allergioille ja lääkkeille."
+    },
+    "rental": {
+      "label": "Vuokrahakemus",
+      "prompt": "Luo yksisivuinen täytettävä vuokrahakemus, jossa on pelkistetty kaupunkisiluetti. Lisää erilliset kentät yhteystiedoille, muuttopäivälle, työlle, aiemmille vuokra-asunnoille ja kahdelle suosittelijalle."
+    },
+    "expense": {
+      "label": "Kulujen hyväksyntä",
+      "prompt": "Luo tyhjä yksisivuinen kulujen hyväksymislomake tummansinisin otsikoin. Lisää täytettävät rivit päivämäärälle, kuvaukselle ja summalle, yhteissumma, hyväksyntä tai hylkäys sekä tilaa esihenkilön kommenteille ja allekirjoitukselle."
+    },
+    "calendar": {
+      "label": "Kuvitettu kalenteri",
+      "prompt": "Luo täytettävä kalenteri vuodelle {{year}}, yksi kuukausi sivulla. Kuvita vuoristojärvi vuodenaikojen väreillä varjostinohjelman avulla. Aloita viikot maanantaista, tarkista päivämäärät ja lisää jokaiselle päivälle neljä erillistä täytettävää riviä."
+    }
+  },
   "mobile": {
-    "example": "Luo ilmoittautumislomake rannan siivoustalkoisiin.",
     "viewPdf": "Näytä PDF"
   },
   "infoModal": {
@@ -200,6 +220,18 @@
     "fallbackName": "Kutsutaan {{tool}}",
     "groupSummary_one": "{{count}} toiminto",
     "groupSummary_other": "{{count}} toimintoa",
+    "build": {
+      "succeeded": "PDF luotu.",
+      "stopped": "PDF:n luonti keskeytetty.",
+      "limit": "Vastauksen pituusraja tuli vastaan. Pyydä vähemmän sivuja tai yksinkertaisempaa ulkoasua.",
+      "layout": "Asettelu epäonnistui. Kokeile yksinkertaisempaa ulkoasua.",
+      "replyTimeout": "Copilot ei vastannut ajoissa. Yritä uudelleen.",
+      "timeout": "Aika loppui. Kokeile pienempää sivumäärää.",
+      "load": "PDF:n avaaminen epäonnistui. Yritä uudelleen.",
+      "conflict": "Avointa PDF:ää ei voi korvata.",
+      "failed": "PDF:n luonti epäonnistui. Yritä uudelleen.",
+      "unknown": "PDF:n tila ei ole tiedossa. Pyydä Copilotia tarkistamaan se."
+    },
     "names": {
       "getFields": "Haetaan kenttiä",
       "getDocumentContent": "Luetaan asiakirjaa",

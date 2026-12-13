@@ -176,7 +176,8 @@ const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => 
   }
 }
 
-const TRUNCATED_CALL_REASON =
+export const REPLY_TIMEOUT = 'Not run: the reply timed out before the call was complete.'
+export const REPLY_CUT_OFF =
   'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
 
 export const createSessionChat = ({
@@ -202,22 +203,47 @@ export const createSessionChat = ({
     onError,
     // Runs before the SDK decides whether to continue: a reply the output limit
     // cut off ends the turn unless the editor still runs a complete call of it.
-    onFinish: ({ messages: finishedMessages, isAbort, finishReason }) => {
+    onFinish: ({ message, messages: finishedMessages, isAbort, isError, finishReason }) => {
       if (isAbort) {
         return
       }
-      const settled = settleTruncatedToolCalls(finishedMessages, { reason: TRUNCATED_CALL_REASON })
-      const wasCutOff = reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
+      const turn = turns.current()
+      // The hosted SDK stream ends with an abort chunk on timeout. The browser
+      // reports a clean end without a finish reason, distinct from a local Stop.
+      const timedOut =
+        !isError &&
+        finishReason === undefined &&
+        turn?.destination.kind === 'hosted' &&
+        getChatMode(turn.form) === 'create'
+      const settled = settleTruncatedToolCalls(finishedMessages, {
+        reason: isError
+          ? 'Not run: the stream failed before the call was complete.'
+          : timedOut
+            ? REPLY_TIMEOUT
+            : REPLY_CUT_OFF,
+      })
+      const wasCutOff = timedOut || reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
       if (!wasCutOff) {
         return
       }
       monitoring.warn('chat.reply_cut_off', { tool_names: settled.truncatedToolNames })
+      if (turn?.chatKey === chatKey && !hasOutstandingToolCalls(settled.messages)) {
+        turns.end()
+        // A thinking model can exhaust its entire reply on reasoning, with
+        // no tool error or visible text. Keep this out of the model's text.
+        const last = settled.messages.at(-1)
+        if (!isError && getChatMode(turn.form) === 'create') {
+          // The SDK omits empty replies from history but still supplies the response here.
+          const metadata = timedOut ? REPLY_TIMEOUT : REPLY_CUT_OFF
+          chat.messages =
+            last?.role === 'assistant'
+              ? [...settled.messages.slice(0, -1), { ...last, metadata }]
+              : [...settled.messages, { ...message, metadata }]
+          return
+        }
+      }
       if (settled.messages !== finishedMessages) {
         chat.messages = settled.messages
-      }
-      const isThisChatsTurn = turns.current()?.chatKey === chatKey
-      if (isThisChatsTurn && !hasOutstandingToolCalls(settled.messages)) {
-        turns.end()
       }
     },
     onToolCall: ({ toolCall }) => {
