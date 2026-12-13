@@ -167,12 +167,22 @@ export type BuildPdfOutput = {
                 y: number;
                 width: number;
                 height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
             };
             second: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
             };
         } | {
             page: number;
@@ -185,6 +195,11 @@ export type BuildPdfOutput = {
                 y: number;
                 width: number;
                 height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
             };
         } | {
             page: number;
@@ -197,6 +212,11 @@ export type BuildPdfOutput = {
                 y: number;
                 width: number;
                 height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
             };
         } | {
             page: number;
@@ -219,12 +239,22 @@ export type BuildPdfOutput = {
                 y: number;
                 width: number;
                 height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
             };
             second: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
             };
         } | {
             page: number;
@@ -237,6 +267,11 @@ export type BuildPdfOutput = {
                 y: number;
                 width: number;
                 height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
             };
         } | {
             page: number;
@@ -249,6 +284,11 @@ export type BuildPdfOutput = {
                 y: number;
                 width: number;
                 height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
             };
         } | {
             page: number;
@@ -262,6 +302,17 @@ export type BuildPdfOutput = {
             rule: "widget_overlap" | "text_overlap" | "text_field_overlap" | "text_clipped" | "field_misalignment" | "uneven_spacing" | "field_too_small" | "low_contrast" | "orphan_heading" | "page_overflow" | "blank_page";
             reason: "work_limit" | "unsupported_layout";
             pages: number[];
+            example?: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
         }>;
     } | {
         coverage: "unavailable";

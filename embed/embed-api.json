@@ -286,7 +286,11 @@
                                 },
                                 "rule": {
                                   "type": "string",
-                                  "enum": ["widget_overlap", "text_overlap", "text_field_overlap"]
+                                  "enum": [
+                                    "widget_overlap",
+                                    "text_overlap",
+                                    "text_field_overlap"
+                                  ]
                                 },
                                 "severity": {
                                   "type": "string",
@@ -306,6 +310,26 @@
                                     },
                                     "height": {
                                       "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   },
                                   "required": ["x", "y", "width", "height"],
@@ -325,13 +349,40 @@
                                     },
                                     "height": {
                                       "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   },
                                   "required": ["x", "y", "width", "height"],
                                   "additionalProperties": false
                                 }
                               },
-                              "required": ["page", "hint", "rule", "severity", "first", "second"],
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "first",
+                                "second"
+                              ],
                               "additionalProperties": false
                             },
                             {
@@ -368,13 +419,39 @@
                                     },
                                     "height": {
                                       "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   },
                                   "required": ["x", "y", "width", "height"],
                                   "additionalProperties": false
                                 }
                               },
-                              "required": ["page", "hint", "rule", "severity", "first"],
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "first"
+                              ],
                               "additionalProperties": false
                             },
                             {
@@ -418,13 +495,39 @@
                                     },
                                     "height": {
                                       "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   },
                                   "required": ["x", "y", "width", "height"],
                                   "additionalProperties": false
                                 }
                               },
-                              "required": ["page", "hint", "rule", "severity", "first"],
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "first"
+                              ],
                               "additionalProperties": false
                             },
                             {
@@ -486,7 +589,11 @@
                                 },
                                 "rule": {
                                   "type": "string",
-                                  "enum": ["widget_overlap", "text_overlap", "text_field_overlap"]
+                                  "enum": [
+                                    "widget_overlap",
+                                    "text_overlap",
+                                    "text_field_overlap"
+                                  ]
                                 },
                                 "severity": {
                                   "type": "string",
@@ -506,6 +613,26 @@
                                     },
                                     "height": {
                                       "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   },
                                   "required": ["x", "y", "width", "height"],
@@ -525,13 +652,40 @@
                                     },
                                     "height": {
                                       "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   },
                                   "required": ["x", "y", "width", "height"],
                                   "additionalProperties": false
                                 }
                               },
-                              "required": ["page", "hint", "rule", "severity", "first", "second"],
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "first",
+                                "second"
+                              ],
                               "additionalProperties": false
                             },
                             {
@@ -568,13 +722,39 @@
                                     },
                                     "height": {
                                       "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   },
                                   "required": ["x", "y", "width", "height"],
                                   "additionalProperties": false
                                 }
                               },
-                              "required": ["page", "hint", "rule", "severity", "first"],
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "first"
+                              ],
                               "additionalProperties": false
                             },
                             {
@@ -618,13 +798,39 @@
                                     },
                                     "height": {
                                       "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   },
                                   "required": ["x", "y", "width", "height"],
                                   "additionalProperties": false
                                 }
                               },
-                              "required": ["page", "hint", "rule", "severity", "first"],
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "first"
+                              ],
                               "additionalProperties": false
                             },
                             {
@@ -695,6 +901,41 @@
                               "items": {
                                 "type": "integer"
                               }
+                            },
+                            "example": {
+                              "type": "object",
+                              "properties": {
+                                "x": {
+                                  "type": "number"
+                                },
+                                "y": {
+                                  "type": "number"
+                                },
+                                "width": {
+                                  "type": "number"
+                                },
+                                "height": {
+                                  "type": "number"
+                                },
+                                "source": {
+                                  "type": "object",
+                                  "properties": {
+                                    "line": {
+                                      "type": "integer"
+                                    },
+                                    "column": {
+                                      "type": "integer"
+                                    },
+                                    "instance": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": ["line", "column", "instance"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": ["x", "y", "width", "height"],
+                              "additionalProperties": false
                             }
                           },
                           "required": ["rule", "reason", "pages"],
@@ -767,7 +1008,13 @@
                             "description": "Always empty for an automatic preview."
                           }
                         },
-                        "required": ["page", "image_data_url", "image_width", "image_height", "badges"]
+                        "required": [
+                          "page",
+                          "image_data_url",
+                          "image_width",
+                          "image_height",
+                          "badges"
+                        ]
                       }
                     },
                     "required": ["success", "data"],
@@ -856,7 +1103,13 @@
                 ]
               }
             },
-            "required": ["job_id", "status", "page_count", "warnings", "preview"],
+            "required": [
+              "job_id",
+              "status",
+              "page_count",
+              "warnings",
+              "preview"
+            ],
             "additionalProperties": false
           },
           {
@@ -1566,7 +1819,10 @@
         },
         "required": ["detected_count"]
       },
-      "error_codes": ["forbidden:editing_not_allowed", "bad_request:no_document_loaded"],
+      "error_codes": [
+        "forbidden:editing_not_allowed",
+        "bad_request:no_document_loaded"
+      ],
       "tool": {
         "name": "simplepdf_embed_detect_fields",
         "description": "Automatically detect fillable fields in the loaded document and add them as editable fields. Returns the number of fields detected.",
@@ -1640,7 +1896,11 @@
         },
         "required": ["hint"]
       },
-      "error_codes": ["bad_request:invalid_value", "bad_request:no_document_loaded", "bad_request:field_not_found"],
+      "error_codes": [
+        "bad_request:invalid_value",
+        "bad_request:no_document_loaded",
+        "bad_request:field_not_found"
+      ],
       "tool": {
         "name": "simplepdf_embed_focus_field",
         "description": "Scroll an existing field into view and focus it, addressed by its id from the field list. Returns a hint describing the user action expected next.",
@@ -1700,9 +1960,19 @@
             "description": "Badge number (as drawn on the render) to field_id, for every field on the page."
           }
         },
-        "required": ["page", "image_data_url", "image_width", "image_height", "badges"]
+        "required": [
+          "page",
+          "image_data_url",
+          "image_width",
+          "image_height",
+          "badges"
+        ]
       },
-      "error_codes": ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:page_out_of_range"],
+      "error_codes": [
+        "bad_request:no_document_loaded",
+        "bad_request:invalid_page",
+        "bad_request:page_out_of_range"
+      ],
       "tool": {
         "name": "simplepdf_embed_get_annotated_page",
         "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
@@ -1760,7 +2030,10 @@
         },
         "required": ["name", "pages"]
       },
-      "error_codes": ["bad_request:invalid_value", "bad_request:no_document_loaded"],
+      "error_codes": [
+        "bad_request:invalid_value",
+        "bad_request:no_document_loaded"
+      ],
       "tool": {
         "name": "simplepdf_embed_get_document_content",
         "description": "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.",
@@ -1811,7 +2084,15 @@
                 },
                 "type": {
                   "type": "string",
-                  "enum": ["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT", "DROPDOWN", "RADIO"]
+                  "enum": [
+                    "TEXT",
+                    "SIGNATURE",
+                    "PICTURE",
+                    "CHECKBOX",
+                    "COMB_TEXT",
+                    "DROPDOWN",
+                    "RADIO"
+                  ]
                 },
                 "page": {
                   "type": "integer",
@@ -1843,7 +2124,14 @@
                   "description": "Valid values for this field (a DROPDOWN/RADIO's choices), or null. When set, a value set on or created for the field must be one of these."
                 }
               },
-              "required": ["field_id", "name", "type", "page", "value", "options"]
+              "required": [
+                "field_id",
+                "name",
+                "type",
+                "page",
+                "value",
+                "options"
+              ]
             }
           }
         },
@@ -1880,7 +2168,11 @@
       "output_schema": {
         "type": "null"
       },
-      "error_codes": ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:page_out_of_range"],
+      "error_codes": [
+        "bad_request:no_document_loaded",
+        "bad_request:invalid_page",
+        "bad_request:page_out_of_range"
+      ],
       "tool": {
         "name": "simplepdf_embed_go_to",
         "description": "Scroll the editor to a page. Returns no data.",
@@ -1924,7 +2216,11 @@
       "output_schema": {
         "type": "null"
       },
-      "error_codes": ["bad_request:failed_to_load_document", "bad_request:invalid_value", "bad_request:invalid_page"],
+      "error_codes": [
+        "bad_request:failed_to_load_document",
+        "bad_request:invalid_value",
+        "bad_request:invalid_page"
+      ],
       "tool": {
         "name": "simplepdf_embed_load_document",
         "description": "Replace the document in the editor with one supplied as a base64 data URL or an http(s) URL the editor fetches. Destructive: the current document and every edit in it are discarded. Replies once the document and its fields are ready, so the next operation can act on it, and DOCUMENT_LOADED follows the reply; the URL already open is left as is and answers once it settles; a document that cannot be loaded or prepared answers bad_request:failed_to_load_document. Returns no data.",
@@ -2054,7 +2350,13 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT"]
+                "enum": [
+                  "TEXT",
+                  "SIGNATURE",
+                  "PICTURE",
+                  "CHECKBOX",
+                  "COMB_TEXT"
+                ]
               },
               {
                 "type": "null"
@@ -2069,7 +2371,10 @@
       "output_schema": {
         "type": "null"
       },
-      "error_codes": ["bad_request:no_document_loaded", "bad_request:invalid_tool"],
+      "error_codes": [
+        "bad_request:no_document_loaded",
+        "bad_request:invalid_tool"
+      ],
       "tool": {
         "name": "simplepdf_embed_select_tool",
         "description": "Activate a field-placement tool in the editor toolbar so the user can draw that field type, or pass null to clear the active tool. Returns no data.",
@@ -2081,7 +2386,13 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "enum": ["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT"]
+                  "enum": [
+                    "TEXT",
+                    "SIGNATURE",
+                    "PICTURE",
+                    "CHECKBOX",
+                    "COMB_TEXT"
+                  ]
                 },
                 {
                   "type": "null"

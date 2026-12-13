@@ -106,13 +106,21 @@ describe(pinCopilotFlags.name, () => {
 // reveals what the provider receives, so the converted tool result is the observable.
 describe('build preview in the model view', () => {
   const lint = {
-    coverage: 'complete',
+    coverage: 'partial',
+    skipped: [
+      {
+        rule: 'low_contrast',
+        reason: 'unsupported_layout',
+        pages: [1],
+        example: { x: 48, y: 100, width: 50, height: 12 },
+      },
+    ],
     findings: [
       {
         rule: 'widget_overlap',
         severity: 'error',
         page: 1,
-        first: { x: 48, y: 212, width: 220, height: 28 },
+        first: { x: 48, y: 212, width: 220, height: 28, source: { line: 19, column: 81, instance: 1 } },
         second: { x: 48, y: 237, width: 220, height: 28 },
         hint: 'Overlapping fields. Increase vertical separation by at least 3 pt.',
       },
