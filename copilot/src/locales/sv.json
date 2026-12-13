@@ -32,18 +32,18 @@
     "aboutBullet2Title": "Ta med din egen AI.",
     "aboutBullet2Body": "I produktion kopplar du in din egen leverantör, nycklar, RAG-pipelines och interna data så att trafiken stannar mellan din server och din AI-stack.",
     "aboutBullet3Title": "Ta med din egen lagring.",
-    "aboutBullet3Body": "Färdiga dokument skickas direkt från webbläsaren till din lagring, så att känsliga data stannar i din infrastruktur.",
+    "aboutBullet3Body": "När din egen lagring är konfigurerad skickas färdiga dokument direkt dit från webbläsaren, så att känsliga data stannar i din infrastruktur.",
     "useCasesTitle": "Exempel på arbetsflöden",
     "useCasesFooter": "Välj ett arbetsflöde ovan för att ladda ett annat formulär.",
     "architectureTitle": "Arkitektur",
-    "architectureSubtext": "Från chatt till inlämning är arkitekturen utformad för att hålla dokument och känsliga data under din kontroll, inte vår.",
-    "architectureDemoSubtext": "PDF-filen lämnar aldrig din webbläsare. Dina chattmeddelanden, de fältvärden och den text som Copilot läser i dokumentet, samt källkoden till en PDF den skapar och, när modellen kan läsa bilder, dess förhandsvisningar, går till den LLM du har valt.",
+    "architectureSubtext": "Från chatt till inlämning håller en driftsättning med din egen lagring (BYOS) dokument och känsliga data under din kontroll, inte vår.",
+    "architectureDemoSubtext": "PDF-filen lämnar aldrig din webbläsare. Dina chattmeddelanden, de fältvärden och den text som Copilot läser i dokumentet, samt källkoden till en PDF den skapar, plus dess förhandsvisningar när modellen kan läsa bilder och de ryms inom förfrågans storleksgräns, går till den LLM du har valt.",
     "architectureTabs": {
       "demo": "För denna demo",
       "production": "I produktion"
     },
-    "architectureDemoDescription": "Den här demon körs på ett delat SimplePDF-konto. Webbläsaren är värd för både SimplePDF Copilot och SimplePDF-redigeraren (inläst i en iframe), som kommunicerar via postMessage-verktygsanrop på klientsidan; PDF-filen lämnar aldrig webbläsaren. Det modellen arbetar med (dina chattmeddelanden, de fältvärden och den text som Copilot läser i dokumentet, och för en PDF som Copilot skapar dess källkod och, när modellen kan läsa bilder, förhandsvisningar av sidorna) går till en värdbaserad AI-leverantör via SimplePDF Copilot-servern, eller direkt från din webbläsare när du använder din egen API-nyckel. SimplePDF-redigerarens server är separat: den registrerar endast telemetri och metadata och tar aldrig emot dokumentet.",
-    "architectureDescription": "Webbläsaren kör SimplePDF Copilot och SimplePDF-redigeraren i en iframe; de kommunicerar via postMessage-verktygsanrop på klientsidan, och PDF-filen stannar i webbläsaren medan den redigeras. Det modellen arbetar med (chattmeddelanden, de fältvärden och den text som Copilot läser i dokumentet, och för en skapad PDF dess källkod och, när det stöds, förhandsvisningar av sidorna) skickas via din server till din AI-stack (leverantör, nycklar, RAG, interna data). SimplePDF-servern tar endast emot telemetri och metadata och ser aldrig själva dokumentet. Det färdiga dokumentet laddas upp direkt från redigeraren till din lagring (S3, Azure Blob Storage eller SharePoint), förbi SimplePDF-servern. När en inlämning slutförs kan en valfri webhook meddela din server. Webhooken bär bara metadata, aldrig dokumentinnehållet.",
+    "architectureDemoDescription": "Den här demon körs på ett delat SimplePDF-konto. Webbläsaren är värd för både SimplePDF Copilot och SimplePDF-redigeraren (inläst i en iframe), som kommunicerar via postMessage-verktygsanrop på klientsidan; PDF-filen lämnar aldrig webbläsaren. Det modellen arbetar med (dina chattmeddelanden, de fältvärden och den text som Copilot läser i dokumentet, och för en PDF som Copilot skapar dess källkod, plus förhandsvisningar av sidorna när modellen kan läsa bilder och de ryms inom förfrågans storleksgräns) går till en värdbaserad AI-leverantör via SimplePDF Copilot-servern, eller direkt från din webbläsare när du använder din egen API-nyckel. SimplePDF-redigerarens server är separat: den registrerar endast telemetri och metadata och tar aldrig emot dokumentet.",
+    "architectureDescription": "Webbläsaren kör SimplePDF Copilot och SimplePDF-redigeraren i en iframe; de kommunicerar via postMessage-verktygsanrop på klientsidan, och PDF-filen stannar i webbläsaren medan den redigeras. Det modellen arbetar med (chattmeddelanden, de fältvärden och den text som Copilot läser i dokumentet, och för en skapad PDF dess källkod, plus förhandsvisningar av sidorna när modellen kan läsa bilder och de ryms inom förfrågans storleksgräns) skickas via din server till din AI-stack (leverantör, nycklar, RAG, interna data). Det här diagrammet visar en driftsättning med din egen lagring (BYOS) konfigurerad: SimplePDF-servern tar endast emot telemetri och metadata och ser aldrig själva dokumentet, och det färdiga dokumentet laddas upp direkt från redigeraren till din lagring (S3, Azure Blob Storage eller SharePoint), förbi SimplePDF-servern. Utan BYOS lagras inlämningar i lagring som hanteras av SimplePDF. När en inlämning slutförs kan en valfri webhook meddela din server. Webhooken bär bara metadata, aldrig dokumentinnehållet.",
     "tryThisForm": "Prova detta formulär →",
     "useCases": {
       "healthcare": {
@@ -180,10 +180,10 @@
   },
   "download": {
     "title": "Ladda ner din ifyllda PDF",
-    "intro": "Din PDF genereras i den här webbläsarfliken och sparas på din enhet: SimplePDF:s servrar tar aldrig emot den. Dina chattmeddelanden, de fältvärden och den text som Copilot läser i dokumentet, samt källkoden till en PDF som den skapar och, när modellen kan läsa bilder, dess förhandsvisningar, går till den AI-modell du har valt.",
+    "intro": "Din PDF genereras i den här webbläsarfliken och sparas på din enhet: SimplePDF:s servrar tar aldrig emot den. Dina chattmeddelanden, de fältvärden och den text som Copilot läser i dokumentet, samt källkoden till en PDF som den skapar, plus dess förhandsvisningar när modellen kan läsa bilder och de ryms inom förfrågans storleksgräns, går till den AI-modell du har valt.",
     "cta": "Ladda ner",
     "upsellHeading": "Ta SimplePDF Copilot vidare",
-    "upsellStorage": "Med betalda SimplePDF-planer blir den här Nedladdningen ett <b>Skicka in</b>-flöde. Ifyllda PDF-filer hamnar automatiskt i ditt eget lager (S3, Azure Blob Storage eller SharePoint) och dina system får besked via webhook eller e-post. Nedladdning förblir valfritt.",
+    "upsellStorage": "Med betalda SimplePDF-planer blir den här Nedladdningen ett <b>Skicka in</b>-flöde. När du ansluter ditt eget lager (S3, Azure Blob Storage eller SharePoint) hamnar ifyllda PDF-filer automatiskt där och dina system får besked via webhook eller e-post. Nedladdning förblir valfritt.",
     "upsellFields": "PDF-formulär är röriga. De kommer inskannade utan färdiga fält, eller med dåliga fältnamn som tvingar AI att jobba hårdare. Betalda SimplePDF-planer löser också det, med obligatoriska fält, standardvärden och fältalias.",
     "upsellCta": "Kontakta oss",
     "upsellPricing": "Se företagsplaner",

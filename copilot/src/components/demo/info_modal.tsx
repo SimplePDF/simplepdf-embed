@@ -370,7 +370,7 @@ const ARCHITECTURE_LINES: ArchitectureSegment[][] = [
   [
     { text: '  │   ' },
     { text: '│                       │', blue: true },
-    { text: '     │       ┌───────────── Your storage ─────────────┐' },
+    { text: '     │       ┌────────── Your storage (BYOS) ─────────┐' },
   ],
   [
     { text: '  │   ' },

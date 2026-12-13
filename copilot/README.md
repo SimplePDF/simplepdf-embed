@@ -65,7 +65,7 @@ Browser
                      └─ Vercel AI SDK ──> Anthropic / OpenAI / DeepSeek
 ```
 
-- The PDF editor renders inside the SimplePDF iframe. **The PDF stays in the browser while it is edited**; on submission, a Pro fork uploads the completed PDF from the editor straight to your storage. What the model works with travels with the chat stream (through your server, or browser-direct to the provider on BYOK): chat messages, the text and field values tools read from the document, and for a PDF Copilot creates, its Typst source and, when the provider reads images and the request fits, first-page preview image.
+- The PDF editor renders inside the SimplePDF iframe. **The PDF stays in the browser while it is edited**; on submission, a fork whose SimplePDF account has Bring Your Own Storage configured uploads the completed PDF from the editor straight to your storage (without it, submissions are stored in SimplePDF-managed storage). What the model works with travels with the chat stream (through your server, or browser-direct to the provider on BYOK): chat messages, the text and field values tools read from the document, and for a PDF Copilot creates, its Typst source and, when the provider reads images and the request fits, first-page preview image.
 - SimplePDF Copilot drives the editor through `postMessage` (focus a field, set a value, navigate, submit)
 - LLM streaming runs through your server via the Vercel AI SDK; you choose the provider
 - Tool calls are executed in the browser, against the iframe. Your server only proxies the chat stream.
@@ -248,9 +248,9 @@ Tool input + output schemas + the bridge that posts these events into the iframe
 
 The architecture is deliberate:
 
-- **PDF files stay in the browser while they are edited.** SimplePDF processes PDFs client-side. The iframe never uploads the file bytes to SimplePDF; on submission they go to your storage (below). What the model works with (chat messages, the field values and text it reads from the document, and a created PDF's Typst source and, when the provider reads images, first-page preview) is part of the chat traffic below.
+- **PDF files stay in the browser while they are edited.** SimplePDF processes PDFs client-side. The iframe never uploads the file bytes to SimplePDF while they are edited; on submission they go to your storage when Bring Your Own Storage is configured (below). What the model works with (chat messages, the field values and text it reads from the document, and a created PDF's Typst source and, when the provider reads images and the request fits its size limit, first-page preview) is part of the chat traffic below.
 - **Chat traffic flows through your server.** You control the provider, the keys, the logs, and any RAG / internal data layered in.
-- **Submission is direct to your storage.** On Premium with [Bring Your Own Storage](https://simplepdf.com/pricing) (S3, Azure Blob, or SharePoint), completed PDFs upload from the browser to your bucket, never to SimplePDF servers.
+- **With Bring Your Own Storage, submission is direct to your storage.** With [Bring Your Own Storage](https://simplepdf.com/pricing) configured (S3, Azure Blob Storage, or SharePoint), completed PDFs upload from the browser to your storage, never to SimplePDF servers. Without it, submissions are stored in SimplePDF-managed storage.
 - **Voice input is a separate, opt-in egress.** Dictation sends the recorded audio clip out of the browser, unlike PDF bytes, dictated audio (which can contain PII/PHI) leaves the device. Two routes, each disclosed before recording: the **demo** route uploads to SimplePDF's server and on to OpenAI (the server keeps no audio and logs no transcript text, only an IP hash, byte size, and elapsed time); the **BYOK** route sends audio **directly to the user's chosen provider, never to SimplePDF** (SimplePDF makes no retention claim for user-selected providers, that's the provider's policy). Audio is sent only on an explicit Record.
 
 ### Using the demo account
@@ -285,9 +285,9 @@ The PDF file stays in the browser (the demo downloads it, it never submits it); 
 
 ### Using your own SimplePDF account
 
-What you ship when you fork this repo onto your own [Pro](https://simplepdf.com/pricing) account: your server, your AI stack, your storage, optional webhooks back to your backend.
+What you ship when you fork this repo onto your own [Pro](https://simplepdf.com/pricing) account: your server, your AI stack, your storage (with Bring Your Own Storage configured), optional webhooks back to your backend.
 
-<!-- Column invariants (alignment is manual): Browser outer wall at col 37; brand box 21 chars wide with the down-arrow at col 17; "Your server" box 19 chars wide; "Your AI stack" box 21 chars wide; "SimplePDF server" box 26 chars wide; "Your storage" box 42 chars wide. Renaming a label or padding a cell requires re-balancing connector dashes / inner padding. -->
+<!-- Column invariants (alignment is manual): Browser outer wall at col 37; brand box 21 chars wide with the down-arrow at col 17; "Your server" box 19 chars wide; "Your AI stack" box 21 chars wide; "SimplePDF server" box 26 chars wide; "Your storage (BYOS)" box 42 chars wide. Renaming a label or padding a cell requires re-balancing connector dashes / inner padding. -->
 
 ```
   ┌──────────── Browser ────────────┐       ┌── Your server ──┐       ┌── Your AI stack ──┐
@@ -308,14 +308,14 @@ What you ship when you fork this repo onto your own [Pro](https://simplepdf.com/
   │   │   SimplePDF editor    │     │       └────────────────────────┘
   │   │       (iframe)        │     │
   │   │                       │     │
-  │   │                       │     │       ┌───────────── Your storage ─────────────┐
+  │   │                       │     │       ┌────────── Your storage (BYOS) ─────────┐
   │   │                       │ ════┼══════►│                                        │
   │   └───────────────────────┘     │       │  S3 / Azure Blob Storage / SharePoint  │
   │                                 │       │  direct upload                         │
   └─────────────────────────────────┘       └────────────────────────────────────────┘
 ```
 
-Chat messages traverse your server, your AI stack, your logs. The SimplePDF server only sees pre-signed upload URLs (metadata, never document content). Completed PDFs go straight from the browser to your storage bucket; an optional webhook notifies your server when a submission lands.
+Chat messages traverse your server, your AI stack, your logs. The SimplePDF server only sees pre-signed upload URLs (metadata, never document content). With Bring Your Own Storage configured, completed PDFs go straight from the browser to your storage; an optional webhook notifies your server when a submission lands.
 
 ## Scripts
 
