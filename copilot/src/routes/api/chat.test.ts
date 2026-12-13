@@ -113,21 +113,24 @@ describe('/api/chat prompt and tools per form', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+    const byokModel = 'deepseek-reasoner'
     const response = await runByokStream({
-      config: { provider: 'deepseek', model: 'deepseek-chat', apiKey: 'test', customInstructions: null },
+      config: { provider: 'deepseek', model: byokModel, apiKey: 'test', customInstructions: null },
       init: { body: JSON.stringify(body) },
     })
     await response.text()
-    expect(provider).toHaveBeenCalledTimes(2)
-    for (const [url, init] of provider.mock.calls) {
+    const requests = provider.mock.calls.map(([url, init]) => {
       expect(String(url)).toBe('https://api.deepseek.com/chat/completions')
-      const sent = JSON.parse(String(init?.body))
-      if (form === 'create') {
-        expect(sent).toMatchObject({ model: 'deepseek-flash', reasoning_effort: 'high' })
-      } else {
-        expect(sent.model).toBe('deepseek-chat')
-        expect(sent).not.toHaveProperty('reasoning_effort')
-        expect(sent).not.toHaveProperty('thinking')
+      return JSON.parse(String(init?.body))
+    })
+    if (form === 'create') {
+      const flash = { model: 'deepseek-flash', reasoning_effort: 'high' }
+      expect(requests).toMatchObject([flash, flash])
+    } else {
+      expect(requests).toMatchObject([{ model: 'deepseek-chat' }, { model: byokModel }])
+      for (const request of requests) {
+        expect(request).not.toHaveProperty('reasoning_effort')
+        expect(request).not.toHaveProperty('thinking')
       }
     }
   })

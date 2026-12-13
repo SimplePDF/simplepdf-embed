@@ -39,9 +39,6 @@ export const getRequestTuning = (config: ByokConfig): RequestTuning => {
   return { providerOptions: undefined }
 }
 
-// Single source of truth for the browser-direct LanguageModel wiring shared
-// by `validate.ts` (probe) and `transport.ts` (stream). Adding a fourth BYOK
-// provider is now a one-switch edit in one file.
 export const buildBrowserModel = (config: ByokConfig, mode?: ChatMode) => {
   switch (config.provider) {
     case 'anthropic': {
