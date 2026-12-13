@@ -1,6 +1,7 @@
 import { convertToModelMessages, type UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
 import { CHAT_MODES, type ChatMode, ChatRequestSchema } from '../../server/tools'
+import { bindImages } from './build_images'
 import {
   buildCopilotToolDefinitions,
   FINALISATION_ACTION,
@@ -63,6 +64,26 @@ describe('copilot tool catalogue', () => {
     expect(isCopilotToolName('loadDocument', { mode: 'fill' })).toBe(false)
     expect(isCopilotToolName(42, { mode: 'fill' })).toBe(false)
   })
+})
+
+// A rendered PDF cannot tell us whether local bytes also leaked into the
+// model's retained tool call, or whether an unreferenced asset was bound.
+it('binds local images and shader textures only in the editor request', () => {
+  const logo = { path: 'image-1.png', dataUrl: 'data:image/png;base64,AAAA' }
+  const texture = { path: 'image-2.jpg', dataUrl: 'data:image/jpeg;base64,BBBB' }
+  const art = {
+    path: 'art.png',
+    shader: { textures: [texture.path], width: 1, height: 1, code: 'paint(() => 0)' },
+  }
+  const input = { action: 'build', code: '#image("image-1.png") #image("art.png")', assets: [art] }
+  const images = [logo, texture, { ...logo, path: 'unused.png' }].map((asset) => ({
+    ...asset,
+    width: 1,
+    height: 1,
+    bytes: 3,
+  }))
+  expect(bindImages(input, images).assets).toEqual([art, logo, texture])
+  expect(input.assets).toEqual([art])
 })
 
 describe(pinCopilotFlags.name, () => {

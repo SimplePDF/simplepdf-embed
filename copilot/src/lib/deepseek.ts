@@ -2,6 +2,7 @@ import { createDeepSeek, type DeepSeekLanguageModelOptions } from '@ai-sdk/deeps
 import type { LanguageModelV3 } from '@ai-sdk/provider'
 import { defaultSettingsMiddleware, wrapLanguageModel } from 'ai'
 import type { ChatMode } from '../server/tools'
+import { DEEPSEEK_FLASH } from './byok/providers'
 
 export const buildDeepSeekModel = ({
   apiKey,
@@ -13,25 +14,19 @@ export const buildDeepSeekModel = ({
   mode: ChatMode | undefined
 }): LanguageModelV3 => {
   const deepseek = createDeepSeek({ apiKey })
-  switch (mode) {
-    case 'create':
-      // The SDK needs the current Flash ID to preserve reasoning_content
-      // across tool calls and later revisions.
-      return wrapLanguageModel({
-        model: deepseek('deepseek-flash'),
-        middleware: defaultSettingsMiddleware({
-          settings: {
-            providerOptions: {
-              deepseek: { reasoningEffort: 'high' } satisfies DeepSeekLanguageModelOptions,
-            },
-          },
-        }),
-      })
-    case 'fill':
-    case undefined: // Summaries and key validation run outside chat.
-      return deepseek(modelId)
-    default:
-      mode satisfies never
-      throw new Error('Unsupported DeepSeek chat mode')
-  }
+  // The retired chat and reasoner aliases both selected Flash. Keep existing
+  // vault entries usable without moving their credentials to another slot.
+  const flash = DEEPSEEK_FLASH.id
+  const model = deepseek(modelId === 'deepseek-chat' || modelId === 'deepseek-reasoner' ? flash : modelId)
+  // Flash now thinks by default. Keep the fast non-thinking Fill path.
+  const options: DeepSeekLanguageModelOptions =
+    mode === 'create'
+      ? { reasoningEffort: 'high' }
+      : model.modelId === flash && modelId !== 'deepseek-reasoner'
+        ? { thinking: { type: 'disabled' } }
+        : {}
+  return wrapLanguageModel({
+    model,
+    middleware: defaultSettingsMiddleware({ settings: { providerOptions: { deepseek: options } } }),
+  })
 }

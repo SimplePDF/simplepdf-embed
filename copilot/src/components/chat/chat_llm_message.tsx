@@ -155,6 +155,20 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
   return blocks
 }
 
+export const replyNotice = (message: UIMessage) => {
+  if (message.metadata === ABANDONED_REPLY) return null
+  const blocks = toBlocks(message)
+  const last = blocks.at(-1)
+  if (
+    blocks.some(
+      (block) => block.kind === 'build' && !['succeeded', 'running', 'stopped'].includes(block.status),
+    )
+  )
+    return 'error'
+  if (last?.kind === 'tool-group' && last.parts.some((part) => part.state === 'output-error')) return 'error'
+  return last?.kind === 'text' || (last?.kind === 'build' && last.status === 'succeeded') ? 'info' : null
+}
+
 export const ChatLLMMessage = ({ message, active }: ChatLLMMessageProps): ReactElement | null => {
   const blocks = toBlocks(message)
   if (blocks.length === 0) return null

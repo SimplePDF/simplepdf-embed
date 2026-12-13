@@ -51,9 +51,11 @@ export type CredentialKey = string
 const credentialKeyFor = (config: { provider: string; model: string }): CredentialKey =>
   config.provider === 'custom' ? 'custom' : `${config.provider}:${config.model}`
 
-export const credentialKey = (config: ByokConfig): CredentialKey => credentialKeyFor(config)
+export const credentialKey = (config: Pick<ByokConfig, 'provider' | 'model'>): CredentialKey =>
+  credentialKeyFor(config)
 
-export const sttCredentialKey = (config: ByokSttConfig): CredentialKey => credentialKeyFor(config)
+export const sttCredentialKey = (config: Pick<ByokSttConfig, 'provider' | 'model'>): CredentialKey =>
+  credentialKeyFor(config)
 
 export type Vault = {
   // Chat capability (unchanged wire fields).

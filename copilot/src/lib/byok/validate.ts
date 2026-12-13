@@ -1,5 +1,5 @@
 import { generateText } from 'ai'
-import { buildBrowserModel } from './model'
+import { buildBrowserModel, getRequestTuning } from './model'
 import type { ByokConfig } from './providers'
 
 export type ValidateFailureKind = 'auth' | 'model_not_found' | 'reach'
@@ -25,6 +25,7 @@ export const validateApiKey = async ({ config, signal }: ValidateArgs): Promise<
   try {
     await generateText({
       model: buildBrowserModel(config),
+      ...getRequestTuning(config),
       prompt: 'ping',
       maxOutputTokens: PROBE_MAX_OUTPUT_TOKENS,
       maxRetries: 0,

@@ -20,7 +20,7 @@ import {
   findProvider,
   PROVIDER_ENTRIES,
   type ProviderEntry,
-  STT_OPENAI_MODELS,
+  TRANSCRIPTION_MODEL,
   type ValidateFailureKind,
   validateApiKey,
 } from '../../lib/byok'
@@ -34,7 +34,7 @@ import { isMobileLayout, subscribeToLayout } from '../ui/mobile_layout'
 import { Modal, ModalCloseButton } from '../ui/modal'
 import { DefaultPromptModal } from './default_prompt_modal'
 import { ModalFooterActions } from './modal_footer_actions'
-import { ModelCard } from './model_card'
+import { ModelSelect } from './model_select'
 import { StoredOnDeviceNote } from './stored_on_device_note'
 import { useSttProviderPanel } from './stt_provider_panel'
 
@@ -48,15 +48,15 @@ type ModelPickerProps = {
   // the picker). Other saved credentials at different keys stay so the user
   // can switch back.
   onForget: (key: CredentialKey) => void
-  // Returns the saved credential at this key, or null. Used to pre-fill the
-  // form when the user picks a provider:model they have already used.
-  lookupSavedCredential: (key: CredentialKey) => ByokConfig | null
+  // Saved models remain selectable and removable when the catalogue changes.
+  credentials: Record<CredentialKey, ByokConfig>
   // Speech-to-Text tab (P070-02). The active tab is URL-driven (?tab=).
   tab: ModelTab
   onTabChange: (tab: ModelTab) => void
   sttActive: ByokSttConfig | null
   onApplyStt: (config: ByokSttConfig) => void
-  onForgetStt: () => void
+  sttCredentials: Record<CredentialKey, ByokSttConfig>
+  onForgetStt: (key: CredentialKey) => void
   // Which default prompt "View default prompt" shows: the one this chat runs on.
   chatMode: ChatMode
 }
@@ -110,11 +110,13 @@ const pickSttCurrentlyUsed = ({
   if (sttActive !== null) {
     const label =
       sttActive.provider === 'openai'
-        ? (STT_OPENAI_MODELS.find((model) => model.id === sttActive.model)?.label ?? sttActive.model)
+        ? TRANSCRIPTION_MODEL.id === sttActive.model
+          ? TRANSCRIPTION_MODEL.label
+          : sttActive.model
         : sttActive.model
     return { kind: 'byok', label }
   }
-  return demoGate.kind === 'demo' ? { kind: 'demo', label: 'OpenAI · gpt-4o-transcribe' } : null
+  return demoGate.kind === 'demo' ? { kind: 'demo', label: TRANSCRIPTION_MODEL.label } : null
 }
 
 // Per-tab "Currently used" card. Each tab renders its own (Chat shows the chat
@@ -189,12 +191,13 @@ export const ModelPicker = ({
   demoGate,
   onApply,
   onForget,
-  lookupSavedCredential,
+  credentials,
   tab,
   onTabChange,
   sttActive,
   onApplyStt,
   onForgetStt,
+  sttCredentials,
   chatMode,
 }: ModelPickerProps) => {
   const inline = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
@@ -223,7 +226,7 @@ export const ModelPicker = ({
   // Default-collapsed unless the user has saved instructions to come back to.
   const [advancedExpanded, setAdvancedExpanded] = useState(activeConfig?.customInstructions != null)
   const [defaultPromptOpen, setDefaultPromptOpen] = useState(false)
-  const [comingSoonProviderKey, setComingSoonProviderKey] = useState<string | null>(null)
+  const [comingSoon, setComingSoon] = useState<Extract<ProviderEntry, { supported: false }> | null>(null)
   const [validation, setValidation] = useState<ValidationState>({ kind: 'idle' })
   const validationControllerRef = useRef<AbortController | null>(null)
 
@@ -244,9 +247,11 @@ export const ModelPicker = ({
     if (selectedProvider === 'custom') {
       return 'custom'
     }
-    return selectedModelId === null ? null : `${selectedProvider}:${selectedModelId}`
+    return selectedModelId === null
+      ? null
+      : credentialKey({ provider: selectedProvider, model: selectedModelId })
   })()
-  const isUpdatingExisting = draftCredentialKey !== null && lookupSavedCredential(draftCredentialKey) !== null
+  const isUpdatingExisting = draftCredentialKey !== null && credentials[draftCredentialKey] !== undefined
 
   const handleInstructionsTextChange = (raw: string): void => {
     setCustomInstructionsText(raw.slice(0, CUSTOM_INSTRUCTIONS_MAX_CHARS))
@@ -264,14 +269,6 @@ export const ModelPicker = ({
     onForget(draftCredentialKey)
     onClose()
   }
-
-  // Input only mounts once both provider + model are picked, so a stable ref
-  // callback fires once per mount. Stable via useCallback so React does not
-  // re-bind on parent re-renders (which would steal focus back on every
-  // keystroke).
-  const focusOnMount = useCallback((element: HTMLInputElement | null): void => {
-    if (!isMobileLayout()) element?.focus()
-  }, [])
 
   // AbortController is a browser API. matches the CLAUDE.md carve-out for
   // "synchronizing with non-React systems". A stranded fetch on unmount
@@ -299,66 +296,47 @@ export const ModelPicker = ({
     setCustomInstructionsMode(saved.customInstructions?.mode ?? 'append')
     setCustomInstructionsText(saved.customInstructions?.text ?? '')
     setAdvancedExpanded(saved.customInstructions != null)
+    setSelectedModelId(saved.model)
     if (saved.provider === 'custom') {
       setBaseUrlDraft(saved.baseUrl)
       setModelNameDraft(saved.model)
-      setSelectedModelId(saved.model)
-    } else {
-      setSelectedModelId(saved.model)
     }
   }
 
-  const resetDraftFields = ({ provider }: { provider: ByokProviderId }): void => {
-    setApiKeyDraft('')
-    setCustomInstructionsMode('append')
-    setCustomInstructionsText('')
-    if (provider === 'custom') {
-      const spec = findProvider('custom')
-      if (spec.kind === 'custom') {
-        setBaseUrlDraft(spec.defaults.baseUrl)
-        setModelNameDraft(spec.defaults.model)
-        setSelectedModelId(spec.defaults.model)
-      }
-    } else {
-      setSelectedModelId(null)
-    }
-  }
-
-  const handlePickProvider = (providerId: ByokProviderId): void => {
-    cancelPendingValidation()
-    setSelectedProvider(providerId)
-    setValidation({ kind: 'idle' })
-    const spec = findProvider(providerId)
-    if (spec.kind === 'custom') {
-      // Custom collapses to a single saved slot. Pre-fill if present.
-      const saved = lookupSavedCredential('custom')
-      if (saved !== null && saved.provider === 'custom') {
-        restoreFromCredential(saved)
-        return
-      }
-      resetDraftFields({ provider: 'custom' })
-      return
-    }
-    // Catalog: model picked separately; reset draft fields until then.
-    resetDraftFields({ provider: providerId })
-  }
-
-  const handlePickCatalogModel = (modelId: string): void => {
+  const handlePickModel = (key: string): void => {
+    const saved = credentials[key]
+    const entry = PROVIDER_ENTRIES.find(
+      (item) =>
+        item.id === saved?.provider ||
+        item.id === key ||
+        (item.supported &&
+          item.kind === 'catalog' &&
+          item.models.some((model) => credentialKey({ provider: item.id, model: model.id }) === key)),
+    )
+    if (!entry) return
     cancelPendingValidation()
     setValidation({ kind: 'idle' })
-    setSelectedModelId(modelId)
-    if (selectedProvider === null || selectedProvider === 'custom') {
-      return
-    }
-    const key: CredentialKey = `${selectedProvider}:${modelId}`
-    const saved = lookupSavedCredential(key)
-    if (saved !== null && saved.provider === selectedProvider) {
+    setComingSoon(entry.supported ? null : entry)
+    setSelectedProvider(entry.supported ? entry.id : null)
+    if (!entry.supported) return
+
+    if (saved?.provider === entry.id) {
       restoreFromCredential(saved)
       return
     }
     setApiKeyDraft('')
     setCustomInstructionsMode('append')
     setCustomInstructionsText('')
+    setAdvancedExpanded(false)
+    if (entry.kind === 'custom') {
+      setBaseUrlDraft(entry.defaults.baseUrl)
+      setModelNameDraft(entry.defaults.model)
+      setSelectedModelId(entry.defaults.model)
+    } else {
+      setSelectedModelId(
+        entry.models.find((m) => credentialKey({ provider: entry.id, model: m.id }) === key)?.id ?? null,
+      )
+    }
   }
 
   const handleKeyChange = (value: string): void => {
@@ -393,10 +371,13 @@ export const ModelPicker = ({
     },
     [onApplyStt, onClose],
   )
-  const handleForgetSttAndClose = useCallback((): void => {
-    onForgetStt()
-    onClose()
-  }, [onForgetStt, onClose])
+  const handleForgetSttAndClose = useCallback(
+    (key: CredentialKey): void => {
+      onForgetStt(key)
+      onClose()
+    },
+    [onForgetStt, onClose],
+  )
 
   const providerSpec = selectedProvider === null ? null : findProvider(selectedProvider)
   const providerLabel = providerSpec === null ? '' : t(providerSpec.labelKey)
@@ -511,9 +492,9 @@ export const ModelPicker = ({
   // Keep the speech draft in the picker when rotation moves the controls into a portal.
   const speechPanel = useSttProviderPanel({
     activeStt: sttActive,
+    credentials: sttCredentials,
     onApply: handleApplySttAndClose,
     onForget: handleForgetSttAndClose,
-    onCancel: handleCancel,
   })
   const controls = (
     <>
@@ -526,7 +507,7 @@ export const ModelPicker = ({
       </div>
 
       <div
-        className="mt-4 flex gap-1 border-b border-slate-200"
+        className="mt-1 lg:mt-4 flex gap-1 border-b border-slate-200"
         role="tablist"
         aria-label={t('chat.modelPicker.title')}
       >
@@ -569,13 +550,13 @@ export const ModelPicker = ({
         })}
       </div>
 
-      <div className="mt-4 space-y-4 text-sm text-slate-700">
+      <div className="mt-3 lg:mt-4 space-y-4 text-sm text-slate-700">
         {tab === 'speech-to-text' ? (
           <section
             role="tabpanel"
             id="model-tabpanel-speech-to-text"
             aria-labelledby="model-tab-speech-to-text"
-            className="space-y-4"
+            className="space-y-3 lg:space-y-4"
           >
             <CurrentlyUsedCard
               sectionTitle={t('chat.modelPicker.currentlyUsedSectionTitle')}
@@ -590,7 +571,7 @@ export const ModelPicker = ({
             role="tabpanel"
             id="model-tabpanel-chat"
             aria-labelledby="model-tab-chat"
-            className="space-y-4"
+            className="space-y-3 lg:space-y-4"
           >
             <CurrentlyUsedCard
               sectionTitle={t('chat.modelPicker.currentlyUsedSectionTitle')}
@@ -599,100 +580,61 @@ export const ModelPicker = ({
               demoBadgeLabel={t('chat.modelPicker.demoRateLimitedBadge')}
             />
             <section>
-              <p className="border border-transparent px-3 py-2 text-xs text-slate-600">
-                {t('chat.modelPicker.byokIntro')}
-              </p>
-
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {PROVIDER_ENTRIES.map((entry: ProviderEntry) => {
-                  const isSelected = entry.supported && entry.id === selectedProvider
-                  const isComingSoon = !entry.supported
-                  const isExpanded = isComingSoon && comingSoonProviderKey === entry.id
-                  const isCustomEntry = entry.supported && entry.kind === 'custom'
+              <ModelSelect value={comingSoon?.id ?? draftCredentialKey} onChange={handlePickModel}>
+                {PROVIDER_ENTRIES.map((entry) => {
+                  const label = t(entry.labelKey)
+                  if (!entry.supported || entry.kind === 'custom') {
+                    return (
+                      <option key={entry.id} value={entry.id}>
+                        {label} ·{' '}
+                        {t(entry.supported ? 'chat.modelPicker.privacyBadge' : 'chat.modelPicker.comingSoon')}
+                      </option>
+                    )
+                  }
                   return (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      onClick={() => {
-                        if (entry.supported) {
-                          setComingSoonProviderKey(null)
-                          handlePickProvider(entry.id)
-                          return
-                        }
-                        setSelectedProvider(null)
-                        setComingSoonProviderKey(isExpanded ? null : entry.id)
-                      }}
-                      className={`flex flex-col items-start gap-1 rounded-md border px-3 py-2 text-left text-xs transition ${
-                        isSelected
-                          ? 'border-sky-600 text-sky-700'
-                          : isExpanded
-                            ? 'border-sky-600 text-slate-700'
-                            : 'border-slate-200 text-slate-700 hover:border-sky-600'
-                      }`}
-                    >
-                      <span className="flex w-full items-center justify-between gap-2 max-lg:flex-wrap">
-                        <span className="flex items-center gap-2 font-medium max-lg:flex-wrap">
-                          {t(entry.labelKey)}
-                          {isCustomEntry ? (
-                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide text-emerald-700">
-                              {t('chat.modelPicker.privacyBadge')}
-                            </span>
-                          ) : null}
-                        </span>
-                        {isSelected ? <span className="text-sky-600">✓</span> : null}
-                        {isExpanded ? (
-                          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium uppercase text-slate-500">
-                            {t('chat.modelPicker.comingSoon')}
-                          </span>
-                        ) : null}
-                      </span>
-                      {isExpanded ? (
-                        <a
-                          href={buildSimplepdfUrl({
-                            locale,
-                            path: '/contact',
-                            query: {
-                              message: t('chat.modelPicker.registerInterestMessage', {
-                                provider: t(entry.labelKey),
-                              }),
-                            },
-                          })}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(event) => event.stopPropagation()}
-                          className="mt-1 block text-[11px] font-medium leading-snug text-sky-600 hover:text-sky-700"
-                        >
-                          {t('chat.modelPicker.registerInterest')}
-                        </a>
-                      ) : null}
-                    </button>
+                    <optgroup key={entry.id} label={label}>
+                      {entry.models.map((model) => (
+                        <option key={model.id} value={credentialKey({ provider: entry.id, model: model.id })}>
+                          {model.label}
+                          {model.recommended ? ` · ${t('chat.modelPicker.recommendedBadge')}` : ''}
+                        </option>
+                      ))}
+                      {Object.values(credentials)
+                        .filter(
+                          (config) =>
+                            config.provider === entry.id && !entry.models.some((m) => m.id === config.model),
+                        )
+                        .map((config) => (
+                          <option key={config.model} value={credentialKey(config)}>
+                            {config.model}
+                          </option>
+                        ))}
+                    </optgroup>
                   )
                 })}
-              </div>
-
-              {providerSpec !== null && providerSpec.kind === 'catalog' ? (
-                <div className="mt-4 space-y-3">
-                  <div>
-                    <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                      {t('chat.modelPicker.modelSectionTitle')}
-                    </div>
-                    <div className="mt-1 space-y-1.5">
-                      {providerSpec.models.map((model) => (
-                        <ModelCard
-                          key={model.id}
-                          label={model.label}
-                          description={model.description}
-                          recommended={model.recommended}
-                          selected={model.id === selectedModelId}
-                          onClick={() => handlePickCatalogModel(model.id)}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
+              </ModelSelect>
+              {comingSoon ? (
+                <a
+                  href={buildSimplepdfUrl({
+                    locale,
+                    path: '/contact',
+                    query: {
+                      message: t('chat.modelPicker.registerInterestMessage', {
+                        provider: t(comingSoon.labelKey),
+                      }),
+                    },
+                  })}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 block text-xs font-medium text-sky-600 hover:text-sky-700"
+                >
+                  {t('chat.modelPicker.registerInterest')}
+                </a>
+              ) : null}
+              {providerSpec?.kind === 'catalog' ? (
+                <div className="mt-2 space-y-2">
                   {selectedModelId !== null ? (
                     <LabeledField
-                      inputRef={focusOnMount}
                       label={null}
                       ariaLabel={t('chat.modelPicker.keyInputPlaceholder', { provider: providerLabel })}
                       type="password"
@@ -708,10 +650,9 @@ export const ModelPicker = ({
               ) : null}
 
               {providerSpec !== null && providerSpec.kind === 'custom' ? (
-                <div className="mt-4 space-y-3">
+                <div className="mt-2 space-y-2 lg:mt-4 lg:space-y-3">
                   <LabeledField
                     id="custom-base-url"
-                    inputRef={focusOnMount}
                     label={t('chat.modelPicker.customBaseUrlLabel')}
                     ariaLabel={null}
                     type="url"
@@ -754,7 +695,7 @@ export const ModelPicker = ({
               ) : null}
 
               {selectedProvider !== null ? (
-                <div className="mt-4 rounded-md border border-slate-200">
+                <div className="mt-3 lg:mt-4 rounded-md border border-slate-200">
                   <button
                     type="button"
                     onClick={() => setAdvancedExpanded((value) => !value)}
@@ -838,45 +779,53 @@ export const ModelPicker = ({
               ) : null}
             </section>
 
-            <StoredOnDeviceNote />
-
-            <ModalFooterActions
-              showForget={isUpdatingExisting}
-              forgetLabel={t('chat.modelPicker.forgetKey')}
-              onForget={handleForget}
-              cancelLabel={t('chat.modelPicker.cancelButton')}
-              onCancel={handleCancel}
-              primaryLabel={
-                isValidating
-                  ? t('chat.modelPicker.validatingButton')
-                  : isUpdatingExisting
-                    ? t('chat.modelPicker.updateConfigButton')
-                    : t('chat.modelPicker.applyButton')
-              }
-              primaryDisabled={!canApply}
-              onPrimary={() => {
-                void handleApply()
-              }}
-            />
+            {selectedProvider !== null ? (
+              <>
+                <StoredOnDeviceNote />
+                <ModalFooterActions
+                  showForget={isUpdatingExisting}
+                  forgetLabel={t('chat.modelPicker.forgetKey')}
+                  onForget={handleForget}
+                  primaryLabel={
+                    isValidating
+                      ? t('chat.modelPicker.validatingButton')
+                      : isUpdatingExisting
+                        ? t('chat.modelPicker.updateConfigButton')
+                        : t('chat.modelPicker.applyButton')
+                  }
+                  primaryDisabled={!canApply}
+                  onPrimary={() => {
+                    void handleApply()
+                  }}
+                />
+              </>
+            ) : null}
           </div>
         )}
       </div>
+    </>
+  )
+  return (
+    <>
+      {inline ? (
+        <section className="pt-3 wrap-anywhere">{controls}</section>
+      ) : (
+        <Modal
+          open
+          onClose={handleCancel}
+          labelledBy="model-picker-title"
+          containerClassName="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
+        >
+          {controls}
+        </Modal>
+      )}
+      {/* Reopen above the new dialog when rotation moves Settings into a modal. */}
       <DefaultPromptModal
+        key={inline ? 'inline' : 'dialog'}
         open={defaultPromptOpen}
         onClose={() => setDefaultPromptOpen(false)}
         prompt={getDefaultSystemPrompt({ action: FINALISATION_ACTION, mode: chatMode })}
       />
     </>
-  )
-  if (inline) return <section className="pt-5 wrap-anywhere">{controls}</section>
-  return (
-    <Modal
-      open
-      onClose={handleCancel}
-      labelledBy="model-picker-title"
-      containerClassName="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
-    >
-      {controls}
-    </Modal>
   )
 }

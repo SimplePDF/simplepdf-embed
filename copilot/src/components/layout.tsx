@@ -11,17 +11,19 @@ import { isMobileLayout, subscribeToLayout } from './ui/mobile_layout'
 const CERFA_DOR_LOGO_URL = 'https://cdn.simplepdf.com/simple-pdf/assets/form-copilot/cerfa-dor.jpeg'
 const homeRoute = getRouteApi('/')
 
+export type ChatNotice = 'info' | 'error' | null
 export type MobileTab = 'chat' | 'pdf' | 'settings'
 
 type LayoutProps = {
   locale: string
   editor: ReactNode
   chat: ReactNode
+  notice: ChatNotice
   tab: MobileTab
   onTabChange: (tab: MobileTab) => void
 }
 
-export const Layout = ({ locale, editor, chat, tab, onTabChange }: LayoutProps) => {
+export const Layout = ({ locale, editor, chat, tab, notice, onTabChange }: LayoutProps) => {
   const { t } = useTranslation()
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
   const tabClass =
@@ -60,13 +62,26 @@ export const Layout = ({ locale, editor, chat, tab, onTabChange }: LayoutProps) 
         </button>
         <button
           type="button"
-          className={tabClass}
+          className={`relative ${tabClass}`}
+          aria-describedby={notice ? 'chat-notice' : undefined}
           aria-label={t('chat.modelPicker.tabChat')}
           aria-pressed={tab === 'chat'}
           aria-controls="chat"
           onClick={() => onTabChange('chat')}
         >
           <ChatIcon width={24} height={24} aria-hidden="true" />
+          {notice ? (
+            <span
+              id="chat-notice"
+              role="status"
+              className={`absolute top-1 right-3 grid size-4 place-items-center rounded-full text-[11px] font-bold text-white ring-2 ring-white ${notice === 'error' ? 'bg-rose-700' : 'bg-sky-600'}`}
+            >
+              <span aria-hidden>{notice === 'error' ? '!' : 'i'}</span>
+              <span className="sr-only">
+                {t(notice === 'error' ? 'toolInvocation.states.output-error' : 'chat.newReply')}
+              </span>
+            </span>
+          ) : null}
         </button>
         <button
           type="button"

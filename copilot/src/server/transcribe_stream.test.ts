@@ -61,7 +61,7 @@ describe('streamTranscription upstream request shape', () => {
     expect(init.method).toBe('POST')
     expect(init.headers).toEqual({ authorization: 'Bearer sk-demo' })
     expect(init.body).toBeInstanceOf(FormData)
-    expect(init.body.get('model')).toBe('gpt-4o-transcribe')
+    expect(init.body.get('model')).toBe('gpt-transcribe')
     expect(init.body.get('stream')).toBe('true')
   })
 })

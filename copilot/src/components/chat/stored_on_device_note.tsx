@@ -7,9 +7,9 @@ import { useTranslation } from 'react-i18next'
 export const StoredOnDeviceNote = (): ReactElement => {
   const { t } = useTranslation()
   return (
-    <div className="rounded-md border border-sky-100 bg-sky-50 p-3 text-[11px] text-sky-900">
-      <div className="font-semibold">{t('chat.modelPicker.byokSecurityTitle')}</div>
+    <details className="rounded-md border border-sky-100 bg-sky-50 p-3 text-[11px] text-sky-900">
+      <summary className="cursor-pointer font-semibold">{t('chat.modelPicker.byokSecurityTitle')}</summary>
       <p className="mt-1 leading-relaxed">{t('chat.modelPicker.byokSecurityBody')}</p>
-    </div>
+    </details>
   )
 }

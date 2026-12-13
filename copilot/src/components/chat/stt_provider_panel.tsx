@@ -2,22 +2,16 @@ import { type ReactElement, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type ByokSttConfig,
+  type CredentialKey,
   type CustomSttUrlErrorCode,
-  STT_OPENAI_MODELS,
-  type SttProviderId,
+  sttCredentialKey,
+  TRANSCRIPTION_MODEL,
   validateCustomSttUrl,
 } from '../../lib/byok'
 import { LabeledField } from '../ui/labeled_field'
 import { ModalFooterActions } from './modal_footer_actions'
-import { ModelCard } from './model_card'
+import { ModelSelect } from './model_select'
 import { StoredOnDeviceNote } from './stored_on_device_note'
-
-// Speech-to-Text provider configuration (P070-02). UX deliberately mirrors the
-// Chat picker (provider cards + model cards + key input — no dropdowns) so the
-// two tabs feel identical. Only OpenAI (two transcription models) and a custom
-// OpenAI-compatible endpoint expose transcription in the AI SDK. The key lives
-// only in this browser's vault and audio goes browser-direct — never to
-// SimplePDF.
 
 const customUrlErrorKey = (code: CustomSttUrlErrorCode): string => {
   switch (code) {
@@ -38,91 +32,36 @@ const customUrlErrorKey = (code: CustomSttUrlErrorCode): string => {
   }
 }
 
-const ProviderCard = ({
-  selected,
-  onClick,
-  label,
-  badge,
-}: {
-  selected: boolean
-  onClick: () => void
-  label: string
-  badge: string | null
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-pressed={selected}
-    className={`flex flex-col items-start gap-1 rounded-md border px-3 py-2 text-left text-xs transition ${selected ? 'border-sky-600 text-sky-700' : 'border-slate-200 text-slate-700 hover:border-sky-600'}`}
-  >
-    <span className="flex w-full items-center justify-between gap-2 max-lg:flex-wrap">
-      <span className="flex items-center gap-2 font-medium max-lg:flex-wrap">
-        {label}
-        {badge !== null ? (
-          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide text-emerald-700">
-            {badge}
-          </span>
-        ) : null}
-      </span>
-      {selected ? <span className="text-sky-600">✓</span> : null}
-    </span>
-  </button>
-)
-
 export const useSttProviderPanel = ({
   activeStt,
+  credentials,
   onApply,
   onForget,
-  onCancel,
 }: {
   activeStt: ByokSttConfig | null
   onApply: (config: ByokSttConfig) => void
-  onForget: () => void
-  onCancel: () => void
+  credentials: Record<CredentialKey, ByokSttConfig>
+  onForget: (key: CredentialKey) => void
 }) => {
   const { t } = useTranslation()
-  // No provider is pre-selected when there is no saved config (mirrors the Chat
-  // tab's `selectedProvider ?? null`): only a saved STT config pre-selects its
-  // provider. Opening the tab fresh shows the cards with nothing selected.
-  const [provider, setProvider] = useState<SttProviderId | null>(activeStt?.provider ?? null)
-  // Null until the user picks a model (mirrors the Chat tab's selectedModelId):
-  // only a saved OpenAI config pre-selects its model.
-  const [openaiModel, setOpenaiModel] = useState<string | null>(
-    activeStt?.provider === 'openai' ? activeStt.model : null,
-  )
+  const [key, setKey] = useState(activeStt ? sttCredentialKey(activeStt) : null)
+  const currentKey = sttCredentialKey({ provider: 'openai', model: TRANSCRIPTION_MODEL.id })
+  const provider = key === null ? null : key === 'custom' ? 'custom' : 'openai'
+  const selected = key === null ? undefined : credentials[key]
+  const openaiModel = selected?.model ?? TRANSCRIPTION_MODEL.id
   const [customModel, setCustomModel] = useState(activeStt?.provider === 'custom' ? activeStt.model : '')
   const [baseUrl, setBaseUrl] = useState(activeStt?.provider === 'custom' ? activeStt.baseUrl : '')
   const [apiKey, setApiKey] = useState(activeStt?.apiKey ?? '')
   const [urlError, setUrlError] = useState<CustomSttUrlErrorCode | null>(null)
 
-  // Switching providers restores the saved config for that provider (so the
-  // user doesn't re-type) or resets to a clean draft otherwise — mirrors the
-  // Chat tab's restoreFromCredential / resetDraftFields, and keeps the shared
-  // API key from carrying across providers.
-  const handleSelectOpenai = useCallback(() => {
-    setProvider('openai')
+  const selectModel = (key: string) => {
+    const saved = credentials[key]
+    setKey(key)
     setUrlError(null)
-    if (activeStt?.provider === 'openai') {
-      setOpenaiModel(activeStt.model)
-      setApiKey(activeStt.apiKey)
-    } else {
-      setOpenaiModel(null)
-      setApiKey('')
-    }
-  }, [activeStt])
-  const handleSelectCustom = useCallback(() => {
-    setProvider('custom')
-    setUrlError(null)
-    if (activeStt?.provider === 'custom') {
-      setBaseUrl(activeStt.baseUrl)
-      setCustomModel(activeStt.model)
-      setApiKey(activeStt.apiKey)
-    } else {
-      setBaseUrl('')
-      setCustomModel('')
-      setApiKey('')
-    }
-  }, [activeStt])
+    setApiKey(saved?.apiKey ?? '')
+    setBaseUrl(saved?.provider === 'custom' ? saved.baseUrl : '')
+    setCustomModel(saved?.provider === 'custom' ? saved.model : '')
+  }
   const handleBaseUrlChange = useCallback((value: string) => {
     setBaseUrl(value)
     setUrlError(null)
@@ -134,7 +73,7 @@ export const useSttProviderPanel = ({
     }
     switch (provider) {
       case 'openai':
-        if (openaiModel === null || apiKey.trim() === '') {
+        if (apiKey.trim() === '') {
           return
         }
         onApply({ provider: 'openai', model: openaiModel, apiKey: apiKey.trim() })
@@ -168,7 +107,7 @@ export const useSttProviderPanel = ({
     }
     switch (provider) {
       case 'openai':
-        return openaiModel === null || apiKey.trim() === ''
+        return apiKey.trim() === ''
       case 'custom':
         return baseUrl.trim() === '' || customModel.trim() === ''
       default:
@@ -179,25 +118,21 @@ export const useSttProviderPanel = ({
 
   return (
     <section className="space-y-3">
-      <p className="border border-transparent px-3 py-2 text-xs text-slate-600">
-        {t('chat.modelPicker.stt.intro')}
-      </p>
-
-      <div className="grid grid-cols-2 gap-2">
-        <ProviderCard
-          selected={provider === 'openai'}
-          onClick={handleSelectOpenai}
-          label={t('chat.modelPicker.providerOpenai')}
-          badge={null}
-        />
-        <ProviderCard
-          selected={provider === 'custom'}
-          onClick={handleSelectCustom}
-          label={t('chat.modelPicker.providerCustom')}
-          badge={t('chat.modelPicker.privacyBadge')}
-        />
-      </div>
-
+      <ModelSelect value={key} onChange={selectModel}>
+        <optgroup label={t('chat.modelPicker.providerOpenai')}>
+          <option value={currentKey}>{TRANSCRIPTION_MODEL.label}</option>
+          {Object.entries(credentials)
+            .filter(([id, config]) => id !== currentKey && config.provider === 'openai')
+            .map(([id, config]) => (
+              <option key={id} value={id}>
+                {config.model}
+              </option>
+            ))}
+        </optgroup>
+        <option value="custom">
+          {t('chat.modelPicker.providerCustom')} · {t('chat.modelPicker.privacyBadge')}
+        </option>
+      </ModelSelect>
       {((): ReactElement | null => {
         if (provider === null) {
           return null
@@ -205,42 +140,21 @@ export const useSttProviderPanel = ({
         switch (provider) {
           case 'openai':
             return (
-              <div className="space-y-3">
-                <div>
-                  <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                    {t('chat.modelPicker.modelSectionTitle')}
-                  </div>
-                  <div className="mt-1 space-y-1.5">
-                    {STT_OPENAI_MODELS.map((model) => (
-                      <ModelCard
-                        key={model.id}
-                        label={model.label}
-                        description={model.description}
-                        recommended={model.recommended}
-                        selected={model.id === openaiModel}
-                        onClick={() => setOpenaiModel(model.id)}
-                      />
-                    ))}
-                  </div>
-                </div>
-                {openaiModel !== null ? (
-                  <LabeledField
-                    label={null}
-                    ariaLabel={t('chat.modelPicker.keyInputPlaceholder', {
-                      provider: t('chat.modelPicker.providerOpenai'),
-                    })}
-                    type="password"
-                    value={apiKey}
-                    onChange={setApiKey}
-                    placeholder={t('chat.modelPicker.keyInputPlaceholder', {
-                      provider: t('chat.modelPicker.providerOpenai'),
-                    })}
-                    hint={null}
-                    error={null}
-                    autoComplete="off"
-                  />
-                ) : null}
-              </div>
+              <LabeledField
+                label={null}
+                ariaLabel={t('chat.modelPicker.keyInputPlaceholder', {
+                  provider: t('chat.modelPicker.providerOpenai'),
+                })}
+                type="password"
+                value={apiKey}
+                onChange={setApiKey}
+                placeholder={t('chat.modelPicker.keyInputPlaceholder', {
+                  provider: t('chat.modelPicker.providerOpenai'),
+                })}
+                hint={null}
+                error={null}
+                autoComplete="off"
+              />
             )
           case 'custom':
             return (
@@ -265,7 +179,7 @@ export const useSttProviderPanel = ({
                   type="text"
                   value={customModel}
                   onChange={setCustomModel}
-                  placeholder="gpt-4o-mini-transcribe"
+                  placeholder={TRANSCRIPTION_MODEL.id}
                   hint={null}
                   error={null}
                   spellCheck={false}
@@ -290,18 +204,21 @@ export const useSttProviderPanel = ({
         }
       })()}
 
-      <StoredOnDeviceNote />
-
-      <ModalFooterActions
-        showForget={activeStt !== null}
-        forgetLabel={t('chat.modelPicker.forgetKey')}
-        onForget={onForget}
-        cancelLabel={t('chat.modelPicker.cancelButton')}
-        onCancel={onCancel}
-        primaryLabel={t('chat.modelPicker.stt.save')}
-        primaryDisabled={saveDisabled}
-        onPrimary={handleSave}
-      />
+      {provider !== null ? (
+        <>
+          <StoredOnDeviceNote />
+          <ModalFooterActions
+            showForget={selected !== undefined}
+            forgetLabel={t('chat.modelPicker.forgetKey')}
+            onForget={() => {
+              if (key !== null) onForget(key)
+            }}
+            primaryLabel={t('chat.modelPicker.stt.save')}
+            primaryDisabled={saveDisabled}
+            onPrimary={handleSave}
+          />
+        </>
+      ) : null}
     </section>
   )
 }

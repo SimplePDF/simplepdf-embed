@@ -3,7 +3,7 @@ import { readPreviewImage } from './tool_output'
 
 const PREVIEW_QUALITY = 0.8
 
-const blobToDataUrl = (blob: Blob): Promise<string | null> =>
+export const blobToDataUrl = (blob: Blob): Promise<string | null> =>
   new Promise((resolve) => {
     const reader = new FileReader()
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
