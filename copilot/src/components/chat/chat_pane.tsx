@@ -85,6 +85,7 @@ import { voiceErrorTranslationKey } from '../../lib/voice/voice_error_translatio
 import type { DemoGate, ModelTab } from '../../routes/index'
 import { DownloadModal } from '../demo/download_modal'
 import { ErrorBanner, RateLimitPanel } from '../error_banner'
+import { isMobileLayout } from '../layout'
 import { ChatLLMMessage } from './chat_llm_message'
 import { ChatPaneHeader } from './chat_pane_header'
 import { ChatUserMessage } from './chat_user_message'
@@ -331,7 +332,13 @@ const createCompactionMiddleware = ({
       }
       case BUILD_PDF_TOOL_NAME: {
         // Keep the latest page locally even when the provider cannot take images.
-        if (turn !== null && turns.current() === turn) {
+        if (
+          turn !== null &&
+          turns.current() === turn &&
+          typeof result.data === 'object' &&
+          result.data !== null &&
+          'preview' in result.data
+        ) {
           const preview = readPreviewImage(result.data)
           onBuildPreview(preview?.image ? preview.imageDataUrl : null)
         }
@@ -955,7 +962,9 @@ export const ChatPane = ({
 
   const sessionChatRef = useRef<{ key: string; chat: Chat<UIMessage> } | null>(null)
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
-    setBuildPreview(null)
+    if (buildPreview !== null) {
+      setBuildPreview(null)
+    }
     sessionChatRef.current = {
       key: conversationKey,
       chat: createSessionChat({
@@ -1115,7 +1124,7 @@ export const ChatPane = ({
   const isComposerInteractive = canSend && voice.status === 'idle'
 
   useEffect(() => {
-    if (canSend && window.matchMedia('(min-width: 64rem)').matches) {
+    if (canSend && !isMobileLayout()) {
       inputRef.current?.focus()
     }
   }, [canSend])
@@ -1124,17 +1133,20 @@ export const ChatPane = ({
   // the visible width. Reset height to 'auto' first so scrollHeight reflects
   // the wrapped content, then clamp to MAX. The CSS transition on the element
   // animates the height change.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `draft` is a deliberate re-run trigger (the body reads scrollHeight, not draft) so the textarea resizes on every keystroke; removing it freezes the height.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: edits, unlocking, and leaving voice input all change the measured content.
   useLayoutEffect(() => {
     const textarea = inputRef.current
     if (textarea === null) {
       return
     }
-    textarea.style.height = 'auto'
-    const MAX_HEIGHT_PX = 160
-    const next = Math.min(textarea.scrollHeight, MAX_HEIGHT_PX)
-    textarea.style.height = `${next}px`
-  }, [draft])
+    const resize = () => {
+      textarea.style.height = 'auto'
+      textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`
+    }
+    resize()
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [draft, inputPlaceholder, serverLocked, voice.status])
 
   // `messages` always belongs to the chat of the current conversation key, the
   // same key it is written under.
@@ -1367,7 +1379,7 @@ export const ChatPane = ({
           })()}
         </div>
       </div>
-      <div className={serverLocked ? 'hidden p-3 lg:block' : 'p-3 max-lg:py-2'}>
+      <div className="p-3 max-lg:py-2">
         {/* `rate_limited` is the shared demo cap — shown as the demo-limit +
             share entry in the chat above, not as an inline composer error. */}
         {voice.lastError !== null && voice.lastError !== 'rate_limited' ? (
@@ -1392,7 +1404,7 @@ export const ChatPane = ({
             handleSend(draft)
           }}
           onMouseDown={handleComposerMouseDown}
-          className={`flex items-end gap-2 ${isComposerInteractive ? 'cursor-text' : ''}`}
+          className={`flex items-end gap-2 ${serverLocked && voice.status === 'idle' ? 'max-lg:hidden' : ''} ${isComposerInteractive ? 'cursor-text' : ''}`}
         >
           {/* The mobile composer fits on one row until the recording disclosure
               needs its own line. Inline `borderWidth` survives the embed reset. */}
@@ -1419,7 +1431,7 @@ export const ChatPane = ({
                   aria-label={inputPlaceholder}
                   placeholder={inputPlaceholder}
                   rows={1}
-                  className="block w-full resize-none overflow-y-auto border-0 bg-transparent text-base max-lg:min-w-0 max-lg:py-3 max-lg:pl-2 max-lg:placeholder:whitespace-nowrap max-lg:placeholder:text-ellipsis max-lg:max-h-[25dvh] lg:text-sm leading-5 text-slate-800 placeholder-slate-400 focus:outline-none disabled:text-slate-400"
+                  className="block w-full resize-none overflow-y-auto border-0 bg-transparent text-base max-lg:min-w-0 max-lg:min-h-11 max-lg:py-3 max-lg:pl-2 max-lg:max-h-[25dvh] lg:text-sm leading-5 text-slate-800 placeholder-slate-400 focus:outline-none disabled:text-slate-400"
                   // Height is managed by the auto-resize useLayoutEffect, with a
                   // short transition so growth feels intentional rather than jumpy.
                   style={{ transition: 'height 120ms ease-out' }}
@@ -1534,9 +1546,12 @@ const WelcomeBanner = ({ onSwitchModel, onOpenInfo }: WelcomeBannerProps) => {
   // collapses against its content. leaving the text near the top of the
   // scroll region instead of centered vertically.
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center max-lg:py-4">
       <div className="max-w-sm text-base font-semibold text-slate-900">{t('chat.welcomeTitle')}</div>
-      <p className="max-w-sm text-sm leading-relaxed text-slate-600">{t('chat.welcomeBody')}</p>
+      <p className="max-w-sm text-sm leading-relaxed text-slate-600">
+        <span className="hidden lg:inline">{t('chat.welcomeBody')}</span>
+        <span className="lg:hidden">{t('chat.modelPicker.byokSecurityBody')}</span>
+      </p>
       <div className="flex flex-col items-center gap-2">
         <button
           type="button"

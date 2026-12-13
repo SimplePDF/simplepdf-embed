@@ -102,24 +102,25 @@ button:not(:disabled),
     margin-top: var(--tools-height);
   }
   .pdf-tools {
+    visibility: hidden;
     position: absolute;
     inset: 0 0 auto;
     height: var(--tools-height);
     padding: 3px 6px;
   }
-  #pdf, .pdf-tools {
-    visibility: hidden;
+  #chat {
+    isolation: isolate;
   }
   /* Keep the microphone controls in sight even if permission resolves
      after the user has switched tabs or rotated the phone. */
-  .workspace:has([data-recording="true"]) + div {
+  .workspace:has([data-recording="true"]) + .mobile-tabs {
     display: none;
   }
   .workspace[data-pdf="true"]:not(:has([data-recording="true"])) {
     #chat {
       visibility: hidden;
     }
-    #pdf, .pdf-tools {
+    .pdf-tools {
       visibility: visible;
     }
   }

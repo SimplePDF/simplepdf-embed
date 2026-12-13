@@ -1,6 +1,6 @@
 import { getRouteApi } from '@tanstack/react-router'
 import { ChatLines, Page } from 'iconoir-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FormId, getChatMode, getFormsForLocale } from '../lib/demo/forms'
 import { buildSimplepdfUrl } from '../lib/simplepdf_url'
@@ -10,6 +10,16 @@ import { FormPicker } from './form_picker'
 
 const CERFA_DOR_LOGO_URL = 'https://cdn.simplepdf.com/simple-pdf/assets/form-copilot/cerfa-dor.jpeg'
 const homeRoute = getRouteApi('/')
+
+// Match Tailwind's lg breakpoint. A hidden iframe cannot finish rendering a
+// new PDF, so leave it painted behind Chat and remove it from navigation.
+const mobileQuery = '(width < 64rem)'
+const subscribeToLayout = (notify: () => void) => {
+  const media = window.matchMedia(mobileQuery)
+  media.addEventListener('change', notify)
+  return () => media.removeEventListener('change', notify)
+}
+export const isMobileLayout = () => window.matchMedia(mobileQuery).matches
 
 type LayoutProps = {
   locale: string
@@ -31,6 +41,7 @@ export const Layout = ({
   documentLoaded,
 }: LayoutProps) => {
   const { t } = useTranslation()
+  const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
   const tabClass =
     'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full text-sm font-semibold text-slate-500 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 disabled:text-slate-400'
   return (
@@ -39,6 +50,7 @@ export const Layout = ({
       <main className="workspace min-h-0 flex-1 lg:flex lg:gap-4 lg:p-4" data-pdf={showPdf}>
         <section
           id="pdf"
+          inert={mobile && !showPdf}
           className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white lg:rounded-lg lg:border lg:border-slate-200 lg:shadow-sm"
         >
           {editor}
@@ -50,7 +62,7 @@ export const Layout = ({
           {chat}
         </aside>
       </main>
-      <div className="flex shrink-0 justify-center border-t border-slate-100 bg-white px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
+      <div className="mobile-tabs flex shrink-0 justify-center border-t border-slate-100 bg-white px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
         <button
           type="button"
           className={tabClass}
