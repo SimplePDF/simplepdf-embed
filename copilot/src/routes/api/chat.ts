@@ -6,9 +6,9 @@ import { getChatMode } from '../../lib/demo/forms'
 import { monitoring, normalizeError } from '../../lib/monitoring'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { applyDemoPreflight } from '../../server/demo/gate'
-import { parseJsonBody, recordChargedDecision, shouldChargeAgainstLimit } from '../../server/http'
+import { parseJsonBody } from '../../server/http'
 import { buildLanguageModel } from '../../server/language_model'
-import { type RateLimitDecision, rateLimiter } from '../../server/rate_limit'
+import { type ChatAdmission, rateLimiter } from '../../server/rate_limit'
 import { serializeStreamError } from '../../server/stream_error'
 import { buildSystemPrompt, CHAT_MAX_OUTPUT_TOKENS, ChatRequestSchema } from '../../server/tools'
 
@@ -84,31 +84,27 @@ export const Route = createFileRoute('/api/chat')({
             { status: 503 },
           )
         }
-        const charged = shouldChargeAgainstLimit({
-          ipHash,
-          freshUserTurn: isFreshUserTurn(messages),
-        })
-        // Fail-closed: any throw from rateLimiter.check surfaces as 503 so we
-        // never serve the LLM when the cost control is unreliable.
-        const decision = await (async (): Promise<RateLimitDecision | null> => {
-          if (!charged) {
-            return null
-          }
+        // Fail-closed: any throw from the limiter surfaces as 503 so we never
+        // serve the LLM when the cost control is unreliable.
+        const admission = await (async (): Promise<ChatAdmission> => {
           try {
-            return await rateLimiter.check({
+            return await rateLimiter.admitChatRequest({
               bucket: resolution.bucket,
               ipHash,
               lifetime: resolution.lifetime,
+              freshUserTurn: isFreshUserTurn(messages),
             })
           } catch (error) {
             const detail = normalizeError(error)
             monitoring.error('rate_limit.check_threw', { ip_hash: ipHash, detail })
-            return { allowed: false, reason: 'system_failure', detail: `threw:${detail}` }
+            return {
+              charged: true,
+              decision: { allowed: false, reason: 'system_failure', detail: `threw:${detail}` },
+            }
           }
         })()
-        if (decision !== null) {
-          recordChargedDecision({ ipHash, allowed: decision.allowed })
-        }
+        const charged = admission.charged
+        const decision = admission.charged ? admission.decision : null
         if (decision !== null && !decision.allowed) {
           if (decision.reason === 'system_failure') {
             monitoring.error('chat.blocked_system_failure', {
