@@ -1,6 +1,6 @@
 import type { UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
-import { hasOutstandingToolCalls, settleOutstandingToolCalls } from './outstanding_tool_calls'
+import { hasOutstandingToolCalls, settleAbandonedToolCalls } from './tool_call_state'
 
 const userMessage: UIMessage = {
   id: 'u1',
@@ -44,9 +44,9 @@ describe(hasOutstandingToolCalls.name, () => {
   })
 })
 
-describe(settleOutstandingToolCalls.name, () => {
+describe(settleAbandonedToolCalls.name, () => {
   it('gives an abandoned call an error result, so the conversation can continue', () => {
-    const settled = settleOutstandingToolCalls([userMessage, pendingBuild], {
+    const settled = settleAbandonedToolCalls([userMessage, pendingBuild], {
       reason: 'Cancelled: the user stopped this turn.',
     })
     expect(settled[1]?.parts[0]).toMatchObject({
@@ -56,8 +56,22 @@ describe(settleOutstandingToolCalls.name, () => {
     expect(hasOutstandingToolCalls(settled)).toBe(false)
   })
 
-  it('leaves finished calls and other messages as they are', () => {
+  // Stopping while the arguments still streamed left a spinning card forever.
+  it('drops a call whose arguments were still streaming', () => {
+    const streaming: UIMessage = {
+      id: 'a1',
+      role: 'assistant',
+      parts: [
+        { type: 'text', text: 'Building' },
+        { type: 'tool-buildPdf', toolCallId: 'call_1', state: 'input-streaming', input: { code: '= Inv' } },
+      ],
+    }
+    const settled = settleAbandonedToolCalls([userMessage, streaming], { reason: 'x' })
+    expect(settled[1]?.parts).toEqual([{ type: 'text', text: 'Building' }])
+  })
+
+  it('returns the very same messages when nothing is pending', () => {
     const messages = [userMessage, finishedBuild]
-    expect(settleOutstandingToolCalls(messages, { reason: 'x' })).toEqual(messages)
+    expect(settleAbandonedToolCalls(messages, { reason: 'x' })).toBe(messages)
   })
 })

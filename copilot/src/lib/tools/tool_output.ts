@@ -1,6 +1,7 @@
 import type { BridgeError } from '@simplepdf/embed'
 import type { SimplePDFToolName } from '@simplepdf/embed/ai-sdk'
 import { getToolName, isToolUIPart, type ToolResultPart, type UIMessage } from 'ai'
+import { readToolOutput, replaceToolOutput } from './tool_call_state'
 
 // What the model reads back from a tool call. Iframe-sourced data (potentially
 // adversarial) travels in a structural envelope so the model can tell it apart
@@ -78,6 +79,10 @@ export const readPreviewImage = (job: unknown): PreviewImage | null => {
   }
 }
 
+// A build result whose preview the model cannot read: the image never leaves
+// the browser, not even re-encoded.
+export const omitPreviewImage = (job: unknown): unknown => readPreviewImage(job)?.withMarker('omitted') ?? job
+
 const readWrappedPreviewImage = (
   output: unknown,
 ): {
@@ -122,40 +127,58 @@ export const toBuildPdfModelOutput = ({
   }
 }
 
-type PartPosition = { messageIndex: number; partIndex: number }
+type MessagePart = UIMessage['parts'][number]
 
-const isBuildPreviewPart = (part: UIMessage['parts'][number]): boolean =>
-  isToolUIPart(part) &&
-  getToolName(part) === BUILD_PDF_TOOL_NAME &&
-  part.state === 'output-available' &&
-  readWrappedPreviewImage(part.output) !== null
+const readBuildPreview = (part: MessagePart): ReturnType<typeof readWrappedPreviewImage> => {
+  if (!isToolUIPart(part) || getToolName(part) !== BUILD_PDF_TOOL_NAME) {
+    return null
+  }
+  const result = readToolOutput(part)
+  return result === null ? null : readWrappedPreviewImage(result.output)
+}
 
-const stripBuildPreviews = (messages: UIMessage[], { keep }: { keep: PartPosition | null }): UIMessage[] =>
-  messages.map((message, messageIndex) => ({
-    ...message,
-    parts: message.parts.map((part, partIndex) => {
-      const isKept = keep !== null && keep.messageIndex === messageIndex && keep.partIndex === partIndex
-      if (isKept || !isToolUIPart(part) || part.state !== 'output-available') {
-        return part
-      }
-      const preview = getToolName(part) === BUILD_PDF_TOOL_NAME ? readWrappedPreviewImage(part.output) : null
-      return preview === null ? part : { ...part, output: preview.outputWithMarker('omitted') }
-    }),
-  }))
+type PreviewPosition = { messageIndex: number; partIndex: number }
+
+const findPreviewPositions = (messages: UIMessage[]): PreviewPosition[] =>
+  messages.flatMap((message, messageIndex) =>
+    message.parts.flatMap((part, partIndex) =>
+      readBuildPreview(part) === null ? [] : [{ messageIndex, partIndex }],
+    ),
+  )
+
+// Returns the very same messages when nothing is stripped, so an ordinary fill
+// conversation is never copied.
+const stripPreviewsAt = (messages: UIMessage[], positions: PreviewPosition[]): UIMessage[] => {
+  if (positions.length === 0) {
+    return messages
+  }
+  const isStripped = (messageIndex: number, partIndex: number): boolean =>
+    positions.some((position) => position.messageIndex === messageIndex && position.partIndex === partIndex)
+  return messages.map((message, messageIndex) => {
+    if (!positions.some((position) => position.messageIndex === messageIndex)) {
+      return message
+    }
+    return {
+      ...message,
+      parts: message.parts.map((part, partIndex) => {
+        const preview = isStripped(messageIndex, partIndex) ? readBuildPreview(part) : null
+        if (preview === null || !isToolUIPart(part)) {
+          return part
+        }
+        return replaceToolOutput(part, preview.outputWithMarker('omitted'))
+      }),
+    }
+  })
+}
 
 // Every request resends the whole conversation: only the latest build preview
 // stays, so the request does not grow by an image per revision.
 export const keepLatestBuildPreview = (
   messages: UIMessage[],
 ): { messages: UIMessage[]; keptPreview: boolean } => {
-  const positions = messages.flatMap((message, messageIndex) =>
-    message.parts.flatMap((part, partIndex) =>
-      isBuildPreviewPart(part) ? [{ messageIndex, partIndex }] : [],
-    ),
-  )
-  const latest = positions.at(-1) ?? null
-  return { messages: stripBuildPreviews(messages, { keep: latest }), keptPreview: latest !== null }
+  const positions = findPreviewPositions(messages)
+  return { messages: stripPreviewsAt(messages, positions.slice(0, -1)), keptPreview: positions.length > 0 }
 }
 
 export const dropBuildPreviews = (messages: UIMessage[]): UIMessage[] =>
-  stripBuildPreviews(messages, { keep: null })
+  stripPreviewsAt(messages, findPreviewPositions(messages))

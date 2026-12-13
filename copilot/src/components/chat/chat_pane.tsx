@@ -4,7 +4,7 @@ import { OVERLAY_TOOL_TYPES } from '@simplepdf/embed/protocol'
 import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { getRouteApi } from '@tanstack/react-router'
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from 'ai'
+import { DefaultChatTransport, type UIMessage } from 'ai'
 import { ArrowUp, Mic, X } from 'lucide-react'
 import {
   type ReactElement,
@@ -31,13 +31,19 @@ import {
   loadVault,
   removeCredential,
   removeSttCredential,
-  runByokStream,
   saveCredential,
   saveSttCredential,
   sttCredentialKey,
   touchLastUsed,
   type Vault,
 } from '../../lib/byok'
+import {
+  type ChatDestination,
+  continueWithinLiveTurn,
+  createTurnController,
+  fetchForLiveTurn,
+  type TurnController,
+} from '../../lib/chat_turn'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
 import { type FormId, getChatMode } from '../../lib/demo/forms'
 import { classifyError } from '../../lib/error-classifier'
@@ -51,12 +57,13 @@ import {
   type ToolInput,
   type ToolMiddleware,
 } from '../../lib/tools/middleware'
-import { hasOutstandingToolCalls, settleOutstandingToolCalls } from '../../lib/tools/outstanding_tool_calls'
 import { reencodeBuildPreview } from '../../lib/tools/preview_image'
+import { hasOutstandingToolCalls, settleAbandonedToolCalls } from '../../lib/tools/tool_call_state'
 import {
   BUILD_PDF_TOOL_NAME,
   dropBuildPreviews,
   keepLatestBuildPreview,
+  omitPreviewImage,
   toToolErrorText,
   wrapToolData,
 } from '../../lib/tools/tool_output'
@@ -262,9 +269,16 @@ const readFieldHintMetadata = (message: UIMessage): { tools: PlacementTool[]; de
 
 // Compresses get_fields output to drop noise (redundant name == field_id,
 // empty values), truncates get_document_content to stay inside the
-// shared-key token budget, and re-encodes the build preview image. On BYOK the
-// document-content path is unbounded.
-const createCompactionMiddleware = ({ getByokActive }: { getByokActive: () => boolean }): ToolMiddleware => {
+// shared-key token budget, and re-encodes the build preview image, or leaves it
+// out for a provider that cannot read it. On BYOK the document-content path is
+// unbounded.
+const createCompactionMiddleware = ({
+  getDestination,
+  demoGate,
+}: {
+  getDestination: () => ChatDestination | null
+  demoGate: () => DemoGate
+}): ToolMiddleware => {
   const compactFields = (fields: FieldRecord[]): CompactedField[] =>
     fields.map((field) => {
       const base: CompactedField = { id: field.fieldId, type: field.type, page: field.page }
@@ -311,12 +325,17 @@ const createCompactionMiddleware = ({ getByokActive }: { getByokActive: () => bo
           return result
         }
         const name = result.data.name === '' ? null : result.data.name
-        const pages = getByokActive() ? result.data.pages : truncatePages(result.data.pages)
+        const pages = getDestination()?.kind === 'byok' ? result.data.pages : truncatePages(result.data.pages)
         const compacted: CompactedDocumentContent = { name, pages }
         return { success: true, data: compacted }
       }
-      case BUILD_PDF_TOOL_NAME:
+      case BUILD_PDF_TOOL_NAME: {
+        const provider = resolveChatProvider({ destination: getDestination(), demoGate: demoGate() })
+        if (provider === null || !readsToolResultImages(provider)) {
+          return { success: true, data: omitPreviewImage(result.data) }
+        }
         return { success: true, data: await reencodeBuildPreview(result.data) }
+      }
       case 'batchSetFieldValues':
       case 'createField':
       case 'deleteFields':
@@ -394,6 +413,7 @@ const createToolbarSyncMiddleware =
 // Model-facing results of tool calls the visitor abandoned before they finished.
 const SWITCHED_EDITOR_REASON = 'Cancelled: the user moved to another document before this finished.'
 const STOPPED_REASON = 'Cancelled: the user stopped this turn.'
+const PROVIDER_CHANGED_REASON = 'Cancelled: the user changed the AI provider before this finished.'
 
 const toUnexpectedToolResult = (error: unknown): BridgeResult<null> => {
   const errorMessage = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
@@ -418,14 +438,17 @@ type ByokState =
   | { kind: 'present'; active: ByokConfig; vault: Vault }
 
 const resolveChatProvider = ({
-  byokConfig,
+  destination,
   demoGate,
 }: {
-  byokConfig: ByokConfig | null
+  destination: ChatDestination | null
   demoGate: DemoGate
 }): ByokProviderId | null => {
-  if (byokConfig !== null) {
-    return byokConfig.provider
+  if (destination === null) {
+    return null
+  }
+  if (destination.kind === 'byok') {
+    return destination.config.provider
   }
   switch (demoGate.kind) {
     case 'demo':
@@ -483,8 +506,6 @@ export const ChatPane = ({
   const formRef = useRef(form)
   formRef.current = form
   const chatMode = getChatMode(form)
-  const chatModeRef = useRef(chatMode)
-  chatModeRef.current = chatMode
   const demoGateRef = useRef(demoGate)
   demoGateRef.current = demoGate
   // Scroll stickiness matches vercel/ai-chatbot: the hook keeps the view
@@ -571,17 +592,19 @@ export const ChatPane = ({
     maxDurationMs: VOICE_MAX_DURATION_MS,
   })
   const toolExecutionQueueRef = useRef<Promise<void>>(Promise.resolve())
-  const executionEpochRef = useRef(0)
+  const turnsRef = useRef<TurnController>(createTurnController())
+  const turns = turnsRef.current
   const isBusyRef = useRef(false)
+  // Assigned once useChat is in scope: ends the live turn (its calls, its
+  // automatic continuation) and settles what it left pending.
+  const abandonLiveTurnRef = useRef<(reason: string) => void>(() => {})
   // BYOK state machine. ByokState is hoisted at module scope above; here we
   // derive the two consumer-facing reads (current active config + full
-  // vault) once. byokConfigRef mirrors the active config so the AI SDK
-  // transport (which is `useMemo([])` per Phase 3.14) can read the latest
-  // value at request time without recreating itself on every byokState
-  // change. The mid-render assignment cannot move into a useEffect: useChat
-  // captures the transport's customFetch closure at first mount, and any
-  // event handler firing between render commit and effect-flush would read
-  // a stale ref.
+  // vault) once. byokConfigRef mirrors the active config so a visitor message
+  // starts its turn with the latest value (the turn then fixes the destination
+  // for every request it leads to). The mid-render assignment cannot move into
+  // a useEffect: any event handler firing between render commit and
+  // effect-flush would read a stale ref.
   const [byokState, setByokState] = useState<ByokState>({ kind: 'loading' })
   const byokConfig: ByokConfig | null = byokState.kind === 'present' ? byokState.active : null
   const byokVault: Vault = byokState.kind === 'loading' ? EMPTY_VAULT : byokState.vault
@@ -620,6 +643,7 @@ export const ChatPane = ({
   }, [])
 
   const handleApplyByok = useCallback((next: ByokConfig): void => {
+    abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
     const key = credentialKey(next)
     setByokState((current) => {
       const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
@@ -638,6 +662,7 @@ export const ChatPane = ({
   // active is preserved. Mirrors the vault-level semantics so UI and storage
   // stay in lockstep.
   const handleForgetByok = useCallback((key: CredentialKey): void => {
+    abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
     setByokState((current) => {
       const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
       if (!(key in baseVault.credentials)) {
@@ -790,12 +815,11 @@ export const ChatPane = ({
       const languageEntry = getLanguageByCode(languageRef.current)
       return {
         language_label: languageEntry !== null ? languageEntry.label : 'English',
-        form: formRef.current,
+        form: turns.current()?.form ?? formRef.current,
       }
     }
-    // Single stable transport. Routes per-request based on the current BYOK
-    // config (read from a ref), so flipping BYOK on/off takes effect
-    // immediately without re-creating the Chat instance.
+    // Single stable transport. Every request goes to the live turn's destination
+    // (fetchForLiveTurn), fixed when the visitor sent the message.
     return new DefaultChatTransport({
       api: '/api/chat',
       body: bodyFn,
@@ -809,14 +833,14 @@ export const ChatPane = ({
           trigger,
           messageId,
         })
-        const byokConfig = byokConfigRef.current
-        const provider = resolveChatProvider({ byokConfig, demoGate: demoGateRef.current })
+        const destination = turns.current()?.destination ?? null
+        const provider = resolveChatProvider({ destination, demoGate: demoGateRef.current })
         if (provider === null || !readsToolResultImages(provider)) {
           return { body: toBody(dropBuildPreviews(messages)) }
         }
         const latest = keepLatestBuildPreview(messages)
         const requestBody = toBody(latest.messages)
-        if (byokConfig !== null || !latest.keptPreview) {
+        if (destination?.kind === 'byok' || !latest.keptPreview) {
           return { body: requestBody }
         }
         const requestBytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength
@@ -826,21 +850,17 @@ export const ChatPane = ({
         monitoring.warn('chat.preview_dropped_for_cap', { request_bytes: requestBytes })
         return { body: toBody(dropBuildPreviews(messages)) }
       },
-      fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-        const activeConfig = byokConfigRef.current
-        if (activeConfig !== null) {
-          return runByokStream({ config: activeConfig, init })
-        }
-        // Demo mode: hit /api/chat directly. Demo entitlement is config-gated
-        // server-side (no `?share=` token rides on the request).
-        return window.fetch(input, init)
-      },
+      // The hosted route's demo entitlement is config-gated server-side (no
+      // `?share=` token rides on the request).
+      fetch: fetchForLiveTurn({ turns, fetchHosted: (input, init) => window.fetch(input, init) }),
     })
-  }, [])
+  }, [turns])
 
   const cacheKey = buildCacheKey(form, language)
-  const [initialMessages] = useState<UIMessage[]>(() => readPersistedMessages(cacheKey))
-  const hydratedCacheKeyRef = useRef<string>(cacheKey)
+  // One SDK chat per editor and conversation: a switch gives the new pair a
+  // fresh chat restored from the store, so late output of the previous one can
+  // never land in it. A restored history holds no live call.
+  const sessionKey = `${resetKey}|${cacheKey}`
 
   const enqueueToolExecution = useCallback((task: () => Promise<void>): Promise<void> => {
     const nextTask = toolExecutionQueueRef.current.catch(() => undefined).then(task)
@@ -848,20 +868,31 @@ export const ChatPane = ({
     return nextTask
   }, [])
 
-  // Refs-not-props for isStreaming + onFieldAdded: useDetectUserAddedField
-  // must be called BEFORE `tools` useMemo, but both of those pieces of
-  // information come from useChat which runs AFTER `tools`. Refs break the
-  // cycle; they are synced once useChat's output is in scope (a bit further
-  // down in this component).
-  const isStreamingRef = useRef(false)
+  // Fill-only aids: the starter suggestions and the "field just added" hint
+  // drive form filling, which the Create entry's tools cannot do. Create also
+  // starts on an empty editor, the model building the first document.
+  const modeBehaviour = ((): { startsWithoutDocument: boolean; formFillingAids: boolean } => {
+    switch (chatMode) {
+      case 'create':
+        return { startsWithoutDocument: true, formFillingAids: false }
+      case 'fill':
+        return { startsWithoutDocument: false, formFillingAids: true }
+      default:
+        chatMode satisfies never
+        return { startsWithoutDocument: false, formFillingAids: true }
+    }
+  })()
+
+  // Refs-not-props for busy + onFieldAdded: both come from useChat, called
+  // further down; they are synced once its output is in scope.
   const onFieldAddedRef = useRef<(event: FieldAddedEvent) => void>(() => {})
   useDetectUserAddedField({
     actions,
     resetKey,
-    isReady,
+    isReady: isReady && modeBehaviour.formFillingAids,
     toolbarTool,
     isCursorOverEditor,
-    isStreamingRef,
+    isBusyRef,
     onFieldAddedRef,
   })
 
@@ -881,7 +912,10 @@ export const ChatPane = ({
     }
     const sharedMiddleware: ToolMiddleware[] = [
       createToolbarSyncMiddleware({ onChange: setToolbarTool }),
-      createCompactionMiddleware({ getByokActive: () => byokConfigRef.current !== null }),
+      createCompactionMiddleware({
+        getDestination: () => turns.current()?.destination ?? null,
+        demoGate: () => demoGateRef.current,
+      }),
     ]
     // Demo-only middleware lives at the head of the chain so it
     // short-circuits before the toolbar/baseline hooks. SimplePDF-customer
@@ -891,12 +925,13 @@ export const ChatPane = ({
       ? [createDemoDownloadMiddleware({ onRequestDownload: handleDownloadRequested }), ...sharedMiddleware]
       : sharedMiddleware
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
-  }, [tools, handleDownloadRequested])
+  }, [tools, handleDownloadRequested, turns])
 
   const { messages, status, error, sendMessage, stop, addToolOutput, setMessages } = useChat({
+    id: sessionKey,
     transport,
-    messages: initialMessages,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    messages: settleAbandonedToolCalls(readPersistedMessages(cacheKey), { reason: SWITCHED_EDITOR_REASON }),
+    sendAutomaticallyWhen: continueWithinLiveTurn(turns),
     onError: (err) => {
       monitoring.error('chat.error', { detail: normalizeError(err) })
     },
@@ -904,18 +939,21 @@ export const ChatPane = ({
       if (toolCall.dynamic) {
         return
       }
-      // A call belongs to the conversation and editor live when it arrived: once
-      // the visitor stops the turn or moves to another editor it neither runs nor
-      // reports back (the abandoned conversation gets an error result instead).
-      const originEpoch = executionEpochRef.current
-      const originMode = chatModeRef.current
-      const isStillLive = (): boolean => executionEpochRef.current === originEpoch
+      // A call belongs to the live turn: once the visitor stops it, moves to
+      // another editor or changes provider, it neither runs nor reports back
+      // (the abandoned conversation gets an error result instead).
+      const turn = turns.current()
+      if (turn === null) {
+        return
+      }
+      turn.toolCallIds.add(toolCall.toolCallId)
+      const isStillLive = (): boolean => turns.current() === turn
       void enqueueToolExecution(async () => {
         if (!isStillLive()) {
           return
         }
         const toolName = toolCall.toolName
-        if (!isCopilotToolName(toolName, { mode: originMode })) {
+        if (!isCopilotToolName(toolName, { mode: getChatMode(turn.form) })) {
           await Promise.resolve(
             addToolOutput({
               tool: toolName,
@@ -1019,19 +1057,12 @@ export const ChatPane = ({
   // way.
   const downloadPrimary = messages.length >= 5
 
-  const messagesRef = useRef(messages)
-  messagesRef.current = messages
   const isStreaming = status === 'streaming' || status === 'submitted'
   // The AI SDK reports `ready` while a browser-side tool (a build, a fill) still
   // runs: the chat stays busy until every tool call has its result.
   const isBusy = isStreaming || hasOutstandingToolCalls(messages)
   isBusyRef.current = isBusy
-  // Sync the streaming + onFieldAdded refs that useDetectUserAddedField is
-  // reading. See the hook file for why it takes refs instead of props for
-  // these (breaks the circular ordering: hook must be called before
-  // useChat because `tools` useMemo references advanceBaseline, but the
-  // values these refs carry come from useChat itself).
-  isStreamingRef.current = isBusy
+  // The hook polls only while not busy and calls this only then.
   onFieldAddedRef.current = ({ tools }) => {
     // get_fields reports the full FieldType set; the hint only renders the
     // placement-tool subset (the types a user can drop via the toolbar).
@@ -1040,10 +1071,7 @@ export const ChatPane = ({
       return
     }
     const payload = buildNewFieldMessage({ tools: placementTools })
-    if (isBusyRef.current) {
-      return
-    }
-    void sendMessage({ text: payload.text, metadata: payload.metadata })
+    sendUserMessage({ text: payload.text, metadata: payload.metadata })
   }
 
   // Access is blocked only until the visitor brings their own key. BYOK runs
@@ -1082,20 +1110,7 @@ export const ChatPane = ({
   // custom-instructions config. Reuses `isVaultLoading` declared next to
   // the byokState block above. Race window is sub-millisecond on warm IDB
   // but the cost of holding is invisible.
-  // The Create entry's chat starts on an empty editor: the model builds the first
-  // document. Every other entry waits for its document.
-  const startsWithoutDocument = ((): boolean => {
-    switch (chatMode) {
-      case 'create':
-        return true
-      case 'fill':
-        return false
-      default:
-        chatMode satisfies never
-        return false
-    }
-  })()
-  const isChatReady = isReady || startsWithoutDocument
+  const isChatReady = isReady || modeBehaviour.startsWithoutDocument
   const canSend = isChatReady && !isBusy && !serverLocked && !isVaultLoading
   // Mic is VISIBLE whenever the browser can record; DISABLED (not hidden) while
   // the composer isn't usable. Clicking it resolves Chat-first then STT: open
@@ -1155,46 +1170,54 @@ export const ChatPane = ({
     textarea.style.height = `${next}px`
   }, [draft])
 
-  // Order matters: write runs BEFORE hydrate. When cacheKey flips (form or
-  // locale switch), the write effect fires with stale `messages` from the
-  // previous cacheKey. The gate below sees `ref !== cacheKey` and skips,
-  // preventing cross-key contamination. Hydrate then updates the ref and
-  // schedules setMessages; the next render re-fires the write with fresh
-  // messages under the new ref-equal cacheKey.
+  // `messages` always belongs to the chat of the current sessionKey (useChat
+  // switches chats on the render the key changes), so it is written under the
+  // current cacheKey only.
   useEffect(() => {
-    if (hydratedCacheKeyRef.current !== cacheKey) {
-      return
-    }
     writePersistedMessages(cacheKey, messages)
   }, [cacheKey, messages])
 
-  // A new editor or conversation (form, locale or ?url= switch) ends whatever the
-  // previous one had in flight: the turn stops, its pending tool calls never run
-  // against the new editor, and they get an error result in the conversation
-  // they belong to, so it stays valid to continue on the way back. Then the new
-  // conversation is restored. `messages` still holds the previous one here.
-  const sessionKey = `${resetKey}|${cacheKey}`
-  const liveSessionKeyRef = useRef(sessionKey)
+  // Ends the live turn: nothing it started runs, reports or sends again. The
+  // visible conversation keeps a valid shape: a call still streaming its
+  // arguments is dropped, one waiting for its result gets an error result.
+  const abandonLiveTurn = useCallback(
+    (reason: string): void => {
+      turns.end()
+      void stop().then(() => {
+        setMessages((current) => settleAbandonedToolCalls(current, { reason }))
+      })
+    },
+    [turns, stop, setMessages],
+  )
+  abandonLiveTurnRef.current = abandonLiveTurn
+
+  // A new editor or conversation (form, locale or ?url= switch) ends the live
+  // turn and stops the previous chat; the new chat was restored from the store
+  // with its pending calls settled.
+  const liveSessionRef = useRef({ sessionKey, stop })
   useEffect(() => {
-    if (liveSessionKeyRef.current === sessionKey) {
+    const previous = liveSessionRef.current
+    liveSessionRef.current = { sessionKey, stop }
+    if (previous.sessionKey === sessionKey) {
       return
     }
-    liveSessionKeyRef.current = sessionKey
-    executionEpochRef.current += 1
-    void stop()
-    const previousCacheKey = hydratedCacheKeyRef.current
-    const settled = settleOutstandingToolCalls(messagesRef.current, { reason: SWITCHED_EDITOR_REASON })
-    writePersistedMessages(previousCacheKey, settled)
-    hydratedCacheKeyRef.current = cacheKey
-    setMessages(previousCacheKey === cacheKey ? settled : readPersistedMessages(cacheKey))
-  }, [sessionKey, cacheKey, stop, setMessages])
+    turns.end()
+    void previous.stop()
+  }, [sessionKey, stop, turns])
 
-  const handleStop = useCallback((): void => {
-    executionEpochRef.current += 1
-    void stop().then(() => {
-      setMessages((current) => settleOutstandingToolCalls(current, { reason: STOPPED_REASON }))
-    })
-  }, [stop, setMessages])
+  const handleStop = useCallback((): void => abandonLiveTurn(STOPPED_REASON), [abandonLiveTurn])
+
+  // Every visitor-initiated message starts a turn bound to the current
+  // destination and form; its automatic steps stay there.
+  const sendUserMessage = useCallback(
+    (message: { text: string; metadata?: NewFieldHintMetadata }): void => {
+      const destination: ChatDestination =
+        byokConfigRef.current === null ? { kind: 'hosted' } : { kind: 'byok', config: byokConfigRef.current }
+      turns.start({ destination, form: formRef.current })
+      void sendMessage(message)
+    },
+    [turns, sendMessage],
+  )
 
   const handleSend = useCallback(
     (prompt: string): void => {
@@ -1202,7 +1225,7 @@ export const ChatPane = ({
       if (trimmed === '' || isBusyRef.current) {
         return
       }
-      void sendMessage({ text: trimmed })
+      sendUserMessage({ text: trimmed })
       // Moving forward clears any stale voice error (incl. the rate-limit
       // panel) so it doesn't linger after the user resumes typing.
       voice.dismissError()
@@ -1213,7 +1236,7 @@ export const ChatPane = ({
       }
       setDraft('')
     },
-    [sendMessage, voice.dismissError],
+    [sendUserMessage, voice.dismissError],
   )
 
   // Make the whole composer act as one big input target: a mousedown landing
@@ -1284,9 +1307,9 @@ export const ChatPane = ({
             if (messages.length === 0) {
               return (
                 <>
-                  {startsWithoutDocument ? null : (
+                  {modeBehaviour.formFillingAids ? (
                     <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />
-                  )}
+                  ) : null}
                   {voiceRateLimitPanel}
                 </>
               )
@@ -1332,7 +1355,7 @@ export const ChatPane = ({
                       // turn finishes. no need to force focus here on a
                       // disabled input.
                       setDismissedError(error)
-                      void sendMessage({ text: t('chat.errorByokActivatedResumeMessage') })
+                      sendUserMessage({ text: t('chat.errorByokActivatedResumeMessage') })
                     }}
                   />
                 ) : null}
