@@ -89,11 +89,8 @@ const BuildNotice = ({ status }: { status: BuildStatus }) => {
   )
 }
 
-// A single LLM turn is split into render blocks: text segments and
-// contiguous runs of tool invocations. Adjacent tool calls collapse into
-// one ToolInvocationGroup so a multi-tool turn (get_fields → set_field
-// → focus_field) renders as a single grouped card instead of three
-// separate ones.
+// Keep text in order. Build attempts share one outcome and adjacent
+// non-build tools share a collapsible action card.
 type RenderBlock =
   | { kind: 'build'; key: string; status: BuildStatus }
   | { kind: 'text'; key: string; text: string }
@@ -112,6 +109,9 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
       const last = blocks.at(-1)
       // A build, its status polls and retries are one operation to the reader.
       if (toolName === BUILD_PDF_TOOL_NAME) {
+        // A truncated retry never ran. Preserve the last real editor outcome
+        // and show the reply interruption once below.
+        if (part.state === 'output-error' && part.errorText === message.metadata) return
         const status = buildStatus(part)
         if (last?.kind === 'build') {
           last.status = status
@@ -131,7 +131,7 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
   if (message.metadata === REPLY_CUT_OFF || message.metadata === REPLY_TIMEOUT) {
     const status = message.metadata === REPLY_TIMEOUT ? 'replyTimeout' : 'limit'
     const last = blocks.at(-1)
-    if (last?.kind === 'build' && last.status !== 'succeeded') {
+    if (last?.kind === 'build' && last.status === 'running') {
       last.status = status
     } else {
       blocks.push({ kind: 'build', key: message.id, status })

@@ -951,12 +951,8 @@ export const ChatPane = ({
         input: callInput,
         error: result.error,
       })
-      // Bridge-level failures (iframe returned success: false, or we hit a
-      // timeout / bridge-disposed / bad_input) surface as real tool errors,
-      // not as a success envelope carrying an error payload. This lights
-      // up the red state on the tool-invocation card and lets the LLM's
-      // tool-error recovery rules fire instead of it treating the failure
-      // as a normal data response.
+      // Report bridge failures as tool errors so the model can recover
+      // and the chat can show the appropriate failure notice.
       await report({ kind: 'error', errorText: toToolErrorText(result.error) })
     }).catch((toolExecutionError: unknown) => {
       monitoring.error('chat.queued_tool_execution_failed', {

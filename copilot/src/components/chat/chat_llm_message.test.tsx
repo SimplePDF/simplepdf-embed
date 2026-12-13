@@ -26,6 +26,10 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
   }
   expect(render()).toContain(i18n.t('toolInvocation.build.layout'))
   expect(render()).not.toContain('private source')
+  message.metadata = REPLY_TIMEOUT
+  expect(render()).toContain(i18n.t('toolInvocation.build.layout'))
+  expect(render()).toContain(i18n.t('toolInvocation.build.replyTimeout'))
+  message.metadata = undefined
   message.parts.push({
     type: 'tool-buildPdf',
     toolCallId: 'retry',

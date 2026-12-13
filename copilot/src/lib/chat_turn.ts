@@ -176,10 +176,8 @@ const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => 
   }
 }
 
-export const REPLY_CUT_OFF = 'reply_cut_off'
-export const REPLY_TIMEOUT = 'reply_timeout'
-
-const TRUNCATED_CALL_REASON =
+export const REPLY_TIMEOUT = 'Not run: the reply timed out before the call was complete.'
+export const REPLY_CUT_OFF =
   'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
 
 export const createSessionChat = ({
@@ -221,8 +219,8 @@ export const createSessionChat = ({
         reason: isError
           ? 'Not run: the stream failed before the call was complete.'
           : timedOut
-            ? 'Not run: the reply timed out before the call was complete.'
-            : TRUNCATED_CALL_REASON,
+            ? REPLY_TIMEOUT
+            : REPLY_CUT_OFF,
       })
       const wasCutOff = timedOut || reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
       if (!wasCutOff) {
