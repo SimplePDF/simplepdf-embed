@@ -222,6 +222,7 @@ export const ModelPicker = ({
   const [defaultPromptOpen, setDefaultPromptOpen] = useState(false)
   const [comingSoon, setComingSoon] = useState<Extract<ProviderEntry, { supported: false }> | null>(null)
   const [validation, setValidation] = useState<ValidationState>({ kind: 'idle' })
+  const isValidating = validation.kind === 'validating'
   const [storage, setStorage] = useState<'idle' | 'pending' | 'failed'>('idle')
   const pendingActionRef = useRef<AbortController | null>(null)
 
@@ -260,7 +261,7 @@ export const ModelPicker = ({
     cancelPendingAction()
     const controller = new AbortController()
     pendingActionRef.current = controller
-    if (validation.kind === 'validating') setValidation({ kind: 'idle' })
+    if (isValidating) setValidation({ kind: 'idle' })
     setStorage('pending')
     const committed = await result
     if (controller.signal.aborted) return
@@ -372,7 +373,6 @@ export const ModelPicker = ({
 
   const providerSpec = selectedProvider === null ? null : findProvider(selectedProvider)
   const providerLabel = providerSpec === null ? '' : t(providerSpec.labelKey)
-  const isValidating = validation.kind === 'validating'
   const isCustomProvider = providerSpec?.kind === 'custom'
   const trimmedBaseUrl = baseUrlDraft.trim()
   const trimmedModelName = modelNameDraft.trim()
