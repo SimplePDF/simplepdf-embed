@@ -179,6 +179,7 @@
     "errorByokActivatedButton": "Wznów rozmowę",
     "errorByokActivatedResumeMessage": "Kontynuujmy",
     "errorUnreadableReply": "Copilot nie mógł odczytać odpowiedzi AI. Spróbuj ponownie.",
+    "errorNoDetails": "Brak dalszych szczegółów.",
     "errorServerTitle": "Coś poszło nie tak",
     "welcomeTitle": "Wypróbuj SimplePDF Copilot z własną AI",
     "welcomeCta": "Przynieś własną AI",

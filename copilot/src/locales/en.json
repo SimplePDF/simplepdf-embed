@@ -189,6 +189,7 @@
     "shareTweetText": "I've been trying out SimplePDF Copilot by SimplePDF, an AI that fills PDF forms step by step. Worth a look:",
     "errorByokActivatedButton": "Resume conversation",
     "errorByokActivatedResumeMessage": "Let's continue",
+    "errorNoDetails": "No further details were provided.",
     "errorServerTitle": "Something went wrong",
     "errorUnreadableReply": "The AI provider replied, but Copilot couldn’t read the response. Send “Continue” to try again.",
     "errorServiceUnavailableBody": "The service is temporarily unavailable. Please try again in a few minutes, or <switchModel>bring your own AI</switchModel> to keep going right now.",

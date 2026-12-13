@@ -175,6 +175,7 @@
     "errorByokActivatedButton": "Sohbete devam et",
     "errorByokActivatedResumeMessage": "Devam edelim",
     "errorUnreadableReply": "Copilot yapay zekânın yanıtını okuyamadı. Lütfen tekrar deneyin.",
+    "errorNoDetails": "Başka ayrıntı verilmedi.",
     "errorServerTitle": "Bir şeyler ters gitti",
     "welcomeTitle": "SimplePDF Copilot’u kendi yapay zekanızla deneyin",
     "welcomeCta": "Kendi yapay zekanızı getirin",

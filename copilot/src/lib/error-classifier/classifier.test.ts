@@ -113,6 +113,12 @@ describe(getErrorDisplayMessage.name, () => {
     expect(getErrorDisplayMessage(error)).toBe('invalid x-api-key')
   })
 
+  it('reports the HTTP status when the demo rejects a request without a message', () => {
+    const error = new Error(JSON.stringify({ error: 'forbidden_origin' }))
+    expect(classifyError(error)).toBeNull()
+    expect(getErrorDisplayMessage(error)).toBe('HTTP 403')
+  })
+
   it('falls back to the raw error message when it is not an envelope', () => {
     expect(getErrorDisplayMessage(new Error('boom'))).toBe('boom')
   })

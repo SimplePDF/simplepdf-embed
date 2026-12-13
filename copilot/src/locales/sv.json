@@ -175,6 +175,7 @@
     "errorByokActivatedButton": "Återuppta samtalet",
     "errorByokActivatedResumeMessage": "Vi fortsätter",
     "errorUnreadableReply": "Copilot kunde inte läsa AI-svaret. Försök igen.",
+    "errorNoDetails": "Inga fler uppgifter finns tillgängliga.",
     "errorServerTitle": "Något gick fel",
     "welcomeTitle": "Prova SimplePDF Copilot med din egen AI",
     "welcomeCta": "Ta med din egen AI",

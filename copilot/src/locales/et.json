@@ -175,6 +175,7 @@
     "errorByokActivatedButton": "Jätka vestlust",
     "errorByokActivatedResumeMessage": "Jätkame",
     "errorUnreadableReply": "Copilot ei saanud tehisaru vastust lugeda. Proovi uuesti.",
+    "errorNoDetails": "Lisateavet pole.",
     "errorServerTitle": "Midagi läks valesti",
     "welcomeTitle": "Proovi SimplePDF Copilotit oma tehisintellektiga",
     "welcomeCta": "Too oma tehisintellekt",

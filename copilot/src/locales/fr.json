@@ -175,6 +175,7 @@
     "errorByokActivatedButton": "Reprendre la conversation",
     "errorByokActivatedResumeMessage": "Continuons",
     "errorUnreadableReply": "Copilot n’a pas pu lire la réponse de l’IA. Réessayez.",
+    "errorNoDetails": "Aucun autre détail n’est disponible.",
     "errorServerTitle": "Une erreur est survenue",
     "welcomeTitle": "Essayez SimplePDF Copilot avec votre propre IA",
     "welcomeCta": "Utiliser votre propre IA",

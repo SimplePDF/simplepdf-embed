@@ -173,6 +173,7 @@
     "errorByokActivatedButton": "Tiếp tục trò chuyện",
     "errorByokActivatedResumeMessage": "Tiếp tục nào",
     "errorUnreadableReply": "Copilot không đọc được phản hồi của AI. Vui lòng thử lại.",
+    "errorNoDetails": "Không có thêm thông tin.",
     "errorServerTitle": "Đã xảy ra lỗi",
     "welcomeTitle": "Thử SimplePDF Copilot với AI của riêng bạn",
     "welcomeCta": "Mang AI của riêng bạn",

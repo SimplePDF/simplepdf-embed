@@ -175,6 +175,7 @@
     "errorByokActivatedButton": "Retomar conversa",
     "errorByokActivatedResumeMessage": "Vamos continuar",
     "errorUnreadableReply": "O Copilot não conseguiu ler a resposta da IA. Tente novamente.",
+    "errorNoDetails": "Não há mais detalhes disponíveis.",
     "errorServerTitle": "Algo deu errado",
     "welcomeTitle": "Experimente o SimplePDF Copilot com a sua própria IA",
     "welcomeCta": "Traga a sua própria IA",

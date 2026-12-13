@@ -92,7 +92,8 @@ export const parseStreamErrorMessage = (message: string): StreamErrorEnvelope | 
 
 export const getErrorDisplayMessage = (error: Error): string => {
   const envelope = parseStreamErrorMessage(error.message)
-  return envelope?.message ?? error.message
+  if (envelope) return envelope.message.trim() || `HTTP ${envelope.statusCode}`
+  return error.message.trim()
 }
 
 export const isUnreadableReplyStatus = (status: number): boolean => status >= 200 && status < 300

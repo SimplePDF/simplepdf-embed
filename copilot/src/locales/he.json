@@ -177,6 +177,7 @@
     "errorByokActivatedButton": "חידוש השיחה",
     "errorByokActivatedResumeMessage": "בואו נמשיך",
     "errorUnreadableReply": "Copilot לא הצליח לקרוא את תשובת הבינה המלאכותית. נא לנסות שוב.",
+    "errorNoDetails": "אין פרטים נוספים.",
     "errorServerTitle": "משהו השתבש",
     "welcomeTitle": "נסו את SimplePDF Copilot עם הבינה המלאכותית שלכם",
     "welcomeCta": "הביאו את הבינה המלאכותית שלכם",
