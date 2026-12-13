@@ -8,10 +8,53 @@ import { credentialKey } from './byok'
 import { runByokStream } from './byok/transport'
 import { DEMO_MODELS } from './demo/demo_model'
 import { type FormId, getChatMode } from './demo/forms'
+import { withoutRejectedCallsOfOtherMode } from './tools/definitions'
 
 // Where a turn's requests go: the provider the visitor configured in this browser,
 // or the hosted Copilot server (/api/chat).
 export type ChatDestination = { kind: 'byok'; config: ByokConfig } | { kind: 'hosted' }
+
+// The one decision of where a new turn may go, for a visitor message and an
+// automatic field hint alike: nowhere while the credential vault is still
+// loading (its provider is not known yet) or when the deployment serves only
+// visitors who bring their own provider.
+export const resolveChatDestination = ({
+  isVaultLoading,
+  byokConfig,
+  demoGate,
+}: {
+  isVaultLoading: boolean
+  byokConfig: ByokConfig | null
+  demoGate: DemoGate
+}): ChatDestination | null => {
+  if (isVaultLoading) {
+    return null
+  }
+  if (byokConfig !== null) {
+    return { kind: 'byok', config: byokConfig }
+  }
+  switch (demoGate.kind) {
+    case 'demo':
+      return { kind: 'hosted' }
+    case 'byok':
+      return null
+    default:
+      demoGate satisfies never
+      return null
+  }
+}
+
+const isSameDestination = (first: ChatDestination, second: ChatDestination): boolean => {
+  switch (first.kind) {
+    case 'byok':
+      return second.kind === 'byok' && JSON.stringify(first.config) === JSON.stringify(second.config)
+    case 'hosted':
+      return second.kind === 'hosted'
+    default:
+      first satisfies never
+      return false
+  }
+}
 
 // What a destination means for the requests sent to it, decided in one place.
 export const describeDestination = ({
@@ -55,35 +98,44 @@ export type TurnController = {
   start: (turn: ChatTurn) => ChatTurn
   end: () => void
   current: () => ChatTurn | null
+  // Where the last turn of a chat went, live or ended.
+  lastDestination: (chatKey: string) => ChatDestination | null
 }
 
 export const createTurnController = (): TurnController => {
   const state: { live: ChatTurn | null } = { live: null }
+  const lastDestinations = new Map<string, ChatDestination>()
   return {
     start: (turn) => {
       const started: ChatTurn = { ...turn }
       state.live = started
+      lastDestinations.set(started.chatKey, started.destination)
       return started
     },
     end: () => {
       state.live = null
     },
     current: () => state.live,
+    lastDestination: (chatKey) => lastDestinations.get(chatKey) ?? null,
   }
 }
 
 // The sendAutomaticallyWhen of the chat identified by chatKey: it sends the next
 // step only while a turn of that very chat is live, so a stopped turn, another
-// chat's late completion or a restored history never sends on its own. Every
-// call of the last step counts, including those the SDK itself rejected (invalid
-// arguments): their error goes back to the model like any result.
+// chat's late completion or a restored history never sends on its own. It judges
+// the history the next request carries: a call the SDK rejected for invalid
+// arguments goes back to the model with its error like any result, while a
+// rejected call of the other mode's tools is dropped from it, so a step made only
+// of those would resend the same history and get the same answer.
 export const continueWithinLiveTurn =
   ({ turns, chatKey }: { turns: TurnController; chatKey: string }) =>
   ({ messages }: { messages: UIMessage[] }): boolean => {
     const turn = turns.current()
-    return (
-      turn !== null && turn.chatKey === chatKey && lastAssistantMessageIsCompleteWithToolCalls({ messages })
-    )
+    if (turn === null || turn.chatKey !== chatKey) {
+      return false
+    }
+    const nextRequestMessages = withoutRejectedCallsOfOtherMode(messages, { mode: getChatMode(turn.form) })
+    return lastAssistantMessageIsCompleteWithToolCalls({ messages: nextRequestMessages })
   }
 
 export type ToolCallReport = { kind: 'output'; output: unknown } | { kind: 'error'; errorText: string }
@@ -163,23 +215,73 @@ export const createSessionChat = ({
   return chat
 }
 
-// A field the visitor added gets a hint message only within the live turn of the
-// same chat, or to start a conversation that has no history yet: an automatic
-// message never carries existing history to a destination the visitor did not
-// send it to (after Stop, a switch or a credential change, it is dropped).
-export const routeFieldHint = ({
-  turn,
+// A field the visitor added gets a hint message within the live turn of the same
+// chat, or starts a turn where the visitor's own messages could go right now: a
+// conversation without history, or one whose last turn went to this very
+// destination. An automatic message never carries existing history to a
+// destination the visitor did not send it to (after a credential change it is
+// dropped), and never leaves while no destination can be resolved.
+type FieldHintRoute =
+  | { kind: 'ride_live_turn' }
+  | { kind: 'start_turn'; destination: ChatDestination }
+  | { kind: 'drop' }
+
+const routeFieldHint = ({
+  turns,
   chatKey,
+  destination,
   hasHistory,
 }: {
-  turn: ChatTurn | null
+  turns: TurnController
   chatKey: string
+  destination: ChatDestination | null
   hasHistory: boolean
-}): 'ride_live_turn' | 'start_turn' | 'drop' => {
-  if (turn !== null && turn.chatKey === chatKey) {
-    return 'ride_live_turn'
+}): FieldHintRoute => {
+  if (turns.current()?.chatKey === chatKey) {
+    return { kind: 'ride_live_turn' }
   }
-  return hasHistory ? 'drop' : 'start_turn'
+  if (destination === null) {
+    return { kind: 'drop' }
+  }
+  if (!hasHistory) {
+    return { kind: 'start_turn', destination }
+  }
+  const lastDestination = turns.lastDestination(chatKey)
+  const isVisitorsDestination = lastDestination !== null && isSameDestination(lastDestination, destination)
+  return isVisitorsDestination ? { kind: 'start_turn', destination } : { kind: 'drop' }
+}
+
+// Sends the hint message of a field the visitor added, along routeFieldHint.
+export const sendFieldHint = ({
+  turns,
+  chat,
+  chatKey,
+  form,
+  destination,
+  message,
+}: {
+  turns: TurnController
+  chat: Chat<UIMessage>
+  chatKey: string
+  form: FormId
+  destination: ChatDestination | null
+  message: { text: string; metadata: unknown }
+}): 'sent' | 'dropped' => {
+  const route = routeFieldHint({ turns, chatKey, destination, hasHistory: chat.messages.length > 0 })
+  switch (route.kind) {
+    case 'ride_live_turn':
+      break
+    case 'start_turn':
+      turns.start({ destination: route.destination, form, chatKey })
+      break
+    case 'drop':
+      return 'dropped'
+    default:
+      route satisfies never
+      return 'dropped'
+  }
+  void chat.sendMessage(message)
+  return 'sent'
 }
 
 export type CredentialChange = { kind: 'apply'; config: ByokConfig } | { kind: 'forget'; key: CredentialKey }
@@ -199,29 +301,21 @@ export const credentialChangeEndsTurn = ({
     return false
   }
   const { destination } = turn
-  switch (destination.kind) {
-    case 'byok':
-      switch (change.kind) {
-        case 'apply':
-          return JSON.stringify(change.config) !== JSON.stringify(destination.config)
-        case 'forget':
+  switch (change.kind) {
+    case 'apply':
+      return !isSameDestination(destination, { kind: 'byok', config: change.config })
+    case 'forget':
+      switch (destination.kind) {
+        case 'byok':
           return change.key === credentialKey(destination.config)
-        default:
-          change satisfies never
-          return true
-      }
-    case 'hosted':
-      switch (change.kind) {
-        case 'apply':
-          return true
-        case 'forget':
+        case 'hosted':
           return false
         default:
-          change satisfies never
+          destination satisfies never
           return true
       }
     default:
-      destination satisfies never
+      change satisfies never
       return true
   }
 }

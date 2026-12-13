@@ -2,17 +2,20 @@ import { createServer, type Server, type ServerResponse } from 'node:http'
 import { Chat } from '@ai-sdk/react'
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from 'ai'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DemoGate } from '../server/demo/loader_helpers'
 import { type ByokConfig, credentialKey } from './byok'
 import { runByokStream } from './byok/transport'
 import { createChatTransport } from './chat_transport'
 import {
+  type ChatDestination,
   type ChatTurn,
   type CredentialChange,
   createSessionChat,
   createTurnController,
   credentialChangeEndsTurn,
   type ExecuteToolCall,
-  routeFieldHint,
+  resolveChatDestination,
+  sendFieldHint,
   type TurnController,
 } from './chat_turn'
 import { settleAbandonedToolCalls } from './tools/tool_call_state'
@@ -24,6 +27,7 @@ import { settleAbandonedToolCalls } from './tools/tool_call_state'
 type ProviderReply =
   | 'build_call'
   | 'invalid_build_call'
+  | 'fill_tool_call'
   | 'valid_and_invalid_calls'
   | 'slow_text'
   | 'streaming_arguments'
@@ -52,6 +56,11 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'invalid_build_call':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bad', '{"action":"explode"}')] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'fill_tool_call':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_fill', type: 'function', function: { name: 'getFields', arguments: '{}' } }] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
       )
       return
     case 'valid_and_invalid_calls':
@@ -270,6 +279,25 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
   })
 })
 
+describe('a call of the other mode never runs', () => {
+  // The request after it drops the rejected call, so continuing would resend the
+  // same history to a model that answers it the same way.
+  it('ends the turn after a step made only of a rejected call of the other mode, and the next visitor message goes without it', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: 'create:en|en' })
+    replies.push('fill_tool_call', 'fill_tool_call', 'slow_text')
+    harness.startTurn('create:en|en')
+    await chat.sendMessage({ text: 'Create an invoice' })
+    await vi.waitFor(() => expect(chat.status).toBe('ready'))
+    expect(providerRequests).toHaveLength(1)
+    harness.startTurn('create:en|en')
+    await chat.sendMessage({ text: 'Make it an invoice for Acme' })
+    expect(providerRequests).toHaveLength(2)
+    expect(providerRequests[1]).toContain('Make it an invoice for Acme')
+    expect(providerRequests[1]).not.toContain('call_fill')
+  })
+})
+
 describe('an abandoned conversation never sends on its own', () => {
   // Switching editors leaves the previous chat's call pending; its late result
   // must neither report into it nor send, even once the new chat has a live turn.
@@ -343,21 +371,117 @@ describe('credential changes during a pending build', () => {
   })
 })
 
-// A field added while a request is pending is reported once the chat is free:
-// after Stop or a credential change it must not carry the history elsewhere.
-describe(routeFieldHint.name, () => {
-  const turn: ChatTurn = { destination: { kind: 'hosted' }, form: 'w9', chatKey: 'w9:en|en' }
+// A field the visitor adds sends a hint through the production chat wiring: the
+// only requests observable are the provider's and the hosted server's.
+describe(sendFieldHint.name, () => {
+  const hint = { text: 'A new TEXT field was just added to the document.', metadata: null }
+  const demoGate = { kind: 'demo', model: 'anthropic_haiku_4_5' } as const satisfies DemoGate
 
-  it('rides the live turn of the same chat', () => {
-    expect(routeFieldHint({ turn, chatKey: 'w9:en|en', hasHistory: true })).toBe('ride_live_turn')
+  it('sends nothing to the hosted server while the vault loads, and the visitor message then goes to the saved provider', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: 'w9:en|en' })
+    const whileLoading = resolveChatDestination({ isVaultLoading: true, byokConfig: null, demoGate })
+    expect(
+      sendFieldHint({
+        turns: harness.turns,
+        chat,
+        chatKey: 'w9:en|en',
+        form: 'w9',
+        destination: whileLoading,
+        message: hint,
+      }),
+    ).toBe('dropped')
+    const resolved = resolveChatDestination({ isVaultLoading: false, byokConfig: providerConfig(), demoGate })
+    expect(resolved).toEqual({ kind: 'byok', config: providerConfig() })
+    replies.push('slow_text')
+    harness.startTurn('w9:en|en')
+    await chat.sendMessage({ text: 'My name is Ada' })
+    expect(providerRequests).toHaveLength(1)
+    expect(providerRequests[0]).not.toContain(hint.text)
+    expect(harness.hostedRequests).toEqual([])
   })
 
-  it('is dropped once Stop, Forget or a replacement ended the turn of a conversation with history', () => {
-    expect(routeFieldHint({ turn: null, chatKey: 'w9:en|en', hasHistory: true })).toBe('drop')
-    expect(routeFieldHint({ turn, chatKey: 'create:en|en', hasHistory: true })).toBe('drop')
+  it('starts a turn for a conversation without history at the resolved destination', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: 'w9:en|en' })
+    replies.push('slow_text')
+    const arrival = nextArrival()
+    expect(
+      sendFieldHint({
+        turns: harness.turns,
+        chat,
+        chatKey: 'w9:en|en',
+        form: 'w9',
+        destination: { kind: 'byok', config: providerConfig() },
+        message: hint,
+      }),
+    ).toBe('sent')
+    await arrival
+    expect(providerRequests[0]).toContain(hint.text)
   })
 
-  it('starts a turn only for a conversation without history', () => {
-    expect(routeFieldHint({ turn: null, chatKey: 'w9:en|en', hasHistory: false })).toBe('start_turn')
+  it('reaches the provider for a restored conversation whose last turn went there, and is dropped once the destination changed', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: 'w9:en|en' })
+    replies.push('slow_text')
+    harness.startTurn('w9:en|en')
+    await chat.sendMessage({ text: 'My name is Ada' })
+    harness.turns.end()
+    const byok = { kind: 'byok', config: providerConfig() } as const satisfies ChatDestination
+    expect(
+      sendFieldHint({
+        turns: harness.turns,
+        chat,
+        chatKey: 'w9:en|en',
+        form: 'w9',
+        destination: { kind: 'hosted' },
+        message: hint,
+      }),
+    ).toBe('dropped')
+    replies.push('slow_text')
+    const arrival = nextArrival()
+    expect(
+      sendFieldHint({
+        turns: harness.turns,
+        chat,
+        chatKey: 'w9:en|en',
+        form: 'w9',
+        destination: byok,
+        message: hint,
+      }),
+    ).toBe('sent')
+    await arrival
+    expect(providerRequests).toHaveLength(2)
+    expect(providerRequests[1]).toContain('My name is Ada')
+    expect(harness.hostedRequests).toEqual([])
+  })
+
+  it('rides the live turn of the same chat, whatever is configured now', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: 'w9:en|en' })
+    harness.startTurn('w9:en|en')
+    replies.push('slow_text')
+    const arrival = nextArrival()
+    expect(
+      sendFieldHint({
+        turns: harness.turns,
+        chat,
+        chatKey: 'w9:en|en',
+        form: 'w9',
+        destination: { kind: 'hosted' },
+        message: hint,
+      }),
+    ).toBe('sent')
+    await arrival
+    expect(providerRequests).toHaveLength(1)
+    expect(harness.hostedRequests).toEqual([])
+  })
+})
+
+describe(resolveChatDestination.name, () => {
+  it('resolves nowhere on a BYOK-only server without a configured provider', () => {
+    expect(
+      resolveChatDestination({ isVaultLoading: false, byokConfig: null, demoGate: { kind: 'byok' } }),
+    ).toBeNull()
   })
 })
