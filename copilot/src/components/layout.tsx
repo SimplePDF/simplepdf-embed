@@ -7,19 +7,10 @@ import { buildSimplepdfUrl } from '../lib/simplepdf_url'
 import { InfoModal } from './demo/info_modal'
 import { CerfaDorModal } from './easter-eggs/cerfa_dor_modal'
 import { FormPicker } from './form_picker'
+import { isMobileLayout, subscribeToLayout } from './ui/mobile_layout'
 
 const CERFA_DOR_LOGO_URL = 'https://cdn.simplepdf.com/simple-pdf/assets/form-copilot/cerfa-dor.jpeg'
 const homeRoute = getRouteApi('/')
-
-// Match Tailwind's lg breakpoint. A hidden iframe cannot finish rendering a
-// new PDF, so leave it painted behind Chat and remove it from navigation.
-const mobileQuery = '(width < 64rem)'
-const subscribeToLayout = (notify: () => void) => {
-  const media = window.matchMedia(mobileQuery)
-  media.addEventListener('change', notify)
-  return () => media.removeEventListener('change', notify)
-}
-export const isMobileLayout = () => window.matchMedia(mobileQuery).matches
 
 type LayoutProps = {
   locale: string
@@ -48,6 +39,8 @@ export const Layout = ({
     <div className="flex h-dvh flex-col bg-slate-50 lg:h-screen">
       <Header locale={locale} currentFormId={currentFormId} />
       <main className="workspace min-h-0 flex-1 lg:flex lg:gap-4 lg:p-4" data-pdf={showPdf}>
+        {/* A hidden iframe cannot finish rendering a new PDF. Leave it painted
+            behind Chat and remove it from navigation. */}
         <section
           id="pdf"
           inert={mobile && !showPdf}
@@ -78,7 +71,7 @@ export const Layout = ({
           className={tabClass}
           aria-pressed={showPdf}
           aria-controls="pdf"
-          disabled={!documentLoaded && currentFormId === 'create'}
+          disabled={!documentLoaded && getChatMode(currentFormId) === 'create'}
           onClick={() => onShowPdf(true)}
         >
           <Page width={24} height={24} aria-hidden="true" />

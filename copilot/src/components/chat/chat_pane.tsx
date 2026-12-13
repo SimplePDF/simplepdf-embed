@@ -85,7 +85,7 @@ import { voiceErrorTranslationKey } from '../../lib/voice/voice_error_translatio
 import type { DemoGate, ModelTab } from '../../routes/index'
 import { DownloadModal } from '../demo/download_modal'
 import { ErrorBanner, RateLimitPanel } from '../error_banner'
-import { isMobileLayout } from '../layout'
+import { isMobileLayout } from '../ui/mobile_layout'
 import { ChatLLMMessage } from './chat_llm_message'
 import { ChatPaneHeader } from './chat_pane_header'
 import { ChatUserMessage } from './chat_user_message'
