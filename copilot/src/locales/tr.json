@@ -207,7 +207,7 @@
       "layout": "Düzen oluşturulamadı. Daha sade bir tasarım deneyin.",
       "timeout": "Süre doldu. Daha az sayfa deneyin.",
       "load": "PDF açılamadı. Tekrar deneyin.",
-      "conflict": "Açık PDF değiştirilemiyor. Önce değişikliklerinizi kaydedin.",
+      "conflict": "Açık PDF değiştirilemiyor.",
       "failed": "PDF oluşturulamadı. Tekrar deneyin.",
       "unknown": "PDF durumu bilinmiyor. Copilot’tan kontrol etmesini isteyin."
     },

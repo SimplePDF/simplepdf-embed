@@ -207,7 +207,7 @@
       "layout": "El diseño falló. Prueba uno más sencillo.",
       "timeout": "Se agotó el tiempo. Prueba con menos páginas.",
       "load": "No se pudo abrir el PDF. Vuelve a intentarlo.",
-      "conflict": "No se puede reemplazar el PDF abierto. Guarda los cambios primero.",
+      "conflict": "No se puede reemplazar el PDF abierto.",
       "failed": "No se pudo crear el PDF. Vuelve a intentarlo.",
       "unknown": "Estado del PDF desconocido. Pídele a Copilot que lo compruebe."
     },

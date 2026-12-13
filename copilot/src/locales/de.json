@@ -207,7 +207,7 @@
       "layout": "Das Layout konnte nicht erstellt werden. Versuche ein einfacheres Design.",
       "timeout": "Zeitlimit erreicht. Versuche es mit weniger Seiten.",
       "load": "Das PDF ließ sich nicht öffnen. Versuche es erneut.",
-      "conflict": "Das offene PDF kann nicht ersetzt werden. Speichere zuerst deine Änderungen.",
+      "conflict": "Das offene PDF kann nicht ersetzt werden.",
       "failed": "PDF konnte nicht erstellt werden. Versuche es erneut.",
       "unknown": "PDF-Status unbekannt. Bitte Copilot, ihn zu prüfen."
     },

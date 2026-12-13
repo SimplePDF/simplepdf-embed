@@ -207,7 +207,7 @@
       "layout": "Layouten fungerade inte. Prova en enklare design.",
       "timeout": "Tiden gick ut. Prova med färre sidor.",
       "load": "Det gick inte att öppna PDF-filen. Försök igen.",
-      "conflict": "Den öppna PDF-filen kan inte ersättas. Spara ändringarna först.",
+      "conflict": "Den öppna PDF-filen kan inte ersättas.",
       "failed": "Det gick inte att skapa PDF-filen. Försök igen.",
       "unknown": "Okänd PDF-status. Be Copilot kontrollera."
     },

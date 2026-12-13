@@ -10,7 +10,7 @@ import { CircleAlert, CircleCheck, CircleStop, FilePenLine } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
-import { REPLY_CUT_OFF } from '../../lib/chat_turn'
+import { REPLY_CUT_OFF, REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { BUILD_PDF_TOOL_NAME, readBuildStatus } from '../../lib/tools/tool_output'
 import { ToolInvocationGroup, type ToolInvocationPart } from './tool_invocation_group'
 
@@ -128,12 +128,13 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
       blocks.push({ kind: 'tool-group', key, parts: [entry] })
     }
   })
-  if (message.metadata === REPLY_CUT_OFF) {
+  if (message.metadata === REPLY_CUT_OFF || message.metadata === REPLY_TIMEOUT) {
+    const status = message.metadata === REPLY_TIMEOUT ? 'timeout' : 'limit'
     const last = blocks.at(-1)
     if (last?.kind === 'build' && last.status !== 'succeeded') {
-      last.status = 'limit'
+      last.status = status
     } else {
-      blocks.push({ kind: 'build', key: message.id, status: 'limit' })
+      blocks.push({ kind: 'build', key: message.id, status })
     }
   }
   return blocks

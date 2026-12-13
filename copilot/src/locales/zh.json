@@ -205,7 +205,7 @@
       "layout": "无法完成排版。请尝试更简单的设计。",
       "timeout": "生成超时。请减少页数。",
       "load": "无法打开 PDF。请重试。",
-      "conflict": "无法替换已打开的 PDF。请先保存更改。",
+      "conflict": "无法替换已打开的 PDF。",
       "failed": "无法创建 PDF。请重试。",
       "unknown": "PDF 状态未知。请让 Copilot 检查。"
     },

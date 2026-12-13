@@ -177,6 +177,7 @@ const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => 
 }
 
 export const REPLY_CUT_OFF = 'reply_cut_off'
+export const REPLY_TIMEOUT = 'reply_timeout'
 
 const TRUNCATED_CALL_REASON =
   'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
@@ -204,17 +205,28 @@ export const createSessionChat = ({
     onError,
     // Runs before the SDK decides whether to continue: a reply the output limit
     // cut off ends the turn unless the editor still runs a complete call of it.
-    onFinish: ({ message, messages: finishedMessages, isAbort, finishReason }) => {
+    onFinish: ({ message, messages: finishedMessages, isAbort, isError, finishReason }) => {
       if (isAbort) {
         return
       }
-      const settled = settleTruncatedToolCalls(finishedMessages, { reason: TRUNCATED_CALL_REASON })
-      const wasCutOff = reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
+      const turn = turns.current()
+      // The hosted SDK stream ends with an abort chunk on timeout. The browser
+      // reports a clean end without a finish reason, distinct from a local Stop.
+      const timedOut =
+        !isError &&
+        finishReason === undefined &&
+        turn?.destination.kind === 'hosted' &&
+        getChatMode(turn.form) === 'create'
+      const settled = settleTruncatedToolCalls(finishedMessages, {
+        reason: timedOut
+          ? 'Not run: the reply timed out before the call was complete.'
+          : TRUNCATED_CALL_REASON,
+      })
+      const wasCutOff = timedOut || reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
       if (!wasCutOff) {
         return
       }
       monitoring.warn('chat.reply_cut_off', { tool_names: settled.truncatedToolNames })
-      const turn = turns.current()
       if (turn?.chatKey === chatKey && !hasOutstandingToolCalls(settled.messages)) {
         turns.end()
         // A thinking model can exhaust its entire reply on reasoning, with
@@ -222,10 +234,11 @@ export const createSessionChat = ({
         const last = settled.messages.at(-1)
         if (getChatMode(turn.form) === 'create') {
           // The SDK omits empty replies from history but still supplies the response here.
+          const metadata = timedOut ? REPLY_TIMEOUT : REPLY_CUT_OFF
           chat.messages =
             last?.role === 'assistant'
-              ? [...settled.messages.slice(0, -1), { ...last, metadata: REPLY_CUT_OFF }]
-              : [...settled.messages, { ...message, metadata: REPLY_CUT_OFF }]
+              ? [...settled.messages.slice(0, -1), { ...last, metadata }]
+              : [...settled.messages, { ...message, metadata }]
           return
         }
       }

@@ -210,7 +210,7 @@
       "layout": "Aranjarea în pagină a eșuat. Încearcă un design mai simplu.",
       "timeout": "Timpul a expirat. Încearcă mai puține pagini.",
       "load": "PDF-ul nu a putut fi deschis. Încearcă din nou.",
-      "conflict": "PDF-ul deschis nu poate fi înlocuit. Salvează întâi modificările.",
+      "conflict": "PDF-ul deschis nu poate fi înlocuit.",
       "failed": "PDF-ul nu a putut fi creat. Încearcă din nou.",
       "unknown": "Starea PDF-ului este necunoscută. Cere-i lui Copilot să verifice."
     },

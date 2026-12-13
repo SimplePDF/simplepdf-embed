@@ -207,7 +207,7 @@
       "layout": "Échec de la mise en page. Essayez une version plus simple.",
       "timeout": "Délai dépassé. Essayez avec moins de pages.",
       "load": "Impossible d’ouvrir le PDF. Réessayez.",
-      "conflict": "Impossible de remplacer le PDF ouvert. Enregistrez d’abord vos modifications.",
+      "conflict": "Impossible de remplacer le PDF ouvert.",
       "failed": "Impossible de créer le PDF. Réessayez.",
       "unknown": "État du PDF inconnu. Demandez à Copilot de vérifier."
     },

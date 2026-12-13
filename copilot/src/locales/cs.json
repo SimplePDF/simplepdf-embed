@@ -210,7 +210,7 @@
       "layout": "Rozvržení se nezdařilo. Zkuste jednodušší návrh.",
       "timeout": "Čas vypršel. Zkuste méně stránek.",
       "load": "PDF se nepodařilo otevřít. Zkuste to znovu.",
-      "conflict": "Otevřené PDF nelze nahradit. Nejprve uložte změny.",
+      "conflict": "Otevřené PDF nelze nahradit.",
       "failed": "PDF se nepodařilo vytvořit. Zkuste to znovu.",
       "unknown": "Stav PDF není znám. Požádejte Copilot o kontrolu."
     },

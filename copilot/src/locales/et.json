@@ -207,7 +207,7 @@
       "layout": "Paigutus ei õnnestunud. Proovi lihtsamat kujundust.",
       "timeout": "Aeg sai otsa. Proovi vähemate lehtedega.",
       "load": "PDF-i ei saanud avada. Proovi uuesti.",
-      "conflict": "Avatud PDF-i ei saa asendada. Salvesta esmalt muudatused.",
+      "conflict": "Avatud PDF-i ei saa asendada.",
       "failed": "PDF-i ei saanud luua. Proovi uuesti.",
       "unknown": "PDF-i olek on teadmata. Palu Copilotil kontrollida."
     },

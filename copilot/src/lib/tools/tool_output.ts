@@ -69,9 +69,7 @@ export const readBuildStatus = (output: unknown) => {
       return 'stopped'
     case 'failed': {
       const code = isRecord(job.error) ? job.error.code : null
-      return typeof code === 'string' && Object.hasOwn(buildFailures, code)
-        ? buildFailures[code as keyof typeof buildFailures]
-        : 'failed'
+      return Object.entries(buildFailures).find(([key]) => key === code)?.[1] ?? 'failed'
     }
     default:
       return 'unknown'

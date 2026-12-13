@@ -207,7 +207,7 @@
       "layout": "Falha na disposição da página. Tente um design mais simples.",
       "timeout": "Tempo esgotado. Tente com menos páginas.",
       "load": "Não foi possível abrir o PDF. Tente novamente.",
-      "conflict": "Não é possível substituir o PDF aberto. Guarde primeiro as alterações.",
+      "conflict": "Não é possível substituir o PDF aberto.",
       "failed": "Não foi possível criar o PDF. Tente novamente.",
       "unknown": "Estado do PDF desconhecido. Peça ao Copilot para verificar."
     },

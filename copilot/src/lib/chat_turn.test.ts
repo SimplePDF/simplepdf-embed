@@ -21,6 +21,7 @@ import {
   credentialChangeEndsTurn,
   type ExecuteToolCall,
   REPLY_CUT_OFF,
+  REPLY_TIMEOUT,
   resolveChatDestination,
   sendFieldHint,
   type TurnController,
@@ -331,7 +332,35 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
   })
 })
 
-describe('a reply cut off by the output limit', () => {
+describe('a reply cut off before completion', () => {
+  it('surfaces a hosted timeout during reasoning even when the SDK reports a clean stream end', async () => {
+    const turns = createTurnController()
+    const chunks = [
+      { type: 'start' },
+      { type: 'reasoning-start', id: 'r' },
+      { type: 'reasoning-delta', id: 'r', delta: 'private' },
+      { type: 'abort' },
+    ]
+    const chat = createSessionChat({
+      chatKey: TEST_CHAT_KEY,
+      turns,
+      messages: [],
+      transport: new DefaultChatTransport({
+        fetch: async () => new Response(chunks.map((part) => `data: ${JSON.stringify(part)}\n\n`).join('')),
+      }),
+      executeToolCall: () => {
+        throw new Error('Unexpected tool call')
+      },
+      onError: (error) => {
+        throw error
+      },
+    })
+    turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey: TEST_CHAT_KEY })
+    await chat.sendMessage({ text: 'Create a calendar' })
+    expect(chat.messages.at(-1)?.metadata).toBe(REPLY_TIMEOUT)
+    expect(turns.current()).toBeNull()
+  })
+
   it('marks a turn that spent the entire budget before producing any visible text or tool call', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })

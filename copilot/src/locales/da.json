@@ -207,7 +207,7 @@
       "layout": "Layoutet virkede ikke. Prøv et enklere design.",
       "timeout": "Tiden er gået. Prøv med færre sider.",
       "load": "PDF’en kunne ikke åbnes. Prøv igen.",
-      "conflict": "Den åbne PDF kan ikke erstattes. Gem dine ændringer først.",
+      "conflict": "Den åbne PDF kan ikke erstattes.",
       "failed": "PDF’en kunne ikke oprettes. Prøv igen.",
       "unknown": "Ukendt PDF-status. Bed Copilot om at tjekke."
     },
