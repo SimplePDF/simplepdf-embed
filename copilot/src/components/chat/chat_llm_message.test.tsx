@@ -36,6 +36,14 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
   expect(render()).toContain(i18n.t('toolInvocation.build.layout'))
   expect(render()).toContain(i18n.t('toolInvocation.build.replyTimeout'))
   message.metadata = undefined
+  // The provider can start reading a guide before a running job is polled.
+  message.parts.push({
+    type: 'tool-buildPdf',
+    toolCallId: 'initial',
+    state: 'output-available',
+    input: {},
+    output: wrapToolData({ status: 'running' }),
+  })
   message.parts.push({
     type: 'tool-getDocumentation',
     toolCallId: 'guide',
@@ -43,6 +51,11 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
     input: {},
     output: {},
   })
+  expect(render(true)).toContain(i18n.t('toolInvocation.names.buildPdf'))
+  expect(render(true)).not.toContain(i18n.t('toolInvocation.build.unknown'))
+  expect(render()).toContain(i18n.t('toolInvocation.build.unknown'))
+  expect(render()).not.toContain('data-status="error"')
+  expect(replyNotice(message)).toBe('info')
   message.parts.push({
     type: 'tool-buildPdf',
     toolCallId: 'retry',

@@ -64,6 +64,14 @@ const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
 
 export type BuildStatus = ReturnType<typeof buildStatus> | 'limit' | 'replyTimeout' | 'reviewing' | 'draft'
 
+export const isBuildFailure = (status: BuildStatus) =>
+  status !== 'succeeded' &&
+  status !== 'running' &&
+  status !== 'unknown' &&
+  status !== 'draft' &&
+  status !== 'reviewing' &&
+  status !== 'stopped'
+
 // Keep text in order. Build attempts share one outcome and adjacent
 // non-build tools share a collapsible action card.
 type RenderBlock =
@@ -143,7 +151,7 @@ export const replyNotice = (message: UIMessage) => {
     switch (block.kind) {
       case 'build':
         if (block.status === 'stopped') return null
-        if (block.status !== 'succeeded') return 'error'
+        if (isBuildFailure(block.status)) return 'error'
         break
       case 'tool-group':
         for (const part of block.parts) {

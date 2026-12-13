@@ -6,7 +6,7 @@ import ReactMarkdown from 'react-markdown'
 import { REPLY_CUT_OFF, REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { ABANDONED_REPLY } from '../../lib/tools/tool_call_state'
 import { TraceLine } from '../ui/trace'
-import { type BuildStatus, toBlocks } from './chat_reply'
+import { type BuildStatus, isBuildFailure, toBlocks } from './chat_reply'
 import { ToolInvocationGroup } from './tool_invocation_group'
 
 type ChatLLMMessageProps = {
@@ -19,8 +19,7 @@ const BuildNotice = ({ status }: { status: BuildStatus }) => {
   const stopped = status === 'stopped'
   const ready = status === 'succeeded'
   const running = status === 'running' || status === 'reviewing'
-  const draft = status === 'draft'
-  const warning = !running && !draft && !ready && !stopped
+  const warning = isBuildFailure(status)
   const Icon = warning ? CircleAlert : ready ? CircleCheck : stopped ? CircleStop : FilePenLine
   return (
     <div role="status">
@@ -66,9 +65,11 @@ export const ChatLLMMessage = ({ message, active }: ChatLLMMessageProps): ReactE
           if (active && block.status === 'layout') {
             return <BuildNotice key={block.key} status="reviewing" />
           }
-          const status =
-            block.status === 'running' && (!active || block !== blocks.at(-1)) ? 'unknown' : block.status
-          return <BuildNotice key={block.key} status={status} />
+          // A guide lookup can overlap a build before its next status poll.
+          if (block.status === 'running' || block.status === 'unknown') {
+            return <BuildNotice key={block.key} status={active ? 'running' : 'unknown'} />
+          }
+          return <BuildNotice key={block.key} status={block.status} />
         }
         if (block.kind === 'text') {
           return (
