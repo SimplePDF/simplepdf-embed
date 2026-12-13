@@ -91,6 +91,10 @@ button:not(:disabled),
 /* Keep both panes mounted at full size so the iframe can lay out the document
    while the user chats, and a switch preserves the draft and scroll position. */
 @variant max-lg {
+  /* Keep focus from zooming the page in iOS Safari. Pinch zoom stays available. */
+  input:not([type="radio"], [type="file"]), textarea, select {
+    font-size: max(16px, 1rem);
+  }
   .workspace {
     position: relative;
     display: grid;
@@ -145,7 +149,7 @@ button:not(:disabled),
     inset: 0;
   }
   .pdf-tools {
-    inset: auto auto 12px 50%;
+    inset: auto auto 4px 50%;
     transform: translateX(-50%);
     width: max-content;
     max-width: calc(100% - 24px);

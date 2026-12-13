@@ -502,7 +502,9 @@ export const ChatPane = ({
     // A linked document wins on initial load. An explicit choice replaces it.
     void navigate({ search: ({ url: _url, show: _show, ...rest }) => ({ ...rest, form: next }) })
   }
-  const [buildPreview, setBuildPreview] = useState<string | null>(null)
+  const [buildPreview, setBuildPreview] = useState<{ image: string | null; dismissedBy?: string } | null>(
+    null,
+  )
   const chatMode = getChatMode(form)
   const createDraft = useState('')
   const fillDraft = useState('')
@@ -913,7 +915,7 @@ export const ChatPane = ({
       createToolbarSyncMiddleware({ onChange: setToolbarTool }),
       createCompactionMiddleware({
         turns,
-        onBuildPreview: setBuildPreview,
+        onBuildPreview: (image) => setBuildPreview({ image }),
         demoGate: () => demoGateRef.current,
       }),
     ]
@@ -1233,6 +1235,7 @@ export const ChatPane = ({
         return
       }
       turns.start({ destination, form: formRef.current, chatKey: conversationKey })
+      setBuildPreview((preview) => preview && { ...preview, dismissedBy: id })
       void sendMessage({ id, parts: [{ type: 'text', text }] })
     },
     [turns, conversationKey, sendMessage],
@@ -1399,7 +1402,7 @@ export const ChatPane = ({
               }
               switch (message.role) {
                 case 'user':
-                  if (isBusy) previewIndex = index
+                  if (message.id === buildPreview?.dismissedBy) previewIndex = index
                   return (
                     <ChatUserMessage
                       key={message.id}
@@ -1424,11 +1427,15 @@ export const ChatPane = ({
                   return null
               }
             })
-            if (isReady && modeBehaviour.startsWithoutDocument) {
+            if (isReady && modeBehaviour.startsWithoutDocument && buildPreview) {
               rows.splice(
                 previewIndex,
                 0,
-                <div key="pdf-preview" inert={isBusy} className="pdf-preview lg:hidden">
+                <div
+                  key="pdf-preview"
+                  inert={buildPreview.dismissedBy !== undefined}
+                  className="pdf-preview lg:hidden"
+                >
                   <div className="min-h-0">
                     <button
                       type="button"
@@ -1436,9 +1443,9 @@ export const ChatPane = ({
                       disabled={voice.status === 'recording'}
                       className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-sky-700 shadow-sm"
                     >
-                      {buildPreview !== null ? (
+                      {buildPreview.image !== null ? (
                         <span className="block h-[min(22dvh,12rem)] overflow-hidden">
-                          <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white" />
+                          <img src={buildPreview.image} loading="lazy" alt="" className="w-full bg-white" />
                         </span>
                       ) : null}
                       <span className="flex items-center gap-2 p-3">
@@ -1484,7 +1491,7 @@ export const ChatPane = ({
           })()}
         </div>
       </div>
-      <div className="p-3 max-lg:py-2">
+      <div className="p-3 max-lg:pt-2 max-lg:pb-1">
         {/* `rate_limited` is the shared demo cap — shown as the demo-limit +
             share entry in the chat above, not as an inline composer error. */}
         {voice.lastError !== null && voice.lastError !== 'rate_limited' ? (
