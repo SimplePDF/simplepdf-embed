@@ -23,29 +23,42 @@ const prepareMessages = ({
   form: FormId
   turns: TurnController
   demoGate: DemoGate
-}): { messages: UIMessage[]; hosted: boolean; keptPreview: boolean } => {
-  const ownModeMessages = withoutRejectedCallsOfOtherMode(messages, { mode: getChatMode(form) })
+}): { messages: UIMessage[]; enforceRequestCap: boolean; keptPreview: boolean } => {
+  const mode = getChatMode(form)
+  const ownModeMessages = withoutRejectedCallsOfOtherMode(messages, { mode })
+  switch (mode) {
+    case 'fill':
+      return { messages: dropBuildPreviews(ownModeMessages), enforceRequestCap: false, keptPreview: false }
+    case 'create':
+      break
+    default:
+      return mode satisfies never
+  }
   const destination = turns.current()?.destination ?? null
   if (destination === null) {
-    return { messages: dropBuildPreviews(ownModeMessages), hosted: false, keptPreview: false }
+    return { messages: dropBuildPreviews(ownModeMessages), enforceRequestCap: false, keptPreview: false }
   }
   const { provider, browserDirect } = describeDestination({ destination, demoGate })
   // Build previews leave the browser only for a provider that reads images, only
   // the latest one, and on the hosted route only within its size cap.
   if (provider === null || !readsToolResultImages(provider)) {
-    return { messages: dropBuildPreviews(ownModeMessages), hosted: !browserDirect, keptPreview: false }
+    return {
+      messages: dropBuildPreviews(ownModeMessages),
+      enforceRequestCap: !browserDirect,
+      keptPreview: false,
+    }
   }
   // Claude signs thinking against the exact preceding messages. Replacing
   // a page preview invalidates those signatures. Leave the local trace intact.
   const history =
-    provider === 'anthropic' && getChatMode(form) === 'create'
+    provider === 'anthropic'
       ? ownModeMessages.map((message) => ({
           ...message,
           parts: message.parts.filter((part) => part.type !== 'reasoning'),
         }))
       : ownModeMessages
   const latest = keepLatestBuildPreview(history)
-  return { ...latest, hosted: !browserDirect }
+  return { ...latest, enforceRequestCap: !browserDirect }
 }
 
 export const createChatTransport = ({
@@ -65,16 +78,15 @@ export const createChatTransport = ({
     api: '/api/chat',
     prepareSendMessagesRequest: ({ messages, trigger, messageId }) => {
       const form = turns.current()?.form ?? getForm()
-      const toBody = (requestMessages: UIMessage[]): ChatRequestBody => ({
-        messages: requestMessages,
+      const prepared = prepareMessages({ messages, form, turns, demoGate: getDemoGate() })
+      const body: ChatRequestBody = {
+        messages: prepared.messages,
         language_label: getLanguageLabel(),
         form,
         trigger,
         messageId,
-      })
-      const prepared = prepareMessages({ messages, form, turns, demoGate: getDemoGate() })
-      const body = toBody(prepared.messages)
-      if (!prepared.hosted || getChatMode(form) !== 'create') return { body }
+      }
+      if (!prepared.enforceRequestCap) return { body }
       let requestBytes = jsonBytes(body)
       if (prepared.keptPreview && requestBytes > CHAT_REQUEST_MAX_BYTES) {
         monitoring.warn('chat.preview_dropped_for_cap', { request_bytes: requestBytes })
