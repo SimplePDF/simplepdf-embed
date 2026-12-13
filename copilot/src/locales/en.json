@@ -217,6 +217,17 @@
     "fallbackName": "Calling {{tool}}",
     "groupSummary_one": "{{count}} action",
     "groupSummary_other": "{{count}} actions",
+    "build": {
+      "succeeded": "PDF created.",
+      "stopped": "PDF creation stopped.",
+      "limit": "The model reached its reply limit. Ask for fewer pages or a simpler design.",
+      "layout": "The layout didn’t work. Try a simpler design.",
+      "timeout": "The build timed out. Try fewer pages.",
+      "load": "The PDF couldn’t open. Try again.",
+      "conflict": "The open PDF can’t be replaced. Save your changes first.",
+      "failed": "Couldn’t create the PDF. Try again.",
+      "unknown": "PDF status unknown. Ask Copilot to check."
+    },
     "names": {
       "getFields": "Retrieving the fields",
       "getDocumentContent": "Reading the document",

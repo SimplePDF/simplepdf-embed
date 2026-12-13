@@ -198,6 +198,17 @@
     "fallbackName": "Đang gọi {{tool}}",
     "groupSummary_one": "{{count}} hành động",
     "groupSummary_other": "{{count}} hành động",
+    "build": {
+      "succeeded": "Đã tạo PDF.",
+      "stopped": "Đã dừng tạo PDF.",
+      "limit": "Mô hình đã đạt giới hạn độ dài câu trả lời. Hãy yêu cầu ít trang hơn hoặc thiết kế đơn giản hơn.",
+      "layout": "Không thể dàn trang. Hãy thử thiết kế đơn giản hơn.",
+      "timeout": "Đã hết thời gian. Hãy thử ít trang hơn.",
+      "load": "Không thể mở PDF. Hãy thử lại.",
+      "conflict": "Không thể thay thế PDF đang mở. Hãy lưu các thay đổi trước.",
+      "failed": "Không thể tạo PDF. Hãy thử lại.",
+      "unknown": "Chưa rõ trạng thái PDF. Hãy nhờ Copilot kiểm tra."
+    },
     "names": {
       "getFields": "Đang lấy các trường",
       "getDocumentContent": "Đang đọc tài liệu",

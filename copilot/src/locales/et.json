@@ -200,6 +200,17 @@
     "fallbackName": "{{tool}} väljakutsumine",
     "groupSummary_one": "{{count}} toiming",
     "groupSummary_other": "{{count}} toimingut",
+    "build": {
+      "succeeded": "PDF on loodud.",
+      "stopped": "PDF-i loomine peatati.",
+      "limit": "Vastuse pikkuse piir sai täis. Küsi vähem lehti või lihtsamat kujundust.",
+      "layout": "Paigutus ei õnnestunud. Proovi lihtsamat kujundust.",
+      "timeout": "Aeg sai otsa. Proovi vähemate lehtedega.",
+      "load": "PDF-i ei saanud avada. Proovi uuesti.",
+      "conflict": "Avatud PDF-i ei saa asendada. Salvesta esmalt muudatused.",
+      "failed": "PDF-i ei saanud luua. Proovi uuesti.",
+      "unknown": "PDF-i olek on teadmata. Palu Copilotil kontrollida."
+    },
     "names": {
       "getFields": "Väljade toomine",
       "getDocumentContent": "Dokumendi lugemine",

@@ -917,8 +917,16 @@ export const ChatPane = ({
         await report({ kind: 'error', errorText: `Unknown tool: ${toolName}` })
         return
       }
-      const startedAt = performance.now()
       const callInput = toToolInput(input)
+      // The editor needs animation frames to publish a new PDF. A hidden tab
+      // can miss its 10-second deadline. Let the model and status polls run.
+      if (toolName === BUILD_PDF_TOOL_NAME && callInput.action === 'build' && document.hidden) {
+        await new Promise<void>((resolve) => {
+          document.addEventListener('visibilitychange', () => resolve(), { once: true })
+        })
+        if (!isStillLive()) return
+      }
+      const startedAt = performance.now()
       monitoring.info('chat.tool_call', { tool_name: toolName, input: callInput })
       const result = await (async (): Promise<BridgeResult<unknown>> => {
         try {
@@ -1116,7 +1124,11 @@ export const ChatPane = ({
     }
     return t('chat.subtitleWaiting')
   }, [hasActiveModel, requiresUserUpload, t])
-  const inputPlaceholder = canSend ? t('chat.inputPlaceholderReady') : chatStatusMessage
+  const inputPlaceholder = canSend
+    ? t('chat.inputPlaceholderReady')
+    : isBusy && modeBehaviour.startsWithoutDocument
+      ? t('chat.thinking')
+      : chatStatusMessage
   // The composer only behaves as a text target when the textarea is mounted
   // (idle, not recording) and actually editable. Gates both the text cursor
   // and the click-to-focus redirect so neither signals "type here" while the
@@ -1320,7 +1332,13 @@ export const ChatPane = ({
                     case 'user':
                       return <ChatUserMessage key={message.id} message={message} />
                     case 'assistant':
-                      return <ChatLLMMessage key={message.id} message={message} />
+                      return (
+                        <ChatLLMMessage
+                          key={message.id}
+                          message={message}
+                          active={isBusy && message === messages.at(-1)}
+                        />
+                      )
                     case 'system':
                       // System messages aren't rendered in the chat surface;
                       // they're applied by the SDK at request time.

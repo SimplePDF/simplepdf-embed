@@ -200,6 +200,17 @@
     "fallbackName": "Kalder {{tool}}",
     "groupSummary_one": "{{count}} handling",
     "groupSummary_other": "{{count}} handlinger",
+    "build": {
+      "succeeded": "PDF oprettet.",
+      "stopped": "Oprettelsen af PDF’en er stoppet.",
+      "limit": "Svaret blev for langt. Bed om færre sider eller et enklere design.",
+      "layout": "Layoutet virkede ikke. Prøv et enklere design.",
+      "timeout": "Tiden er gået. Prøv med færre sider.",
+      "load": "PDF’en kunne ikke åbnes. Prøv igen.",
+      "conflict": "Den åbne PDF kan ikke erstattes. Gem dine ændringer først.",
+      "failed": "PDF’en kunne ikke oprettes. Prøv igen.",
+      "unknown": "Ukendt PDF-status. Bed Copilot om at tjekke."
+    },
     "names": {
       "getFields": "Henter felter",
       "getDocumentContent": "Læser dokumentet",

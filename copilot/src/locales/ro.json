@@ -203,6 +203,17 @@
     "groupSummary_one": "{{count}} acțiune",
     "groupSummary_few": "{{count}} acțiuni",
     "groupSummary_other": "{{count}} de acțiuni",
+    "build": {
+      "succeeded": "PDF creat.",
+      "stopped": "Crearea PDF-ului a fost oprită.",
+      "limit": "Modelul a atins limita de răspuns. Cere mai puține pagini sau un design mai simplu.",
+      "layout": "Aranjarea în pagină a eșuat. Încearcă un design mai simplu.",
+      "timeout": "Timpul a expirat. Încearcă mai puține pagini.",
+      "load": "PDF-ul nu a putut fi deschis. Încearcă din nou.",
+      "conflict": "PDF-ul deschis nu poate fi înlocuit. Salvează întâi modificările.",
+      "failed": "PDF-ul nu a putut fi creat. Încearcă din nou.",
+      "unknown": "Starea PDF-ului este necunoscută. Cere-i lui Copilot să verifice."
+    },
     "names": {
       "getFields": "Se obțin câmpurile",
       "getDocumentContent": "Se citește documentul",

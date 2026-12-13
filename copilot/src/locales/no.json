@@ -200,6 +200,17 @@
     "fallbackName": "Kaller {{tool}}",
     "groupSummary_one": "{{count}} handling",
     "groupSummary_other": "{{count}} handlinger",
+    "build": {
+      "succeeded": "PDF opprettet.",
+      "stopped": "Opprettingen av PDF-en er stoppet.",
+      "limit": "Svaret ble for langt. Be om færre sider eller en enklere utforming.",
+      "layout": "Oppsettet fungerte ikke. Prøv et enklere oppsett.",
+      "timeout": "Tiden er ute. Prøv med færre sider.",
+      "load": "Kunne ikke åpne PDF-en. Prøv igjen.",
+      "conflict": "Den åpne PDF-en kan ikke erstattes. Lagre endringene først.",
+      "failed": "Kunne ikke opprette PDF-en. Prøv igjen.",
+      "unknown": "Ukjent PDF-status. Be Copilot sjekke."
+    },
     "names": {
       "getFields": "Henter felt",
       "getDocumentContent": "Leser dokumentet",

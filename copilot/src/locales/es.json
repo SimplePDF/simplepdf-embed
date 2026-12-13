@@ -200,6 +200,17 @@
     "fallbackName": "Llamando a {{tool}}",
     "groupSummary_one": "{{count}} acción",
     "groupSummary_other": "{{count}} acciones",
+    "build": {
+      "succeeded": "PDF creado.",
+      "stopped": "Se detuvo la creación del PDF.",
+      "limit": "El modelo alcanzó el límite de respuesta. Pide menos páginas o un diseño más sencillo.",
+      "layout": "El diseño falló. Prueba uno más sencillo.",
+      "timeout": "Se agotó el tiempo. Prueba con menos páginas.",
+      "load": "No se pudo abrir el PDF. Vuelve a intentarlo.",
+      "conflict": "No se puede reemplazar el PDF abierto. Guarda los cambios primero.",
+      "failed": "No se pudo crear el PDF. Vuelve a intentarlo.",
+      "unknown": "Estado del PDF desconocido. Pídele a Copilot que lo compruebe."
+    },
     "names": {
       "getFields": "Obteniendo los campos",
       "getDocumentContent": "Leyendo el documento",

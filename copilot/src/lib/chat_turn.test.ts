@@ -20,6 +20,7 @@ import {
   createTurnController,
   credentialChangeEndsTurn,
   type ExecuteToolCall,
+  REPLY_CUT_OFF,
   resolveChatDestination,
   sendFieldHint,
   type TurnController,
@@ -35,6 +36,7 @@ type ProviderReply =
   | 'build_call'
   | 'invalid_build_call'
   | 'other_mode_tool_call'
+  | 'empty_at_output_limit'
   | 'truncated_build_call'
   | 'rejected_call_at_output_limit'
   | 'valid_and_invalid_calls'
@@ -96,6 +98,9 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bad', CALLS.invalid)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
       )
+      return
+    case 'empty_at_output_limit':
+      response.end(`${chunk({ role: 'assistant' })}${chunk({}, 'length')}data: [DONE]\n\n`)
       return
     case 'truncated_build_call':
       response.end(
@@ -327,12 +332,22 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
 })
 
 describe('a reply cut off by the output limit', () => {
+  it('marks a turn that spent the entire budget before producing any visible text or tool call', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push('empty_at_output_limit')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create a calendar' })
+    expect(chat.messages.at(-1)).toMatchObject({ role: 'assistant', metadata: REPLY_CUT_OFF })
+    expect(harness.turns.current()).toBeNull()
+  })
   it('settles the unfinished call with an error, ends the turn, and gives the model the reason on the next message', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY, holdBuilds: true })
     replies.push('truncated_build_call', 'slow_text')
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
+    expect(chat.messages.at(-1)?.metadata).toBe(REPLY_CUT_OFF)
     const cutCall = chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))
     expect(cutCall).toMatchObject({ state: 'output-error', input: {} })
     expect(harness.pendingReports).toEqual([])

@@ -206,6 +206,17 @@
     "groupSummary_few": "{{count}} akcje",
     "groupSummary_many": "{{count}} akcji",
     "groupSummary_other": "{{count}} akcji",
+    "build": {
+      "succeeded": "Utworzono PDF.",
+      "stopped": "Tworzenie PDF zatrzymane.",
+      "limit": "Model osiągnął limit długości odpowiedzi. Poproś o mniej stron lub prostszy projekt.",
+      "layout": "Nie udało się utworzyć układu. Wypróbuj prostszy projekt.",
+      "timeout": "Minął limit czasu. Spróbuj z mniejszą liczbą stron.",
+      "load": "Nie udało się otworzyć PDF. Spróbuj ponownie.",
+      "conflict": "Nie można zastąpić otwartego PDF. Najpierw zapisz zmiany.",
+      "failed": "Nie udało się utworzyć PDF. Spróbuj ponownie.",
+      "unknown": "Stan PDF jest nieznany. Poproś Copilot o sprawdzenie."
+    },
     "names": {
       "getFields": "Pobieranie pól",
       "getDocumentContent": "Odczytywanie dokumentu",

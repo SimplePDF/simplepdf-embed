@@ -6,12 +6,17 @@ import {
   type ToolUIPart,
   type UIMessage,
 } from 'ai'
+import { CircleAlert, CircleCheck, CircleStop, FilePenLine } from 'lucide-react'
 import type { ReactElement } from 'react'
+import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
+import { REPLY_CUT_OFF } from '../../lib/chat_turn'
+import { BUILD_PDF_TOOL_NAME, readBuildStatus } from '../../lib/tools/tool_output'
 import { ToolInvocationGroup, type ToolInvocationPart } from './tool_invocation_group'
 
 type ChatLLMMessageProps = {
   message: UIMessage
+  active: boolean
 }
 
 // The AI SDK's tool-part state union is wider than what
@@ -42,12 +47,55 @@ const toRenderableState = (
   }
 }
 
+const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
+  switch (part.state) {
+    case 'output-available':
+      return readBuildStatus(part.output)
+    case 'output-error':
+      if (part.errorText.startsWith('Cancelled:')) return 'stopped'
+      if (part.errorText.startsWith('conflict:')) return 'conflict'
+      if (part.errorText.startsWith('unexpected:timeout:')) return 'timeout'
+      return 'failed'
+    case 'output-denied':
+      return 'stopped'
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+      return 'running'
+    default:
+      part satisfies never
+      return 'unknown'
+  }
+}
+
+type BuildStatus = ReturnType<typeof buildStatus> | 'limit'
+
+const BuildNotice = ({ status }: { status: BuildStatus }) => {
+  const { t } = useTranslation()
+  const stopped = status === 'stopped'
+  const ready = status === 'succeeded'
+  const running = status === 'running'
+  const Icon = running ? FilePenLine : ready ? CircleCheck : stopped ? CircleStop : CircleAlert
+  return (
+    <div role="status" className="my-1 flex items-start gap-2 text-sm leading-5">
+      <Icon
+        aria-hidden="true"
+        size={17}
+        className={`mt-0.5 shrink-0 ${ready ? 'text-emerald-700' : running || stopped ? 'text-slate-500' : 'text-amber-700'}`}
+      />
+      <span>{running ? t('toolInvocation.names.buildPdf') : t(`toolInvocation.build.${status}`)}</span>
+    </div>
+  )
+}
+
 // A single LLM turn is split into render blocks: text segments and
 // contiguous runs of tool invocations. Adjacent tool calls collapse into
 // one ToolInvocationGroup so a multi-tool turn (get_fields → set_field
 // → focus_field) renders as a single grouped card instead of three
 // separate ones.
 type RenderBlock =
+  | { kind: 'build'; key: string; status: BuildStatus }
   | { kind: 'text'; key: string; text: string }
   | { kind: 'tool-group'; key: string; parts: ToolInvocationPart[] }
 
@@ -56,16 +104,23 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
   message.parts.forEach((part, index) => {
     const key = `${message.id}_${index}`
     if (isTextUIPart(part)) {
-      blocks.push({ kind: 'text', key, text: part.text })
+      if (part.text.trim()) blocks.push({ kind: 'text', key, text: part.text })
       return
     }
     if (isToolUIPart(part)) {
-      const entry: ToolInvocationPart = {
-        key,
-        toolName: getToolName(part),
-        state: toRenderableState(part.state),
+      const toolName = getToolName(part)
+      const last = blocks.at(-1)
+      // A build, its status polls and retries are one operation to the reader.
+      if (toolName === BUILD_PDF_TOOL_NAME) {
+        const status = buildStatus(part)
+        if (last?.kind === 'build') {
+          last.status = status
+        } else {
+          blocks.push({ kind: 'build', key, status })
+        }
+        return
       }
-      const last = blocks[blocks.length - 1]
+      const entry: ToolInvocationPart = { key, toolName, state: toRenderableState(part.state) }
       if (last !== undefined && last.kind === 'tool-group') {
         last.parts.push(entry)
         return
@@ -73,6 +128,14 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
       blocks.push({ kind: 'tool-group', key, parts: [entry] })
     }
   })
+  if (message.metadata === REPLY_CUT_OFF) {
+    const last = blocks.at(-1)
+    if (last?.kind === 'build' && last.status !== 'succeeded') {
+      last.status = 'limit'
+    } else {
+      blocks.push({ kind: 'build', key: message.id, status: 'limit' })
+    }
+  }
   return blocks
 }
 
@@ -80,12 +143,18 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
 // tool-invocation rendering and the per-LLM accent styling (sky-700
 // strong text). Extra right padding (pr-5) so the text doesn't crowd
 // the bubble's rounded edge.
-export const ChatLLMMessage = ({ message }: ChatLLMMessageProps): ReactElement => {
+export const ChatLLMMessage = ({ message, active }: ChatLLMMessageProps): ReactElement | null => {
   const blocks = toBlocks(message)
+  if (blocks.length === 0) return null
   return (
     <div className="flex justify-start">
       <div className="max-lg:min-w-0 max-lg:wrap-anywhere lg:min-w-[296px] max-w-full rounded-xl bg-slate-100 py-2 pl-3 pr-5 text-sm leading-relaxed text-slate-900">
         {blocks.map((block) => {
+          if (block.kind === 'build') {
+            const status =
+              block.status === 'running' && (!active || block !== blocks.at(-1)) ? 'unknown' : block.status
+            return <BuildNotice key={block.key} status={status} />
+          }
           if (block.kind === 'text') {
             return (
               <div

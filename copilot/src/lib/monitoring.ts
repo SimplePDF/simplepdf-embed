@@ -109,7 +109,7 @@ export type EventPayloads = {
     instructions_mode: 'append' | 'replace' | null
     instructions_length: number
     system_prompt_length: number
-    max_output_tokens: number
+    max_output_tokens: number | undefined
   }
 
   // key_vault.ts (client)

@@ -13,11 +13,9 @@ import { serializeStreamError } from '../../server/stream_error'
 import {
   buildLanguageInstruction,
   buildSystemPrompt,
-  CHAT_MAX_OUTPUT_TOKENS,
   ChatRequestSchema,
+  getChatLimits,
 } from '../../server/tools'
-
-const MAX_DURATION_MS = 60_000
 
 const isFreshUserTurn = (messages: UIMessage[]): boolean => {
   const last = messages[messages.length - 1]
@@ -149,6 +147,11 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
   // does not. Skip the cache tags on non-Anthropic models so the
   // provider doesn't reject the request.
   const modelProvider = DEMO_MODELS[resolution.model].provider
+  const { maxOutputTokens, hostedTimeoutMs } = getChatLimits({
+    provider: modelProvider,
+    mode: chatMode,
+    destination: 'hosted',
+  })
   const useAnthropicCache = ((): boolean => {
     switch (modelProvider) {
       case 'anthropic':
@@ -199,9 +202,9 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
       ...modelMessages,
     ],
     maxRetries: 0,
-    maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
+    maxOutputTokens,
     tools,
-    abortSignal: AbortSignal.timeout(MAX_DURATION_MS),
+    abortSignal: AbortSignal.timeout(hostedTimeoutMs),
     onFinish: ({ usage }) => {
       monitoring.info('chat.finished', {
         ip_hash: ipHash,

@@ -200,6 +200,17 @@
     "fallbackName": "{{tool}} wird aufgerufen",
     "groupSummary_one": "{{count}} Aktion",
     "groupSummary_other": "{{count}} Aktionen",
+    "build": {
+      "succeeded": "PDF erstellt.",
+      "stopped": "PDF-Erstellung gestoppt.",
+      "limit": "Die Antwort war zu lang. Bitte um weniger Seiten oder ein einfacheres Design.",
+      "layout": "Das Layout konnte nicht erstellt werden. Versuche ein einfacheres Design.",
+      "timeout": "Zeitlimit erreicht. Versuche es mit weniger Seiten.",
+      "load": "Das PDF ließ sich nicht öffnen. Versuche es erneut.",
+      "conflict": "Das offene PDF kann nicht ersetzt werden. Speichere zuerst deine Änderungen.",
+      "failed": "PDF konnte nicht erstellt werden. Versuche es erneut.",
+      "unknown": "PDF-Status unbekannt. Bitte Copilot, ihn zu prüfen."
+    },
     "names": {
       "getFields": "Felder werden abgerufen",
       "getDocumentContent": "Dokument wird gelesen",

@@ -176,6 +176,8 @@ const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => 
   }
 }
 
+export const REPLY_CUT_OFF = 'reply_cut_off'
+
 const TRUNCATED_CALL_REASON =
   'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
 
@@ -202,7 +204,7 @@ export const createSessionChat = ({
     onError,
     // Runs before the SDK decides whether to continue: a reply the output limit
     // cut off ends the turn unless the editor still runs a complete call of it.
-    onFinish: ({ messages: finishedMessages, isAbort, finishReason }) => {
+    onFinish: ({ message, messages: finishedMessages, isAbort, finishReason }) => {
       if (isAbort) {
         return
       }
@@ -212,12 +214,23 @@ export const createSessionChat = ({
         return
       }
       monitoring.warn('chat.reply_cut_off', { tool_names: settled.truncatedToolNames })
+      const turn = turns.current()
+      if (turn?.chatKey === chatKey && !hasOutstandingToolCalls(settled.messages)) {
+        turns.end()
+        // A thinking model can exhaust its entire reply on reasoning, with
+        // no tool error or visible text. Keep this out of the model's text.
+        const last = settled.messages.at(-1)
+        if (getChatMode(turn.form) === 'create') {
+          // The SDK omits empty replies from history but still supplies the response here.
+          chat.messages =
+            last?.role === 'assistant'
+              ? [...settled.messages.slice(0, -1), { ...last, metadata: REPLY_CUT_OFF }]
+              : [...settled.messages, { ...message, metadata: REPLY_CUT_OFF }]
+          return
+        }
+      }
       if (settled.messages !== finishedMessages) {
         chat.messages = settled.messages
-      }
-      const isThisChatsTurn = turns.current()?.chatKey === chatKey
-      if (isThisChatsTurn && !hasOutstandingToolCalls(settled.messages)) {
-        turns.end()
       }
     },
     onToolCall: ({ toolCall }) => {

@@ -200,6 +200,17 @@
     "fallbackName": "Anropar {{tool}}",
     "groupSummary_one": "{{count}} åtgärd",
     "groupSummary_other": "{{count}} åtgärder",
+    "build": {
+      "succeeded": "PDF skapad.",
+      "stopped": "PDF-skapandet har stoppats.",
+      "limit": "Svaret blev för långt. Be om färre sidor eller en enklare design.",
+      "layout": "Layouten fungerade inte. Prova en enklare design.",
+      "timeout": "Tiden gick ut. Prova med färre sidor.",
+      "load": "Det gick inte att öppna PDF-filen. Försök igen.",
+      "conflict": "Den öppna PDF-filen kan inte ersättas. Spara ändringarna först.",
+      "failed": "Det gick inte att skapa PDF-filen. Försök igen.",
+      "unknown": "Okänd PDF-status. Be Copilot kontrollera."
+    },
     "names": {
       "getFields": "Hämtar fälten",
       "getDocumentContent": "Läser dokumentet",

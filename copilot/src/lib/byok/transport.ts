@@ -2,8 +2,8 @@ import { convertToModelMessages, streamText } from 'ai'
 import {
   buildLanguageInstruction,
   buildSystemPrompt,
-  CHAT_MAX_OUTPUT_TOKENS,
   ChatRequestSchema,
+  getChatLimits,
 } from '../../server/tools'
 import { getChatMode } from '../demo/forms'
 import { formatStreamError } from '../error-classifier'
@@ -52,13 +52,14 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
       : undefined
   const model = buildBrowserModel(config, mode)
   const tuning = getRequestTuning(config)
+  const { maxOutputTokens } = getChatLimits({ provider: config.provider, mode, destination: 'byok' })
   monitoring.info('byok.system_prompt_built', {
     provider: config.provider,
     model: model.modelId,
     instructions_mode: config.customInstructions?.mode ?? null,
     instructions_length: config.customInstructions?.text.length ?? 0,
     system_prompt_length: systemContent.length,
-    max_output_tokens: CHAT_MAX_OUTPUT_TOKENS,
+    max_output_tokens: maxOutputTokens,
   })
   const result = streamText({
     model,
@@ -74,7 +75,7 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
     // coalesce the null to undefined.
     abortSignal: init?.signal ?? undefined,
     maxRetries: 0,
-    maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
+    maxOutputTokens,
     providerOptions: tuning.providerOptions,
     tools,
     onError: ({ error }) => {

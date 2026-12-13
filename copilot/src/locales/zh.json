@@ -198,6 +198,17 @@
     "fallbackName": "调用 {{tool}}",
     "groupSummary_one": "{{count}} 项操作",
     "groupSummary_other": "{{count}} 项操作",
+    "build": {
+      "succeeded": "PDF 已创建。",
+      "stopped": "已停止生成 PDF。",
+      "limit": "模型已达到回复长度上限。请减少页数或简化设计。",
+      "layout": "无法完成排版。请尝试更简单的设计。",
+      "timeout": "生成超时。请减少页数。",
+      "load": "无法打开 PDF。请重试。",
+      "conflict": "无法替换已打开的 PDF。请先保存更改。",
+      "failed": "无法创建 PDF。请重试。",
+      "unknown": "PDF 状态未知。请让 Copilot 检查。"
+    },
     "names": {
       "getFields": "正在获取字段",
       "getDocumentContent": "正在读取文档",

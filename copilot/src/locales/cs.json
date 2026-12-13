@@ -203,6 +203,17 @@
     "groupSummary_one": "{{count}} akce",
     "groupSummary_few": "{{count}} akce",
     "groupSummary_other": "{{count}} akcí",
+    "build": {
+      "succeeded": "PDF vytvořeno.",
+      "stopped": "Vytváření PDF zastaveno.",
+      "limit": "Model dosáhl limitu délky odpovědi. Požádejte o méně stránek nebo jednodušší návrh.",
+      "layout": "Rozvržení se nezdařilo. Zkuste jednodušší návrh.",
+      "timeout": "Čas vypršel. Zkuste méně stránek.",
+      "load": "PDF se nepodařilo otevřít. Zkuste to znovu.",
+      "conflict": "Otevřené PDF nelze nahradit. Nejprve uložte změny.",
+      "failed": "PDF se nepodařilo vytvořit. Zkuste to znovu.",
+      "unknown": "Stav PDF není znám. Požádejte Copilot o kontrolu."
+    },
     "names": {
       "getFields": "Načítám pole",
       "getDocumentContent": "Čtu dokument",

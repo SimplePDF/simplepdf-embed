@@ -200,6 +200,17 @@
     "fallbackName": "{{tool}} çağrılıyor",
     "groupSummary_one": "{{count}} işlem",
     "groupSummary_other": "{{count}} işlem",
+    "build": {
+      "succeeded": "PDF oluşturuldu.",
+      "stopped": "PDF oluşturma durduruldu.",
+      "limit": "Model yanıt sınırına ulaştı. Daha az sayfa veya daha sade bir tasarım isteyin.",
+      "layout": "Düzen oluşturulamadı. Daha sade bir tasarım deneyin.",
+      "timeout": "Süre doldu. Daha az sayfa deneyin.",
+      "load": "PDF açılamadı. Tekrar deneyin.",
+      "conflict": "Açık PDF değiştirilemiyor. Önce değişikliklerinizi kaydedin.",
+      "failed": "PDF oluşturulamadı. Tekrar deneyin.",
+      "unknown": "PDF durumu bilinmiyor. Copilot’tan kontrol etmesini isteyin."
+    },
     "names": {
       "getFields": "Alanlar alınıyor",
       "getDocumentContent": "Belge okunuyor",

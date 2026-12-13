@@ -125,10 +125,12 @@ describe('/api/chat prompt and tools per form', () => {
     })
     if (form === 'create') {
       const flash = { model: 'deepseek-flash', reasoning_effort: 'high' }
-      expect(requests).toMatchObject([flash, flash])
+      expect(requests).toMatchObject([{ ...flash, max_tokens: 20_000 }, flash])
+      expect(requests[1]).not.toHaveProperty('max_tokens')
     } else {
       expect(requests).toMatchObject([{ model: 'deepseek-chat' }, { model: byokModel }])
       for (const request of requests) {
+        expect(request.max_tokens).toBe(4096)
         expect(request).not.toHaveProperty('reasoning_effort')
         expect(request).not.toHaveProperty('thinking')
       }
@@ -139,7 +141,11 @@ describe('/api/chat prompt and tools per form', () => {
     const response = await post({ ip: '10.1.0.1', body: { messages: [userMessage], form: 'create' } })
     expect(response.status).toBe(200)
     const [sent] = providerRequests
-    expect(sent?.system.map((block) => block.text).join('\n')).toContain('designs a new PDF')
+    const prompt = sent?.system.map((block) => block.text).join('\n')
+    expect(prompt).toContain('designs a new PDF')
+    for (const topic of ['build_pdf.graphics', 'build_pdf.shaders', 'build_pdf.forms']) {
+      expect(prompt).toContain(topic)
+    }
     expect(sent?.tools.map((tool) => tool.name)).toEqual([
       'buildPdf',
       'getDocumentation',
