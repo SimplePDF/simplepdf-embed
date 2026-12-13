@@ -135,6 +135,8 @@ const Header = ({ locale }: HeaderProps) => {
     })
   }
 
+  const helpClass =
+    'size-5 flex-none items-center justify-center rounded-full border border-white/40 text-[11px] font-semibold text-white/80 transition hover:border-white hover:text-white'
   const brandHref = buildSimplepdfUrl({ locale, query: { s: 'copilot' } })
   return (
     <header className="flex min-h-14 items-center justify-between gap-3 bg-sky-700 px-3 py-1.5 lg:gap-4 lg:px-6 lg:py-3">
@@ -157,11 +159,20 @@ const Header = ({ locale }: HeaderProps) => {
           <span className="max-lg:sr-only truncate text-lg font-semibold">{t('header.brand')}</span>
         </a>
         <span className="mt-0.5 hidden text-sm font-medium text-white lg:inline">{t('header.tagline')}</span>
+        <a
+          href="https://simplepdf.us/ai"
+          target="_blank"
+          rel="noreferrer"
+          aria-label={t('header.whatIsThisDemo')}
+          className={`relative flex after:absolute after:size-11 lg:hidden ${helpClass}`}
+        >
+          ?
+        </a>
         <button
           type="button"
           onClick={openInfoModal}
           aria-label={t('header.whatIsThisDemo')}
-          className="flex h-5 w-5 max-lg:relative max-lg:after:absolute max-lg:after:size-11 flex-none items-center justify-center rounded-full border border-white/40 text-[11px] font-semibold text-white/80 transition hover:border-white hover:text-white"
+          className={`hidden lg:flex ${helpClass}`}
         >
           ?
         </button>
