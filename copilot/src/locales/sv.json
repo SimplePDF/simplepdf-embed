@@ -212,9 +212,8 @@
     "close": "Stäng välkomstmeddelande"
   },
   "download": {
-    "title": "Ladda ner din ifyllda PDF",
-    "intro": "Din PDF genereras i den här webbläsarfliken och sparas på din enhet: SimplePDF:s servrar tar aldrig emot den. Dina chattmeddelanden, de fältvärden och den text som Copilot läser i dokumentet, samt källkoden till en PDF som den skapar, plus dess förhandsvisningar när modellen kan läsa bilder och de ryms inom förfrågans storleksgräns, går till den AI-modell du har valt.",
-    "cta": "Ladda ner",
+    "failed": "Nedladdningen misslyckades. Försök igen.",
+    "required": "Fyll först i de obligatoriska fälten.",
     "upsellHeading": "Samla in ifyllda formulär online",
     "upsellLink": "Dela en länk eller bädda in formuläret på din webbplats.",
     "upsellInbox": "Få ifyllda PDF-filer i kontrollpanelen och aviseringar via e-post.",

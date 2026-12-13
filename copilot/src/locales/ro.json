@@ -214,9 +214,8 @@
     "close": "Închide salutul"
   },
   "download": {
-    "title": "Descarcă PDF-ul completat",
-    "intro": "PDF-ul tău este generat în această filă de browser și salvat pe dispozitivul tău: serverele SimplePDF nu îl primesc niciodată. Mesajele tale din chat, valorile câmpurilor și textul pe care Copilot le citește din document, precum și codul sursă al unui PDF pe care îl creează, plus previzualizările acestuia când modelul poate citi imagini și se încadrează în limita de dimensiune a cererii, ajung la modelul AI pe care l-ai selectat.",
-    "cta": "Descarcă",
+    "failed": "Descărcarea a eșuat. Încearcă din nou.",
+    "required": "Completează mai întâi câmpurile obligatorii.",
     "upsellHeading": "Colectează formulare completate online",
     "upsellLink": "Distribuie un link sau încorporează formularul pe site.",
     "upsellInbox": "Primești PDF-urile completate în panoul de control și notificări prin e-mail.",

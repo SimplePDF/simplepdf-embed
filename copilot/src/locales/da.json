@@ -212,9 +212,8 @@
     "close": "Luk velkomst"
   },
   "download": {
-    "title": "Download din udfyldte PDF",
-    "intro": "Din PDF genereres i denne browserfane og gemmes på din enhed: SimplePDFs servere modtager den aldrig. Dine chatbeskeder, de feltværdier og den tekst, Copilot læser i dokumentet, samt kilden til en PDF, den opretter, plus dens forhåndsvisninger, når modellen kan læse billeder, og de holder sig inden for anmodningens størrelsesgrænse, går til den AI-model, du har valgt.",
-    "cta": "Download",
+    "failed": "Download mislykkedes. Prøv igen.",
+    "required": "Udfyld først de obligatoriske felter.",
     "upsellHeading": "Modtag udfyldte formularer online",
     "upsellLink": "Del et link, eller integrer formularen på din hjemmeside.",
     "upsellInbox": "Modtag udfyldte PDF-filer i dit kontrolpanel og beskeder via e-mail.",

@@ -212,9 +212,8 @@
     "close": "Lukk velkomst"
   },
   "download": {
-    "title": "Last ned den utfylte PDF-en",
-    "intro": "PDF-en din genereres i denne nettleserfanen og lagres på enheten din: SimplePDFs servere mottar den aldri. Chatmeldingene dine, feltverdiene og teksten Copilot leser i dokumentet, og kildekoden til en PDF den lager, pluss forhåndsvisningene når modellen kan lese bilder og de holder seg innenfor forespørselens størrelsesgrense, går til AI-modellen du har valgt.",
-    "cta": "Last ned",
+    "failed": "Nedlastingen mislyktes. Prøv igjen.",
+    "required": "Fyll ut de obligatoriske feltene først.",
     "upsellHeading": "Motta utfylte skjemaer på nett",
     "upsellLink": "Del en lenke eller bygg inn skjemaet på nettstedet ditt.",
     "upsellInbox": "Få utfylte PDF-filer i kontrollpanelet og varsler på e-post.",

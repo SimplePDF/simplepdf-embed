@@ -61,7 +61,7 @@ export const Layout = ({ locale, editor, chat, tab, notice, onTabChange }: Layou
           {chat}
         </aside>
       </main>
-      <div className="mobile-tabs flex shrink-0 justify-center gap-4 bg-white py-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
+      <div className="mobile-tabs flex shrink-0 justify-center gap-4 bg-white pt-3 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
         <button
           type="button"
           className={tabClass}

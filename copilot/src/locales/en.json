@@ -228,9 +228,8 @@
     "close": "Close welcome"
   },
   "download": {
-    "title": "Download your filled PDF",
-    "intro": "Your PDF file is generated in this browser tab and saved to your device: SimplePDF's servers never receive it. Your chat messages, the field values and text Copilot reads from the document, and the source of a PDF it creates, plus its previews when the model can read images and they fit within the request size limit, go to the AI model you selected.",
-    "cta": "Download",
+    "failed": "Download failed. Try again.",
+    "required": "Fill in the required fields first.",
     "upsellHeading": "Collect completed forms online",
     "upsellLink": "Share a link or embed your form on your website.",
     "upsellInbox": "Get the completed PDFs in your dashboard and receive email notifications.",

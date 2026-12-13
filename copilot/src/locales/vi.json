@@ -210,9 +210,8 @@
     "close": "Đóng lời chào"
   },
   "download": {
-    "title": "Tải xuống PDF đã điền của bạn",
-    "intro": "PDF của bạn được tạo ngay trong tab trình duyệt này và lưu vào thiết bị của bạn: máy chủ SimplePDF không bao giờ nhận được tệp này. Tin nhắn trò chuyện của bạn, giá trị trường và văn bản Copilot đọc từ tài liệu, cùng mã nguồn của PDF mà nó tạo, cộng với các bản xem trước của nó khi mô hình đọc được hình ảnh và chúng nằm trong giới hạn kích thước yêu cầu, được gửi đến mô hình AI mà bạn đã chọn.",
-    "cta": "Tải xuống",
+    "failed": "Tải xuống không thành công. Hãy thử lại.",
+    "required": "Hãy điền các trường bắt buộc trước.",
     "upsellHeading": "Thu thập biểu mẫu đã điền trực tuyến",
     "upsellLink": "Chia sẻ liên kết hoặc nhúng biểu mẫu vào trang web.",
     "upsellInbox": "Nhận tệp PDF đã điền trong bảng điều khiển và thông báo qua email.",

@@ -15,6 +15,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStickToBottom } from 'use-stick-to-bottom'
@@ -98,7 +99,7 @@ import { DocumentModal } from '../demo/document_modal'
 import { ErrorBanner, RateLimitPanel } from '../error_banner'
 import { FormPicker } from '../form_picker'
 import type { ChatNotice } from '../layout'
-import { isMobileLayout } from '../ui/mobile_layout'
+import { isMobileLayout, subscribeToLayout } from '../ui/mobile_layout'
 import { ChatLLMMessage } from './chat_llm_message'
 import { ChatPaneHeader } from './chat_pane_header'
 import { replyNotice } from './chat_reply'
@@ -109,7 +110,7 @@ import { useVoiceInputSupport } from './hooks/use_voice_input_support'
 import { ModelPicker } from './model_picker'
 import { ChatExamples, ModeCards, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
-import { TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
+import { type DownloadState, TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
 import { VoiceInputBar } from './voice_input_bar'
 
 // Client-side UX cap on recording length. Paid cost is bounded by the
@@ -285,7 +286,7 @@ const createCompactionMiddleware = ({
   demoGate,
 }: {
   turns: TurnController
-  onBuildPreview: (image: string | null) => void
+  onBuildPreview: (image: string | undefined) => void
   demoGate: () => DemoGate
 }): ToolMiddleware => {
   const compactFields = (fields: FieldRecord[]): CompactedField[] =>
@@ -352,7 +353,7 @@ const createCompactionMiddleware = ({
           'preview' in result.data
         ) {
           const preview = readPreviewImage(result.data)
-          onBuildPreview(preview?.image ? preview.imageDataUrl : null)
+          onBuildPreview(preview?.image ? preview.imageDataUrl : undefined)
         }
         const destination = turn?.destination ?? null
         const provider =
@@ -408,23 +409,7 @@ const hasDocumentContentShape = (data: unknown): data is DocumentContentResult =
   return typeof data.name === 'string' && Array.isArray(data.pages)
 }
 
-// Demo-only: intercept the `download` tool call and route it through the
-// host's download-request handler. The handler owns the counter that decides
-// between firing bridge.download() directly and opening the download confirmation,
-// so LLM-driven and toolbar-driven downloads stay on the same cadence.
-// SimplePDF-customer mode never registers `download` as a tool, so this
-// middleware is wired only when IS_DEMO_MODE is true.
-const createDemoDownloadMiddleware =
-  ({ onRequestDownload }: { onRequestDownload: () => void }): ToolMiddleware =>
-  async ({ toolName }, next) => {
-    if (toolName !== 'download') {
-      return next()
-    }
-    onRequestDownload()
-    return { success: true, data: { status: 'download_requested' } }
-  }
-
-// Demo-only: sync the host app's toolbar UI whenever the LLM picks a tool.
+// Sync the host app's toolbar UI whenever the LLM picks a tool.
 const createToolbarSyncMiddleware =
   ({ onChange }: { onChange: (tool: ToolbarTool) => void }): ToolMiddleware =>
   async ({ toolName, input }, next) => {
@@ -502,7 +487,8 @@ export const ChatPane = ({
     // A linked document wins on initial load. An explicit choice replaces it.
     void navigate({ search: ({ url: _url, show: _show, ...rest }) => ({ ...rest, form: next }) })
   }
-  const [buildPreview, setBuildPreview] = useState<string | null>(null)
+  const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
+  const [buildPreview, setBuildPreview] = useState<{ image?: string; dismissedBy?: string }>({})
   const chatMode = getChatMode(form)
   const createDraft = useState('')
   const fillDraft = useState('')
@@ -763,41 +749,26 @@ export const ChatPane = ({
     })
   }, [navigate])
 
-  const openDownloadModal = useCallback((): void => {
-    void navigate({
-      search: (prev) => ({ ...prev, show: 'download' }),
-    })
-  }, [navigate])
-
-  // Keep the existing download disclosure cadence for both clicks and tool calls.
-  const downloadCountRef = useRef(0)
-
-  const fireDownload = useCallback((): void => {
-    void actions.download()
-  }, [actions])
-
-  const fireSubmit = useCallback((): void => {
-    void actions.submit({ downloadCopy: false })
-  }, [actions])
-
-  const handleDownloadRequested = useCallback((): void => {
-    downloadCountRef.current += 1
-    const count = downloadCountRef.current
-    // N=1 (first ever) AND every third after (4, 7, 10, …) open the modal,
-    // which owns the actual bridge.download() call via its onConfirm. Other
-    // downloads fire the bridge directly.
-    const shouldOpenModal = count === 1 || count % 3 === 1
-    if (shouldOpenModal) {
-      openDownloadModal()
-      return
+  const [downloadState, setDownloadState] = useState<DownloadState>('idle')
+  const downloadRequest = useRef<Promise<BridgeResult> | null>(null)
+  // A toolbar click and a model call can overlap. Both await the same editor save.
+  const download = useCallback(async () => {
+    if (downloadRequest.current) return downloadRequest.current
+    setDownloadState('pending')
+    const request = Promise.resolve().then(actions.download).catch(toUnexpectedToolResult)
+    downloadRequest.current = request
+    const result = await request
+    if (downloadRequest.current === request) {
+      downloadRequest.current = null
+      if (result.success) {
+        setDownloadState('idle')
+      } else {
+        monitoring.warn('chat.download_failed', { code: result.error.code })
+        setDownloadState(result.error.code === 'bad_request:missing_required_fields' ? 'required' : 'failed')
+      }
     }
-    fireDownload()
-  }, [fireDownload, openDownloadModal])
-
-  const handleFinalisationRequested = useMemo(
-    () => (IS_DEMO_MODE ? handleDownloadRequested : fireSubmit),
-    [handleDownloadRequested, fireSubmit],
-  )
+    return result
+  }, [actions])
 
   const openInfoModal = useCallback((): void => {
     void navigate({
@@ -898,6 +869,7 @@ export const ChatPane = ({
   // ref. The local image bindings belong to this conversation only.
   const runToolCall = useMemo((): ((context: MiddlewareContext) => Promise<BridgeResult<unknown>>) => {
     const executor = (toolName: SimplePDFToolName, input: ToolInput): Promise<BridgeResult<unknown>> => {
+      if (toolName === 'download' && isReady) return download()
       const tool = tools[toolName]
       if (tool === undefined) {
         return Promise.resolve({
@@ -909,23 +881,16 @@ export const ChatPane = ({
         toolName === BUILD_PDF_TOOL_NAME ? bindImages(input, images) : pinCopilotFlags(toolName, input),
       )
     }
-    const sharedMiddleware: ToolMiddleware[] = [
+    const middleware: ToolMiddleware[] = [
       createToolbarSyncMiddleware({ onChange: setToolbarTool }),
       createCompactionMiddleware({
         turns,
-        onBuildPreview: setBuildPreview,
+        onBuildPreview: (image) => setBuildPreview({ image }),
         demoGate: () => demoGateRef.current,
       }),
     ]
-    // Demo-only middleware lives at the head of the chain so it
-    // short-circuits before the toolbar/baseline hooks. SimplePDF-customer
-    // mode never registers the `download` tool, so the demo middleware is
-    // unreachable there and we drop it from the chain entirely.
-    const middleware: ToolMiddleware[] = IS_DEMO_MODE
-      ? [createDemoDownloadMiddleware({ onRequestDownload: handleDownloadRequested }), ...sharedMiddleware]
-      : sharedMiddleware
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
-  }, [tools, handleDownloadRequested, turns, images])
+  }, [tools, download, isReady, turns, images])
 
   // Runs a call of the live turn through the editor and reports its result; the
   // turn wiring (who may run, who may report) lives in createSessionChat.
@@ -987,8 +952,9 @@ export const ChatPane = ({
 
   const sessionChatRef = useRef<{ key: string; chat: Chat<UIMessage> } | null>(null)
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
-    if (buildPreview !== null) {
-      setBuildPreview(null)
+    if (sessionChatRef.current !== null) {
+      setBuildPreview({})
+      setDownloadState('idle')
     }
     sessionChatRef.current = {
       key: conversationKey,
@@ -1109,6 +1075,7 @@ export const ChatPane = ({
   // read is pending, or the deployment needs the visitor's own provider): a
   // message dispatched during the IDB load window would otherwise go to the
   // demo path instead of the visitor's BYOK + custom-instructions config.
+  const hasPreview = isReady && modeBehaviour.startsWithoutDocument
   const isChatReady = isReady || modeBehaviour.startsWithoutDocument
   const canSend = isChatReady && !isBusy && chatDestination !== null
   // Mic is VISIBLE whenever the browser can record; DISABLED (not hidden) while
@@ -1213,8 +1180,9 @@ export const ChatPane = ({
   // Leaving a chat (a form, locale or ?url= switch, or unmount) ends the live
   // turn and stops that chat; the next chat was restored from the store with its
   // pending calls settled.
-  useEffect(
+  useLayoutEffect(
     () => () => {
+      downloadRequest.current = null
       turns.end()
       void sessionChat.stop()
     },
@@ -1233,9 +1201,10 @@ export const ChatPane = ({
         return
       }
       turns.start({ destination, form: formRef.current, chatKey: conversationKey })
+      if (hasPreview) setBuildPreview((preview) => ({ ...preview, dismissedBy: id }))
       void sendMessage({ id, parts: [{ type: 'text', text }] })
     },
-    [turns, conversationKey, sendMessage],
+    [turns, conversationKey, sendMessage, hasPreview],
   )
 
   const canSubmit = (prompt: string) =>
@@ -1334,7 +1303,9 @@ export const ChatPane = ({
         disabled={!isReady}
         finalisationPrimary={messages.length >= 5}
         onShare={() => void navigate({ search: (prev) => ({ ...prev, show: 'share' }) })}
-        onFinalisation={handleFinalisationRequested}
+        downloadState={downloadState}
+        onDismissError={() => setDownloadState('idle')}
+        onFinalisation={IS_DEMO_MODE ? download : () => actions.submit({ downloadCopy: false })}
       />
       <PiiWarningBanner visible={hasUserMessage && byokConfig === null} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto">
@@ -1399,7 +1370,7 @@ export const ChatPane = ({
               }
               switch (message.role) {
                 case 'user':
-                  if (isBusy) previewIndex = index
+                  if (mobile ? message.id === buildPreview.dismissedBy : isBusy) previewIndex = index
                   return (
                     <ChatUserMessage
                       key={message.id}
@@ -1424,11 +1395,15 @@ export const ChatPane = ({
                   return null
               }
             })
-            if (isReady && modeBehaviour.startsWithoutDocument) {
+            if (hasPreview) {
               rows.splice(
                 previewIndex,
                 0,
-                <div key="pdf-preview" inert={isBusy} className="pdf-preview lg:hidden">
+                <div
+                  key="pdf-preview"
+                  inert={buildPreview.dismissedBy !== undefined}
+                  className="pdf-preview lg:hidden"
+                >
                   <div className="min-h-0">
                     <button
                       type="button"
@@ -1436,9 +1411,9 @@ export const ChatPane = ({
                       disabled={voice.status === 'recording'}
                       className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-sky-700 shadow-sm"
                     >
-                      {buildPreview !== null ? (
+                      {buildPreview.image ? (
                         <span className="block h-[min(22dvh,12rem)] overflow-hidden">
-                          <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white" />
+                          <img src={buildPreview.image} loading="lazy" alt="" className="w-full bg-white" />
                         </span>
                       ) : null}
                       <span className="flex items-center gap-2 p-3">
@@ -1484,7 +1459,7 @@ export const ChatPane = ({
           })()}
         </div>
       </div>
-      <div className="p-3 max-lg:py-2">
+      <div className="p-3 max-lg:pt-2 max-lg:pb-1">
         {/* `rate_limited` is the shared demo cap — shown as the demo-limit +
             share entry in the chat above, not as an inline composer error. */}
         {voice.lastError !== null && voice.lastError !== 'rate_limited' ? (
@@ -1691,8 +1666,8 @@ export const ChatPane = ({
           </div>
         </form>
       </div>
-      {IS_DEMO_MODE && (search.show === 'download' || search.show === 'share') ? (
-        <DocumentModal action={search.show} onClose={closeModal} onConfirm={fireDownload} locale={language} />
+      {IS_DEMO_MODE && search.show === 'share' ? (
+        <DocumentModal onClose={closeModal} locale={language} />
       ) : null}
     </div>
   )

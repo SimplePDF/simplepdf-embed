@@ -212,9 +212,8 @@
     "close": "Sulje tervetulo"
   },
   "download": {
-    "title": "Lataa täytetty PDF",
-    "intro": "PDF:si luodaan tässä selaimen välilehdessä ja tallennetaan laitteellesi: SimplePDF:n palvelimet eivät koskaan saa sitä. Keskusteluviestisi, kenttien arvot ja teksti, jotka Copilot lukee asiakirjasta, sekä sen luoman PDF:n lähdekoodi ja lisäksi esikatselut, kun malli osaa lukea kuvia ja ne mahtuvat pyynnön kokorajaan, menevät valitsemallesi tekoälymallille.",
-    "cta": "Lataa",
+    "failed": "Lataus epäonnistui. Yritä uudelleen.",
+    "required": "Täytä ensin pakolliset kentät.",
     "upsellHeading": "Kerää täytettyjä lomakkeita verkossa",
     "upsellLink": "Jaa linkki tai upota lomake verkkosivullesi.",
     "upsellInbox": "Saat täytetyt PDF-tiedostot hallintapaneeliin ja ilmoitukset sähköpostiin.",

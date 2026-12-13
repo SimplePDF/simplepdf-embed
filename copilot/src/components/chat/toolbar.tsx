@@ -1,5 +1,5 @@
 import type { OverlayToolType } from '@simplepdf/react-embed-pdf'
-import { Check, Download, ImageIcon, MousePointer, PenTool, Send, Type } from 'lucide-react'
+import { Check, Download, ImageIcon, LoaderCircle, MousePointer, PenTool, Send, Type, X } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IS_DEMO_MODE } from '../../lib/mode'
@@ -8,7 +8,11 @@ import { IS_DEMO_MODE } from '../../lib/mode'
 // five placement buttons + cursor state read cleanly at call sites.
 export type ToolbarTool = OverlayToolType | null
 
+export type DownloadState = 'idle' | 'pending' | 'failed' | 'required'
+
 type ToolbarProps = {
+  downloadState: DownloadState
+  onDismissError: () => void
   selected: ToolbarTool
   onSelect: (tool: ToolbarTool) => void
   disabled: boolean
@@ -52,18 +56,23 @@ export const TOOLBAR_OPTIONS: ToolOption[] = [
   { value: 'COMB_TEXT', labelKey: 'toolbar.combText', icon: CombTextIcon },
 ]
 
+const actionClass = `inline-flex min-w-0 items-center justify-center gap-1.5 rounded border px-2.5 h-7 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 max-lg:rounded-full ${IS_DEMO_MODE ? 'max-lg:relative max-lg:h-10 max-lg:px-4 max-[360px]:px-3 max-lg:text-xs max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-0.5' : 'max-lg:h-12 max-lg:gap-2 max-lg:px-6 max-lg:text-sm'} max-lg:shadow-lg max-lg:shadow-blue-900/20`
+const FinalisationIcon = IS_DEMO_MODE ? Download : Send
+const finalisationLabelKey = IS_DEMO_MODE ? 'toolbar.download' : 'toolbar.submit'
+
 export const Toolbar = ({
   selected,
   onSelect,
   disabled,
   finalisationPrimary,
   onFinalisation,
+  downloadState,
+  onDismissError,
   onShare,
 }: ToolbarProps) => {
   const { t } = useTranslation()
-  const finalisationLabel = IS_DEMO_MODE ? t('toolbar.download') : t('toolbar.submit')
-  const FinalisationIcon = IS_DEMO_MODE ? Download : Send
-  const actionClass = `inline-flex min-w-0 items-center justify-center gap-1.5 rounded border px-2.5 h-7 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 max-lg:rounded-full ${IS_DEMO_MODE ? 'max-lg:relative max-lg:h-10 max-lg:px-4 max-[360px]:px-3 max-lg:text-xs max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-0.5' : 'max-lg:h-12 max-lg:gap-2 max-lg:px-6 max-lg:text-sm'} max-lg:shadow-lg max-lg:shadow-blue-900/20 max-lg:disabled:hidden`
+  const downloading = downloadState === 'pending'
+  const finalisationLabel = t(finalisationLabelKey)
   const finalisationClass =
     !IS_DEMO_MODE && finalisationPrimary
       ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700 hover:border-sky-700'
@@ -93,20 +102,28 @@ export const Toolbar = ({
           </button>
         )
       })}
-      <div className="flex min-w-0 max-w-full items-center gap-2 lg:ml-auto">
+      <div
+        className={`flex min-w-0 max-w-full items-center gap-2 lg:ml-auto ${disabled ? 'max-lg:hidden' : ''}`}
+      >
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || downloading}
+          aria-busy={downloading || undefined}
           onClick={onFinalisation}
           aria-label={finalisationLabel}
           title={finalisationLabel}
-          className={`${actionClass} ${finalisationClass} ${IS_DEMO_MODE ? 'lg:shrink-0' : 'max-lg:bg-sky-600 max-lg:text-white max-lg:border-none'}`}
+          className={`group ${actionClass} ${finalisationClass} ${IS_DEMO_MODE ? 'lg:shrink-0' : 'max-lg:bg-sky-600 max-lg:text-white max-lg:border-none'}`}
         >
-          <FinalisationIcon
-            className={`shrink-0 ${IS_DEMO_MODE ? 'max-lg:size-4' : 'max-lg:size-5'}`}
-            size={IS_DEMO_MODE ? 14 : 12}
-            strokeWidth={2.2}
-          />
+          <span className="relative inline-flex shrink-0 items-center justify-center">
+            <FinalisationIcon
+              className={`group-aria-busy:opacity-0 ${IS_DEMO_MODE ? 'max-lg:size-4' : 'max-lg:size-5'}`}
+              size={IS_DEMO_MODE ? 14 : 12}
+              strokeWidth={2.2}
+            />
+            {downloading ? (
+              <LoaderCircle aria-hidden="true" className="absolute size-full motion-safe:animate-spin" />
+            ) : null}
+          </span>
           <span className={IS_DEMO_MODE ? 'truncate lg:sr-only' : 'truncate'}>{finalisationLabel}</span>
         </button>
         {IS_DEMO_MODE ? (
@@ -137,6 +154,22 @@ export const Toolbar = ({
           </button>
         ) : null}
       </div>
+      {downloadState === 'required' || downloadState === 'failed' ? (
+        <div
+          role="alert"
+          className="z-10 flex items-center rounded-lg border border-rose-100 bg-white pl-3 text-xs text-rose-700 shadow-sm max-lg:absolute max-lg:inset-x-0 max-lg:bottom-full max-lg:mb-2 lg:fixed lg:bottom-8 lg:left-8 lg:max-w-sm"
+        >
+          <span className="flex-1 py-2">{t(`download.${downloadState}`)}</span>
+          <button
+            type="button"
+            className="grid size-11 shrink-0 place-items-center"
+            aria-label={t('download.close')}
+            onClick={onDismissError}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
     </div>
   )
 }

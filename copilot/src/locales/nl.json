@@ -212,9 +212,8 @@
     "close": "Welkom sluiten"
   },
   "download": {
-    "title": "Download uw ingevulde PDF",
-    "intro": "Uw PDF wordt in dit browsertabblad gegenereerd en op uw apparaat opgeslagen: de servers van SimplePDF ontvangen hem nooit. Uw chatberichten, de veldwaarden en tekst die Copilot uit het document leest, en de broncode van een PDF die het maakt, plus de voorbeelden ervan als het model afbeeldingen kan lezen en ze binnen de groottelimiet van het verzoek passen, gaan naar het AI-model dat u hebt geselecteerd.",
-    "cta": "Downloaden",
+    "failed": "Downloaden mislukt. Probeer het opnieuw.",
+    "required": "Vul eerst de verplichte velden in.",
     "upsellHeading": "Ontvang ingevulde formulieren online",
     "upsellLink": "Deel een link of plaats het formulier op je website.",
     "upsellInbox": "Ontvang ingevulde pdf’s in je dashboard en meldingen per e-mail.",

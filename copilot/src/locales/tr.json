@@ -212,9 +212,8 @@
     "close": "Karşılamayı kapat"
   },
   "download": {
-    "title": "Doldurulmuş PDF’inizi indirin",
-    "intro": "PDF’iniz bu tarayıcı sekmesinde oluşturulur ve cihazınıza kaydedilir: SimplePDF sunucuları onu asla almaz. Sohbet mesajlarınız, Copilot’un belgeden okuduğu alan değerleri ve metinler ile oluşturduğu bir PDF’in kaynak kodu ve ayrıca, model görselleri okuyabildiğinde ve istek boyutu sınırına sığdıklarında, önizlemeleri seçtiğiniz yapay zekâ modeline gider.",
-    "cta": "İndir",
+    "failed": "İndirme başarısız oldu. Tekrar deneyin.",
+    "required": "Önce zorunlu alanları doldurun.",
     "upsellHeading": "Doldurulmuş formları çevrimiçi toplayın",
     "upsellLink": "Bağlantı paylaşın veya formu sitenize ekleyin.",
     "upsellInbox": "Doldurulan PDF’leri panelinizde görün ve e-postayla bildirim alın.",

@@ -212,9 +212,8 @@
     "close": "Begrüßung schließen"
   },
   "download": {
-    "title": "Laden Sie Ihre ausgefüllte PDF herunter",
-    "intro": "Ihre PDF wird in diesem Browser-Tab erzeugt und auf Ihrem Gerät gespeichert: Die Server von SimplePDF erhalten sie nie. Ihre Chatnachrichten, die Feldwerte und Texte, die Copilot aus dem Dokument liest, sowie der Quelltext einer PDF, die es erstellt, plus ihre Vorschauen, wenn das Modell Bilder lesen kann und sie innerhalb der Größenbegrenzung der Anfrage liegen, gehen an das von Ihnen gewählte KI-Modell.",
-    "cta": "Herunterladen",
+    "failed": "Download fehlgeschlagen. Bitte erneut versuchen.",
+    "required": "Bitte zuerst die Pflichtfelder ausfüllen.",
     "upsellHeading": "Ausgefüllte Formulare online erhalten",
     "upsellLink": "Teilen Sie einen Link oder betten Sie das Formular auf Ihrer Website ein.",
     "upsellInbox": "Sie erhalten ausgefüllte PDFs im Dashboard und Benachrichtigungen per E-Mail.",

@@ -72,6 +72,24 @@ test('a Create draft survives language changes and stays out of Fill', async ({ 
   await expect(thumbnail).toBeVisible()
 })
 
+test('Download saves the open PDF on the first click and leaves Share in place', async ({ page }) => {
+  await page.goto(`${origin}/?form=w9&lang=en`)
+  await page.getByRole('button', { name: 'PDF', exact: true }).click()
+  const download = page.getByRole('button', { name: 'Download', exact: true })
+  const share = page.getByRole('button', { name: 'Share', exact: true })
+  await expect(download).toBeVisible()
+  const position = await share.boundingBox()
+  const file = page.waitForEvent('download')
+  await download.click()
+  const saved = await file
+  expect(await saved.failure()).toBeNull()
+  expect(saved.suggestedFilename()).toMatch(/\.pdf$/i)
+  await expect(download).toBeEnabled()
+  expect(await share.boundingBox()).toEqual(position)
+  await share.click()
+  await expect(page.getByRole('dialog', { name: 'SimplePDF for Business' })).toBeVisible()
+})
+
 test('one excess file gives one visible warning and leaves valid pictures sendable', async ({ page }) => {
   const picker = page.getByRole('button', { name: 'Add images' })
   const picture = { name: 'icon.png', mimeType: 'image/png', buffer: await picker.screenshot() }
@@ -89,6 +107,9 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
   const select = page.getByRole('combobox', { name: 'Model' })
   await select.selectOption('custom')
   const key = page.locator('input[type=password]')
+  await expect(key).toHaveCSS('font-size', '16px')
+  await page.getByText('Advanced: custom instructions', { exact: true }).click()
+  await expect(page.locator('#settings textarea')).toHaveCSS('font-size', '16px')
   await key.fill('temporary')
   await page.locator('#custom-base-url').fill('http://localhost:8001/v1')
   await expect(key).toHaveValue('')
