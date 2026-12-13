@@ -6,9 +6,9 @@
     "useCase": "Φορτωμένο PDF",
     "poweredBy": "Με την υποστήριξη του SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "Το SimplePDF Copilot αποδίδει καλύτερα σε υπολογιστή",
-    "learnMore": "Μάθετε περισσότερα για το SimplePDF Copilot"
+  "mobile": {
+    "example": "Φτιάξε μια φόρμα συμμετοχής εθελοντών για καθαρισμό παραλίας.",
+    "viewPdf": "Προβολή PDF"
   },
   "infoModal": {
     "title": "Συμπλήρωση φορμών με υποστήριξη AI, με άνθρωπο στη διαδικασία",

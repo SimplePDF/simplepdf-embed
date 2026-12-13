@@ -36,7 +36,7 @@ export const DownloadModal = ({
         className="flex items-start justify-between gap-4 px-6 pt-5 pb-4"
       />
 
-      <div className="space-y-4 px-6 pb-5">
+      <div className="space-y-4 px-6 pb-5 max-lg:overflow-y-auto">
         <p className="text-[13.5px] leading-relaxed text-slate-600">{t('download.intro')}</p>
 
         <div className="flex justify-center">

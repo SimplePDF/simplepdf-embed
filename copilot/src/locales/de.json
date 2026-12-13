@@ -6,9 +6,9 @@
     "useCase": "Geladene PDF",
     "poweredBy": "Unterstützt von SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot erleben Sie am besten auf dem Desktop",
-    "learnMore": "Mehr über SimplePDF Copilot erfahren"
+  "mobile": {
+    "example": "Erstelle eine Anmeldeliste für eine freiwillige Strandsäuberung.",
+    "viewPdf": "PDF ansehen"
   },
   "infoModal": {
     "title": "KI-gestütztes Ausfüllen von Formularen, mit einem Menschen in der Schleife",

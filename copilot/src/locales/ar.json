@@ -6,9 +6,9 @@
     "useCase": "PDF المحمّل",
     "poweredBy": "مدعوم من SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot يُستخدم بأفضل شكل على سطح المكتب",
-    "learnMore": "تعرّف على المزيد حول SimplePDF Copilot"
+  "mobile": {
+    "example": "أنشئ استمارة تسجيل متطوعين لتنظيف الشاطئ.",
+    "viewPdf": "عرض ملف PDF"
   },
   "infoModal": {
     "title": "تعبئة نماذج بمساعدة الذكاء الاصطناعي، مع إشراف بشري",

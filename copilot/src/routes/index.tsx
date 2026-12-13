@@ -248,30 +248,24 @@ function Home() {
   })()
   const editorLocale = isEditorLocale(lang) ? lang : undefined
   const editorResetKey = url ?? `${currentForm.id}:${lang}`
-  // Readiness is observed via onEmbedEvent (the DOCUMENT_LOADED editor event) and
-  // belongs to the mounted editor: every remount (form / locale / url change)
-  // resets it until that editor loads a document, so coming back to an empty
-  // editor never inherits the "loaded" of an earlier one with the same key.
-  const [readiness, setReadiness] = useState<{ editorKey: string; documentLoaded: boolean }>({
-    editorKey: editorResetKey,
-    documentLoaded: false,
-  })
-  if (readiness.editorKey !== editorResetKey) {
-    setReadiness({ editorKey: editorResetKey, documentLoaded: false })
+  // A custom upload starts in the editor. A ?url= already supplies a document.
+  const requiresUserUpload = url === undefined && form === 'custom'
+  const initialEditor = { key: editorResetKey, documentLoaded: false, showPdf: requiresUserUpload }
+  const [editor, setEditor] = useState(initialEditor)
+  if (editor.key !== editorResetKey) {
+    setEditor(initialEditor)
   }
   const handleEmbedEvent = useCallback(
     (event: EmbedEvent): void => {
       if (event.type === 'DOCUMENT_LOADED') {
-        setReadiness({ editorKey: editorResetKey, documentLoaded: true })
+        setEditor((current) =>
+          current.key === editorResetKey ? { ...current, documentLoaded: true } : current,
+        )
       }
     },
     [editorResetKey],
   )
-  const isDocumentLoaded = readiness.editorKey === editorResetKey && readiness.documentLoaded
-  // A `?url=` always supplies the document, so the user is never asked to
-  // upload one — only the `custom` demo form (which opens the native file
-  // picker) requires an upload.
-  const requiresUserUpload = url === undefined && form === 'custom'
+  const showPdf = (open: boolean): void => setEditor((current) => ({ ...current, showPdf: open }))
 
   // WORKAROUND: the SimplePDF editor does not currently emit an outbound
   // FIELD_ADDED event when the user drops a field via the toolbar, so the
@@ -329,6 +323,9 @@ function Home() {
       <Layout
         locale={lang}
         currentFormId={form}
+        showPdf={editor.showPdf}
+        onShowPdf={showPdf}
+        documentLoaded={editor.documentLoaded}
         editor={
           <div
             className="h-full w-full"
@@ -354,7 +351,8 @@ function Home() {
             tools={tools}
             actions={actions}
             resetKey={editorResetKey}
-            isReady={isDocumentLoaded}
+            isReady={editor.documentLoaded}
+            onViewPdf={() => showPdf(true)}
             requiresUserUpload={requiresUserUpload}
             language={lang}
             onLanguageChange={handleLanguageChange}

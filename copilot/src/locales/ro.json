@@ -6,9 +6,9 @@
     "useCase": "PDF încărcat",
     "poweredBy": "Susținut de SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot se bucură cel mai bine pe desktop",
-    "learnMore": "Află mai multe despre SimplePDF Copilot"
+  "mobile": {
+    "example": "Creează o fișă de înscriere pentru voluntarii care vor curăța plaja.",
+    "viewPdf": "Vezi PDF-ul"
   },
   "infoModal": {
     "title": "Completarea formularelor asistată de AI, cu un om în buclă",

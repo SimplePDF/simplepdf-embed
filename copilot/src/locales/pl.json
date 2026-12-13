@@ -6,9 +6,9 @@
     "useCase": "Załadowany PDF",
     "poweredBy": "Napędzane przez SimplePDF"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot najlepiej sprawdza się na komputerze",
-    "learnMore": "Dowiedz się więcej o SimplePDF Copilot"
+  "mobile": {
+    "example": "Utwórz listę zapisów dla wolontariuszy do sprzątania plaży.",
+    "viewPdf": "Pokaż PDF"
   },
   "infoModal": {
     "title": "Wypełnianie formularzy wspomagane przez AI, z człowiekiem w pętli",

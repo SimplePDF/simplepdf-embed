@@ -6,9 +6,9 @@
     "useCase": "Yüklenmiş PDF",
     "poweredBy": "SimplePDF tarafından güçlendirilmiştir"
   },
-  "mobileFallback": {
-    "headline": "SimplePDF Copilot en iyi masaüstünde deneyimlenir",
-    "learnMore": "SimplePDF Copilot hakkında daha fazla bilgi edinin"
+  "mobile": {
+    "example": "Sahil temizliği için gönüllü kayıt formu oluştur.",
+    "viewPdf": "PDF’yi görüntüle"
   },
   "infoModal": {
     "title": "Döngüde insanla, yapay zeka destekli form doldurma",

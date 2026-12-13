@@ -65,7 +65,7 @@ export const Toolbar = ({
     ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700 hover:border-sky-700'
     : 'border-slate-200 bg-white text-slate-600 hover:border-sky-600 hover:text-sky-600'
   return (
-    <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2">
+    <div className="pdf-tools flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2">
       {TOOLBAR_OPTIONS.map((option) => {
         const isActive = option.value === selected
         const Icon = option.icon
@@ -79,7 +79,7 @@ export const Toolbar = ({
             aria-label={label}
             aria-pressed={isActive}
             title={label}
-            className={`flex h-7 w-7 items-center justify-center rounded border transition disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`flex h-7 w-7 max-lg:h-11 max-lg:flex-1 items-center justify-center rounded border transition disabled:cursor-not-allowed disabled:opacity-40 ${
               isActive
                 ? 'border-sky-600 bg-white text-sky-600'
                 : 'border-slate-200 bg-white text-slate-500 hover:border-sky-600'
@@ -95,10 +95,10 @@ export const Toolbar = ({
         onClick={onFinalisation}
         aria-label={finalisationLabel}
         title={finalisationLabel}
-        className={`ml-auto inline-flex h-7 items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 ${finalisationClass}`}
+        className={`ml-auto inline-flex h-7 max-lg:h-11 max-lg:max-w-[35%] max-lg:px-2 max-lg:text-xs items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 ${finalisationClass}`}
       >
         <FinalisationIcon size={12} strokeWidth={2.2} />
-        {finalisationLabel}
+        <span className="truncate">{finalisationLabel}</span>
       </button>
     </div>
   )
