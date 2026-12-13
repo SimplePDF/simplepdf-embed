@@ -1,0 +1,140 @@
+import { createServer, type Server } from 'node:http'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import { FINALISATION_ACTION } from '../../lib/tools/definitions'
+import { chatPostHandler } from './chat'
+
+// The hosted route end to end, every gate real, against a local
+// Anthropic-compatible endpoint (ANTHROPIC_BASE_URL) that records what the model
+// would receive.
+const ProviderRequest = z.object({
+  system: z.array(z.object({ text: z.string() })),
+  tools: z.array(z.object({ name: z.string() })),
+})
+
+const providerRequests: Array<z.infer<typeof ProviderRequest>> = []
+
+const sse = (event: string, data: unknown): string => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+
+const server: Server = createServer((request, response) => {
+  const chunks: Buffer[] = []
+  request.on('data', (chunk: Buffer) => chunks.push(chunk))
+  request.on('end', () => {
+    providerRequests.push(ProviderRequest.parse(JSON.parse(Buffer.concat(chunks).toString('utf8'))))
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    response.end(
+      [
+        sse('message_start', {
+          type: 'message_start',
+          message: {
+            id: 'm',
+            type: 'message',
+            role: 'assistant',
+            model: 'local',
+            content: [],
+            stop_reason: null,
+            usage: { input_tokens: 1, output_tokens: 1 },
+          },
+        }),
+        sse('content_block_start', {
+          type: 'content_block_start',
+          index: 0,
+          content_block: { type: 'text', text: '' },
+        }),
+        sse('content_block_delta', {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'text_delta', text: 'Hello' },
+        }),
+        sse('content_block_stop', { type: 'content_block_stop', index: 0 }),
+        sse('message_delta', {
+          type: 'message_delta',
+          delta: { stop_reason: 'end_turn' },
+          usage: { output_tokens: 1 },
+        }),
+        sse('message_stop', { type: 'message_stop' }),
+      ].join(''),
+    )
+  })
+})
+
+beforeAll(async () => {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (address === null || typeof address === 'string') {
+    throw new Error('Local provider is not listening on a port')
+  }
+  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${address.port}/v1`
+  process.env.DEMO_CHAT_API_KEY = 'sk-demo-chat'
+  process.env.DEMO_CHAT_MODEL = 'anthropic_haiku_4_5'
+  process.env.DEMO_STT_OPENAI_API_KEY = 'sk-transcribe-test'
+})
+afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())))
+beforeEach(() => {
+  providerRequests.length = 0
+  process.env.DEMO_RATE_LIMIT_TURNS = '1000'
+})
+
+const userMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Create an invoice' }] }
+const assistantMessage = { id: 'a1', role: 'assistant', parts: [{ type: 'text', text: 'Sure.' }] }
+
+const post = async ({ ip, body }: { ip: string; body: unknown }): Promise<Response> => {
+  const headers = new Headers({
+    host: 'localhost',
+    origin: 'http://localhost',
+    'x-real-ip': ip,
+    'content-type': 'application/json',
+  })
+  const response = await chatPostHandler({
+    request: new Request('http://localhost/api/chat', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    }),
+  })
+  await response.text()
+  return response
+}
+
+describe('/api/chat prompt and tools per form', () => {
+  it('runs the creation prompt and tools for the Create entry', async () => {
+    const response = await post({ ip: '10.1.0.1', body: { messages: [userMessage], form: 'create' } })
+    expect(response.status).toBe(200)
+    const [sent] = providerRequests
+    expect(sent?.system.map((block) => block.text).join('\n')).toContain('designs a new PDF')
+    expect(sent?.tools.map((tool) => tool.name)).toEqual([
+      'buildPdf',
+      'getDocumentation',
+      'goTo',
+      FINALISATION_ACTION.toolName,
+    ])
+  })
+
+  it('runs the form-filling prompt and tools for a form', async () => {
+    const response = await post({ ip: '10.1.0.2', body: { messages: [userMessage], form: 'w9' } })
+    expect(response.status).toBe(200)
+    const [sent] = providerRequests
+    expect(sent?.system.map((block) => block.text).join('\n')).toContain('fills a PDF form')
+    expect(sent?.tools.map((tool) => tool.name)).not.toContain('buildPdf')
+    expect(sent?.tools).toHaveLength(13)
+  })
+})
+
+describe('/api/chat demo admission', () => {
+  it('lets a continuation ride its admitted turn, and refuses both once the lifetime is spent', async () => {
+    process.env.DEMO_RATE_LIMIT_TURNS = '1'
+    const ip = '10.1.0.3'
+    expect((await post({ ip, body: { messages: [userMessage], form: 'w9' } })).status).toBe(200)
+    expect((await post({ ip, body: { messages: [userMessage, assistantMessage], form: 'w9' } })).status).toBe(
+      200,
+    )
+    expect(
+      (await post({ ip, body: { messages: [userMessage, assistantMessage, userMessage], form: 'w9' } }))
+        .status,
+    ).toBe(429)
+    expect((await post({ ip, body: { messages: [userMessage, assistantMessage], form: 'w9' } })).status).toBe(
+      429,
+    )
+    expect(providerRequests).toHaveLength(2)
+  })
+})
