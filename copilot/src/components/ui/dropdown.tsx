@@ -148,7 +148,7 @@ export const Dropdown = <T,>({
       </button>
       {isOpen ? (
         <div
-          className={`absolute right-0 z-10 mt-1 max-lg:fixed max-lg:inset-x-3 max-lg:w-auto ${panelWidthClass} rounded-md border border-slate-200 bg-white shadow-lg`}
+          className={`absolute right-0 z-10 mt-1 max-lg:fixed max-lg:inset-x-3 max-lg:top-16 max-lg:w-auto ${panelWidthClass} rounded-md border border-slate-200 bg-white shadow-lg`}
         >
           {search !== undefined ? (
             <div className="border-b border-slate-100 p-2">

@@ -22,7 +22,12 @@ const SERVER_ERROR_TO_STATUS = {
 const isServerErrorKey = (value: string): value is ServerErrorBody['error'] =>
   Object.hasOwn(SERVER_ERROR_TO_STATUS, value)
 
-export type KnownErrorKind = 'authentication' | 'server' | 'demo_rate_limited' | 'service_unavailable'
+export type KnownErrorKind =
+  | 'authentication'
+  | 'server'
+  | 'demo_rate_limited'
+  | 'service_unavailable'
+  | 'unreadable_reply'
 
 // Detects upstream / infra error pages (DO App Platform 503, generic load
 // balancer HTML, etc.) where `error.message` is the raw HTML response body.
@@ -41,7 +46,7 @@ export const isUpstreamHtmlError = (message: string): boolean => {
 
 export type StreamErrorEnvelope = { statusCode: number; message: string }
 
-const getDirectStatusCode = (value: unknown): number | null => {
+export const getUpstreamStatus = (value: unknown): number | null => {
   if (typeof value !== 'object' || value === null) {
     return null
   }
@@ -52,7 +57,7 @@ const getDirectStatusCode = (value: unknown): number | null => {
     return value.status
   }
   if ('cause' in value) {
-    return getDirectStatusCode(value.cause)
+    return getUpstreamStatus(value.cause)
   }
   return null
 }
@@ -90,6 +95,8 @@ export const getErrorDisplayMessage = (error: Error): string => {
   return envelope?.message ?? error.message
 }
 
+export const isUnreadableReplyStatus = (status: number): boolean => status >= 200 && status < 300
+
 export const classifyError = (error: Error): KnownErrorKind | null => {
   // Upstream HTML check first — these are infra errors where the App
   // container itself is unreachable, so neither the JSON envelope nor the
@@ -98,12 +105,13 @@ export const classifyError = (error: Error): KnownErrorKind | null => {
   if (isUpstreamHtmlError(error.message)) {
     return 'service_unavailable'
   }
-  // Envelope first. An envelope-shaped message means the error went through
-  // /api/chat — the server-paid demo path. BYOK never reaches that endpoint,
-  // so envelope-sourced 429 / auth failures are unambiguously demo-side and
-  // earn the amber "Thanks for trying the demo!" panel.
+  // Both hosted and browser-direct streams can wrap an SDK error. A 2xx
+  // here means the response arrived but the SDK could not read the reply.
   const envelope = parseStreamErrorMessage(error.message)
   if (envelope !== null) {
+    if (isUnreadableReplyStatus(envelope.statusCode)) {
+      return 'unreadable_reply'
+    }
     if (envelope.statusCode === 429) {
       return 'demo_rate_limited'
     }
@@ -121,7 +129,7 @@ export const classifyError = (error: Error): KnownErrorKind | null => {
   // the user's own provider is throttling their key, not that the demo is
   // capped -- let it drop to the generic panel so the raw provider message
   // is shown. We never blame the demo for a BYOK user's rate limit.
-  const status = getDirectStatusCode(error)
+  const status = getUpstreamStatus(error)
   if (status === null) {
     return null
   }
@@ -134,11 +142,11 @@ export const classifyError = (error: Error): KnownErrorKind | null => {
   return null
 }
 
-// Called server-side by the BYOK transport to serialize a stream-level error
+// Used by the hosted and BYOK transports to serialize a stream-level error
 // with its upstream HTTP status so the client can still recover the status
 // after the AI SDK rebuilds the error as a plain Error.
 export const formatStreamError = (error: unknown): string => {
-  const status = getDirectStatusCode(error)
+  const status = getUpstreamStatus(error)
   const message = error instanceof Error ? error.message : String(error)
   if (status !== null) {
     return JSON.stringify({ statusCode: status, message })

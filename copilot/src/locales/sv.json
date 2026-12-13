@@ -28,6 +28,10 @@
     }
   },
   "mobile": {
+    "settings": "Inställningar",
+    "configureAI": "Konfigurera AI",
+    "fill": "Fyll i",
+    "create": "Skapa",
     "viewPdf": "Visa PDF"
   },
   "infoModal": {
@@ -163,6 +167,7 @@
     "shareTweetText": "Jag testar SimplePDF Copilot från SimplePDF, en AI som fyller i PDF-formulär steg för steg. Värt en titt:",
     "errorByokActivatedButton": "Återuppta samtalet",
     "errorByokActivatedResumeMessage": "Vi fortsätter",
+    "errorUnreadableReply": "Copilot kunde inte läsa AI-svaret. Försök igen.",
     "errorGenericTitle": "Fullständigt fel",
     "welcomeTitle": "Prova SimplePDF Copilot med din egen AI",
     "welcomeBody": "Dina inloggningsuppgifter stannar i den här fliken. Förfrågningar skickas från din webbläsare till den AI-leverantör du väljer.",
@@ -224,6 +229,7 @@
       "succeeded": "PDF skapad.",
       "stopped": "PDF-skapandet har stoppats.",
       "limit": "Svaret blev för långt. Be om färre sidor eller en enklare design.",
+      "reviewing": "Kontrollerar layouten…",
       "layout": "Layouten fungerade inte. Prova en enklare design.",
       "replyTimeout": "Copilot svarade inte i tid. Försök igen.",
       "timeout": "Tiden gick ut. Prova med färre sidor.",

@@ -28,6 +28,10 @@
     }
   },
   "mobile": {
+    "settings": "Ustawienia",
+    "configureAI": "Skonfiguruj AI",
+    "fill": "Wypełnij",
+    "create": "Utwórz",
     "viewPdf": "Pokaż PDF"
   },
   "infoModal": {
@@ -167,6 +171,7 @@
     "shareTweetText": "Testuję SimplePDF Copilot od SimplePDF, AI, która wypełnia formularze PDF krok po kroku. Warto zerknąć:",
     "errorByokActivatedButton": "Wznów rozmowę",
     "errorByokActivatedResumeMessage": "Kontynuujmy",
+    "errorUnreadableReply": "Copilot nie mógł odczytać odpowiedzi AI. Spróbuj ponownie.",
     "errorGenericTitle": "Pełny błąd",
     "welcomeTitle": "Wypróbuj SimplePDF Copilot z własną AI",
     "welcomeBody": "Twoje dane uwierzytelniające pozostają w tej karcie. Żądania są wysyłane z Twojej przeglądarki do wybranego dostawcy AI.",
@@ -230,6 +235,7 @@
       "succeeded": "Utworzono PDF.",
       "stopped": "Tworzenie PDF zatrzymane.",
       "limit": "Model osiągnął limit długości odpowiedzi. Poproś o mniej stron lub prostszy projekt.",
+      "reviewing": "Sprawdzanie układu…",
       "layout": "Nie udało się utworzyć układu. Wypróbuj prostszy projekt.",
       "replyTimeout": "Copilot nie odpowiedział na czas. Spróbuj ponownie.",
       "timeout": "Minął limit czasu. Spróbuj z mniejszą liczbą stron.",

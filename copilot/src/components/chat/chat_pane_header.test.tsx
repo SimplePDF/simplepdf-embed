@@ -49,9 +49,7 @@ const ChatWithHeader = ({ chat }: { chat: Chat<UIMessage> }): ReactElement => {
         hasCustomInstructions={false}
         isReady
         chatStatusMessage=""
-        isStreaming={false}
         onOpenModelPicker={noop}
-        onStop={noop}
         language="en"
         onLanguageChange={noop}
       />

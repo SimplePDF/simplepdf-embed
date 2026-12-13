@@ -28,6 +28,10 @@
     }
   },
   "mobile": {
+    "settings": "Setări",
+    "configureAI": "Configurează AI",
+    "fill": "Completează",
+    "create": "Creează",
     "viewPdf": "Vezi PDF-ul"
   },
   "infoModal": {
@@ -165,6 +169,7 @@
     "shareTweetText": "Încerc SimplePDF Copilot de la SimplePDF, un AI care completează formulare PDF pas cu pas. Merită o privire:",
     "errorByokActivatedButton": "Reia conversația",
     "errorByokActivatedResumeMessage": "Hai să continuăm",
+    "errorUnreadableReply": "Copilot nu a putut citi răspunsul AI. Încearcă din nou.",
     "errorGenericTitle": "Eroare completă",
     "welcomeTitle": "Încearcă SimplePDF Copilot cu propriul tău AI",
     "welcomeBody": "Datele tale de autentificare rămân în această filă. Solicitările sunt trimise din browserul tău către furnizorul AI ales.",
@@ -227,6 +232,7 @@
       "succeeded": "PDF creat.",
       "stopped": "Crearea PDF-ului a fost oprită.",
       "limit": "Modelul a atins limita de răspuns. Cere mai puține pagini sau un design mai simplu.",
+      "reviewing": "Se verifică aspectul…",
       "layout": "Aranjarea în pagină a eșuat. Încearcă un design mai simplu.",
       "replyTimeout": "Copilot nu a răspuns la timp. Încearcă din nou.",
       "timeout": "Timpul a expirat. Încearcă mai puține pagini.",

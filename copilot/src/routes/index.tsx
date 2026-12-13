@@ -7,7 +7,7 @@ import { useCallback, useState } from 'react'
 import { z } from 'zod'
 import { ChatPane } from '../components/chat/chat_pane'
 import { WelcomeModal } from '../components/demo/welcome_modal'
-import { Layout } from '../components/layout'
+import { Layout, type MobileTab } from '../components/layout'
 import {
   DEFAULT_FORM_ID,
   type FormId,
@@ -250,8 +250,14 @@ function Home() {
   const editorResetKey = url ?? `${currentForm.id}:${lang}`
   // A custom upload starts in the editor. A ?url= already supplies a document.
   const requiresUserUpload = url === undefined && form === 'custom'
-  const initialEditor = { key: editorResetKey, documentLoaded: false, showPdf: requiresUserUpload }
-  const [editor, setEditor] = useState(initialEditor)
+  const initialEditor = {
+    key: editorResetKey,
+    documentLoaded: false,
+    tab: requiresUserUpload ? 'pdf' : 'chat',
+  } as const
+  const [editor, setEditor] = useState<{ key: string; documentLoaded: boolean; tab: MobileTab }>(
+    initialEditor,
+  )
   if (editor.key !== editorResetKey) {
     setEditor(initialEditor)
   }
@@ -265,7 +271,7 @@ function Home() {
     },
     [editorResetKey],
   )
-  const showPdf = (open: boolean): void => setEditor((current) => ({ ...current, showPdf: open }))
+  const showTab = (tab: MobileTab): void => setEditor((current) => ({ ...current, tab }))
 
   // WORKAROUND: the SimplePDF editor does not currently emit an outbound
   // FIELD_ADDED event when the user drops a field via the toolbar, so the
@@ -323,8 +329,8 @@ function Home() {
       <Layout
         locale={lang}
         currentFormId={form}
-        showPdf={editor.showPdf}
-        onShowPdf={showPdf}
+        tab={editor.tab}
+        onTabChange={showTab}
         documentLoaded={editor.documentLoaded}
         editor={
           <div
@@ -352,7 +358,7 @@ function Home() {
             actions={actions}
             resetKey={editorResetKey}
             isReady={editor.documentLoaded}
-            onViewPdf={() => showPdf(true)}
+            onViewPdf={() => showTab('pdf')}
             requiresUserUpload={requiresUserUpload}
             language={lang}
             onLanguageChange={handleLanguageChange}

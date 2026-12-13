@@ -27,6 +27,7 @@ export const ErrorBanner = ({
   resumeModelLabel,
   onResume,
 }: ErrorBannerProps): ReactElement => {
+  const { t } = useTranslation()
   const kind = classifyError(error)
   switch (kind) {
     case 'authentication':
@@ -39,6 +40,12 @@ export const ErrorBanner = ({
         return <ResumePanel modelLabel={resumeModelLabel} onResume={onResume} />
       }
       return <RateLimitPanel onSwitchModel={onSwitchModel} />
+    case 'unreadable_reply':
+      return (
+        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          {t('chat.errorUnreadableReply')}
+        </p>
+      )
     case 'server':
       return <ServerPanel message={getErrorDisplayMessage(error)} />
     case 'service_unavailable':

@@ -28,6 +28,10 @@
     }
   },
   "mobile": {
+    "settings": "Instellingen",
+    "configureAI": "AI instellen",
+    "fill": "Invullen",
+    "create": "Maken",
     "viewPdf": "Pdf bekijken"
   },
   "infoModal": {
@@ -163,6 +167,7 @@
     "shareTweetText": "Ik probeer SimplePDF Copilot van SimplePDF, een AI die PDF-formulieren stap voor stap invult. De moeite waard:",
     "errorByokActivatedButton": "Gesprek hervatten",
     "errorByokActivatedResumeMessage": "Laten we doorgaan",
+    "errorUnreadableReply": "Copilot kon het antwoord van de AI niet lezen. Probeer het opnieuw.",
     "errorGenericTitle": "Volledige fout",
     "welcomeTitle": "Probeer SimplePDF Copilot met uw eigen AI",
     "welcomeBody": "Uw inloggegevens blijven in dit tabblad. Verzoeken worden vanuit uw browser naar de door u gekozen AI-provider verzonden.",
@@ -224,6 +229,7 @@
       "succeeded": "PDF gemaakt.",
       "stopped": "Het maken van de PDF is gestopt.",
       "limit": "Het antwoord was te lang. Vraag om minder pagina’s of een eenvoudiger ontwerp.",
+      "reviewing": "Indeling controleren…",
       "layout": "De opmaak is mislukt. Probeer een eenvoudiger ontwerp.",
       "replyTimeout": "Copilot reageerde niet op tijd. Probeer het opnieuw.",
       "timeout": "De tijd is verstreken. Probeer minder pagina’s.",

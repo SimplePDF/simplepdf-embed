@@ -28,6 +28,10 @@
     }
   },
   "mobile": {
+    "settings": "Nastavení",
+    "configureAI": "Nastavit AI",
+    "fill": "Vyplnit",
+    "create": "Vytvořit",
     "viewPdf": "Zobrazit PDF"
   },
   "infoModal": {
@@ -165,6 +169,7 @@
     "shareTweetText": "Zkouším SimplePDF Copilot od SimplePDF, AI, která vyplňuje PDF formuláře krok za krokem. Stojí za podívání:",
     "errorByokActivatedButton": "Pokračovat v konverzaci",
     "errorByokActivatedResumeMessage": "Pokračujme",
+    "errorUnreadableReply": "Copilot nemohl přečíst odpověď AI. Zkuste to znovu.",
     "errorGenericTitle": "Úplná chyba",
     "welcomeTitle": "Vyzkoušejte SimplePDF Copilot s vlastní AI",
     "welcomeBody": "Vaše přihlašovací údaje zůstávají v této záložce. Požadavky odcházejí z vašeho prohlížeče k vybranému AI poskytovateli.",
@@ -227,6 +232,7 @@
       "succeeded": "PDF vytvořeno.",
       "stopped": "Vytváření PDF zastaveno.",
       "limit": "Model dosáhl limitu délky odpovědi. Požádejte o méně stránek nebo jednodušší návrh.",
+      "reviewing": "Kontrola rozvržení…",
       "layout": "Rozvržení se nezdařilo. Zkuste jednodušší návrh.",
       "replyTimeout": "Copilot neodpověděl včas. Zkuste to znovu.",
       "timeout": "Čas vypršel. Zkuste méně stránek.",

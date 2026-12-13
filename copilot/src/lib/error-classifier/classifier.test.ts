@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { serializeStreamError } from '../../server/stream_error'
 import {
   classifyError,
   formatStreamError,
@@ -124,6 +125,16 @@ describe(getErrorDisplayMessage.name, () => {
 describe(classifyError.name, () => {
   it('classifies the real Anthropic 401 payload as "authentication"', () => {
     expect(classifyError(buildAnthropic401Error())).toBe('authentication')
+  })
+
+  it.each([
+    formatStreamError,
+    serializeStreamError,
+  ])('distinguishes an unreadable provider reply from an HTTP failure via %s', (serialize) => {
+    const error = Object.assign(new Error('Failed to process successful response'), { statusCode: 200 })
+    expect(classifyError(new Error(serialize(error)))).toBe('unreadable_reply')
+    const wrapped = new Error('Stream failed', { cause: error })
+    expect(classifyError(new Error(serialize(wrapped)))).toBe('unreadable_reply')
   })
 
   it('classifies a 401 envelope as "authentication"', () => {

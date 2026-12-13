@@ -3,6 +3,8 @@ export {
   classifyError,
   formatStreamError,
   getErrorDisplayMessage,
+  getUpstreamStatus,
+  isUnreadableReplyStatus,
   isUpstreamHtmlError,
   parseStreamErrorMessage,
 } from './classifier'

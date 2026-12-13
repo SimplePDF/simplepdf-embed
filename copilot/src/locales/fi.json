@@ -28,6 +28,10 @@
     }
   },
   "mobile": {
+    "settings": "Asetukset",
+    "configureAI": "Määritä tekoäly",
+    "fill": "Täytä",
+    "create": "Luo",
     "viewPdf": "Näytä PDF"
   },
   "infoModal": {
@@ -163,6 +167,7 @@
     "shareTweetText": "Kokeilen SimplePDF:n SimplePDF Copilotia, tekoälyä joka täyttää PDF-lomakkeet askel askeleelta. Kannattaa katsoa:",
     "errorByokActivatedButton": "Jatka keskustelua",
     "errorByokActivatedResumeMessage": "Jatketaan",
+    "errorUnreadableReply": "Copilot ei voinut lukea tekoälyn vastausta. Yritä uudelleen.",
     "errorGenericTitle": "Koko virhe",
     "welcomeTitle": "Kokeile SimplePDF Copilotia omalla tekoälylläsi",
     "welcomeBody": "Tunnistetietosi pysyvät tällä välilehdellä. Pyynnöt lähetetään selaimestasi valitsemallesi tekoälytarjoajalle.",
@@ -224,6 +229,7 @@
       "succeeded": "PDF luotu.",
       "stopped": "PDF:n luonti keskeytetty.",
       "limit": "Vastauksen pituusraja tuli vastaan. Pyydä vähemmän sivuja tai yksinkertaisempaa ulkoasua.",
+      "reviewing": "Tarkistetaan asettelua…",
       "layout": "Asettelu epäonnistui. Kokeile yksinkertaisempaa ulkoasua.",
       "replyTimeout": "Copilot ei vastannut ajoissa. Yritä uudelleen.",
       "timeout": "Aika loppui. Kokeile pienempää sivumäärää.",

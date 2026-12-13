@@ -28,6 +28,10 @@
     }
   },
   "mobile": {
+    "settings": "Settings",
+    "configureAI": "Configure AI",
+    "fill": "Fill",
+    "create": "Create",
     "viewPdf": "View PDF"
   },
   "infoModal": {
@@ -179,6 +183,7 @@
     "errorByokActivatedButton": "Resume conversation",
     "errorByokActivatedResumeMessage": "Let's continue",
     "errorServerTitle": "Something went wrong",
+    "errorUnreadableReply": "Copilot couldn’t read the AI’s reply. Please try again.",
     "errorGenericTitle": "Full error",
     "errorServiceUnavailableBody": "The service is temporarily unavailable. Please try again in a few minutes, or <switchModel>bring your own AI</switchModel> to keep going right now.",
     "welcomeTitle": "Try SimplePDF Copilot with your own AI",
@@ -241,6 +246,7 @@
       "succeeded": "PDF created.",
       "stopped": "PDF creation stopped.",
       "limit": "The model reached its reply limit. Ask for fewer pages or a simpler design.",
+      "reviewing": "Checking the layout…",
       "layout": "The layout didn’t work. Try a simpler design.",
       "replyTimeout": "Copilot ran out of time to reply. Try again.",
       "timeout": "The build timed out. Try fewer pages.",
