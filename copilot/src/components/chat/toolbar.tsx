@@ -56,6 +56,10 @@ export const TOOLBAR_OPTIONS: ToolOption[] = [
   { value: 'COMB_TEXT', labelKey: 'toolbar.combText', icon: CombTextIcon },
 ]
 
+const actionClass = `inline-flex min-w-0 items-center justify-center gap-1.5 rounded border px-2.5 h-7 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 max-lg:rounded-full ${IS_DEMO_MODE ? 'max-lg:relative max-lg:h-10 max-lg:px-4 max-[360px]:px-3 max-lg:text-xs max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-0.5' : 'max-lg:h-12 max-lg:gap-2 max-lg:px-6 max-lg:text-sm'} max-lg:shadow-lg max-lg:shadow-blue-900/20`
+const FinalisationIcon = IS_DEMO_MODE ? Download : Send
+const finalisationLabelKey = IS_DEMO_MODE ? 'toolbar.download' : 'toolbar.submit'
+
 export const Toolbar = ({
   selected,
   onSelect,
@@ -68,15 +72,13 @@ export const Toolbar = ({
 }: ToolbarProps) => {
   const { t } = useTranslation()
   const downloading = downloadState === 'pending'
-  const finalisationLabel = IS_DEMO_MODE ? t('toolbar.download') : t('toolbar.submit')
-  const FinalisationIcon = IS_DEMO_MODE ? Download : Send
-  const actionClass = `inline-flex min-w-0 items-center justify-center gap-1.5 rounded border px-2.5 h-7 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 max-lg:rounded-full ${IS_DEMO_MODE ? 'max-lg:relative max-lg:h-10 max-lg:px-4 max-[360px]:px-3 max-lg:text-xs max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-0.5' : 'max-lg:h-12 max-lg:gap-2 max-lg:px-6 max-lg:text-sm'} max-lg:shadow-lg max-lg:shadow-blue-900/20 ${disabled ? 'max-lg:hidden' : ''}`
+  const finalisationLabel = t(finalisationLabelKey)
   const finalisationClass =
     !IS_DEMO_MODE && finalisationPrimary
       ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700 hover:border-sky-700'
       : 'border-slate-200 bg-white text-slate-600 hover:border-sky-600 hover:text-sky-600'
   return (
-    <div className="pdf-tools lg:relative flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2">
+    <div className="pdf-tools flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2">
       {TOOLBAR_OPTIONS.map((option) => {
         const isActive = option.value === selected
         const Icon = option.icon
@@ -100,7 +102,9 @@ export const Toolbar = ({
           </button>
         )
       })}
-      <div className="flex min-w-0 max-w-full items-center gap-2 lg:ml-auto">
+      <div
+        className={`flex min-w-0 max-w-full items-center gap-2 lg:ml-auto ${disabled ? 'max-lg:hidden' : ''}`}
+      >
         <button
           type="button"
           disabled={disabled || downloading}
@@ -108,11 +112,11 @@ export const Toolbar = ({
           onClick={onFinalisation}
           aria-label={finalisationLabel}
           title={finalisationLabel}
-          className={`${actionClass} ${finalisationClass} ${IS_DEMO_MODE ? 'lg:shrink-0' : 'max-lg:bg-sky-600 max-lg:text-white max-lg:border-none'}`}
+          className={`group ${actionClass} ${finalisationClass} ${IS_DEMO_MODE ? 'lg:shrink-0' : 'max-lg:bg-sky-600 max-lg:text-white max-lg:border-none'}`}
         >
           <span className="relative inline-flex shrink-0 items-center justify-center">
             <FinalisationIcon
-              className={`${downloading ? 'opacity-0' : ''} ${IS_DEMO_MODE ? 'max-lg:size-4' : 'max-lg:size-5'}`}
+              className={`group-aria-busy:opacity-0 ${IS_DEMO_MODE ? 'max-lg:size-4' : 'max-lg:size-5'}`}
               size={IS_DEMO_MODE ? 14 : 12}
               strokeWidth={2.2}
             />
@@ -153,7 +157,7 @@ export const Toolbar = ({
       {downloadState === 'required' || downloadState === 'failed' ? (
         <div
           role="alert"
-          className="absolute inset-x-0 bottom-full z-10 mb-2 flex items-center rounded-lg border border-rose-100 bg-white pl-3 text-xs text-rose-700 shadow-sm lg:top-full lg:bottom-auto lg:mx-2 lg:mt-1 lg:mb-0"
+          className="z-10 flex items-center rounded-lg border border-rose-100 bg-white pl-3 text-xs text-rose-700 shadow-sm max-lg:absolute max-lg:inset-x-0 max-lg:bottom-full max-lg:mb-2 lg:fixed lg:bottom-8 lg:left-8 lg:max-w-sm"
         >
           <span className="flex-1 py-2">{t(`download.${downloadState}`)}</span>
           <button

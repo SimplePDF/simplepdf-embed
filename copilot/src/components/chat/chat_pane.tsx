@@ -869,7 +869,7 @@ export const ChatPane = ({
   // ref. The local image bindings belong to this conversation only.
   const runToolCall = useMemo((): ((context: MiddlewareContext) => Promise<BridgeResult<unknown>>) => {
     const executor = (toolName: SimplePDFToolName, input: ToolInput): Promise<BridgeResult<unknown>> => {
-      if (toolName === 'download') return download()
+      if (toolName === 'download' && isReady) return download()
       const tool = tools[toolName]
       if (tool === undefined) {
         return Promise.resolve({
@@ -890,7 +890,7 @@ export const ChatPane = ({
       }),
     ]
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
-  }, [tools, download, turns, images])
+  }, [tools, download, isReady, turns, images])
 
   // Runs a call of the live turn through the editor and reports its result; the
   // turn wiring (who may run, who may report) lives in createSessionChat.
@@ -954,7 +954,6 @@ export const ChatPane = ({
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
     if (sessionChatRef.current !== null) {
       setBuildPreview({})
-      downloadRequest.current = null
       setDownloadState('idle')
     }
     sessionChatRef.current = {
@@ -1181,8 +1180,9 @@ export const ChatPane = ({
   // Leaving a chat (a form, locale or ?url= switch, or unmount) ends the live
   // turn and stops that chat; the next chat was restored from the store with its
   // pending calls settled.
-  useEffect(
+  useLayoutEffect(
     () => () => {
+      downloadRequest.current = null
       turns.end()
       void sessionChat.stop()
     },
