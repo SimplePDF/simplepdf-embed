@@ -79,6 +79,15 @@ test('Download saves the open PDF on the first click and leaves Share in place',
   const share = page.getByRole('button', { name: 'Share', exact: true })
   await expect(download).toBeVisible()
   const position = await share.boundingBox()
+  const actions = await download.boundingBox()
+  const tabs = page.locator('.mobile-tabs')
+  const drawer = await tabs.boundingBox()
+  const firstTab = await tabs.getByRole('button').first().boundingBox()
+  if (!drawer || !firstTab || !position || !actions) throw new Error('Missing PDF controls')
+  const padding = firstTab.y - drawer.y
+  expect(padding).toBeGreaterThan(0)
+  expect(drawer.y - position.y - position.height).toBe(padding)
+  expect(drawer.y - actions.y - actions.height).toBe(padding)
   const file = page.waitForEvent('download')
   await download.click()
   const saved = await file
@@ -132,11 +141,39 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
       return [width, height]
     })
   expect(await size(forget)).toEqual(await size(save))
-  await forget.click()
-  await expect(page.getByRole('button', { name: 'Add images' })).toBeVisible()
-  await page.reload({ waitUntil: 'domcontentloaded' })
-  await settings.click()
+  // A slow Chat check must release its controls when forgetting Speech cancels it.
+  const chat = page.getByRole('tab', { name: 'Chat', exact: true })
+  await chat.click()
+  await select.selectOption('custom')
+  await page.locator('#custom-base-url').fill(`${origin}/v1`)
+  const apply = page.getByRole('button', { name: 'Use this AI', exact: true })
+  const network = await page.context().newCDPSession(page)
+  const errors: Error[] = []
+  page.on('pageerror', (error) => errors.push(error))
+  await network.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 5000,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  })
+  const probe = page.waitForRequest(`${origin}/v1/chat/completions`)
+  await apply.click()
+  await probe
   await page.getByRole('tab', { name: 'Speech-to-Text' }).click()
+  await forget.click()
+  await expect(settings).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('tab', { name: 'Speech-to-Text' })).toHaveAttribute('aria-selected', 'true')
+  await expect(select).toHaveValue('')
+  await expect(key).toHaveCount(0)
+  await select.selectOption('custom')
+  await expect(page.locator('#stt-base-url')).toHaveValue('')
+  await network.detach()
+  await chat.click()
+  await expect(apply).toBeEnabled()
+  await expect(page.locator('#custom-base-url')).toHaveValue(`${origin}/v1`)
+  expect(errors).toEqual([])
+  await page.getByRole('tab', { name: 'Speech-to-Text' }).click()
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(select).toHaveValue('')
 })
 

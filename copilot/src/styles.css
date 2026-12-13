@@ -95,6 +95,12 @@ button:not(:disabled),
   input:not([type="radio"], [type="file"]), textarea, select {
     font-size: max(16px, 1rem);
   }
+  :root {
+    --drawer-gap: calc(3 * var(--spacing));
+  }
+  .mobile-tabs {
+    padding-top: var(--drawer-gap);
+  }
   .workspace {
     position: relative;
     display: grid;
@@ -149,7 +155,7 @@ button:not(:disabled),
     inset: 0;
   }
   .pdf-tools {
-    inset: auto auto var(--spacing) 50%;
+    inset: auto auto var(--drawer-gap) 50%;
     transform: translateX(-50%);
     width: max-content;
     max-width: calc(100% - 24px);

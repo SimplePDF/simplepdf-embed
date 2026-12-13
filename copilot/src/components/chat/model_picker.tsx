@@ -222,6 +222,7 @@ export const ModelPicker = ({
   const [defaultPromptOpen, setDefaultPromptOpen] = useState(false)
   const [comingSoon, setComingSoon] = useState<Extract<ProviderEntry, { supported: false }> | null>(null)
   const [validation, setValidation] = useState<ValidationState>({ kind: 'idle' })
+  const isValidating = validation.kind === 'validating'
   const [storage, setStorage] = useState<'idle' | 'pending' | 'failed'>('idle')
   const pendingActionRef = useRef<AbortController | null>(null)
 
@@ -256,23 +257,28 @@ export const ModelPicker = ({
     setCustomInstructionsMode(mode)
   }
 
-  const commit = async (result: Promise<boolean>) => {
+  const commit = async (result: Promise<boolean>, onCommitted = onClose) => {
     cancelPendingAction()
     const controller = new AbortController()
     pendingActionRef.current = controller
+    if (isValidating) setValidation({ kind: 'idle' })
     setStorage('pending')
     const committed = await result
     if (controller.signal.aborted) return
     pendingActionRef.current = null
-    if (committed) onClose()
-    else setStorage('failed')
+    setStorage(committed ? 'idle' : 'failed')
+    if (committed) onCommitted()
   }
 
   const handleForget = (): void => {
     if (draftCredentialKey === null) {
       return
     }
-    void commit(onForget(draftCredentialKey))
+    void commit(onForget(draftCredentialKey), () => {
+      setSelectedProvider(null)
+      restoreFromCredential(null)
+      setValidation({ kind: 'idle' })
+    })
   }
 
   // AbortController is a browser API. matches the CLAUDE.md carve-out for
@@ -296,16 +302,15 @@ export const ModelPicker = ({
   // credential has instructions, so a non-active credential's persisted
   // prompt is visible immediately on switch (matches the auto-expand
   // behaviour for the active credential at modal mount).
-  const restoreFromCredential = (saved: ByokConfig): void => {
-    setApiKeyDraft(saved.apiKey)
-    setCustomInstructionsMode(saved.customInstructions?.mode ?? 'append')
-    setCustomInstructionsText(saved.customInstructions?.text ?? '')
-    setAdvancedExpanded(saved.customInstructions != null)
-    setSelectedModelId(saved.model)
-    if (saved.provider === 'custom') {
-      setBaseUrlDraft(saved.baseUrl)
-      setModelNameDraft(saved.model)
-    }
+  const restoreFromCredential = (saved: ByokConfig | null): void => {
+    setApiKeyDraft(saved?.apiKey ?? '')
+    setCustomInstructionsMode(saved?.customInstructions?.mode ?? 'append')
+    setCustomInstructionsText(saved?.customInstructions?.text ?? '')
+    setAdvancedExpanded(saved?.customInstructions != null)
+    setSelectedModelId(saved?.model ?? null)
+    const custom = saved?.provider === 'custom' ? saved : null
+    setBaseUrlDraft(custom?.baseUrl ?? '')
+    setModelNameDraft(custom?.model ?? '')
   }
 
   const handlePickModel = (key: string): void => {
@@ -329,10 +334,7 @@ export const ModelPicker = ({
       restoreFromCredential(saved)
       return
     }
-    setApiKeyDraft('')
-    setCustomInstructionsMode('append')
-    setCustomInstructionsText('')
-    setAdvancedExpanded(false)
+    restoreFromCredential(null)
     if (entry.kind === 'custom') {
       setBaseUrlDraft(entry.defaults.baseUrl)
       setModelNameDraft(entry.defaults.model)
@@ -371,7 +373,6 @@ export const ModelPicker = ({
 
   const providerSpec = selectedProvider === null ? null : findProvider(selectedProvider)
   const providerLabel = providerSpec === null ? '' : t(providerSpec.labelKey)
-  const isValidating = validation.kind === 'validating'
   const isCustomProvider = providerSpec?.kind === 'custom'
   const trimmedBaseUrl = baseUrlDraft.trim()
   const trimmedModelName = modelNameDraft.trim()
@@ -482,7 +483,7 @@ export const ModelPicker = ({
     activeStt: sttActive,
     credentials: sttCredentials,
     onApply: (config) => void commit(onApplyStt(config)),
-    onForget: (key) => void commit(onForgetStt(key)),
+    onForget: (key, reset) => void commit(onForgetStt(key), reset),
   })
   const controls = (
     <fieldset disabled={storage === 'pending'} className="min-w-0">

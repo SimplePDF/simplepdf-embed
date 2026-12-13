@@ -33,9 +33,6 @@ export const validateApiKey = async ({ config, signal }: ValidateArgs): Promise<
     })
     return { ok: true }
   } catch (error) {
-    if (abortSignal.aborted && signal?.aborted === true) {
-      throw error
-    }
     return { ok: false, kind: classifyFailure(error) }
   }
 }

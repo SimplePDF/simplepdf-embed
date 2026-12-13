@@ -41,7 +41,7 @@ export const useSttProviderPanel = ({
   activeStt: ByokSttConfig | null
   onApply: (config: ByokSttConfig) => void
   credentials: Record<CredentialKey, ByokSttConfig>
-  onForget: (key: CredentialKey) => void
+  onForget: (key: CredentialKey, reset: () => void) => void
 }) => {
   const { t } = useTranslation()
   const [key, setKey] = useState(activeStt ? sttCredentialKey(activeStt) : null)
@@ -54,8 +54,8 @@ export const useSttProviderPanel = ({
   const [apiKey, setApiKey] = useState(activeStt?.apiKey ?? '')
   const [urlError, setUrlError] = useState<CustomSttUrlErrorCode | null>(null)
 
-  const selectModel = (key: string) => {
-    const saved = credentials[key]
+  const selectModel = (key: string | null) => {
+    const saved = key === null ? undefined : credentials[key]
     setKey(key)
     setUrlError(null)
     setApiKey(saved?.apiKey ?? '')
@@ -212,7 +212,7 @@ export const useSttProviderPanel = ({
             showForget={selected !== undefined}
             forgetLabel={t('chat.modelPicker.forgetKey')}
             onForget={() => {
-              if (key !== null) onForget(key)
+              if (key !== null) onForget(key, () => selectModel(null))
             }}
             primaryLabel={t('chat.modelPicker.stt.save')}
             primaryDisabled={saveDisabled}
