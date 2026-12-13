@@ -1,6 +1,6 @@
 import { type EmbedDocument, type EmbedEvent, EmbedPDF, useEmbed } from '@simplepdf/react-embed-pdf'
 import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, getRequestUrl } from '@tanstack/react-start/server'
 import { useCallback, useState } from 'react'
@@ -224,11 +224,11 @@ const isEditorLocale = (value: string): value is (typeof EDITOR_LOCALES)[number]
   EDITOR_LOCALES.some((locale) => locale === value)
 
 function Home() {
-  const { form, lang, url } = Route.useSearch()
+  const { form, lang, url, show } = Route.useSearch()
   const { demoGate, welcomeDismissed } = Route.useLoaderData()
   const localeForms = getFormsForLocale(lang)
   const currentForm = localeForms.forms[form] ?? localeForms.forms[DEFAULT_FORM_ID]
-  const navigate = useNavigate()
+  const navigate = Route.useNavigate()
   // The editor is driven through <EmbedPDF> + useEmbed: <EmbedPDF> renders the
   // iframe; useEmbed gives the ref to attach plus the imperative `actions` and the
   // agentic `tools`. A `?url=` (validated to the editor's own base-domain family in
@@ -248,18 +248,20 @@ function Home() {
   })()
   const editorLocale = isEditorLocale(lang) ? lang : undefined
   const editorResetKey = url ?? `${currentForm.id}:${lang}`
-  // A custom upload starts in the editor. A ?url= already supplies a document.
+  // Start in Chat, including a direct visit to ?form=custom. An explicit upload opens the file picker.
   const requiresUserUpload = url === undefined && form === 'custom'
   const initialEditor = {
     key: editorResetKey,
     documentLoaded: false,
-    tab: requiresUserUpload ? 'pdf' : 'chat',
+    tab: 'chat',
   } as const
-  const [editor, setEditor] = useState<{ key: string; documentLoaded: boolean; tab: MobileTab }>(
-    initialEditor,
-  )
+  const [editor, setEditor] = useState<{
+    key: string
+    documentLoaded: boolean
+    tab: Exclude<MobileTab, 'settings'>
+  }>(initialEditor)
   if (editor.key !== editorResetKey) {
-    setEditor(initialEditor)
+    setEditor(requiresUserUpload ? { ...initialEditor, tab: 'pdf' } : initialEditor)
   }
   const handleEmbedEvent = useCallback(
     (event: EmbedEvent): void => {
@@ -271,7 +273,17 @@ function Home() {
     },
     [editorResetKey],
   )
-  const showTab = (tab: MobileTab): void => setEditor((current) => ({ ...current, tab }))
+  // The same deep link opens inline Settings on mobile and the model dialog on desktop.
+  const showTab = (tab: MobileTab): void => {
+    if (tab === 'settings') {
+      void navigate({ to: '/', search: (prev) => ({ ...prev, show: 'model' }) })
+      return
+    }
+    if (show === 'model') {
+      void navigate({ to: '/', search: ({ show: _show, ...rest }) => rest })
+    }
+    setEditor((current) => ({ ...current, tab }))
+  }
 
   // WORKAROUND: the SimplePDF editor does not currently emit an outbound
   // FIELD_ADDED event when the user drops a field via the toolbar, so the
@@ -289,7 +301,7 @@ function Home() {
       void navigate({
         to: '/',
         search: (prev) => ({
-          form: prev.form ?? DEFAULT_FORM_ID,
+          form: prev.form,
           lang: nextLang,
           ...(prev.url !== undefined ? { url: prev.url } : {}),
         }),
@@ -316,8 +328,8 @@ function Home() {
     void navigate({
       to: '/',
       search: (prev) => ({
-        form: prev.form ?? DEFAULT_FORM_ID,
-        lang: prev.lang ?? DEFAULT_LANGUAGE_CODE,
+        form: prev.form,
+        lang: prev.lang,
         show: 'info' as const,
         ...(prev.url !== undefined ? { url: prev.url } : {}),
       }),
@@ -329,7 +341,7 @@ function Home() {
       <Layout
         locale={lang}
         currentFormId={form}
-        tab={editor.tab}
+        tab={show === 'model' ? 'settings' : editor.tab}
         onTabChange={showTab}
         documentLoaded={editor.documentLoaded}
         editor={

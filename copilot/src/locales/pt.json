@@ -12,19 +12,19 @@
     "less": "Menos exemplos",
     "intake": {
       "label": "Ficha do paciente",
-      "prompt": "Crie uma ficha de admissão dentária em branco, preenchível e de uma página. Use apontamentos em verde-azulado e ondas discretas. Inclua dados de contacto, contacto de emergência, caixas de seleção para o historial clínico e linhas separadas para alergias e medicamentos."
+      "prompt": "Crie uma ficha de admissão dentária em branco, preenchível e de uma página. Use apontamentos em verde-azulado e ondas discretas. Inclua dados de contacto, contacto de emergência, caixas de seleção para o historial clínico e linhas separadas para alergias e medicamentos. Numa folha A4 branca, prolongue uma onda até formar um dente junto ao título. Numere as seções com linhas finas. Agrupe nome e nascimento, telefone e email. Reserve duas linhas editáveis por resposta longa, assinatura e data."
     },
     "rental": {
       "label": "Pedido de arrendamento",
-      "prompt": "Crie um pedido de arrendamento preenchível de uma página com uma silhueta urbana simples. Inclua campos distintos para contactos, data de entrada, emprego, arrendamentos anteriores e duas referências."
+      "prompt": "Crie um pedido de arrendamento preenchível de uma página com uma silhueta urbana simples. Inclua campos distintos para contactos, data de entrada, emprego, arrendamentos anteriores e duas referências. Desenhe telhados de ardósia e janelas âmbar sob um céu cor de damasco. Coloque o título no céu e o endereço do imóvel abaixo. Use duas colunas. Separe nome, relação e telefone de cada referência. Inclua assinatura e data."
     },
     "expense": {
       "label": "Aprovação de despesas",
-      "prompt": "Crie um formulário em branco de uma página para aprovar despesas com títulos azul-marinho. Inclua linhas editáveis para data, descrição e valor, um total, a opção de aprovar ou recusar e espaço para comentários e assinatura do responsável."
+      "prompt": "Crie um formulário em branco de uma página para aprovar despesas com títulos azul-marinho. Inclua linhas editáveis para data, descrição e valor, um total, a opção de aprovar ou recusar e espaço para comentários e assinatura do responsável. Desenhe um recibo dobrado em cobre junto ao título. Coloque funcionário, equipe e período sobre seis linhas de tons alternados. Cada célula deve ser editável. Amplie a descrição, alinhe os valores à direita e acrescente duas linhas de comentários e a data."
     },
     "calendar": {
       "label": "Calendário ilustrado",
-      "prompt": "Crie um calendário preenchível de {{year}}, um mês por página. Use um shader para ilustrar um lago de montanha com as cores de cada estação. Comece à segunda-feira, verifique as datas e coloque quatro linhas editáveis independentes em cada dia."
+      "prompt": "Crie um calendário preenchível de {{year}}, um mês por página. Use um shader para ilustrar um lago de montanha com as cores de cada estação. Comece à segunda-feira, verifique as datas e coloque quatro linhas editáveis independentes em cada dia. Crie doze cartazes de viagem em A4 vertical. Reserve o quarto superior para montanhas na névoa, pinheiros, sol baixo e reflexos quebrados em azul-gelo, jade, âmbar e ferrugem conforme a estação. Coloque o mês em letras serifadas no céu. Sombreie os fins de semana, acomode seis semanas e dê um nome exclusivo a cada linha."
     }
   },
   "mobile": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} acção",
     "groupSummary_other": "{{count}} acções",
     "build": {
+      "progress": "Em andamento",
+      "draft": "Rascunho · conclusão não confirmada",
       "succeeded": "PDF criado.",
       "stopped": "Criação do PDF interrompida.",
       "limit": "O modelo atingiu o limite da resposta. Peça menos páginas ou um design mais simples.",

@@ -12,19 +12,19 @@
     "less": "Meno esempi",
     "intake": {
       "label": "Scheda paziente",
-      "prompt": "Crea una scheda paziente vuota e compilabile di una pagina per uno studio dentistico. Usa dettagli verde petrolio e onde delicate. Includi recapiti, contatto di emergenza, caselle per l’anamnesi e righe separate per allergie e farmaci."
+      "prompt": "Crea una scheda paziente vuota e compilabile di una pagina per uno studio dentistico. Usa dettagli verde petrolio e onde delicate. Includi recapiti, contatto di emergenza, caselle per l’anamnesi e righe separate per allergie e farmaci. Su un A4 bianco prolunga un’onda per disegnare un dente accanto al titolo. Numera le sezioni con filetti sottili. Affianca nome e nascita, telefono ed email. Usa due righe modificabili per ogni risposta lunga. Chiudi con firma e data."
     },
     "rental": {
       "label": "Domanda di affitto",
-      "prompt": "Crea una domanda di affitto compilabile di una pagina con un semplice profilo urbano. Inserisci campi distinti per recapiti, data di ingresso, lavoro, affitti precedenti e due referenze."
+      "prompt": "Crea una domanda di affitto compilabile di una pagina con un semplice profilo urbano. Inserisci campi distinti per recapiti, data di ingresso, lavoro, affitti precedenti e due referenze. Disegna tetti color ardesia e finestre ambrate sotto un cielo albicocca. Metti il titolo nel cielo e sotto l’indirizzo dell’immobile. Usa due colonne. Separa nome, rapporto e telefono per ciascuna referenza. Aggiungi firma e data."
     },
     "expense": {
       "label": "Approvazione spese",
-      "prompt": "Crea un modulo vuoto di una pagina per approvare le spese con titoli blu scuro. Includi righe modificabili per data, descrizione e importo, un totale, la scelta tra approvazione e rifiuto e spazio per commenti e firma del responsabile."
+      "prompt": "Crea un modulo vuoto di una pagina per approvare le spese con titoli blu scuro. Includi righe modificabili per data, descrizione e importo, un totale, la scelta tra approvazione e rifiuto e spazio per commenti e firma del responsabile. Disegna una ricevuta piegata color rame vicino al titolo. Metti dipendente, reparto e periodo sopra sei righe a tinte alternate. Rendi modificabile ogni cella. Lascia ampia la descrizione, allinea gli importi a destra e aggiungi due righe per le note e la data."
     },
     "calendar": {
       "label": "Calendario illustrato",
-      "prompt": "Crea un calendario compilabile per il {{year}}, un mese per pagina. Usa uno shader per illustrare un lago di montagna con colori stagionali. Inizia di lunedì, verifica le date e inserisci quattro righe compilabili separate in ogni giorno."
+      "prompt": "Crea un calendario compilabile per il {{year}}, un mese per pagina. Usa uno shader per illustrare un lago di montagna con colori stagionali. Inizia di lunedì, verifica le date e inserisci quattro righe compilabili separate in ogni giorno. Crea dodici manifesti di viaggio A4 verticali. Nel quarto superiore illustra cime nella nebbia, pini, sole basso e riflessi spezzati in azzurro ghiaccio, giada, ambra e ruggine secondo la stagione. Scrivi il mese in caratteri con grazie nel cielo. Sfuma i fine settimana, adatta la griglia a sei settimane e dai a ogni riga un nome univoco."
     }
   },
   "mobile": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} azione",
     "groupSummary_other": "{{count}} azioni",
     "build": {
+      "progress": "In lavorazione",
+      "draft": "Bozza · completamento non confermato",
       "succeeded": "PDF creato.",
       "stopped": "Creazione del PDF interrotta.",
       "limit": "Il modello ha raggiunto il limite di risposta. Chiedi meno pagine o un design più semplice.",

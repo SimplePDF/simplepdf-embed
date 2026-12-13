@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
+import { TraceLine } from '../ui/trace'
 
 export const ThinkingIndicator = () => {
   const { t } = useTranslation()
   return (
-    <div className="flex items-center gap-2 text-xs">
-      <BrainIcon />
-      <span className="shimmer-text font-medium">{t('chat.thinking')}</span>
-    </div>
+    <TraceLine icon={<BrainIcon />} status="running">
+      {t('chat.thinking')}
+    </TraceLine>
   )
 }
 

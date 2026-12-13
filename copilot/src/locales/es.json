@@ -12,19 +12,19 @@
     "less": "Menos ejemplos",
     "intake": {
       "label": "Ficha del paciente",
-      "prompt": "Crea una ficha de ingreso dental en blanco, rellenable y de una página, con detalles turquesa y ondas sutiles. Incluye datos de contacto, contacto de emergencia, casillas de antecedentes médicos y líneas separadas para alergias y medicamentos."
+      "prompt": "Crea una ficha de ingreso dental en blanco, rellenable y de una página, con detalles turquesa y ondas sutiles. Incluye datos de contacto, contacto de emergencia, casillas de antecedentes médicos y líneas separadas para alergias y medicamentos. En un A4 blanco, prolonga una ola hasta dibujar un diente junto al título. Numera las secciones y sepáralas con líneas finas. Empareja nombre y nacimiento, teléfono y correo. Reserva dos líneas editables por respuesta larga y termina con firma y fecha."
     },
     "rental": {
       "label": "Solicitud de alquiler",
-      "prompt": "Crea una solicitud de alquiler rellenable de una página con una silueta urbana sencilla. Añade campos independientes para datos de contacto, fecha de mudanza, empleo, alquileres anteriores y dos referencias."
+      "prompt": "Crea una solicitud de alquiler rellenable de una página con una silueta urbana sencilla. Añade campos independientes para datos de contacto, fecha de mudanza, empleo, alquileres anteriores y dos referencias. Dibuja tejados de pizarra y ventanas ámbar bajo un cielo albaricoque. Coloca el título en el cielo y debajo la dirección del inmueble. Usa dos columnas. Separa nombre, relación y teléfono para cada referencia. Añade firma y fecha."
     },
     "expense": {
       "label": "Aprobación de gastos",
-      "prompt": "Crea un formulario de aprobación de gastos en blanco de una página con títulos azul marino. Incluye filas editables para fecha, concepto e importe, un total, la opción de aprobar o rechazar y espacio para comentarios y firma del responsable."
+      "prompt": "Crea un formulario de aprobación de gastos en blanco de una página con títulos azul marino. Incluye filas editables para fecha, concepto e importe, un total, la opción de aprobar o rechazar y espacio para comentarios y firma del responsable. Dibuja un recibo doblado en cobre junto al título. Coloca empleado, equipo y periodo sobre seis filas de tonos alternos. Cada celda debe ser editable. Amplía la descripción, alinea las cifras a la derecha y deja dos líneas de comentarios y una fecha."
     },
     "calendar": {
       "label": "Calendario ilustrado",
-      "prompt": "Crea un calendario rellenable de {{year}} con un mes por página. Usa un shader para ilustrar un lago de montaña con colores estacionales. Empieza las semanas en lunes, comprueba las fechas y coloca cuatro líneas editables independientes en cada día."
+      "prompt": "Crea un calendario rellenable de {{year}} con un mes por página. Usa un shader para ilustrar un lago de montaña con colores estacionales. Empieza las semanas en lunes, comprueba las fechas y coloca cuatro líneas editables independientes en cada día. Diseña doce carteles de viaje en A4 vertical. Dedica el cuarto superior a cumbres entre bruma, pinos, sol bajo y reflejos rotos en azul hielo, jade, ámbar y óxido según la estación. Pon el mes en letra con serifas sobre el cielo. Sombrea los fines de semana, ajusta los meses de seis semanas y da un nombre único a cada línea."
     }
   },
   "mobile": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} acción",
     "groupSummary_other": "{{count}} acciones",
     "build": {
+      "progress": "En curso",
+      "draft": "Borrador · finalización sin confirmar",
       "succeeded": "PDF creado.",
       "stopped": "Se detuvo la creación del PDF.",
       "limit": "El modelo alcanzó el límite de respuesta. Pide menos páginas o un diseño más sencillo.",

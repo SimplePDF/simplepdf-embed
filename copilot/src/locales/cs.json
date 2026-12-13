@@ -12,19 +12,19 @@
     "less": "Méně příkladů",
     "intake": {
       "label": "Vstupní dotazník pacienta",
-      "prompt": "Vytvořte prázdný jednostránkový dotazník pro pacienty zubní ordinace s tyrkysovými prvky a jemnými vlnami. Přidejte pole pro kontaktní údaje, nouzový kontakt, zaškrtávací políčka pro anamnézu a samostatné řádky pro alergie a léky."
+      "prompt": "Vytvořte prázdný jednostránkový dotazník pro pacienty zubní ordinace s tyrkysovými prvky a jemnými vlnami. Přidejte pole pro kontaktní údaje, nouzový kontakt, zaškrtávací políčka pro anamnézu a samostatné řádky pro alergie a léky. Na bílém listu A4 protáhni vlnu do obrysu zubu vedle nadpisu. Očísluj oddíly a odděl je jemnými linkami. Spoj do dvojic jméno a datum narození, telefon a e-mail. Delším odpovědím věnuj po dvou polích. Přidej podpis a datum."
     },
     "rental": {
       "label": "Žádost o pronájem",
-      "prompt": "Vytvořte jednostránkovou vyplnitelnou žádost o pronájem s jednoduchou siluetou města. Přidejte samostatná pole pro kontaktní údaje, datum nastěhování, zaměstnání, předchozí nájmy a dvě reference."
+      "prompt": "Vytvořte jednostránkovou vyplnitelnou žádost o pronájem s jednoduchou siluetou města. Přidejte samostatná pole pro kontaktní údaje, datum nastěhování, zaměstnání, předchozí nájmy a dvě reference. Nakresli břidlicové střechy a jantarová okna pod meruňkovou oblohou. Nadpis umísti do oblohy a adresu bytu pod něj. Použij dva sloupce. U každé reference odděl jméno, vztah a telefon. Přidej podpis a datum."
     },
     "expense": {
       "label": "Schválení výdajů",
-      "prompt": "Vytvořte prázdný jednostránkový formulář pro schválení výdajů s tmavomodrými nadpisy. Přidejte upravitelné řádky pro datum, popis a částku, součet, volbu schválit či zamítnout a místo pro poznámky a podpis vedoucího."
+      "prompt": "Vytvořte prázdný jednostránkový formulář pro schválení výdajů s tmavomodrými nadpisy. Přidejte upravitelné řádky pro datum, popis a částku, součet, volbu schválit či zamítnout a místo pro poznámky a podpis vedoucího. Vedle nadpisu nakresli měděnou skládanou účtenku. Zaměstnance, tým a období umísti nad šest střídavě tónovaných řádků. Každou buňku lze vyplnit. Rozšiř popis, částky zarovnej vpravo a přidej dva řádky poznámek a datum."
     },
     "calendar": {
       "label": "Ilustrovaný kalendář",
-      "prompt": "Vytvořte vyplnitelný kalendář na rok {{year}}, každý měsíc na jedné stránce. Pomocí shaderu vykreslete horské jezero v barvách ročních období. Týdny začněte pondělím, ověřte data a do každého dne vložte čtyři samostatné vyplnitelné řádky."
+      "prompt": "Vytvořte vyplnitelný kalendář na rok {{year}}, každý měsíc na jedné stránce. Pomocí shaderu vykreslete horské jezero v barvách ročních období. Týdny začněte pondělím, ověřte data a do každého dne vložte čtyři samostatné vyplnitelné řádky. Vytvoř dvanáct cestovních plakátů A4 na výšku. Horní čtvrtinu věnuj mlžným hřebenům, borovicím, nízkému slunci a roztříštěným odrazům v ledově modré, nefritové, jantarové a rezavé podle roční doby. Měsíc vysázej patkovým písmem na oblohu. Podbarvi víkendy, počítej se šesti týdny a pojmenuj každý řádek jedinečně."
     }
   },
   "mobile": {
@@ -229,6 +229,8 @@
     "groupSummary_few": "{{count}} akce",
     "groupSummary_other": "{{count}} akcí",
     "build": {
+      "progress": "Probíhá tvorba",
+      "draft": "Koncept · dokončení nepotvrzeno",
       "succeeded": "PDF vytvořeno.",
       "stopped": "Vytváření PDF zastaveno.",
       "limit": "Model dosáhl limitu délky odpovědi. Požádejte o méně stránek nebo jednodušší návrh.",

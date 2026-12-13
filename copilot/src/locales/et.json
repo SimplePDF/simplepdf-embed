@@ -12,19 +12,19 @@
     "less": "Vähem näiteid",
     "intake": {
       "label": "Patsiendi ankeet",
-      "prompt": "Loo hambakliinikule tühi üheleheküljeline täidetav patsiendiankeet türkiissiniste detailide ja õrna lainemustriga. Lisa kontaktandmed, hädaabikontakt, märkeruudud haigusloo jaoks ning eraldi read allergiatele ja ravimitele."
+      "prompt": "Loo hambakliinikule tühi üheleheküljeline täidetav patsiendiankeet türkiissiniste detailide ja õrna lainemustriga. Lisa kontaktandmed, hädaabikontakt, märkeruudud haigusloo jaoks ning eraldi read allergiatele ja ravimitele. Joonista valgel A4-lehel laine jätkuks pealkirja kõrvale hammas. Nummerda osad ja eralda peente joontega. Paiguta kõrvuti nimi ja sünniaeg, telefon ja e-post. Jäta pikematele vastustele kaks täidetavat rida, lõppu allkiri ja kuupäev."
     },
     "rental": {
       "label": "Üüritaotlus",
-      "prompt": "Loo üheleheküljeline täidetav üüritaotlus lihtsa linnasiluetiga. Lisa eraldi väljad kontaktandmete, sissekolimise kuupäeva, töökoha, varasemate üüripindade ja kahe soovitaja jaoks."
+      "prompt": "Loo üheleheküljeline täidetav üüritaotlus lihtsa linnasiluetiga. Lisa eraldi väljad kontaktandmete, sissekolimise kuupäeva, töökoha, varasemate üüripindade ja kahe soovitaja jaoks. Joonista aprikoosikarva taeva alla hallikassinised katused ja merevaigukollased aknad. Paiguta pealkiri taevasse ja elukoha aadress selle alla. Kasuta kahte veergu. Küsi mõlema soovitaja nime, seost ja telefoni. Lisa allkiri ja kuupäev."
     },
     "expense": {
       "label": "Kulude kinnitamine",
-      "prompt": "Loo tühi üheleheküljeline kulude kinnitamise vorm tumesiniste pealkirjadega. Lisa täidetavad read kuupäeva, kirjelduse ja summa jaoks, kogusumma, kinnitamise või tagasilükkamise valik ning ruum juhi märkuste ja allkirja jaoks."
+      "prompt": "Loo tühi üheleheküljeline kulude kinnitamise vorm tumesiniste pealkirjadega. Lisa täidetavad read kuupäeva, kirjelduse ja summa jaoks, kogusumma, kinnitamise või tagasilükkamise valik ning ruum juhi märkuste ja allkirja jaoks. Joonista pealkirja kõrvale vasekarva volditud kviitung. Paiguta töötaja, meeskond ja periood kuue vahelduva tooniga rea kohale. Tee iga lahter täidetavaks, jäta kirjeldus laiaks ja joonda summad paremale. Lisa kaks märkuserida ja kuupäev."
     },
     "calendar": {
       "label": "Illustreeritud kalender",
-      "prompt": "Loo täidetav kalender aastaks {{year}}, üks kuu leheküljel. Joonista varjutaja abil mägijärv aastaaegade värvides. Alusta nädalaid esmaspäevast, kontrolli kuupäevi ja lisa igasse päeva neli eraldi täidetavat rida."
+      "prompt": "Loo täidetav kalender aastaks {{year}}, üks kuu leheküljel. Joonista varjutaja abil mägijärv aastaaegade värvides. Alusta nädalaid esmaspäevast, kontrolli kuupäevi ja lisa igasse päeva neli eraldi täidetavat rida. Loo kaksteist püstist A4-reisiplakatit. Näita ülemisel veerandil udumägesid, mände, madalat päikest ja värelevaid peegeldusi vastavalt aastaajale jääsinistes, jadekarva, merevaigu- ja roostetoonides. Kirjuta kuu nimi taevasse seriifkirjas. Tooni nädalavahetused, mahuta kuus nädalat ja anna igale reale kordumatu nimi."
     }
   },
   "mobile": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} toiming",
     "groupSummary_other": "{{count}} toimingut",
     "build": {
+      "progress": "Töö käib",
+      "draft": "Mustand · valmimine kinnitamata",
       "succeeded": "PDF on loodud.",
       "stopped": "PDF-i loomine peatati.",
       "limit": "Vastuse pikkuse piir sai täis. Küsi vähem lehti või lihtsamat kujundust.",

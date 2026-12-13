@@ -12,19 +12,19 @@
     "less": "Mniej przykładów",
     "intake": {
       "label": "Formularz pacjenta",
-      "prompt": "Utwórz pusty, jednostronicowy formularz do wypełnienia dla pacjenta gabinetu dentystycznego. Użyj turkusowych akcentów i delikatnych fal. Dodaj dane kontaktowe, kontakt alarmowy, pola wyboru dotyczące historii chorób i osobne wiersze na alergie i leki."
+      "prompt": "Utwórz pusty, jednostronicowy formularz do wypełnienia dla pacjenta gabinetu dentystycznego. Użyj turkusowych akcentów i delikatnych fal. Dodaj dane kontaktowe, kontakt alarmowy, pola wyboru dotyczące historii chorób i osobne wiersze na alergie i leki. Na białej kartce A4 przedłuż falę w kontur zęba obok tytułu. Ponumeruj sekcje i oddziel je cienkimi liniami. Zestaw imię i nazwisko z datą urodzenia oraz telefon z adresem e-mail. Daj po dwa pola na dłuższe odpowiedzi. Dodaj podpis i datę."
     },
     "rental": {
       "label": "Wniosek o najem",
-      "prompt": "Utwórz jednostronicowy wniosek o najem do wypełnienia z prostą panoramą miasta. Dodaj osobne pola na dane kontaktowe, datę wprowadzenia, zatrudnienie, historię najmu i dwie referencje."
+      "prompt": "Utwórz jednostronicowy wniosek o najem do wypełnienia z prostą panoramą miasta. Dodaj osobne pola na dane kontaktowe, datę wprowadzenia, zatrudnienie, historię najmu i dwie referencje. Narysuj łupkowe dachy i bursztynowe okna pod morelowym niebem. Umieść tytuł na niebie i adres lokalu pod nim. Zastosuj dwie kolumny. Dla każdej osoby polecającej rozdziel dane osobowe, relację i telefon. Dodaj podpis i datę."
     },
     "expense": {
       "label": "Akceptacja wydatków",
-      "prompt": "Utwórz pusty, jednostronicowy formularz akceptacji wydatków z granatowymi nagłówkami. Dodaj edytowalne wiersze na datę, opis i kwotę, sumę, wybór między akceptacją i odrzuceniem oraz miejsce na uwagi i podpis kierownika."
+      "prompt": "Utwórz pusty, jednostronicowy formularz akceptacji wydatków z granatowymi nagłówkami. Dodaj edytowalne wiersze na datę, opis i kwotę, sumę, wybór między akceptacją i odrzuceniem oraz miejsce na uwagi i podpis kierownika. Narysuj złożony paragon w kolorze miedzi obok tytułu. Umieść pracownika, zespół i okres nad sześcioma naprzemiennie cieniowanymi wierszami. Każda komórka ma być edytowalna. Poszerz opis, wyrównaj kwoty do prawej i dodaj dwa wiersze uwag i datę."
     },
     "calendar": {
       "label": "Ilustrowany kalendarz",
-      "prompt": "Utwórz kalendarz do wypełnienia na rok {{year}}, po jednym miesiącu na stronie. Użyj shadera do zilustrowania górskiego jeziora w kolorach pór roku. Zacznij tygodnie od poniedziałku, sprawdź daty i dodaj cztery niezależne edytowalne wiersze na każdy dzień."
+      "prompt": "Utwórz kalendarz do wypełnienia na rok {{year}}, po jednym miesiącu na stronie. Użyj shadera do zilustrowania górskiego jeziora w kolorach pór roku. Zacznij tygodnie od poniedziałku, sprawdź daty i dodaj cztery niezależne edytowalne wiersze na każdy dzień. Zaprojektuj dwanaście pionowych plakatów podróżniczych A4. W górnej ćwiartce pokaż mgliste szczyty, sosny, niskie słońce i rozbite odbicia w odcieniach lodowego błękitu, jadeitu, bursztynu i rdzy zależnie od pory roku. Zapisz miesiąc na niebie szeryfowym krojem. Podkoloruj weekendy, zmieść sześć tygodni i nadaj każdej linii unikalną nazwę."
     }
   },
   "mobile": {
@@ -232,6 +232,8 @@
     "groupSummary_many": "{{count}} akcji",
     "groupSummary_other": "{{count}} akcji",
     "build": {
+      "progress": "W trakcie tworzenia",
+      "draft": "Szkic · brak potwierdzenia ukończenia",
       "succeeded": "Utworzono PDF.",
       "stopped": "Tworzenie PDF zatrzymane.",
       "limit": "Model osiągnął limit długości odpowiedzi. Poproś o mniej stron lub prostszy projekt.",

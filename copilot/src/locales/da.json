@@ -12,19 +12,19 @@
     "less": "Færre eksempler",
     "intake": {
       "label": "Patientskema",
-      "prompt": "Lav et tomt patientskema på én side til en tandklinik med turkise detaljer og diskrete bølger. Tilføj felter til kontaktoplysninger, nødkontakt, afkrydsningsfelter til sygehistorik og separate linjer til allergier og medicin."
+      "prompt": "Lav et tomt patientskema på én side til en tandklinik med turkise detaljer og diskrete bølger. Tilføj felter til kontaktoplysninger, nødkontakt, afkrydsningsfelter til sygehistorik og separate linjer til allergier og medicin. Lad en bølge tegne en tand ved titlen på hvidt A4. Nummerér afsnittene med fine streger. Par navn og fødselsdato, telefon og mail. Giv hvert langt svar to skrivefelter. Slut med underskrift og dato."
     },
     "rental": {
       "label": "Lejeansøgning",
-      "prompt": "Lav en udfyldelig lejeansøgning på én side med en enkel bysilhuet. Brug separate felter til kontaktoplysninger, indflytningsdato, arbejde, tidligere lejemål og to referencer."
+      "prompt": "Lav en udfyldelig lejeansøgning på én side med en enkel bysilhuet. Brug separate felter til kontaktoplysninger, indflytningsdato, arbejde, tidligere lejemål og to referencer. Tegn skiferblå tage og ravgule vinduer under en abrikosfarvet himmel. Sæt titlen i himlen og boligens adresse nedenunder. Brug to kolonner. Giv hver reference navn, relation og telefon. Tilføj underskrift og dato."
     },
     "expense": {
       "label": "Udgiftsgodkendelse",
-      "prompt": "Lav en tom formular på én side til godkendelse af udgifter med mørkeblå overskrifter. Tilføj redigerbare rækker til dato, beskrivelse og beløb, en total, valg mellem godkendelse og afvisning samt plads til lederens kommentarer og underskrift."
+      "prompt": "Lav en tom formular på én side til godkendelse af udgifter med mørkeblå overskrifter. Tilføj redigerbare rækker til dato, beskrivelse og beløb, en total, valg mellem godkendelse og afvisning samt plads til lederens kommentarer og underskrift. Tegn en foldet kvittering i kobber ved titlen. Sæt medarbejder, team og periode over seks skiftevis tonede rækker. Gør hver celle redigerbar, beskrivelsen bred og beløbene højrestillede. Tilføj to kommentarlinjer og dato."
     },
     "calendar": {
       "label": "Illustreret kalender",
-      "prompt": "Lav en udfyldelig kalender for {{year}} med én måned pr. side. Brug en shader til at vise en bjergsø i årstidernes farver. Start ugen mandag, kontrollér datoerne, og giv hver dag fire separate linjer, der kan udfyldes."
+      "prompt": "Lav en udfyldelig kalender for {{year}} med én måned pr. side. Brug en shader til at vise en bjergsø i årstidernes farver. Start ugen mandag, kontrollér datoerne, og giv hver dag fire separate linjer, der kan udfyldes. Lav tolv lodrette rejseplakater i A4. Brug øverste fjerdedel til disede bjerge, fyrretræer, lav sol og brudte spejlinger i isblå, jade, rav og rust efter årstiden. Sæt måneden med seriffer i himlen. Ton weekender, giv plads til seks uger og navngiv hver linje entydigt."
     }
   },
   "mobile": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} handling",
     "groupSummary_other": "{{count}} handlinger",
     "build": {
+      "progress": "Under udarbejdelse",
+      "draft": "Udkast · ikke bekræftet færdigt",
       "succeeded": "PDF oprettet.",
       "stopped": "Oprettelsen af PDF’en er stoppet.",
       "limit": "Svaret blev for langt. Bed om færre sider eller et enklere design.",

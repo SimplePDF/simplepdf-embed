@@ -4,7 +4,7 @@ import { OVERLAY_TOOL_TYPES } from '@simplepdf/embed/protocol'
 import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { getRouteApi } from '@tanstack/react-router'
-import type { UIMessage } from 'ai'
+import { getToolName, isToolUIPart, type UIMessage } from 'ai'
 import { ArrowRight, ArrowUp, FileText, Mic, Square, X } from 'lucide-react'
 import {
   type ReactElement,
@@ -93,7 +93,7 @@ import { ChatUserMessage } from './chat_user_message'
 import { useAudioRecorder } from './hooks/use_audio_recorder'
 import { type FieldAddedEvent, useDetectUserAddedField } from './hooks/use_detect_user_added_field'
 import { useVoiceInputSupport } from './hooks/use_voice_input_support'
-import { ModelPickerModal } from './model_picker_modal'
+import { ModelPicker } from './model_picker'
 import { ChatExamples, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
 import { TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
@@ -508,7 +508,7 @@ export const ChatPane = ({
       return
     }
     // A linked document wins on initial load. An explicit choice replaces it.
-    void navigate({ search: ({ url: _url, ...rest }) => ({ ...rest, form: next }) })
+    void navigate({ search: ({ url: _url, show: _show, ...rest }) => ({ ...rest, form: next }) })
   }
   const isDownloadModalOpen = search.show === 'download'
   const [buildPreview, setBuildPreview] = useState<string | null>(null)
@@ -1039,6 +1039,11 @@ export const ChatPane = ({
   // runs: the chat stays busy until every tool call has its result.
   const isBusy = isStreaming || hasOutstandingToolCalls(messages)
   isBusyRef.current = isBusy
+  const building =
+    isBusy &&
+    chatMode === 'create' &&
+    messages.at(-1)?.parts.some((part) => isToolUIPart(part) && getToolName(part) === BUILD_PDF_TOOL_NAME) ===
+      true
   // The hook polls only while not busy and calls this only then.
   onFieldAddedRef.current = ({ tools }) => {
     // get_fields reports the full FieldType set; the hint only renders the
@@ -1255,6 +1260,15 @@ export const ChatPane = ({
     [isComposerInteractive],
   )
 
+  const formPicker =
+    serverLocked || messages.length > 0 || ownDocument ? (
+      <FormPicker
+        value={search.url ? 'custom' : form}
+        options={getFormsForLocale(language)}
+        onChange={switchForm}
+        disabled={isBusy || voice.status !== 'idle'}
+      />
+    ) : null
   return (
     <div className="flex h-full flex-col" data-recording={voice.status === 'recording'}>
       <ChatPaneHeader
@@ -1265,26 +1279,41 @@ export const ChatPane = ({
         onOpenModelPicker={openModelPicker}
         language={language}
         onLanguageChange={onLanguageChange}
-      />
+      >
+        {isModelPickerOpen ? (
+          <ModelPicker
+            onClose={closeModelPicker}
+            activeConfig={byokConfig}
+            demoGate={demoGate}
+            onApply={handleApplyByok}
+            onForget={handleForgetByok}
+            lookupSavedCredential={lookupSavedCredential}
+            tab={modelTab}
+            onTabChange={handleModelTabChange}
+            sttActive={sttActive}
+            onApplyStt={handleApplyStt}
+            onForgetStt={handleForgetStt}
+            chatMode={chatMode}
+          >
+            {chatMode === 'create' && formPicker ? (
+              <div className="mb-4 flex justify-end">{formPicker}</div>
+            ) : null}
+          </ModelPicker>
+        ) : null}
+      </ChatPaneHeader>
       <Toolbar
         selected={toolbarTool}
         onSelect={handleToolbarSelect}
         disabled={!isReady}
+        building={building && isReady}
         finalisationPrimary={downloadPrimary}
         onFinalisation={handleFinalisationRequested}
       />
       <PiiWarningBanner visible={hasUserMessage && byokConfig === null} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto">
         <div ref={contentRef} className="flex min-h-full flex-col">
-          {serverLocked || messages.length > 0 || ownDocument ? (
-            <div className="flex justify-center px-4 pt-3 lg:justify-end">
-              <FormPicker
-                value={search.url ? 'custom' : form}
-                options={getFormsForLocale(language)}
-                onChange={switchForm}
-                disabled={isBusy || voice.status !== 'idle'}
-              />
-            </div>
+          {chatMode === 'fill' && formPicker ? (
+            <div className="flex justify-center px-4 pt-3 lg:justify-end">{formPicker}</div>
           ) : null}
           {((): ReactElement => {
             // A voice rate-limit is the shared demo cap (transcribe charges the
@@ -1362,8 +1391,8 @@ export const ChatPane = ({
                     className="block w-full overflow-hidden rounded-xl border border-slate-200 text-sm font-semibold text-sky-700 shadow-sm lg:hidden"
                   >
                     {buildPreview !== null ? (
-                      <span className="block h-[min(22dvh,12rem)] overflow-hidden bg-slate-100 px-5 pt-4">
-                        <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white shadow-sm" />
+                      <span className="block h-[min(22dvh,12rem)] overflow-hidden bg-slate-100">
+                        <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white" />
                       </span>
                     ) : null}
                     <span className="flex items-center gap-2 p-3">
@@ -1373,7 +1402,7 @@ export const ChatPane = ({
                     </span>
                   </button>
                 ) : null}
-                {isStreaming ? <ThinkingIndicator /> : null}
+                {isStreaming && !building ? <ThinkingIndicator /> : null}
                 {error !== undefined && error !== dismissedError ? (
                   <ErrorBanner
                     error={error}
@@ -1500,21 +1529,6 @@ export const ChatPane = ({
           </div>
         </form>
       </div>
-      <ModelPickerModal
-        open={isModelPickerOpen}
-        onClose={closeModelPicker}
-        activeConfig={byokConfig}
-        demoGate={demoGate}
-        onApply={handleApplyByok}
-        onForget={handleForgetByok}
-        lookupSavedCredential={lookupSavedCredential}
-        tab={modelTab}
-        onTabChange={handleModelTabChange}
-        sttActive={sttActive}
-        onApplyStt={handleApplyStt}
-        onForgetStt={handleForgetStt}
-        chatMode={chatMode}
-      />
       <DownloadModal
         open={isDownloadModalOpen}
         onClose={closeDownloadModal}

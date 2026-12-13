@@ -12,19 +12,19 @@
     "less": "Moins d’exemples",
     "intake": {
       "label": "Fiche patient",
-      "prompt": "Créez une fiche patient vierge et remplissable d’une page pour un cabinet dentaire. Utilisez des touches turquoise et de fines vagues. Prévoyez les coordonnées, un contact d’urgence, des cases pour les antécédents et des lignes distinctes pour les allergies et les traitements."
+      "prompt": "Créez une fiche patient vierge et remplissable d’une page pour un cabinet dentaire. Utilisez des touches turquoise et de fines vagues. Prévoyez les coordonnées, un contact d’urgence, des cases pour les antécédents et des lignes distinctes pour les allergies et les traitements. Sur une page A4 blanche, prolongez une vague en une dent dessinée au trait près du titre. Numérotez les sections et séparez-les par des filets fins. Alignez nom et naissance, téléphone et courriel. Prévoyez deux lignes modifiables par réponse longue, puis signature et date."
     },
     "rental": {
       "label": "Dossier de location",
-      "prompt": "Créez un dossier de location remplissable d’une page avec une silhouette urbaine. Prévoyez un champ distinct pour chaque coordonnée, la date d’emménagement, l’emploi, les locations précédentes et deux références."
+      "prompt": "Créez un dossier de location remplissable d’une page avec une silhouette urbaine. Prévoyez un champ distinct pour chaque coordonnée, la date d’emménagement, l’emploi, les locations précédentes et deux références. Dessinez des toits ardoise et des fenêtres ambrées sous un ciel abricot. Placez le titre dans le ciel, puis l’adresse du bien. Disposez les coordonnées en deux colonnes. Pour chaque référence, séparez nom, lien et téléphone. Terminez par la signature et la date."
     },
     "expense": {
       "label": "Validation de frais",
-      "prompt": "Créez un formulaire vierge de validation de frais d’une page avec des titres bleu marine. Ajoutez un tableau modifiable avec date, libellé et montant, un total, un choix entre accord et refus et un espace pour les remarques et la signature du responsable."
+      "prompt": "Créez un formulaire vierge de validation de frais d’une page avec des titres bleu marine. Ajoutez un tableau modifiable avec date, libellé et montant, un total, un choix entre accord et refus et un espace pour les remarques et la signature du responsable. Dessinez un reçu plié couleur cuivre près du titre. Placez salarié, équipe et période au-dessus de six lignes alternées. Rendez chaque cellule modifiable, élargissez le libellé et alignez les montants à droite. Ajoutez deux lignes de remarques et la date."
     },
     "calendar": {
       "label": "Calendrier illustré",
-      "prompt": "Créez un calendrier {{year}} remplissable, un mois par page. Utilisez un shader pour illustrer un lac de montagne aux couleurs des saisons. Commencez le lundi, vérifiez les dates et placez quatre lignes modifiables distinctes dans chaque jour."
+      "prompt": "Créez un calendrier {{year}} remplissable, un mois par page. Utilisez un shader pour illustrer un lac de montagne aux couleurs des saisons. Commencez le lundi, vérifiez les dates et placez quatre lignes modifiables distinctes dans chaque jour. Composez douze affiches de voyage A4 verticales. Réservez le quart supérieur aux crêtes brumeuses, pins, soleil bas et reflets brisés, du bleu glacial au jade puis à l’ambre et au roux. Placez le mois en caractères à empattements dans le ciel. Teintez les week-ends et adaptez la grille aux mois de six semaines. Nommez chaque ligne de façon unique."
     }
   },
   "mobile": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} action",
     "groupSummary_other": "{{count}} actions",
     "build": {
+      "progress": "En cours",
+      "draft": "Brouillon · fin non confirmée",
       "succeeded": "PDF créé.",
       "stopped": "Création du PDF arrêtée.",
       "limit": "Le modèle a atteint sa limite de réponse. Demandez moins de pages ou une mise en page plus simple.",

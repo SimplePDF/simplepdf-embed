@@ -1,13 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { TraceLine } from '../ui/trace'
 import { getToolKind, HourglassIcon, ToolIcon } from './tool_icons'
-import { ToolInvocationCard } from './tool_invocation_card'
-
-export type ToolInvocationPart = {
-  key: string
-  toolName: string
-  state: 'input-streaming' | 'input-available' | 'output-available' | 'output-error'
-}
+import { ToolInvocationCard, type ToolInvocationPart } from './tool_invocation_card'
 
 type ToolInvocationGroupProps = {
   parts: ToolInvocationPart[]
@@ -26,7 +21,6 @@ export const ToolInvocationGroup = ({ parts }: ToolInvocationGroupProps) => {
     (part) => part.state === 'input-streaming' || part.state === 'input-available',
   )
   const isExpanded = userOverride ?? hasError
-  const groupedIconClassName = hasError ? 'text-rose-500' : 'text-slate-500'
 
   if (parts.length === 1) {
     const part = parts[0]
@@ -34,30 +28,25 @@ export const ToolInvocationGroup = ({ parts }: ToolInvocationGroupProps) => {
   }
 
   return (
-    <div className="my-2 rounded-md border border-slate-200 bg-slate-50">
+    <div data-slot="trace-collapsible" className="flex w-full min-w-0 flex-col">
       <button
         type="button"
         onClick={() => setUserOverride(!isExpanded)}
         aria-expanded={isExpanded}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
+        className="flex w-fit max-w-full items-center gap-1 rounded-md py-1 text-start text-slate-500 hover:text-sky-700 focus-visible:ring-2 focus-visible:ring-sky-600 max-lg:min-h-11"
       >
-        <span className="flex items-center gap-2.5">
-          {/* Precedence: any tool still loading → spinner (wins over error,
-              so a mid-flight failure in a 3-tool group still signals
-              "things are in progress"). The wrapper colours the icon
-              rose-500 when hasError, so a mixed running+error group shows
-              a red spinner (both signals at once). When nothing is loading,
-              the dominant kind icon stands in, also coloured rose-500 on
-              failure. */}
-          <span className={groupedIconClassName}>
-            {isAnyRunning ? <HourglassIcon size={14} /> : <ToolIcon kind={dominantKind(parts)} />}
-          </span>
-          <span>{t('toolInvocation.groupSummary', { count: parts.length })}</span>
-        </span>
+        <TraceLine
+          status={hasError ? 'error' : isAnyRunning ? 'running' : undefined}
+          icon={
+            isAnyRunning ? <HourglassIcon size={16} /> : <ToolIcon kind={dominantKind(parts)} size={16} />
+          }
+        >
+          {t('toolInvocation.groupSummary', { count: parts.length })}
+        </TraceLine>
         <Caret isOpen={isExpanded} />
       </button>
       {isExpanded ? (
-        <div className="border-t border-slate-200 px-2 pb-1">
+        <div className="mt-1 mb-1 ms-[7px] flex min-w-0 flex-col gap-2 border-s border-slate-200 ps-4">
           {parts.map((part) => (
             <ToolInvocationCard key={part.key} toolName={part.toolName} state={part.state} />
           ))}
@@ -78,7 +67,7 @@ const Caret = ({ isOpen }: { isOpen: boolean }) => (
     viewBox="0 0 24 24"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
-    className={`transition-transform ${isOpen ? 'rotate-180' : ''}`}
+    className={`transition-transform ${isOpen ? '' : '-rotate-90'}`}
     aria-hidden="true"
   >
     <path

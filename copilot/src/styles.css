@@ -97,10 +97,6 @@ button:not(:disabled),
     grid-area: 1 / 1;
     min-height: 0;
   }
-  /* The floating action should never block the last field of a PDF. */
-  #pdf:has(+ #chat .pdf-tools button:enabled) {
-    margin-bottom: 72px;
-  }
   #chat {
     isolation: isolate;
   }

@@ -12,19 +12,19 @@
     "less": "Thu gọn",
     "intake": {
       "label": "Phiếu tiếp nhận bệnh nhân",
-      "prompt": "Tạo phiếu tiếp nhận bệnh nhân trống có thể điền trên một trang cho phòng khám nha khoa. Dùng điểm nhấn xanh ngọc và họa tiết sóng nhẹ. Thêm thông tin liên lạc, người liên hệ khẩn cấp, ô đánh dấu tiền sử bệnh và các dòng riêng cho dị ứng và thuốc."
+      "prompt": "Tạo phiếu tiếp nhận bệnh nhân trống có thể điền trên một trang cho phòng khám nha khoa. Dùng điểm nhấn xanh ngọc và họa tiết sóng nhẹ. Thêm thông tin liên lạc, người liên hệ khẩn cấp, ô đánh dấu tiền sử bệnh và các dòng riêng cho dị ứng và thuốc. Trên trang A4 trắng, kéo dài nét sóng thành đường viền chiếc răng cạnh tiêu đề. Đánh số các mục và ngăn bằng nét mảnh. Ghép tên với ngày sinh, điện thoại với email. Dành hai dòng riêng cho mỗi câu trả lời dài, cuối trang có chữ ký và ngày."
     },
     "rental": {
       "label": "Đơn xin thuê nhà",
-      "prompt": "Tạo đơn xin thuê nhà có thể điền trên một trang với hình minh họa đường chân trời thành phố. Thêm các trường riêng cho thông tin liên hệ, ngày chuyển vào, việc làm, lịch sử thuê nhà và hai người giới thiệu."
+      "prompt": "Tạo đơn xin thuê nhà có thể điền trên một trang với hình minh họa đường chân trời thành phố. Thêm các trường riêng cho thông tin liên hệ, ngày chuyển vào, việc làm, lịch sử thuê nhà và hai người giới thiệu. Vẽ mái nhà xám và cửa sổ hổ phách dưới trời màu mơ. Đặt tiêu đề trên nền trời và địa chỉ bên dưới. Chia hai cột. Mỗi người tham chiếu có ô tên, quan hệ và điện thoại riêng. Thêm chữ ký và ngày."
     },
     "expense": {
       "label": "Phiếu duyệt chi phí",
-      "prompt": "Tạo phiếu duyệt chi phí trống một trang với tiêu đề xanh đậm. Thêm các hàng có thể chỉnh sửa cho ngày, nội dung và số tiền, tổng cộng, lựa chọn duyệt hoặc từ chối và chỗ cho nhận xét và chữ ký của quản lý."
+      "prompt": "Tạo phiếu duyệt chi phí trống một trang với tiêu đề xanh đậm. Thêm các hàng có thể chỉnh sửa cho ngày, nội dung và số tiền, tổng cộng, lựa chọn duyệt hoặc từ chối và chỗ cho nhận xét và chữ ký của quản lý. Vẽ hóa đơn gấp màu đồng cạnh tiêu đề. Đặt nhân viên, nhóm và kỳ chi phí trên sáu hàng tô màu xen kẽ. Mỗi ô đều nhập được. Mở rộng phần mô tả, căn phải số tiền và thêm hai dòng nhận xét cùng ngày."
     },
     "calendar": {
       "label": "Lịch minh họa",
-      "prompt": "Tạo lịch có thể điền cho năm {{year}}, mỗi tháng một trang. Dùng shader để minh họa hồ trên núi với màu sắc thay đổi theo mùa. Bắt đầu tuần vào thứ Hai, kiểm tra ngày tháng và đặt bốn dòng có thể chỉnh sửa độc lập trong mỗi ô ngày."
+      "prompt": "Tạo lịch có thể điền cho năm {{year}}, mỗi tháng một trang. Dùng shader để minh họa hồ trên núi với màu sắc thay đổi theo mùa. Bắt đầu tuần vào thứ Hai, kiểm tra ngày tháng và đặt bốn dòng có thể chỉnh sửa độc lập trong mỗi ô ngày. Thiết kế mười hai áp phích du lịch A4 dọc. Dành một phần tư phía trên cho núi mờ sương, thông, nắng thấp và bóng nước gợn với sắc xanh băng, ngọc bích, hổ phách và nâu đỏ theo mùa. Đặt tên tháng bằng chữ có chân trên nền trời. Tô nhẹ cuối tuần, bố trí vừa sáu tuần và đặt tên riêng cho từng dòng."
     }
   },
   "mobile": {
@@ -224,6 +224,8 @@
     "groupSummary_one": "{{count}} hành động",
     "groupSummary_other": "{{count}} hành động",
     "build": {
+      "progress": "Đang thực hiện",
+      "draft": "Bản nháp · chưa xác nhận hoàn tất",
       "succeeded": "Đã tạo PDF.",
       "stopped": "Đã dừng tạo PDF.",
       "limit": "Mô hình đã đạt giới hạn độ dài câu trả lời. Hãy yêu cầu ít trang hơn hoặc thiết kế đơn giản hơn.",

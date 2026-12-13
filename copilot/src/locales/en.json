@@ -12,19 +12,19 @@
     "less": "Fewer examples",
     "intake": {
       "label": "Patient intake form",
-      "prompt": "Create a blank, fillable one-page intake form for a dental clinic. Use teal accents and a subtle wave pattern. Include contact details, an emergency contact, medical history checkboxes and separate writing lines for allergies and medications."
+      "prompt": "Create a blank, fillable one-page intake form for a dental clinic. Use teal accents and a subtle wave pattern. Include contact details, an emergency contact, medical history checkboxes and separate writing lines for allergies and medications. Set it on portrait A4 like a calm coastal clinic stationery set. Draw a fine continuous line that rises from the waves into a tooth silhouette beside the title. Keep the rest white with dark ink, numbered sections and thin teal rules. Pair name and birth date, then phone and email. Give the emergency contact a separate name, relationship and phone. Use real checkboxes and two independently editable lines each for allergies and medications. Finish with patient signature and date on one baseline. Leave all fields blank."
     },
     "rental": {
       "label": "Rental application",
-      "prompt": "Make a one-page fillable rental application with a simple illustration of a city skyline. Leave space for contact details, move-in date, employment, rental history and two references. Give each entry its own field."
+      "prompt": "Make a one-page fillable rental application with a simple illustration of a city skyline. Leave space for contact details, move-in date, employment, rental history and two references. Give each entry its own field. Treat the header as a narrow architectural print. Layer slate rooftops, chimneys and tiny amber windows against a pale apricot sunrise. Keep the title in clear sky. Put property address and move-in date first. Use a two-column grid for applicant, phone, email, employer, job title and monthly income. Give the previous address and tenancy dates a full row. Set two matching reference rows with name, relationship and phone, then a signature and date. Use fine blue rules, a generous outer margin and blank, individually editable fields."
     },
     "expense": {
       "label": "Expense approval form",
-      "prompt": "Create a blank one-page expense approval form with navy headings. Include editable rows for date, description and amount, a total, a choice to approve or decline, and space for the manager’s comments and signature."
+      "prompt": "Create a blank one-page expense approval form with navy headings. Include editable rows for date, description and amount, a total, a choice to approve or decline, and space for the manager’s comments and signature. Design it like a precise ledger on portrait A4. Draw a small folded receipt in a narrow copper accent beside the title. Align employee, team, project and period above six numbered rows with faint alternating bands. Give every cell its own field, make the description widest and align amounts and the bold total at the right edge. Add a single-choice decision, two editable comment lines, manager name, signature and date. Keep the page printable in grayscale and leave every value blank."
     },
     "calendar": {
       "label": "Illustrated calendar",
-      "prompt": "Create a fillable {{year}} calendar, one month per page. Use a shader to illustrate a mountain lake with changing seasonal colors. Start weeks on Monday, check the dates and fit four separate editable lines inside each day."
+      "prompt": "Create a fillable {{year}} calendar, one month per page. Use a shader to illustrate a mountain lake with changing seasonal colors. Start weeks on Monday, check the dates and fit four separate editable lines inside each day. Design twelve portrait A4 travel prints with the landscape filling the top quarter. Layer misty ridges, irregular pines, a low sun and broken reflections on the water. Give each month a distinct light, from icy blue winter dawn through jade spring and amber summer to rust-colored autumn. Set the month in elegant serif type against quiet sky. Carry one accent into the weekday row. Use fine rules, tinted weekends and crisp numbers. Fit six-week months without spilling. Leave every line blank, independently fillable and uniquely named. No cover or captions."
     }
   },
   "mobile": {
@@ -243,6 +243,8 @@
     "groupSummary_one": "{{count}} action",
     "groupSummary_other": "{{count}} actions",
     "build": {
+      "progress": "Work in progress",
+      "draft": "Draft · completion unconfirmed",
       "succeeded": "PDF created.",
       "stopped": "PDF creation stopped.",
       "limit": "The model reached its reply limit. Ask for fewer pages or a simpler design.",
