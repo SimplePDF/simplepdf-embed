@@ -260,6 +260,7 @@ export const ModelPicker = ({
     cancelPendingAction()
     const controller = new AbortController()
     pendingActionRef.current = controller
+    if (validation.kind === 'validating') setValidation({ kind: 'idle' })
     setStorage('pending')
     const committed = await result
     if (controller.signal.aborted) return
@@ -306,8 +307,9 @@ export const ModelPicker = ({
     setCustomInstructionsText(saved?.customInstructions?.text ?? '')
     setAdvancedExpanded(saved?.customInstructions != null)
     setSelectedModelId(saved?.model ?? null)
-    setBaseUrlDraft(saved?.provider === 'custom' ? saved.baseUrl : '')
-    setModelNameDraft(saved?.provider === 'custom' ? saved.model : '')
+    const custom = saved?.provider === 'custom' ? saved : null
+    setBaseUrlDraft(custom?.baseUrl ?? '')
+    setModelNameDraft(custom?.model ?? '')
   }
 
   const handlePickModel = (key: string): void => {
