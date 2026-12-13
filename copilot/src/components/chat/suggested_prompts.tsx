@@ -115,7 +115,7 @@ export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: C
               setPicked(null)
               if (!selected) onSwitch(id)
             }}
-            className="flex min-h-20 flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-2 py-3 text-xl font-semibold tracking-tight text-slate-700 shadow-sm hover:border-blue-300 aria-pressed:border-sky-600 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 aria-pressed:ring-1 aria-pressed:ring-sky-600"
+            className="flex min-h-20 flex-1 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-2 py-3 text-xl font-semibold tracking-tight text-slate-700 shadow-sm hover:border-blue-300 aria-pressed:border-sky-600 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 aria-pressed:ring-1 aria-pressed:ring-sky-600"
           >
             <Icon className="size-10 shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">{label}</span>

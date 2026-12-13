@@ -35,7 +35,7 @@ export const Layout = ({
   const { t } = useTranslation()
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
   const tabClass =
-    'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-xs wrap-anywhere font-semibold text-slate-500 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 disabled:text-slate-400'
+    'flex min-h-14 flex-1 items-center justify-center rounded-2xl text-slate-500 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 disabled:text-slate-400'
   return (
     <div className="flex h-dvh flex-col bg-slate-50 lg:h-screen">
       <Header locale={locale} />
@@ -60,33 +60,33 @@ export const Layout = ({
         <button
           type="button"
           className={tabClass}
-          aria-pressed={tab === 'chat'}
-          aria-controls="chat"
-          onClick={() => onTabChange('chat')}
-        >
-          <ChatLines width={24} height={24} aria-hidden="true" />
-          {t('chat.modelPicker.tabChat')}
-        </button>
-        <button
-          type="button"
-          className={tabClass}
+          aria-label="PDF"
           aria-pressed={tab === 'pdf'}
           aria-controls="pdf"
           disabled={!documentLoaded && getChatMode(currentFormId) === 'create'}
           onClick={() => onTabChange('pdf')}
         >
           <Page width={24} height={24} aria-hidden="true" />
-          PDF
         </button>
         <button
           type="button"
           className={tabClass}
+          aria-label={t('chat.modelPicker.tabChat')}
+          aria-pressed={tab === 'chat'}
+          aria-controls="chat"
+          onClick={() => onTabChange('chat')}
+        >
+          <ChatLines width={24} height={24} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={tabClass}
+          aria-label={t('mobile.settings')}
           aria-pressed={tab === 'settings'}
           aria-controls="settings"
           onClick={() => onTabChange('settings')}
         >
           <Settings width={24} height={24} aria-hidden="true" />
-          {t('mobile.settings')}
         </button>
       </div>
     </div>
