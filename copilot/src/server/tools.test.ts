@@ -123,3 +123,16 @@ describe('ChatRequestSchema tool history per mode', () => {
     ).toBe(true)
   })
 })
+
+// The SDK predicates read part.type; a malformed part used to throw instead of
+// failing validation.
+describe('ChatRequestSchema malformed parts', () => {
+  it('refuses parts that are not objects with a string type, without throwing', () => {
+    for (const parts of [[{}], [{ type: 42 }], [null], 'not an array']) {
+      expect(
+        ChatRequestSchema.safeParse({ messages: [{ role: 'assistant', parts }], form: 'w9' }).success,
+      ).toBe(false)
+    }
+    expect(ChatRequestSchema.safeParse({ messages: [{ role: 'user' }], form: 'w9' }).success).toBe(false)
+  })
+})

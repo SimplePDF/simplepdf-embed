@@ -1,4 +1,4 @@
-import { getToolOrDynamicToolName, isToolOrDynamicToolUIPart, type UIMessage } from 'ai'
+import { getToolName, isToolUIPart, type UIMessage } from 'ai'
 import { z } from 'zod'
 import type { CustomInstructions } from '../lib/byok'
 import { type FormId, getChatMode, isFormId } from '../lib/demo/forms'
@@ -29,12 +29,23 @@ const LanguageLabelSchema = z
 // merges into the system prompt, so an un-allowlisted body could inject
 // instructions at system authority and defeat the prompt-injection guard. The
 // real DefaultChatTransport only ever sends user/assistant, so rejecting
-// anything else (→ 400) costs no legitimate client.
+// anything else (→ 400) costs no legitimate client. Each part must at least be
+// an object with a string `type`, which the SDK predicates below rely on: a
+// malformed part is a 400, never an exception.
+const hasTypedParts = (value: object): boolean =>
+  'parts' in value &&
+  Array.isArray(value.parts) &&
+  value.parts.every(
+    (part: unknown) =>
+      typeof part === 'object' && part !== null && 'type' in part && typeof part.type === 'string',
+  )
+
 const ChatMessageSchema = z.custom<UIMessage>((value) => {
   if (typeof value !== 'object' || value === null || !('role' in value)) {
     return false
   }
-  return value.role === 'user' || value.role === 'assistant'
+  const hasAllowedRole = value.role === 'user' || value.role === 'assistant'
+  return hasAllowedRole && hasTypedParts(value)
 })
 
 // The prompt is picked from the form id (one of the known forms), never from
@@ -43,16 +54,8 @@ const FormIdSchema = z.custom<FormId>(isFormId)
 
 const carriesToolOfOtherMode = ({ messages, form }: { messages: UIMessage[]; form: FormId }): boolean => {
   const mode = getChatMode(form)
-  return messages.some(
-    (message) =>
-      Array.isArray(message.parts) &&
-      message.parts.some(
-        (part) =>
-          typeof part === 'object' &&
-          part !== null &&
-          isToolOrDynamicToolUIPart(part) &&
-          belongsToOtherMode(getToolOrDynamicToolName(part), { mode }),
-      ),
+  return messages.some((message) =>
+    message.parts.some((part) => isToolUIPart(part) && belongsToOtherMode(getToolName(part), { mode })),
   )
 }
 

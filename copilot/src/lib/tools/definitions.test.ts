@@ -1,11 +1,12 @@
 import { convertToModelMessages, type UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
-import type { ChatMode } from '../../server/tools'
+import { type ChatMode, ChatRequestSchema } from '../../server/tools'
 import {
   buildCopilotToolDefinitions,
   FINALISATION_ACTION,
   isCopilotToolName,
   pinCopilotFlags,
+  withoutRejectedCallsOfOtherMode,
 } from './definitions'
 import { wrapToolData } from './tool_output'
 
@@ -162,5 +163,48 @@ describe('build preview in the model view', () => {
     expect(output).toMatchObject({ type: 'text', value: expect.stringContaining('"image":"omitted"') })
     expect(JSON.stringify(output)).not.toContain('R0lGODlh')
     expect(JSON.stringify(output)).not.toContain('imageDataUrl')
+  })
+})
+
+// A Create model calling getFields leaves a rejected call; resent as is, every
+// later request failed the boundary check and the session was dead.
+describe(withoutRejectedCallsOfOtherMode.name, () => {
+  const rejectedCall: UIMessage = {
+    id: 'a1',
+    role: 'assistant',
+    parts: [
+      {
+        type: 'tool-getFields',
+        toolCallId: 'call_1',
+        state: 'output-error',
+        input: {},
+        errorText: 'Unknown tool',
+      },
+    ],
+  }
+  const succeededCall: UIMessage = {
+    id: 'a1',
+    role: 'assistant',
+    parts: [
+      {
+        type: 'tool-getFields',
+        toolCallId: 'call_1',
+        state: 'output-available',
+        input: {},
+        output: { fields: [] },
+      },
+    ],
+  }
+  const user: UIMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Create an invoice' }] }
+
+  it("drops another mode's rejected call so the history passes the boundary again", () => {
+    const sent = withoutRejectedCallsOfOtherMode([user, rejectedCall], { mode: 'create' })
+    expect(sent[1]?.parts).toEqual([])
+    expect(ChatRequestSchema.safeParse({ messages: sent, form: 'create' }).success).toBe(true)
+  })
+
+  it("keeps another mode's successful result, which the boundary still refuses", () => {
+    const sent = withoutRejectedCallsOfOtherMode([user, succeededCall], { mode: 'create' })
+    expect(ChatRequestSchema.safeParse({ messages: sent, form: 'create' }).success).toBe(false)
   })
 })

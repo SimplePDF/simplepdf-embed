@@ -83,6 +83,15 @@ describe('runByokStream prompt per form', () => {
     expect(systemPrompt).toBeNull()
   })
 
+  it('refuses a malformed message part with a 400, before anything reaches the provider', async () => {
+    const { status, systemPrompt } = await sendChat({
+      messages: [userMessage, { id: 'a1', role: 'assistant', parts: [{ type: 42 }] }],
+      form: 'create',
+    })
+    expect(status).toBe(400)
+    expect(systemPrompt).toBeNull()
+  })
+
   it('refuses a request whose form is not a known form id', async () => {
     const { status, systemPrompt } = await sendChat({ messages: [userMessage], form: 'anything' })
     expect(status).toBe(400)

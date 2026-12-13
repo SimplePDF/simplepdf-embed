@@ -1,9 +1,10 @@
 import { type SimplePDFToolName, simplePDFToolDefinitions } from '@simplepdf/embed/ai-sdk'
-import type { Tool } from 'ai'
+import { getToolName, isToolUIPart, type Tool, type UIMessage } from 'ai'
 import type { ChatMode, FinalisationAction } from '../../server/tools'
 import type { ByokProviderId } from '../byok/providers'
 import { IS_DEMO_MODE } from '../mode'
 import type { ToolInput } from './middleware'
+import { readToolOutput } from './tool_call_state'
 import { BUILD_PDF_TOOL_NAME, toBuildPdfModelOutput } from './tool_output'
 
 // The finalisation tool name + verb depend on deployment mode. The demo
@@ -79,6 +80,25 @@ const otherMode = (mode: ChatMode): ChatMode => {
 export const belongsToOtherMode = (toolName: string, { mode }: { mode: ChatMode }): boolean =>
   !toolNamesFor(mode).some((name) => name === toolName) &&
   toolNamesFor(otherMode(mode)).some((name) => name === toolName)
+
+// A call of the other mode's tools never ran (the SDK or the executor rejected
+// it), so it carries no editor result. Dropping it before a request keeps one
+// model mistake from making every later request fail the boundary check that
+// refuses another mode's results.
+export const withoutRejectedCallsOfOtherMode = (
+  messages: UIMessage[],
+  { mode }: { mode: ChatMode },
+): UIMessage[] => {
+  const isRejectedCallOfOtherMode = (part: UIMessage['parts'][number]): boolean =>
+    isToolUIPart(part) && belongsToOtherMode(getToolName(part), { mode }) && readToolOutput(part) === null
+  if (!messages.some((message) => message.parts.some(isRejectedCallOfOtherMode))) {
+    return messages
+  }
+  return messages.map((message) => ({
+    ...message,
+    parts: message.parts.filter((part) => !isRejectedCallOfOtherMode(part)),
+  }))
+}
 
 // The other providers' AI SDK adapters serialize a tool-result image into the
 // prompt as base64 text: they get the build result without its preview.
