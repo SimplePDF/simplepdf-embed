@@ -12,19 +12,19 @@
     "less": "Vähemmän esimerkkejä",
     "intake": {
       "label": "Potilaan esitietolomake",
-      "prompt": "Luo hammasklinikalle tyhjä, täytettävä yksisivuinen esitietolomake. Käytä turkooseja yksityiskohtia ja hillittyä aaltokuviota. Lisää yhteystiedot, hätäyhteyshenkilö, valintaruudut sairaushistorialle ja erilliset rivit allergioille ja lääkkeille."
+      "prompt": "Luo hammasklinikalle tyhjä, täytettävä yksisivuinen esitietolomake. Käytä turkooseja yksityiskohtia ja hillittyä aaltokuviota. Lisää yhteystiedot, hätäyhteyshenkilö, valintaruudut sairaushistorialle ja erilliset rivit allergioille ja lääkkeille. Muotoile aallosta hammas otsikon viereen valkoiselle A4-arkille. Numeroi osiot ja erota ne ohuin viivoin. Aseta nimi ja syntymäaika sekä puhelin ja sähköposti pareittain. Varaa pitkille vastauksille kaksi kenttää kullekin. Lisää allekirjoitus ja päiväys."
     },
     "rental": {
       "label": "Vuokrahakemus",
-      "prompt": "Luo yksisivuinen täytettävä vuokrahakemus, jossa on pelkistetty kaupunkisiluetti. Lisää erilliset kentät yhteystiedoille, muuttopäivälle, työlle, aiemmille vuokra-asunnoille ja kahdelle suosittelijalle."
+      "prompt": "Luo yksisivuinen täytettävä vuokrahakemus, jossa on pelkistetty kaupunkisiluetti. Lisää erilliset kentät yhteystiedoille, muuttopäivälle, työlle, aiemmille vuokra-asunnoille ja kahdelle suosittelijalle. Piirrä liuskekivikattoja ja meripihkanvärisiä ikkunoita aprikoositaivaan alle. Sijoita otsikko taivaalle ja asunnon osoite sen alle. Käytä kahta palstaa. Kysy molempien suosittelijoiden nimi, suhde ja puhelin. Lisää allekirjoitus ja päiväys."
     },
     "expense": {
       "label": "Kulujen hyväksyntä",
-      "prompt": "Luo tyhjä yksisivuinen kulujen hyväksymislomake tummansinisin otsikoin. Lisää täytettävät rivit päivämäärälle, kuvaukselle ja summalle, yhteissumma, hyväksyntä tai hylkäys sekä tilaa esihenkilön kommenteille ja allekirjoitukselle."
+      "prompt": "Luo tyhjä yksisivuinen kulujen hyväksymislomake tummansinisin otsikoin. Lisää täytettävät rivit päivämäärälle, kuvaukselle ja summalle, yhteissumma, hyväksyntä tai hylkäys sekä tilaa esihenkilön kommenteille ja allekirjoitukselle. Piirrä otsikon viereen kuparinvärinen taitettu kuitti. Sijoita työntekijä, tiimi ja ajanjakso kuuden vuorovärisen rivin ylle. Tee jokaisesta solusta täytettävä. Varaa kuvaukselle leveä sarake, tasaa summat oikealle ja lisää kaksi kommenttiriviä ja päiväys."
     },
     "calendar": {
       "label": "Kuvitettu kalenteri",
-      "prompt": "Luo täytettävä kalenteri vuodelle {{year}}, yksi kuukausi sivulla. Kuvita vuoristojärvi vuodenaikojen väreillä varjostinohjelman avulla. Aloita viikot maanantaista, tarkista päivämäärät ja lisää jokaiselle päivälle neljä erillistä täytettävää riviä."
+      "prompt": "Luo täytettävä kalenteri vuodelle {{year}}, yksi kuukausi sivulla. Kuvita vuoristojärvi vuodenaikojen väreillä varjostinohjelman avulla. Aloita viikot maanantaista, tarkista päivämäärät ja lisää jokaiselle päivälle neljä erillistä täytettävää riviä. Tee kaksitoista pystysuuntaista A4-matkajulistetta. Kuvaa yläosan neljänneksessä utuiset vuoret, männyt, matala aurinko ja rikkonaiset heijastukset jäänsinisen, jaden, meripihkan ja ruosteen sävyissä vuodenajan mukaan. Lado kuukausi taivaalle päätteellisellä kirjasimella. Sävytä viikonloput, sovita kuusi viikkoa ja nimeä rivit yksilöllisesti."
     }
   },
   "mobile": {
@@ -173,7 +173,7 @@
     "welcomeBody": "Tunnistetietosi pysyvät tällä välilehdellä. Pyynnöt lähetetään selaimestasi valitsemallesi tekoälytarjoajalle.",
     "welcomeCta": "Tuo oma tekoäly",
     "welcomeInfoLink": "Näin SimplePDF Copilot toimii",
-    "inputPlaceholderReady": "Keskustele SimplePDF Copilotin kanssa…",
+    "inputPlaceholderReady": "Kysy SimplePDF Copilotilta",
     "send": "Lähetä"
   },
   "suggestedPrompts": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} toiminto",
     "groupSummary_other": "{{count}} toimintoa",
     "build": {
+      "progress": "Työn alla",
+      "draft": "Luonnos · valmistumista ei vahvistettu",
       "succeeded": "PDF luotu.",
       "stopped": "PDF:n luonti keskeytetty.",
       "limit": "Vastauksen pituusraja tuli vastaan. Pyydä vähemmän sivuja tai yksinkertaisempaa ulkoasua.",

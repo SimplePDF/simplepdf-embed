@@ -12,19 +12,19 @@
     "less": "Daha az örnek",
     "intake": {
       "label": "Hasta kabul formu",
-      "prompt": "Bir diş kliniği için turkuaz vurgulu ve ince dalga desenli, tek sayfalık boş bir hasta kabul formu oluştur. İletişim bilgileri, acil durumda aranacak kişi, sağlık geçmişi için onay kutuları, alerjiler ve ilaçlar için ayrı doldurulabilir satırlar ekle."
+      "prompt": "Bir diş kliniği için turkuaz vurgulu ve ince dalga desenli, tek sayfalık boş bir hasta kabul formu oluştur. İletişim bilgileri, acil durumda aranacak kişi, sağlık geçmişi için onay kutuları, alerjiler ve ilaçlar için ayrı doldurulabilir satırlar ekle. Beyaz A4 sayfasında dalgayı başlığın yanında bir diş çizgisine dönüştür. Bölümleri numaralandırıp ince çizgilerle ayır. Ad ve doğum tarihi ile telefon ve e-postayı yan yana yerleştir. Uzun yanıtlara ikişer alan, sona imza ve tarih ekle."
     },
     "rental": {
       "label": "Kiralama başvurusu",
-      "prompt": "Basit bir şehir silüeti içeren tek sayfalık, doldurulabilir bir kiralama başvurusu oluştur. İletişim bilgileri, taşınma tarihi, iş, kiralama geçmişi ve iki referans için ayrı alanlar ekle."
+      "prompt": "Basit bir şehir silüeti içeren tek sayfalık, doldurulabilir bir kiralama başvurusu oluştur. İletişim bilgileri, taşınma tarihi, iş, kiralama geçmişi ve iki referans için ayrı alanlar ekle. Kayısı rengi gökyüzünün altında arduvaz çatılar ve kehribar pencereler çiz. Başlığı gökyüzüne, konut adresini altına yerleştir. İki sütun kullan. Her referans için ad, yakınlık ve telefonu ayrı tut. İmza ve tarih ekle."
     },
     "expense": {
       "label": "Masraf onay formu",
-      "prompt": "Lacivert başlıklı, tek sayfalık boş bir masraf onay formu oluştur. Tarih, açıklama ve tutar için düzenlenebilir satırlar, toplam, onay veya ret seçeneği ve yöneticinin yorumları ile imzası için alan ekle."
+      "prompt": "Lacivert başlıklı, tek sayfalık boş bir masraf onay formu oluştur. Tarih, açıklama ve tutar için düzenlenebilir satırlar, toplam, onay veya ret seçeneği ve yöneticinin yorumları ile imzası için alan ekle. Başlığın yanına bakır tonlarında katlanmış bir fiş çiz. Çalışan, ekip ve dönemi dönüşümlü gölgeli altı satırın üstüne koy. Her hücre doldurulabilsin. Açıklama geniş, tutarlar sağa hizalı olsun. İki yorum satırı ve tarih ekle."
     },
     "calendar": {
       "label": "Resimli takvim",
-      "prompt": "{{year}} yılı için her ayı ayrı sayfada olan doldurulabilir bir takvim oluştur. Bir shader ile mevsim renklerinde bir dağ gölü çiz. Haftaları pazartesi başlat, tarihleri kontrol et ve her güne ayrı ayrı düzenlenebilen dört satır sığdır."
+      "prompt": "{{year}} yılı için her ayı ayrı sayfada olan doldurulabilir bir takvim oluştur. Bir shader ile mevsim renklerinde bir dağ gölü çiz. Haftaları pazartesi başlat, tarihleri kontrol et ve her güne ayrı ayrı düzenlenebilen dört satır sığdır. On iki dikey A4 seyahat afişi tasarla. Üst çeyrekte sisli dağlar, çamlar, alçak güneş ve kırık yansımalar göster. Mevsime göre buz mavisi, yeşim, kehribar ve pas renklerini kullan. Ayı gökyüzüne serifli yaz. Hafta sonlarını renklendir, altı haftayı sığdır ve her satıra benzersiz ad ver."
     }
   },
   "mobile": {
@@ -173,7 +173,7 @@
     "welcomeBody": "Kimlik bilgileriniz bu sekmede kalır. İstekler tarayıcınızdan seçtiğiniz yapay zeka sağlayıcısına gönderilir.",
     "welcomeCta": "Kendi yapay zekanızı getirin",
     "welcomeInfoLink": "SimplePDF Copilot nasıl çalışır",
-    "inputPlaceholderReady": "SimplePDF Copilot ile konuşun…",
+    "inputPlaceholderReady": "SimplePDF Copilot’a sorun",
     "send": "Gönder"
   },
   "suggestedPrompts": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} işlem",
     "groupSummary_other": "{{count}} işlem",
     "build": {
+      "progress": "Hazırlanıyor",
+      "draft": "Taslak · tamamlandığı doğrulanmadı",
       "succeeded": "PDF oluşturuldu.",
       "stopped": "PDF oluşturma durduruldu.",
       "limit": "Model yanıt sınırına ulaştı. Daha az sayfa veya daha sade bir tasarım isteyin.",

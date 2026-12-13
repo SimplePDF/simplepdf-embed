@@ -1,8 +1,8 @@
 import { getRouteApi } from '@tanstack/react-router'
-import { ChatLines, Page, Settings } from 'iconoir-react'
+import { ChatLines, ChatLinesSolid, Page, Settings } from 'iconoir-react'
 import { type ReactNode, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type FormId, getChatMode } from '../lib/demo/forms'
+import type { FormId } from '../lib/demo/forms'
 import { buildSimplepdfUrl } from '../lib/simplepdf_url'
 import { InfoModal } from './demo/info_modal'
 import { CerfaDorModal } from './easter-eggs/cerfa_dor_modal'
@@ -15,27 +15,18 @@ export type MobileTab = 'chat' | 'pdf' | 'settings'
 
 type LayoutProps = {
   locale: string
-  currentFormId: FormId
   editor: ReactNode
   chat: ReactNode
   tab: MobileTab
   onTabChange: (tab: MobileTab) => void
-  documentLoaded: boolean
 }
 
-export const Layout = ({
-  locale,
-  currentFormId,
-  editor,
-  chat,
-  tab,
-  onTabChange,
-  documentLoaded,
-}: LayoutProps) => {
+export const Layout = ({ locale, editor, chat, tab, onTabChange }: LayoutProps) => {
   const { t } = useTranslation()
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
   const tabClass =
-    'flex min-h-14 flex-1 items-center justify-center rounded-2xl text-slate-500 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 disabled:text-slate-400'
+    'flex h-11 w-16 items-center justify-center rounded-full text-slate-500 aria-pressed:bg-slate-100 aria-pressed:text-sky-600'
+  const ChatIcon = tab === 'chat' ? ChatLinesSolid : ChatLines
   return (
     <div className="flex h-dvh flex-col bg-slate-50 lg:h-screen">
       <Header locale={locale} />
@@ -56,14 +47,13 @@ export const Layout = ({
           {chat}
         </aside>
       </main>
-      <div className="mobile-tabs flex shrink-0 justify-center border-t border-slate-100 bg-white px-3 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
+      <div className="mobile-tabs flex shrink-0 justify-center gap-4 bg-white py-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
         <button
           type="button"
           className={tabClass}
           aria-label="PDF"
           aria-pressed={tab === 'pdf'}
           aria-controls="pdf"
-          disabled={!documentLoaded && getChatMode(currentFormId) === 'create'}
           onClick={() => onTabChange('pdf')}
         >
           <Page width={24} height={24} aria-hidden="true" />
@@ -76,7 +66,7 @@ export const Layout = ({
           aria-controls="chat"
           onClick={() => onTabChange('chat')}
         >
-          <ChatLines width={24} height={24} aria-hidden="true" />
+          <ChatIcon width={24} height={24} aria-hidden="true" />
         </button>
         <button
           type="button"

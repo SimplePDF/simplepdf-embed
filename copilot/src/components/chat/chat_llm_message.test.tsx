@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { i18n, i18nReady } from '../../lib/i18n'
+import { settleAbandonedToolCalls } from '../../lib/tools/tool_call_state'
 import { wrapToolData } from '../../lib/tools/tool_output'
 import { ChatLLMMessage } from './chat_llm_message'
 
@@ -47,15 +48,45 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
     input: {},
     output: wrapToolData({ status: 'succeeded' }),
   })
+  expect(render(true)).toContain(i18n.t('toolInvocation.build.progress'))
+  expect(render(true)).not.toContain(i18n.t('toolInvocation.build.succeeded'))
+  expect(render()).toContain(i18n.t('toolInvocation.build.draft'))
+  message.parts.push({ type: 'text', text: 'Here is January.', state: 'done' })
+  const [stopped] = settleAbandonedToolCalls(
+    [
+      {
+        ...message,
+        parts: [
+          ...message.parts,
+          { type: 'tool-buildPdf', toolCallId: 'year', state: 'input-streaming', input: {} },
+        ],
+      },
+    ],
+    { reason: 'Cancelled' },
+  )
+  expect(renderToStaticMarkup(<ChatLLMMessage message={stopped} active={false} />)).toContain(
+    i18n.t('toolInvocation.build.draft'),
+  )
+  message.parts.push(
+    { type: 'tool-getDocumentation', toolCallId: 'forms', state: 'output-available', input: {}, output: {} },
+    { type: 'step-start' },
+  )
+  expect(render()).toContain(i18n.t('toolInvocation.build.draft'))
+  message.parts.push({ type: 'text', text: 'Your PDF is ready.' })
   const retry = render()
   expect(retry).toContain(i18n.t('toolInvocation.build.succeeded'))
   expect(retry).not.toContain(i18n.t('toolInvocation.build.layout'))
   expect(retry.match(/role="status"/g)).toHaveLength(1)
 
-  // A later review reply can time out even after the PDF opened.
+  // An interruption before the closing reply leaves the current draft visible.
+  message.parts.pop()
+  message.parts.push({ type: 'text', text: 'Your', state: 'streaming' })
+  expect(render()).toContain(i18n.t('toolInvocation.build.draft'))
+  message.parts.pop()
+  message.parts.push({ type: 'text', text: 'Your', state: 'done' })
   message.metadata = REPLY_TIMEOUT
   const reviewed = render()
-  expect(reviewed).toContain(i18n.t('toolInvocation.build.succeeded'))
+  expect(reviewed).toContain(i18n.t('toolInvocation.build.draft'))
   expect(reviewed).toContain(i18n.t('toolInvocation.build.replyTimeout'))
   expect(reviewed).not.toContain(i18n.t('toolInvocation.build.timeout'))
 })

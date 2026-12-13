@@ -9,6 +9,7 @@ import { IS_DEMO_MODE } from '../../lib/mode'
 export type ToolbarTool = OverlayToolType | null
 
 type ToolbarProps = {
+  building: boolean
   selected: ToolbarTool
   onSelect: (tool: ToolbarTool) => void
   disabled: boolean
@@ -52,6 +53,7 @@ export const TOOLBAR_OPTIONS: ToolOption[] = [
 ]
 
 export const Toolbar = ({
+  building,
   selected,
   onSelect,
   disabled,
@@ -65,7 +67,12 @@ export const Toolbar = ({
     ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700 hover:border-sky-700'
     : 'border-slate-200 bg-white text-slate-600 hover:border-sky-600 hover:text-sky-600'
   return (
-    <div className="pdf-tools flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2">
+    <div className="pdf-tools flex max-lg:flex-col items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2">
+      {building ? (
+        <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-sm lg:hidden">
+          {t('toolInvocation.build.progress')}
+        </span>
+      ) : null}
       {TOOLBAR_OPTIONS.map((option) => {
         const isActive = option.value === selected
         const Icon = option.icon
@@ -95,7 +102,7 @@ export const Toolbar = ({
         onClick={onFinalisation}
         aria-label={finalisationLabel}
         title={finalisationLabel}
-        className={`ml-auto inline-flex h-7 max-lg:h-12 max-lg:max-w-full max-lg:justify-center max-lg:gap-2 max-lg:rounded-full max-lg:border-none max-lg:bg-sky-600 max-lg:px-6 max-lg:text-sm max-lg:text-white max-lg:shadow-lg max-lg:shadow-blue-900/20 max-lg:disabled:hidden items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 ${finalisationClass}`}
+        className={`lg:ml-auto inline-flex h-7 max-lg:h-12 max-lg:max-w-full max-lg:justify-center max-lg:gap-2 max-lg:rounded-full max-lg:border-none max-lg:bg-sky-600 max-lg:px-6 max-lg:text-sm max-lg:text-white max-lg:shadow-lg max-lg:shadow-blue-900/20 max-lg:disabled:hidden items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 ${finalisationClass}`}
       >
         <FinalisationIcon className="max-lg:size-5" size={12} strokeWidth={2.2} />
         <span className="truncate">{finalisationLabel}</span>

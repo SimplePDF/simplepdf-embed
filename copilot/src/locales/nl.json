@@ -12,19 +12,19 @@
     "less": "Minder voorbeelden",
     "intake": {
       "label": "Intakeformulier patiënt",
-      "prompt": "Maak een leeg, invulbaar intakeformulier van één pagina voor een tandartspraktijk. Gebruik turquoise accenten en subtiele golven. Voeg contactgegevens, een noodcontact, aankruisvakjes voor de medische voorgeschiedenis en aparte regels voor allergieën en medicijnen toe."
+      "prompt": "Maak een leeg, invulbaar intakeformulier van één pagina voor een tandartspraktijk. Gebruik turquoise accenten en subtiele golven. Voeg contactgegevens, een noodcontact, aankruisvakjes voor de medische voorgeschiedenis en aparte regels voor allergieën en medicijnen toe. Laat een dunne golf naast de titel een tand vormen. Verdeel het witte A4 met genummerde kopjes en fijne lijnen. Zet naam en geboortedatum, telefoon en e-mail naast elkaar. Geef elk lang antwoord twee invulregels. Sluit af met handtekening en datum."
     },
     "rental": {
       "label": "Huuraanvraag",
-      "prompt": "Maak een invulbare huuraanvraag van één pagina met een eenvoudig stadssilhouet. Gebruik aparte velden voor contactgegevens, verhuisdatum, werk, eerdere huurwoningen en twee referenties."
+      "prompt": "Maak een invulbare huuraanvraag van één pagina met een eenvoudig stadssilhouet. Gebruik aparte velden voor contactgegevens, verhuisdatum, werk, eerdere huurwoningen en twee referenties. Teken leiblauwe daken en amberkleurige ramen tegen een abrikooskleurige lucht. Plaats de titel in de lucht en het woningadres eronder. Gebruik twee kolommen. Geef elke referentie aparte velden voor naam, relatie en telefoon. Voeg handtekening en datum toe."
     },
     "expense": {
       "label": "Onkosten goedkeuren",
-      "prompt": "Maak een leeg goedkeuringsformulier voor onkosten van één pagina met donkerblauwe koppen. Geef elke uitgave invulvelden voor datum, omschrijving en bedrag. Voeg een totaal, goedkeuring of afwijzing en ruimte voor opmerkingen en de handtekening van de manager toe."
+      "prompt": "Maak een leeg goedkeuringsformulier voor onkosten van één pagina met donkerblauwe koppen. Geef elke uitgave invulvelden voor datum, omschrijving en bedrag. Voeg een totaal, goedkeuring of afwijzing en ruimte voor opmerkingen en de handtekening van de manager toe. Teken een gevouwen bon in koper naast de titel. Plaats medewerker, team en periode boven zes afwisselend getinte rijen. Maak elke cel invulbaar. Houd de omschrijving breed, lijn bedragen rechts uit en voeg twee regels voor opmerkingen en de datum toe."
     },
     "calendar": {
       "label": "Geïllustreerde kalender",
-      "prompt": "Maak een invulbare kalender voor {{year}} met één maand per pagina. Teken met een shader een bergmeer in seizoenskleuren. Begin op maandag, controleer de datums en geef elke dag vier afzonderlijk invulbare regels."
+      "prompt": "Maak een invulbare kalender voor {{year}} met één maand per pagina. Teken met een shader een bergmeer in seizoenskleuren. Begin op maandag, controleer de datums en geef elke dag vier afzonderlijk invulbare regels. Ontwerp twaalf reisposters op staand A4. Reserveer het bovenste kwart voor nevelige bergkammen, dennen, een lage zon en gebroken weerspiegelingen in ijsblauw, jade, amber en roest per seizoen. Zet de maand in een schreefletter in de lucht. Kleur weekenden licht, pas het raster aan voor zes weken en geef elke regel een unieke naam."
     }
   },
   "mobile": {
@@ -173,7 +173,7 @@
     "welcomeBody": "Uw inloggegevens blijven in dit tabblad. Verzoeken worden vanuit uw browser naar de door u gekozen AI-provider verzonden.",
     "welcomeCta": "Breng uw eigen AI mee",
     "welcomeInfoLink": "Hoe SimplePDF Copilot werkt",
-    "inputPlaceholderReady": "Praat met SimplePDF Copilot…",
+    "inputPlaceholderReady": "Vraag het SimplePDF Copilot",
     "send": "Verzenden"
   },
   "suggestedPrompts": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} actie",
     "groupSummary_other": "{{count}} acties",
     "build": {
+      "progress": "Bezig",
+      "draft": "Concept · voltooiing onbevestigd",
       "succeeded": "PDF gemaakt.",
       "stopped": "Het maken van de PDF is gestopt.",
       "limit": "Het antwoord was te lang. Vraag om minder pagina’s of een eenvoudiger ontwerp.",

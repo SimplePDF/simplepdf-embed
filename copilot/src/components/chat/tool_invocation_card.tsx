@@ -1,35 +1,11 @@
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getToolKind, HourglassIcon, ToolIcon } from './tool_icons'
+import { TraceLine } from '../ui/trace'
+import { getToolKind, ToolIcon } from './tool_icons'
 
-type ToolInvocationState = 'input-streaming' | 'input-available' | 'output-available' | 'output-error'
-
-type ToolInvocationCardProps = {
+export type ToolInvocationPart = {
+  key: string
   toolName: string
-  state: ToolInvocationState
-}
-
-const StateBadge = ({ state }: { state: ToolInvocationState }) => {
-  const { t } = useTranslation()
-  if (state === 'output-available') {
-    return (
-      <span role="img" aria-label={t('toolInvocation.states.output-available')} className="text-emerald-500">
-        <SuccessIcon />
-      </span>
-    )
-  }
-  if (state === 'output-error') {
-    return (
-      <span role="img" aria-label={t('toolInvocation.states.output-error')} className="text-rose-500">
-        <ErrorIcon />
-      </span>
-    )
-  }
-  return (
-    <span role="img" aria-label={t(`toolInvocation.states.${state}`)} className="text-slate-500">
-      <HourglassIcon size={14} />
-    </span>
-  )
+  state: 'input-streaming' | 'input-available' | 'output-available' | 'output-error'
 }
 
 const SuccessIcon = () => (
@@ -66,21 +42,30 @@ const ErrorIcon = () => (
   </svg>
 )
 
-export const ToolInvocationCard = ({ toolName, state }: ToolInvocationCardProps): ReactNode => {
+export const ToolInvocationCard = ({ toolName, state }: Omit<ToolInvocationPart, 'key'>) => {
   const { t } = useTranslation()
+  const failed = state === 'output-error'
+  const running = state === 'input-streaming' || state === 'input-available'
   return (
-    <div className="my-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2.5 font-medium text-slate-800">
-          <span className="text-slate-500">
-            <ToolIcon kind={getToolKind(toolName)} />
-          </span>
-          {t(`toolInvocation.names.${toolName}`, {
-            defaultValue: t('toolInvocation.fallbackName', { tool: toolName }),
-          })}
+    <TraceLine
+      status={running ? 'running' : failed ? 'error' : undefined}
+      icon={<ToolIcon kind={getToolKind(toolName)} size={16} />}
+    >
+      {t(`toolInvocation.names.${toolName}`, {
+        defaultValue: t('toolInvocation.fallbackName', { tool: toolName }),
+      })}
+      <span className="sr-only">{t(`toolInvocation.states.${state}`)}</span>
+      {!running ? (
+        <span
+          className={
+            failed
+              ? 'ml-1 inline-flex align-text-bottom'
+              : 'ml-1 inline-flex align-text-bottom text-emerald-700'
+          }
+        >
+          {failed ? <ErrorIcon /> : <SuccessIcon />}
         </span>
-        <StateBadge state={state} />
-      </div>
-    </div>
+      ) : null}
+    </TraceLine>
   )
 }

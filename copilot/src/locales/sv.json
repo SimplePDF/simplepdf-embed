@@ -12,19 +12,19 @@
     "less": "Färre exempel",
     "intake": {
       "label": "Patientformulär",
-      "prompt": "Skapa ett tomt ifyllbart patientformulär på en sida för en tandklinik med turkosa detaljer och diskreta vågor. Ta med kontaktuppgifter, nödkontakt, kryssrutor för sjukdomshistorik och separata rader för allergier och läkemedel."
+      "prompt": "Skapa ett tomt ifyllbart patientformulär på en sida för en tandklinik med turkosa detaljer och diskreta vågor. Ta med kontaktuppgifter, nödkontakt, kryssrutor för sjukdomshistorik och separata rader för allergier och läkemedel. Låt en våg forma en tand vid rubriken på vitt A4. Numrera avsnitten med tunna linjer. Para ihop namn och födelsedatum, telefon och e-post. Ge längre svar två skrivfält vardera. Avsluta med underskrift och datum."
     },
     "rental": {
       "label": "Hyresansökan",
-      "prompt": "Skapa en ifyllbar hyresansökan på en sida med en enkel stadssiluett. Använd separata fält för kontaktuppgifter, inflyttningsdatum, arbete, tidigare hyresbostäder och två referenser."
+      "prompt": "Skapa en ifyllbar hyresansökan på en sida med en enkel stadssiluett. Använd separata fält för kontaktuppgifter, inflyttningsdatum, arbete, tidigare hyresbostäder och två referenser. Rita skifferblå tak och bärnstensgula fönster under en aprikosfärgad himmel. Placera rubriken i himlen och bostadens adress nedanför. Använd två spalter. Ge varje referens namn, relation och telefon. Lägg till underskrift och datum."
     },
     "expense": {
       "label": "Godkännande av utlägg",
-      "prompt": "Skapa ett tomt formulär på en sida för godkännande av utlägg med mörkblå rubriker. Lägg till redigerbara rader för datum, beskrivning och belopp, totalsumma, val mellan godkännande och avslag samt plats för chefens kommentarer och underskrift."
+      "prompt": "Skapa ett tomt formulär på en sida för godkännande av utlägg med mörkblå rubriker. Lägg till redigerbara rader för datum, beskrivning och belopp, totalsumma, val mellan godkännande och avslag samt plats för chefens kommentarer och underskrift. Rita ett vikt kvitto i koppar vid rubriken. Placera anställd, grupp och period över sex växelvis tonade rader. Gör varje cell redigerbar, beskrivningen bred och beloppen högerställda. Lägg till två kommentarsrader och datum."
     },
     "calendar": {
       "label": "Illustrerad kalender",
-      "prompt": "Skapa en ifyllbar kalender för {{year}} med en månad per sida. Använd en shader för att illustrera en fjällsjö i årstidernas färger. Börja veckorna på måndag, kontrollera datumen och ge varje dag fyra separata ifyllbara rader."
+      "prompt": "Skapa en ifyllbar kalender för {{year}} med en månad per sida. Använd en shader för att illustrera en fjällsjö i årstidernas färger. Börja veckorna på måndag, kontrollera datumen och ge varje dag fyra separata ifyllbara rader. Skapa tolv stående reseaffischer i A4. Låt övre fjärdedelen visa dimmiga berg, tallar, låg sol och brutna speglingar i isblått, jade, bärnsten och rost efter årstid. Sätt månaden med seriffer i himlen. Tona helger, ge plats för sex veckor och namnge varje rad unikt."
     }
   },
   "mobile": {
@@ -173,7 +173,7 @@
     "welcomeBody": "Dina inloggningsuppgifter stannar i den här fliken. Förfrågningar skickas från din webbläsare till den AI-leverantör du väljer.",
     "welcomeCta": "Ta med din egen AI",
     "welcomeInfoLink": "Så fungerar SimplePDF Copilot",
-    "inputPlaceholderReady": "Prata med SimplePDF Copilot…",
+    "inputPlaceholderReady": "Fråga SimplePDF Copilot",
     "send": "Skicka"
   },
   "suggestedPrompts": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} åtgärd",
     "groupSummary_other": "{{count}} åtgärder",
     "build": {
+      "progress": "Pågår",
+      "draft": "Utkast · ej bekräftat som klart",
       "succeeded": "PDF skapad.",
       "stopped": "PDF-skapandet har stoppats.",
       "limit": "Svaret blev för långt. Be om färre sidor eller en enklare design.",

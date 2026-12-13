@@ -12,19 +12,19 @@
     "less": "Færre eksempler",
     "intake": {
       "label": "Pasientskjema",
-      "prompt": "Lag et tomt, utfyllbart pasientskjema på én side for en tannklinikk med turkise detaljer og diskrete bølger. Ta med kontaktinformasjon, nødkontakt, avkrysningsbokser for sykehistorie og separate linjer for allergier og medisiner."
+      "prompt": "Lag et tomt, utfyllbart pasientskjema på én side for en tannklinikk med turkise detaljer og diskrete bølger. Ta med kontaktinformasjon, nødkontakt, avkrysningsbokser for sykehistorie og separate linjer for allergier og medisiner. La en bølge forme en tann ved tittelen på hvitt A4. Nummerer avsnittene med tynne linjer. Plasser navn og fødselsdato, telefon og e-post parvis. Gi hvert langt svar to skrivefelt. Avslutt med signatur og dato."
     },
     "rental": {
       "label": "Leiesøknad",
-      "prompt": "Lag en utfyllbar leiesøknad på én side med en enkel bysilhuett. Bruk egne felt for kontaktinformasjon, innflyttingsdato, arbeid, tidligere leieforhold og to referanser."
+      "prompt": "Lag en utfyllbar leiesøknad på én side med en enkel bysilhuett. Bruk egne felt for kontaktinformasjon, innflyttingsdato, arbeid, tidligere leieforhold og to referanser. Tegn skiferblå tak og ravgule vinduer under en aprikosfarget himmel. Plasser tittelen i himmelen og boligens adresse under. Bruk to kolonner. Gi hver referanse navn, relasjon og telefon. Legg til signatur og dato."
     },
     "expense": {
       "label": "Utgiftsgodkjenning",
-      "prompt": "Lag et tomt skjema på én side for godkjenning av utgifter med mørkeblå overskrifter. Ta med redigerbare rader for dato, beskrivelse og beløp, totalsum, valg mellom godkjenning og avslag og plass til lederens kommentarer og underskrift."
+      "prompt": "Lag et tomt skjema på én side for godkjenning av utgifter med mørkeblå overskrifter. Ta med redigerbare rader for dato, beskrivelse og beløp, totalsum, valg mellom godkjenning og avslag og plass til lederens kommentarer og underskrift. Tegn en brettet kvittering i kobber ved tittelen. Sett ansatt, team og periode over seks vekselvis tonede rader. Gjør hver celle redigerbar, beskrivelsen bred og beløpene høyrejustert. Legg til to kommentarlinjer og dato."
     },
     "calendar": {
       "label": "Illustrert kalender",
-      "prompt": "Lag en utfyllbar kalender for {{year}} med én måned per side. Bruk en shader til å tegne et fjellvann i årstidenes farger. Start ukene på mandag, sjekk datoene og gi hver dag fire separate linjer som kan fylles ut."
+      "prompt": "Lag en utfyllbar kalender for {{year}} med én måned per side. Bruk en shader til å tegne et fjellvann i årstidenes farger. Start ukene på mandag, sjekk datoene og gi hver dag fire separate linjer som kan fylles ut. Lag tolv stående reiseplakater i A4. Bruk øvre fjerdedel til disige fjell, furuer, lav sol og brutte speilinger i isblått, jade, rav og rust etter årstid. Sett måneden med seriffer i himmelen. Ton helgene, gi plass til seks uker og gi hver linje et unikt navn."
     }
   },
   "mobile": {
@@ -173,7 +173,7 @@
     "welcomeBody": "Påloggingsdetaljene dine blir i denne fanen. Forespørsler sendes fra nettleseren din til den valgte AI-leverandøren.",
     "welcomeCta": "Ta med din egen AI",
     "welcomeInfoLink": "Slik fungerer SimplePDF Copilot",
-    "inputPlaceholderReady": "Snakk med SimplePDF Copilot…",
+    "inputPlaceholderReady": "Spør SimplePDF Copilot",
     "send": "Send"
   },
   "suggestedPrompts": {
@@ -226,6 +226,8 @@
     "groupSummary_one": "{{count}} handling",
     "groupSummary_other": "{{count}} handlinger",
     "build": {
+      "progress": "Under arbeid",
+      "draft": "Utkast · ikke bekreftet ferdig",
       "succeeded": "PDF opprettet.",
       "stopped": "Opprettingen av PDF-en er stoppet.",
       "limit": "Svaret ble for langt. Be om færre sider eller en enklere utforming.",

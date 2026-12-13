@@ -1,5 +1,13 @@
 import { Cog } from 'lucide-react'
-import { type ReactElement, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type ByokConfig,
@@ -22,15 +30,16 @@ import { FINALISATION_ACTION } from '../../lib/tools/definitions'
 import type { DemoGate, ModelTab } from '../../routes/index'
 import { type ChatMode, getDefaultSystemPrompt } from '../../server/tools'
 import { LabeledField } from '../ui/labeled_field'
+import { isMobileLayout, subscribeToLayout } from '../ui/mobile_layout'
 import { Modal, ModalCloseButton } from '../ui/modal'
 import { DefaultPromptModal } from './default_prompt_modal'
 import { ModalFooterActions } from './modal_footer_actions'
 import { ModelCard } from './model_card'
 import { StoredOnDeviceNote } from './stored_on_device_note'
-import { SttProviderPanel } from './stt_provider_panel'
+import { useSttProviderPanel } from './stt_provider_panel'
 
-type ModelPickerModalProps = {
-  open: boolean
+type ModelPickerProps = {
+  children?: ReactNode
   onClose: () => void
   activeConfig: ByokConfig | null
   demoGate: DemoGate
@@ -51,47 +60,6 @@ type ModelPickerModalProps = {
   // Which default prompt "View default prompt" shows: the one this chat runs on.
   chatMode: ChatMode
 }
-
-export const ModelPickerModal = ({
-  open,
-  onClose,
-  activeConfig,
-  demoGate,
-  onApply,
-  onForget,
-  lookupSavedCredential,
-  tab,
-  onTabChange,
-  sttActive,
-  onApplyStt,
-  onForgetStt,
-  chatMode,
-}: ModelPickerModalProps) => {
-  // Conditionally mount the body so state always initializes cleanly from
-  // activeConfig on each open. Avoids the "useEffect to sync prop → state"
-  // anti-pattern; the inner component owns its fresh state.
-  if (!open) {
-    return null
-  }
-  return (
-    <ModelPickerModalBody
-      onClose={onClose}
-      activeConfig={activeConfig}
-      demoGate={demoGate}
-      onApply={onApply}
-      onForget={onForget}
-      lookupSavedCredential={lookupSavedCredential}
-      tab={tab}
-      onTabChange={onTabChange}
-      sttActive={sttActive}
-      onApplyStt={onApplyStt}
-      onForgetStt={onForgetStt}
-      chatMode={chatMode}
-    />
-  )
-}
-
-type ModelPickerBodyProps = Omit<ModelPickerModalProps, 'open'>
 
 // Describes what's running right now so the "Currently used" section can
 // render a label + optional badge. Demo mode carries the rate-limit badge
@@ -214,7 +182,8 @@ const customErrorKey = (reason: ValidateFailureKind): string => {
   }
 }
 
-const ModelPickerModalBody = ({
+export const ModelPicker = ({
+  children,
   onClose,
   activeConfig,
   demoGate,
@@ -227,7 +196,8 @@ const ModelPickerModalBody = ({
   onApplyStt,
   onForgetStt,
   chatMode,
-}: ModelPickerBodyProps) => {
+}: ModelPickerProps) => {
+  const inline = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
   const { t, i18n } = useTranslation()
   const locale = i18n.language
   const [selectedProvider, setSelectedProvider] = useState<ByokProviderId | null>(
@@ -300,7 +270,7 @@ const ModelPickerModalBody = ({
   // re-bind on parent re-renders (which would steal focus back on every
   // keystroke).
   const focusOnMount = useCallback((element: HTMLInputElement | null): void => {
-    element?.focus()
+    if (!isMobileLayout()) element?.focus()
   }, [])
 
   // AbortController is a browser API. matches the CLAUDE.md carve-out for
@@ -415,9 +385,7 @@ const ModelPickerModalBody = ({
     onClose()
   }
 
-  // STT save/forget close the modal, matching the Chat tab (handleApply /
-  // handleForget both onClose). Stable identities so SttProviderPanel's
-  // useCallback handlers don't churn.
+  // STT save/forget close the picker, matching the Chat tab.
   const handleApplySttAndClose = useCallback(
     (config: ByokSttConfig): void => {
       onApplyStt(config)
@@ -540,18 +508,21 @@ const ModelPickerModalBody = ({
     onClose()
   }
 
-  return (
-    <Modal
-      open
-      onClose={handleCancel}
-      labelledBy="model-picker-title"
-      containerClassName="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
-    >
+  // Keep the speech draft in the picker when rotation moves the controls into a portal.
+  const speechPanel = useSttProviderPanel({
+    activeStt: sttActive,
+    onApply: handleApplySttAndClose,
+    onForget: handleForgetSttAndClose,
+    onCancel: handleCancel,
+  })
+  const controls = (
+    <>
+      {children}
       <div className="flex items-start justify-between gap-4">
         <h2 id="model-picker-title" className="text-lg font-semibold text-slate-900">
-          {t('chat.modelPicker.title')}
+          {t(inline ? 'mobile.configureAI' : 'chat.modelPicker.title')}
         </h2>
-        <ModalCloseButton onClose={handleCancel} />
+        {inline ? null : <ModalCloseButton onClose={handleCancel} />}
       </div>
 
       <div
@@ -612,12 +583,7 @@ const ModelPickerModalBody = ({
               notSetLabel={t('chat.modelPicker.currentlyUsedNotSet')}
               demoBadgeLabel={t('chat.modelPicker.demoRateLimitedBadge')}
             />
-            <SttProviderPanel
-              activeStt={sttActive}
-              onApply={handleApplySttAndClose}
-              onForget={handleForgetSttAndClose}
-              onCancel={handleCancel}
-            />
+            {speechPanel}
           </section>
         ) : (
           <div
@@ -633,7 +599,9 @@ const ModelPickerModalBody = ({
               demoBadgeLabel={t('chat.modelPicker.demoRateLimitedBadge')}
             />
             <section>
-              <p className="text-xs text-slate-600">{t('chat.modelPicker.byokIntro')}</p>
+              <p className="border border-transparent px-3 py-2 text-xs text-slate-600">
+                {t('chat.modelPicker.byokIntro')}
+              </p>
 
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {PROVIDER_ENTRIES.map((entry: ProviderEntry) => {
@@ -662,8 +630,8 @@ const ModelPickerModalBody = ({
                             : 'border-slate-200 text-slate-700 hover:border-sky-600'
                       }`}
                     >
-                      <span className="flex w-full items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 font-medium">
+                      <span className="flex w-full items-center justify-between gap-2 max-lg:flex-wrap">
+                        <span className="flex items-center gap-2 font-medium max-lg:flex-wrap">
                           {t(entry.labelKey)}
                           {isCustomEntry ? (
                             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide text-emerald-700">
@@ -898,6 +866,17 @@ const ModelPickerModalBody = ({
         onClose={() => setDefaultPromptOpen(false)}
         prompt={getDefaultSystemPrompt({ action: FINALISATION_ACTION, mode: chatMode })}
       />
+    </>
+  )
+  if (inline) return <section className="pt-5 wrap-anywhere">{controls}</section>
+  return (
+    <Modal
+      open
+      onClose={handleCancel}
+      labelledBy="model-picker-title"
+      containerClassName="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
+    >
+      {controls}
     </Modal>
   )
 }

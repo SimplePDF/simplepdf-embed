@@ -23,7 +23,7 @@ export const ModalFooterActions = ({
   primaryDisabled: boolean
   onPrimary: () => void
 }): ReactElement => (
-  <section className="flex items-center justify-between gap-2 border-t border-slate-100 pt-4">
+  <section className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
     {showForget ? (
       <button
         type="button"
@@ -35,7 +35,7 @@ export const ModalFooterActions = ({
     ) : (
       <span />
     )}
-    <div className="flex items-center gap-2">
+    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
       <button
         type="button"
         onClick={onCancel}

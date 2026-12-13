@@ -95,6 +95,9 @@ const toErrorResult = (part: ToolCallPart, errorText: string): ToolCallPart => {
 const isUnsettled = (part: MessagePart): boolean =>
   isToolUIPart(part) && phaseTraits(toolCallPhase(part)).unsettled
 
+// A discarded partial call can otherwise leave progress text looking like a final reply.
+export const ABANDONED_REPLY = 'abandoned_reply'
+
 // A conversation abandoned mid-turn (stopped, or left for another editor) stays
 // valid to continue: a call still streaming its arguments is dropped, a complete
 // one waiting for its result gets an error result.
@@ -107,6 +110,9 @@ export const settleAbandonedToolCalls = (
   }
   return messages.map((message) => ({
     ...message,
+    ...(message.parts.some((part) => isToolUIPart(part) && isStreamingArguments(part))
+      ? { metadata: ABANDONED_REPLY }
+      : {}),
     parts: message.parts.flatMap((part): MessagePart[] => {
       if (!isToolUIPart(part)) {
         return [part]
