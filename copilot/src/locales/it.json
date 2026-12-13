@@ -212,9 +212,8 @@
     "close": "Chiudi benvenuto"
   },
   "download": {
-    "title": "Scarica il tuo PDF compilato",
-    "intro": "Il tuo PDF viene generato in questa scheda del browser e salvato sul tuo dispositivo: i server di SimplePDF non lo ricevono mai. I tuoi messaggi in chat, i valori dei campi e il testo che Copilot legge dal documento, insieme al codice sorgente di un PDF che crea e alle sue anteprime quando il modello sa leggere le immagini e rientrano nel limite di dimensione della richiesta, vanno al modello di IA che hai selezionato.",
-    "cta": "Scarica",
+    "failed": "Download non riuscito. Riprova.",
+    "required": "Compila prima i campi obbligatori.",
     "upsellHeading": "Raccogli i moduli compilati online",
     "upsellLink": "Condividi un link o incorpora il modulo nel tuo sito.",
     "upsellInbox": "Ricevi i PDF compilati nella dashboard e le notifiche via email.",

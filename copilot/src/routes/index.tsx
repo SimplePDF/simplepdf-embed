@@ -75,7 +75,7 @@ const EDITOR_ORIGIN = `${EDITOR_PROTOCOL}://${COMPANY_IDENTIFIER}.${BASE_DOMAIN}
 // Tuple-derived union so adding / removing a value updates the type, the
 // runtime check, and the URL contract in lockstep. No `as` casts needed at
 // the membership check (the predicate uses `.some` over the typed tuple).
-const SHOW_PARAMS = ['info', 'model', 'download', 'share', 'cerfa_dor'] as const
+const SHOW_PARAMS = ['info', 'model', 'share', 'cerfa_dor'] as const
 export type ShowParam = (typeof SHOW_PARAMS)[number]
 
 const isShowParam = (value: unknown): value is ShowParam =>

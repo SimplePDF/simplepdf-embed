@@ -212,9 +212,8 @@
     "close": "Fermer le message de bienvenue"
   },
   "download": {
-    "title": "Téléchargez votre PDF rempli",
-    "intro": "Votre PDF est généré dans cet onglet du navigateur et enregistré sur votre appareil : les serveurs de SimplePDF ne le reçoivent jamais. Vos messages dans le chat, les valeurs des champs et le texte que Copilot lit dans le document, ainsi que le code source d’un PDF qu’il crée, plus ses aperçus quand le modèle sait lire les images et qu’ils respectent la taille maximale de la requête, sont envoyés au modèle d’IA que vous avez sélectionné.",
-    "cta": "Télécharger",
+    "failed": "Échec du téléchargement. Réessayez.",
+    "required": "Remplissez d’abord les champs obligatoires.",
     "upsellHeading": "Recevez vos formulaires remplis en ligne",
     "upsellLink": "Partagez un lien ou intégrez le formulaire sur votre site.",
     "upsellInbox": "Retrouvez les PDF remplis dans votre tableau de bord et recevez une alerte par e-mail.",

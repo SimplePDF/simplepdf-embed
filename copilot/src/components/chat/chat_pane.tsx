@@ -110,7 +110,7 @@ import { useVoiceInputSupport } from './hooks/use_voice_input_support'
 import { ModelPicker } from './model_picker'
 import { ChatExamples, ModeCards, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
-import { TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
+import { type DownloadState, TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
 import { VoiceInputBar } from './voice_input_bar'
 
 // Client-side UX cap on recording length. Paid cost is bounded by the
@@ -409,23 +409,7 @@ const hasDocumentContentShape = (data: unknown): data is DocumentContentResult =
   return typeof data.name === 'string' && Array.isArray(data.pages)
 }
 
-// Demo-only: intercept the `download` tool call and route it through the
-// host's download-request handler. The handler owns the counter that decides
-// between firing bridge.download() directly and opening the download confirmation,
-// so LLM-driven and toolbar-driven downloads stay on the same cadence.
-// SimplePDF-customer mode never registers `download` as a tool, so this
-// middleware is wired only when IS_DEMO_MODE is true.
-const createDemoDownloadMiddleware =
-  ({ onRequestDownload }: { onRequestDownload: () => void }): ToolMiddleware =>
-  async ({ toolName }, next) => {
-    if (toolName !== 'download') {
-      return next()
-    }
-    onRequestDownload()
-    return { success: true, data: { status: 'download_requested' } }
-  }
-
-// Demo-only: sync the host app's toolbar UI whenever the LLM picks a tool.
+// Sync the host app's toolbar UI whenever the LLM picks a tool.
 const createToolbarSyncMiddleware =
   ({ onChange }: { onChange: (tool: ToolbarTool) => void }): ToolMiddleware =>
   async ({ toolName, input }, next) => {
@@ -765,41 +749,26 @@ export const ChatPane = ({
     })
   }, [navigate])
 
-  const openDownloadModal = useCallback((): void => {
-    void navigate({
-      search: (prev) => ({ ...prev, show: 'download' }),
-    })
-  }, [navigate])
-
-  // Keep the existing download disclosure cadence for both clicks and tool calls.
-  const downloadCountRef = useRef(0)
-
-  const fireDownload = useCallback((): void => {
-    void actions.download()
-  }, [actions])
-
-  const fireSubmit = useCallback((): void => {
-    void actions.submit({ downloadCopy: false })
-  }, [actions])
-
-  const handleDownloadRequested = useCallback((): void => {
-    downloadCountRef.current += 1
-    const count = downloadCountRef.current
-    // N=1 (first ever) AND every third after (4, 7, 10, …) open the modal,
-    // which owns the actual bridge.download() call via its onConfirm. Other
-    // downloads fire the bridge directly.
-    const shouldOpenModal = count === 1 || count % 3 === 1
-    if (shouldOpenModal) {
-      openDownloadModal()
-      return
+  const [downloadState, setDownloadState] = useState<DownloadState>('idle')
+  const downloadRequest = useRef<Promise<BridgeResult> | null>(null)
+  // A toolbar click and a model call can overlap. Both await the same editor save.
+  const download = useCallback(async () => {
+    if (downloadRequest.current) return downloadRequest.current
+    setDownloadState('pending')
+    const request = Promise.resolve().then(actions.download).catch(toUnexpectedToolResult)
+    downloadRequest.current = request
+    const result = await request
+    if (downloadRequest.current === request) {
+      downloadRequest.current = null
+      if (result.success) {
+        setDownloadState('idle')
+      } else {
+        monitoring.warn('chat.download_failed', { code: result.error.code })
+        setDownloadState(result.error.code === 'bad_request:missing_required_fields' ? 'required' : 'failed')
+      }
     }
-    fireDownload()
-  }, [fireDownload, openDownloadModal])
-
-  const handleFinalisationRequested = useMemo(
-    () => (IS_DEMO_MODE ? handleDownloadRequested : fireSubmit),
-    [handleDownloadRequested, fireSubmit],
-  )
+    return result
+  }, [actions])
 
   const openInfoModal = useCallback((): void => {
     void navigate({
@@ -900,6 +869,7 @@ export const ChatPane = ({
   // ref. The local image bindings belong to this conversation only.
   const runToolCall = useMemo((): ((context: MiddlewareContext) => Promise<BridgeResult<unknown>>) => {
     const executor = (toolName: SimplePDFToolName, input: ToolInput): Promise<BridgeResult<unknown>> => {
+      if (toolName === 'download') return download()
       const tool = tools[toolName]
       if (tool === undefined) {
         return Promise.resolve({
@@ -911,7 +881,7 @@ export const ChatPane = ({
         toolName === BUILD_PDF_TOOL_NAME ? bindImages(input, images) : pinCopilotFlags(toolName, input),
       )
     }
-    const sharedMiddleware: ToolMiddleware[] = [
+    const middleware: ToolMiddleware[] = [
       createToolbarSyncMiddleware({ onChange: setToolbarTool }),
       createCompactionMiddleware({
         turns,
@@ -919,15 +889,8 @@ export const ChatPane = ({
         demoGate: () => demoGateRef.current,
       }),
     ]
-    // Demo-only middleware lives at the head of the chain so it
-    // short-circuits before the toolbar/baseline hooks. SimplePDF-customer
-    // mode never registers the `download` tool, so the demo middleware is
-    // unreachable there and we drop it from the chain entirely.
-    const middleware: ToolMiddleware[] = IS_DEMO_MODE
-      ? [createDemoDownloadMiddleware({ onRequestDownload: handleDownloadRequested }), ...sharedMiddleware]
-      : sharedMiddleware
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
-  }, [tools, handleDownloadRequested, turns, images])
+  }, [tools, download, turns, images])
 
   // Runs a call of the live turn through the editor and reports its result; the
   // turn wiring (who may run, who may report) lives in createSessionChat.
@@ -989,7 +952,11 @@ export const ChatPane = ({
 
   const sessionChatRef = useRef<{ key: string; chat: Chat<UIMessage> } | null>(null)
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
-    if (sessionChatRef.current !== null) setBuildPreview({})
+    if (sessionChatRef.current !== null) {
+      setBuildPreview({})
+      downloadRequest.current = null
+      setDownloadState('idle')
+    }
     sessionChatRef.current = {
       key: conversationKey,
       chat: createSessionChat({
@@ -1336,7 +1303,9 @@ export const ChatPane = ({
         disabled={!isReady}
         finalisationPrimary={messages.length >= 5}
         onShare={() => void navigate({ search: (prev) => ({ ...prev, show: 'share' }) })}
-        onFinalisation={handleFinalisationRequested}
+        downloadState={downloadState}
+        onDismissError={() => setDownloadState('idle')}
+        onFinalisation={IS_DEMO_MODE ? download : () => actions.submit({ downloadCopy: false })}
       />
       <PiiWarningBanner visible={hasUserMessage && byokConfig === null} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto">
@@ -1697,8 +1666,8 @@ export const ChatPane = ({
           </div>
         </form>
       </div>
-      {IS_DEMO_MODE && (search.show === 'download' || search.show === 'share') ? (
-        <DocumentModal action={search.show} onClose={closeModal} onConfirm={fireDownload} locale={language} />
+      {IS_DEMO_MODE && search.show === 'share' ? (
+        <DocumentModal onClose={closeModal} locale={language} />
       ) : null}
     </div>
   )

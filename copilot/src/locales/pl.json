@@ -216,9 +216,8 @@
     "close": "Zamknij powitanie"
   },
   "download": {
-    "title": "Pobierz wypełniony PDF",
-    "intro": "Twój PDF jest generowany w tej karcie przeglądarki i zapisywany na twoim urządzeniu: serwery SimplePDF nigdy go nie otrzymują. Twoje wiadomości na czacie, wartości pól i tekst, które Copilot odczytuje z dokumentu, oraz kod źródłowy tworzonego przez niego PDF, a także jego podglądy, gdy model potrafi czytać obrazy i mieszczą się one w limicie rozmiaru żądania, trafiają do wybranego przez ciebie modelu AI.",
-    "cta": "Pobierz",
+    "failed": "Pobieranie nie powiodło się. Spróbuj ponownie.",
+    "required": "Najpierw wypełnij wymagane pola.",
     "upsellHeading": "Zbieraj wypełnione formularze online",
     "upsellLink": "Udostępnij link lub osadź formularz na stronie.",
     "upsellInbox": "Wypełnione PDF-y trafią do panelu, a powiadomienia na Twój e-mail.",

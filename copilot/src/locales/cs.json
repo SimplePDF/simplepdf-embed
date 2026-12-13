@@ -214,9 +214,8 @@
     "close": "Zavřít uvítání"
   },
   "download": {
-    "title": "Stáhněte si vyplněné PDF",
-    "intro": "Vaše PDF se generuje v této záložce prohlížeče a ukládá se do vašeho zařízení: servery SimplePDF ho nikdy nedostanou. Vaše zprávy v chatu, hodnoty polí a text, které Copilot z dokumentu přečte, a zdroj PDF, které vytvoří, plus jeho náhledy, pokud model umí číst obrázky a náhledy se vejdou do limitu velikosti požadavku, jdou do AI modelu, který jste vybrali.",
-    "cta": "Stáhnout",
+    "failed": "Stažení se nezdařilo. Zkuste to znovu.",
+    "required": "Nejprve vyplňte povinná pole.",
     "upsellHeading": "Sbírejte vyplněné formuláře online",
     "upsellLink": "Sdílejte odkaz nebo vložte formulář na svůj web.",
     "upsellInbox": "Vyplněná PDF najdete v přehledu a upozornění dostanete e-mailem.",

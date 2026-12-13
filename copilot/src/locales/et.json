@@ -212,9 +212,8 @@
     "close": "Sulge tervitus"
   },
   "download": {
-    "title": "Laadi täidetud PDF alla",
-    "intro": "Sinu PDF genereeritakse selles brauseri vahelehel ja salvestatakse sinu seadmesse: SimplePDF-i serverid ei saa seda kunagi. Sinu vestlussõnumid, väljade väärtused ja tekst, mida Copilot dokumendist loeb, ning tema loodud PDF-i lähtekood, lisaks eelvaated, kui mudel oskab pilte lugeda ja need mahuvad päringu suurusepiirangu sisse, lähevad sinu valitud tehisintellekti mudelile.",
-    "cta": "Laadi alla",
+    "failed": "Allalaadimine nurjus. Proovi uuesti.",
+    "required": "Täida esmalt kohustuslikud väljad.",
     "upsellHeading": "Kogu täidetud vorme veebis",
     "upsellLink": "Jaga linki või lisa vorm oma veebilehele.",
     "upsellInbox": "Täidetud PDF-id leiad juhtpaneelilt ja teated saad e-postiga.",

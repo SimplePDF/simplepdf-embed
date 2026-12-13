@@ -212,9 +212,8 @@
     "close": "Fechar boas-vindas"
   },
   "download": {
-    "title": "Transfira o seu PDF preenchido",
-    "intro": "O seu PDF é gerado neste separador do navegador e guardado no seu dispositivo: os servidores do SimplePDF nunca o recebem. As suas mensagens no chat, os valores dos campos e o texto que o Copilot lê do documento, e o código-fonte de um PDF que cria, mais as suas pré-visualizações quando o modelo consegue ler imagens e cabem no limite de tamanho do pedido, vão para o modelo de IA que seleccionou.",
-    "cta": "Transferir",
+    "failed": "Falha no download. Tente novamente.",
+    "required": "Preencha primeiro os campos obrigatórios.",
     "upsellHeading": "Receba formulários preenchidos online",
     "upsellLink": "Compartilhe um link ou incorpore o formulário no seu site.",
     "upsellInbox": "Receba os PDFs preenchidos no painel e notificações por e-mail.",
