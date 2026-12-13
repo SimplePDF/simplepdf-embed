@@ -111,7 +111,12 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
       if (toolName === BUILD_PDF_TOOL_NAME) {
         // A truncated retry never ran. Preserve the last real editor outcome
         // and show the reply interruption once below.
-        if (part.state === 'output-error' && part.errorText === message.metadata) return
+        if (
+          part.state === 'output-error' &&
+          (part.errorText === message.metadata ||
+            (message.metadata === REPLY_CUT_OFF && part.input === undefined))
+        )
+          return
         const status = buildStatus(part)
         if (last?.kind === 'build') {
           last.status = status

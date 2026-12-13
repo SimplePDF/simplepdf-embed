@@ -6,7 +6,10 @@ import {
   lastAssistantMessageIsCompleteWithToolCalls,
   type UIMessage,
 } from 'ai'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ChatLLMMessage } from '../components/chat/chat_llm_message'
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import { type ByokConfig, credentialKey } from './byok'
@@ -27,6 +30,7 @@ import {
   type TurnController,
 } from './chat_turn'
 import { type FormId, getChatMode } from './demo/forms'
+import { i18n, i18nReady } from './i18n'
 import { settleAbandonedToolCalls } from './tools/tool_call_state'
 
 // The production chat wiring (createSessionChat, createChatTransport) on the real
@@ -406,6 +410,12 @@ describe('a reply cut off before completion', () => {
     replies.push('rejected_call_at_output_limit', 'slow_text')
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
+    await i18nReady
+    const message = chat.messages.at(-1)
+    if (!message) throw new Error('Missing reply')
+    const html = renderToStaticMarkup(createElement(ChatLLMMessage, { message, active: false }))
+    expect(html).toContain(i18n.t('toolInvocation.build.limit'))
+    expect(html.match(/role="status"/g)).toHaveLength(1)
     await settle(300)
     expect(harness.turns.current()).toBeNull()
     expect(providerRequests).toHaveLength(1)
