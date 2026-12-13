@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} actie",
     "groupSummary_other": "{{count}} acties",
     "build": {
-      "progress": "Bezig",
       "draft": "Concept · voltooiing onbevestigd",
       "succeeded": "PDF gemaakt.",
       "stopped": "Het maken van de PDF is gestopt.",

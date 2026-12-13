@@ -1,5 +1,5 @@
 import { Cog } from 'lucide-react'
-import { type ReactElement, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type ByokConfig,
@@ -31,7 +31,6 @@ import { StoredOnDeviceNote } from './stored_on_device_note'
 import { useSttProviderPanel } from './stt_provider_panel'
 
 type ModelPickerProps = {
-  children?: ReactNode
   onClose: () => void
   activeConfig: ByokConfig | null
   sessionOnly: boolean
@@ -178,7 +177,6 @@ const customErrorKey = (reason: ValidateFailureKind): string => {
 }
 
 export const ModelPicker = ({
-  children,
   onClose,
   activeConfig,
   sessionOnly,
@@ -486,7 +484,6 @@ export const ModelPicker = ({
   })
   const controls = (
     <fieldset disabled={storage === 'pending'} className="min-w-0">
-      {children}
       <div className="flex items-start justify-between gap-4">
         <h2 id="model-picker-title" className="text-lg font-semibold text-slate-900">
           {t(inline ? 'mobile.configureAI' : 'chat.modelPicker.title')}

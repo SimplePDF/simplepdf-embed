@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} işlem",
     "groupSummary_other": "{{count}} işlem",
     "build": {
-      "progress": "Hazırlanıyor",
       "draft": "Taslak · tamamlandığı doğrulanmadı",
       "succeeded": "PDF oluşturuldu.",
       "stopped": "PDF oluşturma durduruldu.",

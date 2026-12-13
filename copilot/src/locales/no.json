@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} handling",
     "groupSummary_other": "{{count}} handlinger",
     "build": {
-      "progress": "Under arbeid",
       "draft": "Utkast · ikke bekreftet ferdig",
       "succeeded": "PDF opprettet.",
       "stopped": "Opprettingen av PDF-en er stoppet.",

@@ -69,8 +69,7 @@ type ChatExamplesProps = SuggestedPromptsProps & {
 export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: ChatExamplesProps) => {
   const { t, i18n } = useTranslation()
   const [picked, setPicked] = useState<FormId | null>(null)
-  const { forms, order } = getFormsForLocale(language)
-  const samples = order.filter((id) => forms[id].pdfUrl !== '')
+  const { forms, samples } = getFormsForLocale(language)
   const creating = getChatMode(form) === 'create'
   const featured = forms[form].pdfUrl ? form : samples[0]
   const choiceClass =

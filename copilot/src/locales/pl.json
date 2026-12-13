@@ -238,7 +238,6 @@
     "groupSummary_many": "{{count}} akcji",
     "groupSummary_other": "{{count}} akcji",
     "build": {
-      "progress": "W trakcie tworzenia",
       "draft": "Szkic · brak potwierdzenia ukończenia",
       "succeeded": "Utworzono PDF.",
       "stopped": "Tworzenie PDF zatrzymane.",

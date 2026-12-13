@@ -50,7 +50,8 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
     input: {},
     output: wrapToolData({ status: 'succeeded' }),
   })
-  expect(render(true)).toContain(i18n.t('toolInvocation.build.progress'))
+  expect(render(true)).toContain(i18n.t('toolInvocation.names.buildPdf'))
+  expect(render(true)).toContain('motion-safe:animate-spin')
   expect(render(true)).not.toContain(i18n.t('toolInvocation.build.succeeded'))
   expect(render()).toContain(i18n.t('toolInvocation.build.draft'))
   message.parts.push({ type: 'text', text: 'Here is January.', state: 'done' })

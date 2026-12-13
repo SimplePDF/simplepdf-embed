@@ -29,7 +29,6 @@ export const pastedImages = (text: string) => {
       const url = /[?#]/.test(raw)
         ? raw
         : raw.replace(/[.,!?;:'\]}。，！？]+$/, '').replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
-      if (text.trim() !== raw && !hasImageExtension(url)) return raw
       urls.add(url)
       return raw.slice(url.length)
     })
@@ -69,19 +68,25 @@ export const pastedImages = (text: string) => {
         !images.length &&
         destination &&
         /^https?:\/\//i.test(destination) &&
-        hasImageExtension(destination)
+        (hasImageExtension(destination) || text.slice(start, end) === `<${destination}>`)
       )
         images.push(destination)
-      if (!images.length) return
-      if (node.type === 'linkReference') referenced.add(node.identifier)
+      // A regular Markdown link is prose, not a bare URL to fetch.
+      if (!images.length) label = text.slice(start, end)
+      else if (node.type === 'linkReference') referenced.add(node.identifier)
       spans.push({ start, end, label, images })
       return SKIP
     })
     visit(tree, 'definition', ({ identifier, position }) => {
       const start = position?.start.offset
       const end = position?.end.offset
-      if (referenced.has(identifier) && start !== undefined && end !== undefined)
-        spans.push({ start, end, label: '', images: [] })
+      if (start !== undefined && end !== undefined)
+        spans.push({
+          start,
+          end,
+          label: referenced.has(identifier) ? '' : text.slice(start, end),
+          images: [],
+        })
     })
   }
   let draft = ''

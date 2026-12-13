@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} handling",
     "groupSummary_other": "{{count}} handlinger",
     "build": {
-      "progress": "Under udarbejdelse",
       "draft": "Udkast · ikke bekræftet færdigt",
       "succeeded": "PDF oprettet.",
       "stopped": "Oprettelsen af PDF’en er stoppet.",

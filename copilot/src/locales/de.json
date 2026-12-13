@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} Aktion",
     "groupSummary_other": "{{count}} Aktionen",
     "build": {
-      "progress": "In Arbeit",
       "draft": "Entwurf · Abschluss unbestätigt",
       "succeeded": "PDF erstellt.",
       "stopped": "PDF-Erstellung gestoppt.",

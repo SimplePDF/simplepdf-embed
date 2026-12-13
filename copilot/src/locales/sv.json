@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} åtgärd",
     "groupSummary_other": "{{count}} åtgärder",
     "build": {
-      "progress": "Pågår",
       "draft": "Utkast · ej bekräftat som klart",
       "succeeded": "PDF skapad.",
       "stopped": "PDF-skapandet har stoppats.",

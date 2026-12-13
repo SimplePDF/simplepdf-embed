@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} ενέργεια",
     "groupSummary_other": "{{count}} ενέργειες",
     "build": {
-      "progress": "Σε εξέλιξη",
       "draft": "Προσχέδιο · εκκρεμεί επιβεβαίωση",
       "succeeded": "Το PDF δημιουργήθηκε.",
       "stopped": "Η δημιουργία του PDF σταμάτησε.",

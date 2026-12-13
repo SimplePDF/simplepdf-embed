@@ -266,7 +266,7 @@ function Home() {
   }
   const tab = show === 'model' ? 'settings' : editor.tab
   const [notice, setNotice] = useState<ChatNotice>(null)
-  if (notice && (tab === 'chat' || editor.key !== editorResetKey)) setNotice(null)
+  if (notice && ((tab === 'chat' && notice !== 'building') || editor.key !== editorResetKey)) setNotice(null)
   const handleDocumentLoaded = useCallback(() => {
     setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
   }, [editorResetKey])
@@ -361,7 +361,7 @@ function Home() {
       <Layout
         locale={lang}
         tab={tab}
-        notice={notice}
+        notice={tab === 'chat' ? null : notice}
         onTabChange={showTab}
         editor={
           <div

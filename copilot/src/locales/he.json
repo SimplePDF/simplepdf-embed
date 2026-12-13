@@ -235,7 +235,6 @@
     "groupSummary_two": "שתי פעולות",
     "groupSummary_other": "{{count}} פעולות",
     "build": {
-      "progress": "בעבודה",
       "draft": "טיוטה · ההשלמה טרם אושרה",
       "succeeded": "קובץ ה־PDF נוצר.",
       "stopped": "יצירת ה־PDF הופסקה.",

@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} toiminto",
     "groupSummary_other": "{{count}} toimintoa",
     "build": {
-      "progress": "Työn alla",
       "draft": "Luonnos · valmistumista ei vahvistettu",
       "succeeded": "PDF luotu.",
       "stopped": "PDF:n luonti keskeytetty.",

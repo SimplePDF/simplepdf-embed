@@ -90,7 +90,15 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
   await expect(key).toHaveValue('temporary')
   await page.locator('#stt-base-url').fill('http://localhost:8001/v1')
   await expect(key).toHaveValue('')
-  await page.getByRole('button', { name: 'Forget configuration' }).click()
+  const forget = page.getByRole('button', { name: 'Forget configuration' })
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  const size = (button: typeof save) =>
+    button.evaluate((element) => {
+      const { width, height } = element.getBoundingClientRect()
+      return [width, height]
+    })
+  expect(await size(forget)).toEqual(await size(save))
+  await forget.click()
   await expect(page.getByRole('button', { name: 'Add images' })).toBeVisible()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await settings.click()
@@ -117,6 +125,7 @@ test('pasting several pictures keeps each address private to its host', async ({
   )
   urls.push(`${origin}/content?sig=private`, `${origin}/logo.png?sig=token`, `${origin}/badge.png?sig=secret`)
   urls.push(`${origin}/one-more?sig=last`)
+  urls.push(`${origin}/photo-1695189624637?q=80&w=1374&auto=format&fit=crop&sig=only%3D`)
   const requests: string[] = []
   page.on('request', (request) => {
     if (request.url().includes('sig=')) requests.push(request.url())
@@ -129,6 +138,9 @@ test('pasting several pictures keeps each address private to its host', async ({
 [![Logo](${urls[8]}) Click here](${urls[8]})
 [![A](${urls[0]}) **![B](${urls[11]})**](${origin}/wrapper.png)
 
+Use this for the cover: ${urls[12]}
+[Read more](${origin}/info?text=link)
+
 [badge-link]: ${urls[10]}
 [brand]: ${urls[8]}
 [more]: ${origin}/read`
@@ -137,6 +149,8 @@ test('pasting several pictures keeps each address private to its host', async ({
   await expect.poll(() => requests).toEqual(urls)
   await expect(draft).not.toHaveValue(/sig=|!\[Logo\]/)
   await expect(draft).toHaveValue(/\[more\]/)
+  await expect(draft).toHaveValue(/Use this for the cover:/)
+  await expect(draft).toHaveValue(/text=link/)
   await expect(draft).toHaveValue(/logo.*badge/)
   await expect(draft).toHaveValue(/Click here/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)

@@ -235,7 +235,6 @@
     "groupSummary_few": "{{count}} acțiuni",
     "groupSummary_other": "{{count}} de acțiuni",
     "build": {
-      "progress": "În lucru",
       "draft": "Schiță · finalizare neconfirmată",
       "succeeded": "PDF creat.",
       "stopped": "Crearea PDF-ului a fost oprită.",

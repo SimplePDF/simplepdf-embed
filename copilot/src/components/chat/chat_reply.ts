@@ -62,13 +62,7 @@ const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
   }
 }
 
-export type BuildStatus =
-  | ReturnType<typeof buildStatus>
-  | 'limit'
-  | 'replyTimeout'
-  | 'reviewing'
-  | 'progress'
-  | 'draft'
+export type BuildStatus = ReturnType<typeof buildStatus> | 'limit' | 'replyTimeout' | 'reviewing' | 'draft'
 
 // Keep text in order. Build attempts share one outcome and adjacent
 // non-build tools share a collapsible action card.

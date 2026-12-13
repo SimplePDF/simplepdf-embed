@@ -96,6 +96,14 @@ button:not(:disabled),
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   }
+  .pdf-preview[inert] {
+    display: none;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity 160ms ease-in, transform 160ms ease-in, display 160ms allow-discrete;
+    }
+  }
   #chat, #pdf {
     grid-area: 1 / 1;
     min-height: 0;

@@ -28,6 +28,7 @@ export type FormConfig = {
 
 export type LocaleForms = {
   order: FormId[]
+  samples: FormId[]
   forms: Record<FormId, FormConfig>
 }
 
@@ -156,7 +157,7 @@ export const getFormsForLocale = (locale: string): LocaleForms => {
     }
     return FALLBACK_ORDER
   })()
-  return { order, forms: ALL_FORMS }
+  return { order, forms: ALL_FORMS, samples: order.filter((id) => ALL_FORMS[id].pdfUrl !== '') }
 }
 
 export const getChatMode = (form: FormId): ChatMode => ALL_FORMS[form].chatMode

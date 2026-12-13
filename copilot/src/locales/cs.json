@@ -235,7 +235,6 @@
     "groupSummary_few": "{{count}} akce",
     "groupSummary_other": "{{count}} akcí",
     "build": {
-      "progress": "Probíhá tvorba",
       "draft": "Koncept · dokončení nepotvrzeno",
       "succeeded": "PDF vytvořeno.",
       "stopped": "Vytváření PDF zastaveno.",

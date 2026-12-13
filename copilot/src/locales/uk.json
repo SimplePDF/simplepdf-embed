@@ -238,7 +238,6 @@
     "groupSummary_many": "{{count}} дій",
     "groupSummary_other": "{{count}} дій",
     "build": {
-      "progress": "Триває робота",
       "draft": "Чернетка · завершення не підтверджено",
       "succeeded": "PDF створено.",
       "stopped": "Створення PDF зупинено.",

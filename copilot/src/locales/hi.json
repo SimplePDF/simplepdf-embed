@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} क्रिया",
     "groupSummary_other": "{{count}} क्रियाएँ",
     "build": {
-      "progress": "काम जारी है",
       "draft": "मसौदा · पूरा होने की पुष्टि बाकी है",
       "succeeded": "PDF बन गई है।",
       "stopped": "PDF बनाना रोक दिया गया है।",

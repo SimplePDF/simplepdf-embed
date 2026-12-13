@@ -230,7 +230,6 @@
     "groupSummary_one": "{{count}} hành động",
     "groupSummary_other": "{{count}} hành động",
     "build": {
-      "progress": "Đang thực hiện",
       "draft": "Bản nháp · chưa xác nhận hoàn tất",
       "succeeded": "Đã tạo PDF.",
       "stopped": "Đã dừng tạo PDF.",

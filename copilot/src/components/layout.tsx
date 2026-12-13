@@ -1,5 +1,6 @@
 import { getRouteApi } from '@tanstack/react-router'
 import { ChatLines, ChatLinesSolid, Page, Settings } from 'iconoir-react'
+import { LoaderCircle } from 'lucide-react'
 import { type ReactNode, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FormId } from '../lib/demo/forms'
@@ -11,7 +12,7 @@ import { isMobileLayout, subscribeToLayout } from './ui/mobile_layout'
 const CERFA_DOR_LOGO_URL = 'https://cdn.simplepdf.com/simple-pdf/assets/form-copilot/cerfa-dor.jpeg'
 const homeRoute = getRouteApi('/')
 
-export type ChatNotice = 'info' | 'error' | null
+export type ChatNotice = 'building' | 'info' | 'error' | null
 export type MobileTab = 'chat' | 'pdf' | 'settings'
 
 type LayoutProps = {
@@ -76,9 +77,24 @@ export const Layout = ({ locale, editor, chat, tab, notice, onTabChange }: Layou
               role="status"
               className={`absolute top-1 right-3 grid size-4 place-items-center rounded-full text-[11px] font-bold text-white ring-2 ring-white ${notice === 'error' ? 'bg-rose-700' : 'bg-sky-600'}`}
             >
-              <span aria-hidden>{notice === 'error' ? '!' : 'i'}</span>
+              {notice === 'building' ? (
+                <LoaderCircle
+                  size={12}
+                  strokeWidth={3}
+                  className="motion-safe:animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <span aria-hidden>{notice === 'error' ? '!' : 'i'}</span>
+              )}
               <span className="sr-only">
-                {t(notice === 'error' ? 'toolInvocation.states.output-error' : 'chat.newReply')}
+                {t(
+                  notice === 'building'
+                    ? 'toolInvocation.names.buildPdf'
+                    : notice === 'error'
+                      ? 'toolInvocation.states.output-error'
+                      : 'chat.newReply',
+                )}
               </span>
             </span>
           ) : null}

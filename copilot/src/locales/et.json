@@ -232,7 +232,6 @@
     "groupSummary_one": "{{count}} toiming",
     "groupSummary_other": "{{count}} toimingut",
     "build": {
-      "progress": "Töö käib",
       "draft": "Mustand · valmimine kinnitamata",
       "succeeded": "PDF on loodud.",
       "stopped": "PDF-i loomine peatati.",

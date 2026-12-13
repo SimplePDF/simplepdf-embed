@@ -230,7 +230,6 @@
     "groupSummary_one": "{{count}} 项操作",
     "groupSummary_other": "{{count}} 项操作",
     "build": {
-      "progress": "制作中",
       "draft": "草稿 · 尚未确认完成",
       "succeeded": "PDF 已创建。",
       "stopped": "已停止生成 PDF。",
