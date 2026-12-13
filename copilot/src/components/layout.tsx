@@ -12,7 +12,17 @@ import { isMobileLayout, subscribeToLayout } from './ui/mobile_layout'
 const CERFA_DOR_LOGO_URL = 'https://cdn.simplepdf.com/simple-pdf/assets/form-copilot/cerfa-dor.jpeg'
 const homeRoute = getRouteApi('/')
 
-export type ChatNotice = 'building' | 'info' | 'error' | null
+const CHAT_NOTICES = {
+  building: {
+    icon: <LoaderCircle size={12} strokeWidth={3} className="motion-safe:animate-spin" />,
+    label: 'toolInvocation.names.buildPdf',
+    color: 'bg-sky-600',
+  },
+  info: { icon: 'i', label: 'chat.newReply', color: 'bg-sky-600' },
+  error: { icon: '!', label: 'toolInvocation.states.output-error', color: 'bg-rose-700' },
+} as const
+
+export type ChatNotice = keyof typeof CHAT_NOTICES | null
 export type MobileTab = 'chat' | 'pdf' | 'settings'
 
 type LayoutProps = {
@@ -29,6 +39,7 @@ export const Layout = ({ locale, editor, chat, tab, notice, onTabChange }: Layou
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
   const tabClass =
     'flex h-11 w-16 items-center justify-center rounded-full text-slate-500 aria-pressed:bg-slate-100 aria-pressed:text-sky-600'
+  const badge = notice && CHAT_NOTICES[notice]
   const ChatIcon = tab === 'chat' ? ChatLinesSolid : ChatLines
   return (
     <div className="flex h-dvh flex-col bg-slate-50 lg:h-screen">
@@ -71,31 +82,14 @@ export const Layout = ({ locale, editor, chat, tab, notice, onTabChange }: Layou
           onClick={() => onTabChange('chat')}
         >
           <ChatIcon width={24} height={24} aria-hidden="true" />
-          {notice ? (
+          {badge ? (
             <span
               id="chat-notice"
               role="status"
-              className={`absolute top-1 right-3 grid size-4 place-items-center rounded-full text-[11px] font-bold text-white ring-2 ring-white ${notice === 'error' ? 'bg-rose-700' : 'bg-sky-600'}`}
+              className={`absolute top-1 right-3 grid size-4 place-items-center rounded-full text-[11px] font-bold text-white ring-2 ring-white ${badge.color}`}
             >
-              {notice === 'building' ? (
-                <LoaderCircle
-                  size={12}
-                  strokeWidth={3}
-                  className="motion-safe:animate-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <span aria-hidden>{notice === 'error' ? '!' : 'i'}</span>
-              )}
-              <span className="sr-only">
-                {t(
-                  notice === 'building'
-                    ? 'toolInvocation.names.buildPdf'
-                    : notice === 'error'
-                      ? 'toolInvocation.states.output-error'
-                      : 'chat.newReply',
-                )}
-              </span>
+              <span aria-hidden>{badge.icon}</span>
+              <span className="sr-only">{t(badge.label)}</span>
             </span>
           ) : null}
         </button>
