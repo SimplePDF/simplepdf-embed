@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Налаштування",
+    "configureAI": "Налаштувати ШІ",
+    "fill": "Заповнити форму",
     "viewPdf": "Переглянути PDF"
   },
   "infoModal": {

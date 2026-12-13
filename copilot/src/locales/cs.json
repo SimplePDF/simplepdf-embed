@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Nastavení",
+    "configureAI": "Nastavit AI",
+    "fill": "Vyplnit formulář",
     "viewPdf": "Zobrazit PDF"
   },
   "infoModal": {

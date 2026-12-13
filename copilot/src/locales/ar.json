@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "الإعدادات",
+    "configureAI": "إعداد الذكاء الاصطناعي",
+    "fill": "تعبئة نموذج",
     "viewPdf": "عرض ملف PDF"
   },
   "infoModal": {

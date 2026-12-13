@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Ayarlar",
+    "configureAI": "Yapay zekâyı yapılandır",
+    "fill": "Form doldur",
     "viewPdf": "PDF’yi görüntüle"
   },
   "infoModal": {

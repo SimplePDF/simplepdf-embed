@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "הגדרות",
+    "configureAI": "הגדרת הבינה המלאכותית",
+    "fill": "מילוי טופס",
     "viewPdf": "הצגת PDF"
   },
   "infoModal": {

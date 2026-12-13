@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "设置",
+    "configureAI": "配置 AI",
+    "fill": "填写表单",
     "viewPdf": "查看 PDF"
   },
   "infoModal": {

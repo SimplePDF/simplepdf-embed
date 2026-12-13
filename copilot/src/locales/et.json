@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Seaded",
+    "configureAI": "Seadista tehisaru",
+    "fill": "Täida vorm",
     "viewPdf": "Vaata PDF-i"
   },
   "infoModal": {

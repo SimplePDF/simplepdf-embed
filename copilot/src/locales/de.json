@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Einstellungen",
+    "configureAI": "KI einrichten",
+    "fill": "Formular ausfüllen",
     "viewPdf": "PDF ansehen"
   },
   "infoModal": {

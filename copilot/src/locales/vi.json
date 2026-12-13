@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Cài đặt",
+    "configureAI": "Cấu hình AI",
+    "fill": "Điền biểu mẫu",
     "viewPdf": "Xem PDF"
   },
   "infoModal": {

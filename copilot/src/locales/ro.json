@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Setări",
+    "configureAI": "Configurează AI",
+    "fill": "Completează un formular",
     "viewPdf": "Vezi PDF-ul"
   },
   "infoModal": {

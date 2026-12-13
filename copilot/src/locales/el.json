@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Ρυθμίσεις",
+    "configureAI": "Ρύθμιση ΤΝ",
+    "fill": "Συμπλήρωση φόρμας",
     "viewPdf": "Προβολή PDF"
   },
   "infoModal": {

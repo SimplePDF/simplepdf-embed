@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Instellingen",
+    "configureAI": "AI instellen",
+    "fill": "Formulier invullen",
     "viewPdf": "Pdf bekijken"
   },
   "infoModal": {

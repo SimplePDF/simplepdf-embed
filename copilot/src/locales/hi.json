@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "सेटिंग्स",
+    "configureAI": "एआई सेट करें",
+    "fill": "फ़ॉर्म भरें",
     "viewPdf": "PDF देखें"
   },
   "infoModal": {

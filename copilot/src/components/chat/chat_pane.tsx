@@ -5,7 +5,7 @@ import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { getRouteApi } from '@tanstack/react-router'
 import type { UIMessage } from 'ai'
-import { ArrowRight, ArrowUp, FileText, Mic, X } from 'lucide-react'
+import { ArrowRight, ArrowUp, FileText, Mic, Square, X } from 'lucide-react'
 import {
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
@@ -48,7 +48,7 @@ import {
   type TurnController,
 } from '../../lib/chat_turn'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
-import { type FormId, getChatMode } from '../../lib/demo/forms'
+import { type FormId, getChatMode, getFormsForLocale } from '../../lib/demo/forms'
 import { classifyError } from '../../lib/error-classifier'
 import { getLanguageByCode } from '../../lib/languages'
 import { IS_DEMO_MODE } from '../../lib/mode'
@@ -85,6 +85,7 @@ import { voiceErrorTranslationKey } from '../../lib/voice/voice_error_translatio
 import type { DemoGate, ModelTab } from '../../routes/index'
 import { DownloadModal } from '../demo/download_modal'
 import { ErrorBanner, RateLimitPanel } from '../error_banner'
+import { FormPicker } from '../form_picker'
 import { isMobileLayout } from '../ui/mobile_layout'
 import { ChatLLMMessage } from './chat_llm_message'
 import { ChatPaneHeader } from './chat_pane_header'
@@ -93,7 +94,7 @@ import { useAudioRecorder } from './hooks/use_audio_recorder'
 import { type FieldAddedEvent, useDetectUserAddedField } from './hooks/use_detect_user_added_field'
 import { useVoiceInputSupport } from './hooks/use_voice_input_support'
 import { ModelPickerModal } from './model_picker_modal'
-import { CreateExamples, SuggestedPrompts } from './suggested_prompts'
+import { ChatExamples, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
 import { TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
 import { VoiceInputBar } from './voice_input_bar'
@@ -500,6 +501,15 @@ export const ChatPane = ({
   const { t } = useTranslation()
   const navigate = homeRoute.useNavigate()
   const search = homeRoute.useSearch()
+  const ownDocument = search.url !== undefined || (requiresUserUpload && isReady)
+  const switchForm = (next: FormId) => {
+    if (next === 'custom' && form === next && !search.url) {
+      onViewPdf()
+      return
+    }
+    // A linked document wins on initial load. An explicit choice replaces it.
+    void navigate({ search: ({ url: _url, ...rest }) => ({ ...rest, form: next }) })
+  }
   const isDownloadModalOpen = search.show === 'download'
   const [buildPreview, setBuildPreview] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -1122,7 +1132,7 @@ export const ChatPane = ({
   }, [hasActiveModel, requiresUserUpload, t])
   const inputPlaceholder = canSend
     ? t('chat.inputPlaceholderReady')
-    : isBusy && modeBehaviour.startsWithoutDocument
+    : isBusy
       ? t('chat.thinking')
       : chatStatusMessage
   // The composer only behaves as a text target when the textarea is mounted
@@ -1252,9 +1262,7 @@ export const ChatPane = ({
         hasCustomInstructions={byokConfig?.customInstructions != null}
         isReady={isChatReady}
         chatStatusMessage={chatStatusMessage}
-        isStreaming={isBusy}
         onOpenModelPicker={openModelPicker}
-        onStop={handleStop}
         language={language}
         onLanguageChange={onLanguageChange}
       />
@@ -1268,6 +1276,16 @@ export const ChatPane = ({
       <PiiWarningBanner visible={hasUserMessage && byokConfig === null} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto">
         <div ref={contentRef} className="flex min-h-full flex-col">
+          {serverLocked || messages.length > 0 || ownDocument ? (
+            <div className="flex justify-center px-4 pt-3 lg:justify-end">
+              <FormPicker
+                value={search.url ? 'custom' : form}
+                options={getFormsForLocale(language)}
+                onChange={switchForm}
+                disabled={isBusy || voice.status !== 'idle'}
+              />
+            </div>
+          ) : null}
           {((): ReactElement => {
             // A voice rate-limit is the shared demo cap (transcribe charges the
             // same share bucket as chat, P070), so surface the SAME demo-limit +
@@ -1292,11 +1310,19 @@ export const ChatPane = ({
             if (messages.length === 0) {
               return (
                 <>
-                  {modeBehaviour.formFillingAids ? (
-                    <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />
-                  ) : (
-                    <CreateExamples onSelect={handleSend} disabled={!canSend} />
-                  )}
+                  <fieldset className="contents" disabled={voice.status !== 'idle'}>
+                    {ownDocument ? (
+                      <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />
+                    ) : (
+                      <ChatExamples
+                        form={form}
+                        language={language}
+                        onSwitch={switchForm}
+                        onSelect={handleSend}
+                        disabled={!canSend}
+                      />
+                    )}
+                  </fieldset>
                   {voiceRateLimitPanel}
                 </>
               )
@@ -1447,12 +1473,17 @@ export const ChatPane = ({
                     </button>
                   ) : null}
                   <button
-                    type="submit"
-                    disabled={!canSend || draft.trim() === ''}
-                    aria-label={t('chat.send')}
+                    type={isBusy ? 'button' : 'submit'}
+                    onClick={isBusy ? handleStop : undefined}
+                    disabled={!isBusy && (!canSend || draft.trim() === '')}
+                    aria-label={t(isBusy ? 'chat.stop' : 'chat.send')}
                     className="flex size-11 lg:size-9 flex-none items-center justify-center rounded-full lg:rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                   >
-                    <ArrowUp size={18} strokeWidth={3} aria-hidden="true" />
+                    {isBusy ? (
+                      <Square size={16} fill="currentColor" aria-hidden="true" />
+                    ) : (
+                      <ArrowUp size={18} strokeWidth={3} aria-hidden="true" />
+                    )}
                   </button>
                 </div>
               </>

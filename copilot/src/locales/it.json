@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Impostazioni",
+    "configureAI": "Configura l’IA",
+    "fill": "Compila un modulo",
     "viewPdf": "Visualizza PDF"
   },
   "infoModal": {

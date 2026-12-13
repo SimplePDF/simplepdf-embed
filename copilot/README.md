@@ -112,7 +112,7 @@ npm run dev               # http://localhost:3001
 > this monorepo, build the package (`npm --prefix ../embed run build`) and point the
 > dependency at `file:../embed` (or `npm link`) locally.
 
-In the running app, open the chat sidebar, click **Bring your own provider**, paste a key from Anthropic / OpenAI / DeepSeek (or point at any OpenAI-compatible endpoint like Ollama / LM Studio), and you're filling forms.
+In the running app, choose **Settings → Configure AI** on mobile or **Use your own AI** in the desktop sidebar, paste a key from Anthropic / OpenAI / DeepSeek (or point at any OpenAI-compatible endpoint like Ollama / LM Studio), and you're filling forms.
 
 > [!IMPORTANT]
 > **Keep the dev port at 3001.** The SimplePDF demo workspace whitelists exactly one local origin, `http://localhost:3001`, and the editor will only load on a parent page served from that exact host and port. The browser enforces this on iframe load: any other port (e.g. 3000, 5173) or any other host is refused. The `dev` script in `package.json` pins port 3001; don't override it with `--port` flags. To run on your own domain or a different port, you need a SimplePDF [Pro](https://simplepdf.com/pricing) account so you can set your own `companyIdentifier` and whitelist your origin in the SimplePDF dashboard.
@@ -228,7 +228,9 @@ The chat sidebar advertises these tools to the model. Each runs inside the ifram
 | `getDocumentation` | Read the editor's PDF authoring guide (Typst) and its tested templates |
 | `buildPdf` | Design a new PDF from Typst source in an empty editor (no document loaded), display it, and return its first-page preview; poll a `running` job with `action: 'status'` |
 
-On phones and smaller tablets, use **Chat** and **PDF** at the bottom to switch between the conversation and the editor. Your draft and document stay open. Picking your own PDF opens the editor first. When creating a PDF, tap **View PDF** to review it, then return to **Chat** to ask for changes. The editor toolbar includes Download in the demo or Submit in a customer deployment.
+Choose **Fill a form** or **Create a PDF** in chat. Fill offers a sample, your own PDF and, where available, more examples. Selecting a sample loads it and offers help filling or understanding it. During a reply, the square **Stop** button replaces Send.
+
+On phones and smaller tablets, use **Chat**, **PDF** and **Settings** at the bottom. Your draft and document stay open when switching tabs. Settings contains language and AI configuration. Picking your own PDF opens the editor first. Tap **View PDF** to review a generated document, then return to **Chat** to ask for changes. The mobile PDF tab has a floating Download button in the demo or Submit in a customer deployment. Desktop keeps the field toolbar.
 
 With DeepSeek, **Create a PDF** requests high reasoning effort on Flash for the hosted demo and browser-direct chat. Reasoning and the PDF source share the output budget. The demo allows 20,000 output tokens and two minutes per DeepSeek Create request. With your own DeepSeek key, Copilot leaves the output limit to the provider. Longer responses can cost more. Filling existing forms and summarizing documents keep their configured models and defaults.
 

@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Innstillinger",
+    "configureAI": "Konfigurer KI",
+    "fill": "Fyll ut et skjema",
     "viewPdf": "Vis PDF"
   },
   "infoModal": {

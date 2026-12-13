@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Definições",
+    "configureAI": "Configurar a IA",
+    "fill": "Preencher formulário",
     "viewPdf": "Ver PDF"
   },
   "infoModal": {

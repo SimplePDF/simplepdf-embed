@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Settings",
+    "configureAI": "Configure AI",
+    "fill": "Fill a form",
     "viewPdf": "View PDF"
   },
   "infoModal": {

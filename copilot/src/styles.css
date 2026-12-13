@@ -92,35 +92,47 @@ button:not(:disabled),
     position: relative;
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    --tools-height: 52px;
   }
   #chat, #pdf {
     grid-area: 1 / 1;
     min-height: 0;
   }
-  #pdf {
-    margin-top: var(--tools-height);
-  }
-  .pdf-tools {
-    visibility: hidden;
-    position: absolute;
-    inset: 0 0 auto;
-    height: var(--tools-height);
-    padding: 3px 6px;
+  /* The floating action should never block the last field of a PDF. */
+  #pdf:has(+ #chat .pdf-tools button:enabled) {
+    margin-bottom: 72px;
   }
   #chat {
     isolation: isolate;
   }
-  /* Keep the microphone controls in sight even if permission resolves
-     after the user has switched tabs or rotated the phone. */
+  #settings,
+  .pdf-tools {
+    position: absolute;
+    visibility: hidden;
+  }
+  #settings {
+    inset: 0;
+  }
+  .pdf-tools {
+    inset: auto auto 12px 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 24px);
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  /* A pending mic permission can resolve after a tab switch. Keep recording
+     controls in reach until recording stops. */
   .workspace:has([data-recording="true"]) + .mobile-tabs {
     display: none;
   }
-  .workspace[data-pdf="true"]:not(:has([data-recording="true"])) {
-    #chat {
-      visibility: hidden;
+  .workspace:not(:has([data-recording="true"])) {
+    &[data-tab="pdf"], &[data-tab="settings"] {
+      #chat {
+        visibility: hidden;
+      }
     }
-    .pdf-tools {
+    &[data-tab="pdf"] .pdf-tools,
+    &[data-tab="settings"] #settings {
       visibility: visible;
     }
   }

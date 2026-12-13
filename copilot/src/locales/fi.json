@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Asetukset",
+    "configureAI": "Määritä tekoäly",
+    "fill": "Täytä lomake",
     "viewPdf": "Näytä PDF"
   },
   "infoModal": {

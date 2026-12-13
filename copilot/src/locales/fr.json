@@ -28,6 +28,9 @@
     }
   },
   "mobile": {
+    "settings": "Réglages",
+    "configureAI": "Configurer l’IA",
+    "fill": "Remplir un formulaire",
     "viewPdf": "Voir le PDF"
   },
   "infoModal": {

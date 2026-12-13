@@ -79,7 +79,7 @@ export const Toolbar = ({
             aria-label={label}
             aria-pressed={isActive}
             title={label}
-            className={`flex h-7 w-7 max-lg:h-11 max-lg:flex-1 items-center justify-center rounded border transition disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`flex h-7 w-7 max-lg:hidden items-center justify-center rounded border transition disabled:cursor-not-allowed disabled:opacity-40 ${
               isActive
                 ? 'border-sky-600 bg-white text-sky-600'
                 : 'border-slate-200 bg-white text-slate-500 hover:border-sky-600'
@@ -95,9 +95,9 @@ export const Toolbar = ({
         onClick={onFinalisation}
         aria-label={finalisationLabel}
         title={finalisationLabel}
-        className={`ml-auto inline-flex h-7 max-lg:h-11 max-lg:max-w-[35%] max-lg:px-2 max-lg:text-xs items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 ${finalisationClass}`}
+        className={`ml-auto inline-flex h-7 max-lg:h-12 max-lg:max-w-full max-lg:justify-center max-lg:gap-2 max-lg:rounded-full max-lg:border-none max-lg:bg-sky-600 max-lg:px-6 max-lg:text-sm max-lg:text-white max-lg:shadow-lg max-lg:shadow-blue-900/20 max-lg:disabled:hidden items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 ${finalisationClass}`}
       >
-        <FinalisationIcon size={12} strokeWidth={2.2} />
+        <FinalisationIcon className="max-lg:size-5" size={12} strokeWidth={2.2} />
         <span className="truncate">{finalisationLabel}</span>
       </button>
     </div>
