@@ -37,13 +37,13 @@
     "useCasesFooter": "Vælg en arbejdsgang ovenfor for at indlæse en anden formular.",
     "architectureTitle": "Arkitektur",
     "architectureSubtext": "Fra chat til indsendelse er arkitekturen designet, så dokumenter og følsomme data forbliver under din kontrol, ikke vores.",
-    "architectureDemoSubtext": "PDF-filen forlader aldrig din browser. Dine chatbeskeder, det Copilot læser i dokumentet, samt kilden og forhåndsvisningerne af en PDF, den opretter, går til den LLM, du har valgt.",
+    "architectureDemoSubtext": "PDF-filen forlader aldrig din browser. Dine chatbeskeder, de feltværdier og den tekst, Copilot læser i dokumentet, samt kilden og forhåndsvisningerne af en PDF, den opretter, går til den LLM, du har valgt.",
     "architectureTabs": {
       "demo": "Til denne demo",
       "production": "I produktion"
     },
-    "architectureDemoDescription": "Denne demo kører på en delt SimplePDF-konto. Browseren hoster både SimplePDF Copilot og SimplePDF-editoren (indlæst i en iframe). Feltdata bliver i browseren via postMessage-klient-sidens værktøjskald. Chattrafik flyder gennem demoens hostede server til en hostet AI-udbyder, eller direkte fra browseren, når du medbringer din egen API-nøgle. SimplePDF-serveren registrerer kun telemetri og metadata; den ser aldrig dokumentets indhold.",
-    "architectureDescription": "Browseren kører SimplePDF Copilot og SimplePDF-editoren inde i en iframe. De to kommunikerer gennem postMessage-klient-sidens værktøjskald, så feltdata aldrig forlader browseren. Chatbeskeder proxies gennem din server til din AI-stak (udbyder, nøgler, RAG, interne data). SimplePDF-serveren modtager kun telemetri og metadata og ser aldrig selve dokumentet. Det færdige dokument uploades direkte fra editoren til dit lager (S3, Azure Blob Storage eller SharePoint) uden om SimplePDF-serveren. Når en indsendelse er gennemført, kan en valgfri webhook give besked til din server. Webhooken bærer kun metadata, aldrig dokumentets indhold.",
+    "architectureDemoDescription": "Denne demo kører på en delt SimplePDF-konto. Browseren hoster både SimplePDF Copilot og SimplePDF-editoren (indlæst i en iframe), som kommunikerer via postMessage-værktøjskald på klientsiden; PDF-filen forlader aldrig browseren. Det, modellen arbejder med (dine chatbeskeder, de feltværdier og den tekst, Copilot læser i dokumentet, og for en PDF, som Copilot opretter, dens kilde og, når modellen kan læse billeder, forhåndsvisninger af siderne), går til en hostet AI-udbyder via SimplePDF Copilot-serveren eller direkte fra din browser, når du bruger din egen API-nøgle. SimplePDF-editorens server er adskilt: den registrerer kun telemetri og metadata og modtager aldrig dokumentet.",
+    "architectureDescription": "Browseren kører SimplePDF Copilot og SimplePDF-editoren i en iframe; de kommunikerer via postMessage-værktøjskald på klientsiden, og PDF-filen forlader aldrig browseren. Det, modellen arbejder med (chatbeskeder, de feltværdier og den tekst, Copilot læser i dokumentet, og for en oprettet PDF dens kilde og, når det understøttes, forhåndsvisninger af siderne), sendes via din server til din AI-stak (udbyder, nøgler, RAG, interne data). SimplePDF-serveren modtager kun telemetri og metadata og ser aldrig selve dokumentet. Det færdige dokument uploades direkte fra editoren til dit lager (S3, Azure Blob Storage eller SharePoint) uden om SimplePDF-serveren. Når en indsendelse er gennemført, kan en valgfri webhook give besked til din server. Webhooken bærer kun metadata, aldrig dokumentets indhold.",
     "tryThisForm": "Prøv denne formular →",
     "useCases": {
       "healthcare": {
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Download din udfyldte PDF",
-    "intro": "Din PDF genereres i denne browserfane og gemmes på din enhed: SimplePDFs servere modtager den aldrig. Dine chatbeskeder samt kilden og forhåndsvisningerne af en PDF, som Copilot opretter, går til den AI-model, du har valgt.",
+    "intro": "Din PDF genereres i denne browserfane og gemmes på din enhed: SimplePDFs servere modtager den aldrig. Dine chatbeskeder, de feltværdier og den tekst, Copilot læser i dokumentet, samt kilden og forhåndsvisningerne af en PDF, den opretter, går til den AI-model, du har valgt.",
     "cta": "Download",
     "upsellHeading": "Tag SimplePDF Copilot længere",
     "upsellStorage": "På betalte SimplePDF-abonnementer bliver denne Download til et <b>Indsend</b>-flow. Udfyldte PDF-filer lander automatisk i dit eget lager (S3, Azure Blob Storage eller SharePoint), og dine systemer får besked via webhook eller e-mail. Download er fortsat valgfri.",

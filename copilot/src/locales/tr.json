@@ -37,13 +37,13 @@
     "useCasesFooter": "Farklı bir form yüklemek için yukarıdan bir iş akışı seçin.",
     "architectureTitle": "Mimari",
     "architectureSubtext": "Sohbetten gönderime kadar mimari, belgelerin ve hassas verilerin bizim değil sizin kontrolünüzde kalmasını sağlayacak şekilde tasarlanmıştır.",
-    "architectureDemoSubtext": "PDF dosyası tarayıcınızdan asla ayrılmaz. Sohbet mesajlarınız, Copilot’un belgeden okudukları ve oluşturduğu bir PDF’in kaynak kodu ile önizlemeleri seçtiğiniz LLM’e gider.",
+    "architectureDemoSubtext": "PDF dosyası tarayıcınızdan asla ayrılmaz. Sohbet mesajlarınız, Copilot’un belgeden okuduğu alan değerleri ve metinler ile oluşturduğu bir PDF’in kaynak kodu ve önizlemeleri seçtiğiniz LLM’e gider.",
     "architectureTabs": {
       "demo": "Bu demo için",
       "production": "Üretimde"
     },
-    "architectureDemoDescription": "Bu demo, paylaşımlı bir SimplePDF hesabı üzerinde çalışır. Tarayıcı, hem SimplePDF Copilot’u hem de SimplePDF editörünü (bir iframe içine yüklenmiş) barındırır. Alan verileri postMessage istemci tarafı araç çağrıları aracılığıyla tarayıcıda kalır. Sohbet trafiği, demonun barındırılan sunucusu üzerinden barındırılan bir AI sağlayıcısına akar veya kendi API anahtarınızı getirdiğinizde doğrudan tarayıcıdan gider. SimplePDF sunucusu yalnızca telemetri ve meta verileri kaydeder; belgenin içeriğini asla görmez.",
-    "architectureDescription": "Tarayıcı, SimplePDF Copilot ve SimplePDF editörünü bir iframe içinde çalıştırır. İkisi postMessage istemci tarafı araç çağrıları üzerinden iletişim kurar, bu nedenle alan verileri tarayıcıdan asla ayrılmaz. Sohbet mesajları sunucunuz üzerinden yapay zeka yığınınıza (sağlayıcı, anahtarlar, RAG, dahili veriler) yönlendirilir. SimplePDF sunucusu yalnızca telemetri ve meta verileri alır ve belgenin kendisini asla görmez. Tamamlanmış belge, SimplePDF sunucusunu atlayarak editörden doğrudan depolama alanınıza (S3, Azure Blob Storage veya SharePoint) yüklenir. Bir gönderim tamamlandığında, isteğe bağlı bir webhook sunucunuzu bilgilendirebilir. Webhook yalnızca meta veri taşır, asla belge içeriği değil.",
+    "architectureDemoDescription": "Bu demo paylaşılan bir SimplePDF hesabında çalışır. Tarayıcı hem SimplePDF Copilot’u hem de SimplePDF düzenleyicisini (bir iframe içinde yüklenmiş) barındırır; ikisi istemci tarafı postMessage araç çağrılarıyla iletişim kurar ve PDF dosyası tarayıcıdan asla ayrılmaz. Modelin üzerinde çalıştığı şeyler (sohbet mesajlarınız, Copilot’un belgeden okuduğu alan değerleri ve metinler ve Copilot’un oluşturduğu bir PDF için kaynak kodu ile, model görselleri okuyabildiğinde, sayfa önizlemeleri) SimplePDF Copilot sunucusu üzerinden barındırılan bir yapay zekâ sağlayıcısına ya da kendi API anahtarınızı kullandığınızda doğrudan tarayıcınızdan gider. SimplePDF düzenleyicisinin sunucusu ayrıdır: yalnızca telemetri ve meta verileri kaydeder ve belgeyi asla almaz.",
+    "architectureDescription": "Tarayıcı, SimplePDF Copilot’u ve SimplePDF düzenleyicisini bir iframe içinde çalıştırır; ikisi istemci tarafı postMessage araç çağrılarıyla iletişim kurar ve PDF dosyası tarayıcıdan asla ayrılmaz. Modelin üzerinde çalıştığı şeyler (sohbet mesajları, Copilot’un belgeden okuduğu alan değerleri ve metinler ve oluşturulan bir PDF için kaynak kodu ile, destekleniyorsa, sayfa önizlemeleri) sunucunuz üzerinden yapay zekâ yığınınıza (sağlayıcı, anahtarlar, RAG, dahili veriler) iletilir. SimplePDF sunucusu yalnızca telemetri ve meta verileri alır ve belgenin kendisini asla görmez. Tamamlanmış belge, SimplePDF sunucusunu atlayarak editörden doğrudan depolama alanınıza (S3, Azure Blob Storage veya SharePoint) yüklenir. Bir gönderim tamamlandığında, isteğe bağlı bir webhook sunucunuzu bilgilendirebilir. Webhook yalnızca meta veri taşır, asla belge içeriği değil.",
     "tryThisForm": "Bu formu dene →",
     "useCases": {
       "healthcare": {
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Doldurulmuş PDF’inizi indirin",
-    "intro": "PDF’iniz bu tarayıcı sekmesinde oluşturulur ve cihazınıza kaydedilir: SimplePDF sunucuları onu asla almaz. Sohbet mesajlarınız ile Copilot’un oluşturduğu bir PDF’in kaynak kodu ve önizlemeleri seçtiğiniz yapay zekâ modeline gider.",
+    "intro": "PDF’iniz bu tarayıcı sekmesinde oluşturulur ve cihazınıza kaydedilir: SimplePDF sunucuları onu asla almaz. Sohbet mesajlarınız, Copilot’un belgeden okuduğu alan değerleri ve metinler ile oluşturduğu bir PDF’in kaynak kodu ve önizlemeleri seçtiğiniz yapay zekâ modeline gider.",
     "cta": "İndir",
     "upsellHeading": "SimplePDF Copilot’u bir adım öteye taşıyın",
     "upsellStorage": "Ücretli SimplePDF planlarında bu İndirme işlemi bir <b>Gönder</b> akışına dönüşür. Doldurulmuş PDF’ler otomatik olarak kendi depolama alanınıza (S3, Azure Blob Storage veya SharePoint) düşer ve sistemleriniz webhook ya da e-posta ile bilgilendirilir. İndirme isteğe bağlı olarak kalmaya devam eder.",

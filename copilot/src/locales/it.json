@@ -37,13 +37,13 @@
     "useCasesFooter": "Seleziona sopra un flusso di lavoro per caricare un modulo diverso.",
     "architectureTitle": "Architettura",
     "architectureSubtext": "Dalla chat all’invio, l’architettura è progettata per tenere documenti e dati sensibili sotto il tuo controllo, non il nostro.",
-    "architectureDemoSubtext": "Il file PDF non lascia mai il tuo browser. I tuoi messaggi in chat, ciò che Copilot legge dal documento, e il codice sorgente e le anteprime di un PDF che crea vanno all’LLM che hai selezionato.",
+    "architectureDemoSubtext": "Il file PDF non lascia mai il tuo browser. I tuoi messaggi in chat, i valori dei campi e il testo che Copilot legge dal documento, e il codice sorgente e le anteprime di un PDF che crea vanno all’LLM che hai selezionato.",
     "architectureTabs": {
       "demo": "Per questa demo",
       "production": "In produzione"
     },
-    "architectureDemoDescription": "Questa demo gira su un account SimplePDF condiviso. Il browser ospita sia SimplePDF Copilot sia l’editor SimplePDF (caricato in un iframe). I dati dei campi restano nel browser tramite chiamate di strumento client-side in postMessage. Il traffico della chat passa per il server hosted della demo verso un provider IA hosted, o direttamente dal browser quando porti la tua chiave API. Il server SimplePDF registra solo telemetria e metadati; non vede mai il contenuto del documento.",
-    "architectureDescription": "Il browser esegue SimplePDF Copilot e l’editor SimplePDF all’interno di un iframe. I due comunicano tramite chiamate di strumento client-side in postMessage, così i dati dei campi non lasciano mai il browser. I messaggi della chat vengono instradati attraverso il tuo server verso il tuo stack IA (provider, chiavi, RAG, dati interni). Il server SimplePDF riceve solo telemetria e metadati e non vede mai il documento. Il documento completato viene caricato direttamente dall’editor al tuo storage (S3, Azure Blob Storage o SharePoint), aggirando il server SimplePDF. Quando un invio si completa, un webhook opzionale può avvisare il tuo server. Il webhook trasporta solo metadati, mai il contenuto del documento.",
+    "architectureDemoDescription": "Questa demo funziona su un account SimplePDF condiviso. Il browser ospita sia SimplePDF Copilot sia l’editor SimplePDF (caricato in un iframe), che comunicano tramite chiamate a strumenti postMessage lato client; il file PDF non lascia mai il browser. Ciò su cui lavora il modello (i tuoi messaggi in chat, i valori dei campi e il testo che Copilot legge dal documento e, per un PDF creato da Copilot, il suo codice sorgente e, quando il modello sa leggere le immagini, le anteprime delle pagine) va a un provider di IA ospitato tramite il server di SimplePDF Copilot, oppure direttamente dal tuo browser se usi la tua chiave API. Il server dell’editor SimplePDF è separato: registra solo telemetria e metadati e non riceve mai il documento.",
+    "architectureDescription": "Il browser esegue SimplePDF Copilot e l’editor SimplePDF all’interno di un iframe; comunicano tramite chiamate a strumenti postMessage lato client e il file PDF non lascia mai il browser. Ciò su cui lavora il modello (messaggi in chat, i valori dei campi e il testo che Copilot legge dal documento e, per un PDF creato, il suo codice sorgente e, se supportate, le anteprime delle pagine) passa dal tuo server al tuo stack di IA (provider, chiavi, RAG, dati interni). Il server SimplePDF riceve solo telemetria e metadati e non vede mai il documento. Il documento completato viene caricato direttamente dall’editor al tuo storage (S3, Azure Blob Storage o SharePoint), aggirando il server SimplePDF. Quando un invio si completa, un webhook opzionale può avvisare il tuo server. Il webhook trasporta solo metadati, mai il contenuto del documento.",
     "tryThisForm": "Prova questo modulo →",
     "useCases": {
       "healthcare": {
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Scarica il tuo PDF compilato",
-    "intro": "Il tuo PDF viene generato in questa scheda del browser e salvato sul tuo dispositivo: i server di SimplePDF non lo ricevono mai. I tuoi messaggi in chat, insieme al codice sorgente e alle anteprime di un PDF creato da Copilot, vanno al modello di IA che hai selezionato.",
+    "intro": "Il tuo PDF viene generato in questa scheda del browser e salvato sul tuo dispositivo: i server di SimplePDF non lo ricevono mai. I tuoi messaggi in chat, i valori dei campi e il testo che Copilot legge dal documento, insieme al codice sorgente e alle anteprime di un PDF che crea, vanno al modello di IA che hai selezionato.",
     "cta": "Scarica",
     "upsellHeading": "Portare SimplePDF Copilot oltre",
     "upsellStorage": "Con i piani SimplePDF a pagamento, questo Scarica diventa un flusso <b>Invia</b>. I PDF compilati arrivano automaticamente nel tuo storage (S3, Azure Blob Storage o SharePoint) e i tuoi sistemi vengono notificati tramite webhook o e-mail. Scaricare resta opzionale.",

@@ -248,10 +248,10 @@ Tool input + output schemas + the bridge that posts these events into the iframe
 
 The architecture is deliberate:
 
-- **PDF files stay in the browser.** SimplePDF processes PDFs client-side. The iframe never uploads the file bytes to SimplePDF. What the model reads from the document, and a created PDF's Typst source and preview image, are part of the chat traffic below.
+- **PDF files stay in the browser.** SimplePDF processes PDFs client-side. The iframe never uploads the file bytes to SimplePDF. What the model works with (chat messages, the field values and text it reads from the document, and a created PDF's Typst source and, when the provider reads images, first-page preview) is part of the chat traffic below.
 - **Chat traffic flows through your server.** You control the provider, the keys, the logs, and any RAG / internal data layered in.
 - **Submission is direct to your storage.** On Premium with [Bring Your Own Storage](https://simplepdf.com/pricing) (S3, Azure Blob, or SharePoint), completed PDFs upload from the browser to your bucket, never to SimplePDF servers.
-- **Voice input is the one exception, and it is opt-in.** Dictation sends the recorded audio clip out of the browser, unlike PDF bytes, dictated audio (which can contain PII/PHI) leaves the device. Two routes, each disclosed before recording: the **demo** route uploads to SimplePDF's server and on to OpenAI (the server keeps no audio and logs no transcript text, only an IP hash, byte size, and elapsed time); the **BYOK** route sends audio **directly to the user's chosen provider, never to SimplePDF** (SimplePDF makes no retention claim for user-selected providers, that's the provider's policy). Audio is sent only on an explicit Record.
+- **Voice input is a separate, opt-in egress.** Dictation sends the recorded audio clip out of the browser, unlike PDF bytes, dictated audio (which can contain PII/PHI) leaves the device. Two routes, each disclosed before recording: the **demo** route uploads to SimplePDF's server and on to OpenAI (the server keeps no audio and logs no transcript text, only an IP hash, byte size, and elapsed time); the **BYOK** route sends audio **directly to the user's chosen provider, never to SimplePDF** (SimplePDF makes no retention claim for user-selected providers, that's the provider's policy). Audio is sent only on an explicit Record.
 
 ### Using the demo account
 
@@ -281,7 +281,7 @@ What's actually running when you open <https://copilot.simplepdf.com> or `npm ru
   └─────────────────────────────────┘
 ```
 
-Field data stays in the browser via `postMessage` between the chat sidebar and the editor iframe. Chat traffic, including what the model reads from the document and, for a PDF Copilot creates, its Typst source and first-page preview image, flows through the demo's hosted server to a hosted AI provider, or browser-direct when you bring your own API key. A preview is sent only to a provider that reads images (Anthropic, OpenAI, Google). The SimplePDF server records only telemetry and metadata; no webhooks, no document storage, no document content.
+The PDF file stays in the browser; the chat sidebar drives the editor iframe through `postMessage`. What the model works with (chat messages, the field values and text it reads from the document, and for a PDF Copilot creates its Typst source and, when the provider reads images (Anthropic, OpenAI, Google), first-page preview) flows through the SimplePDF Copilot server to a hosted AI provider, or browser-direct when you bring your own API key. The SimplePDF editor server is separate: it records only telemetry and metadata; no webhooks, no document storage, no document content.
 
 ### Using your own SimplePDF account
 

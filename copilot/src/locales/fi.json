@@ -37,13 +37,13 @@
     "useCasesFooter": "Valitse yllä työnkulku ladataksesi eri lomakkeen.",
     "architectureTitle": "Arkkitehtuuri",
     "architectureSubtext": "Keskustelusta lähetykseen arkkitehtuuri on suunniteltu pitämään asiakirjat ja arkaluonteiset tiedot sinun, ei meidän hallinnassamme.",
-    "architectureDemoSubtext": "PDF-tiedosto ei poistu koskaan selaimestasi. Keskusteluviestisi, se mitä Copilot lukee asiakirjasta, sekä sen luoman PDF:n lähdekoodi ja esikatselut menevät valitsemaasi LLM:ään.",
+    "architectureDemoSubtext": "PDF-tiedosto ei poistu koskaan selaimestasi. Keskusteluviestisi, kenttien arvot ja teksti, jotka Copilot lukee asiakirjasta, sekä sen luoman PDF:n lähdekoodi ja esikatselut menevät valitsemaasi LLM:ään.",
     "architectureTabs": {
       "demo": "Tätä demoa varten",
       "production": "Tuotannossa"
     },
-    "architectureDemoDescription": "Tämä demo toimii jaetulla SimplePDF-tilillä. Selain isännöi sekä SimplePDF Copilotia että SimplePDF-editoria (ladattu iframessa). Kenttätiedot pysyvät selaimessa postMessage-asiakaspuolen työkalukutsuilla. Keskusteluliikenne kulkee demon isännöidyn palvelimen kautta isännöidylle tekoälytarjoajalle, tai suoraan selaimesta, kun tuot oman API-avaimesi. SimplePDF-palvelin tallentaa vain telemetriaa ja metatietoja; se ei näe koskaan asiakirjan sisältöä.",
-    "architectureDescription": "Selain ajaa SimplePDF Copilotia ja SimplePDF-editoria iframessa. Ne viestivät postMessage-asiakaspuolen työkalukutsuilla, joten kenttätiedot eivät koskaan poistu selaimesta. Keskusteluviestit välitetään palvelimesi kautta tekoälypinoosi (tarjoaja, avaimet, RAG, sisäiset tiedot). SimplePDF-palvelin saa vain telemetriaa ja metatietoja eikä koskaan näe asiakirjaa itseään. Valmis asiakirja ladataan suoraan editorista tallennustilaasi (S3, Azure Blob Storage tai SharePoint) SimplePDF-palvelimen ohi. Kun lähetys on valmis, valinnainen webhook voi ilmoittaa palvelimellesi. Webhook sisältää vain metatietoja, ei koskaan asiakirjan sisältöä.",
+    "architectureDemoDescription": "Tämä demo toimii jaetulla SimplePDF-tilillä. Selain isännöi sekä SimplePDF Copilotia että SimplePDF-editoria (ladattu iframeen), jotka viestivät asiakaspuolen postMessage-työkalukutsujen kautta; PDF-tiedosto ei koskaan poistu selaimesta. Se, minkä parissa malli työskentelee (keskusteluviestisi, kenttien arvot ja teksti, jotka Copilot lukee asiakirjasta, sekä Copilotin luoman PDF:n lähdekoodi ja, kun malli osaa lukea kuvia, sivujen esikatselut), menee SimplePDF Copilot -palvelimen kautta isännöidylle tekoälypalveluntarjoajalle tai suoraan selaimestasi, kun käytät omaa API-avaintasi. SimplePDF-editorin palvelin on erillinen: se tallentaa vain telemetriaa ja metatietoja eikä koskaan saa asiakirjaa.",
+    "architectureDescription": "Selain ajaa SimplePDF Copilotia ja SimplePDF-editoria iframen sisällä; ne viestivät asiakaspuolen postMessage-työkalukutsujen kautta, eikä PDF-tiedosto koskaan poistu selaimesta. Se, minkä parissa malli työskentelee (keskusteluviestit, kenttien arvot ja teksti, jotka Copilot lukee asiakirjasta, sekä luodun PDF:n lähdekoodi ja, jos tuettu, sivujen esikatselut), välitetään palvelimesi kautta tekoälypinoosi (palveluntarjoaja, avaimet, RAG, sisäiset tiedot). SimplePDF-palvelin saa vain telemetriaa ja metatietoja eikä koskaan näe asiakirjaa itseään. Valmis asiakirja ladataan suoraan editorista tallennustilaasi (S3, Azure Blob Storage tai SharePoint) SimplePDF-palvelimen ohi. Kun lähetys on valmis, valinnainen webhook voi ilmoittaa palvelimellesi. Webhook sisältää vain metatietoja, ei koskaan asiakirjan sisältöä.",
     "tryThisForm": "Kokeile tätä lomaketta →",
     "useCases": {
       "healthcare": {
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Lataa täytetty PDF",
-    "intro": "PDF:si luodaan tässä selaimen välilehdessä ja tallennetaan laitteellesi: SimplePDF:n palvelimet eivät koskaan saa sitä. Keskusteluviestisi sekä Copilotin luoman PDF:n lähdekoodi ja esikatselut menevät valitsemallesi tekoälymallille.",
+    "intro": "PDF:si luodaan tässä selaimen välilehdessä ja tallennetaan laitteellesi: SimplePDF:n palvelimet eivät koskaan saa sitä. Keskusteluviestisi, kenttien arvot ja teksti, jotka Copilot lukee asiakirjasta, sekä sen luoman PDF:n lähdekoodi ja esikatselut menevät valitsemallesi tekoälymallille.",
     "cta": "Lataa",
     "upsellHeading": "Vie SimplePDF Copilot pidemmälle",
     "upsellStorage": "SimplePDF:n maksullisissa sopimuksissa tämä Lataus muuttuu <b>Lähetä</b>-virraksi. Täytetyt PDF-tiedostot päätyvät automaattisesti omaan tallennustilaasi (S3, Azure Blob Storage tai SharePoint), ja järjestelmäsi saavat ilmoituksen webhookilla tai sähköpostilla. Lataaminen on yhä valinnaista.",
