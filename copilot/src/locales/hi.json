@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "सेटिंग्स",
     "configureAI": "एआई सेट करें",
-    "fill": "फ़ॉर्म भरें",
+    "fill": "भरें",
+    "create": "बनाएँ",
     "viewPdf": "PDF देखें"
   },
   "infoModal": {

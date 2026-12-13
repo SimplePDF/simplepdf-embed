@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Innstillinger",
     "configureAI": "Konfigurer KI",
-    "fill": "Fyll ut et skjema",
+    "fill": "Fyll ut",
+    "create": "Opprett",
     "viewPdf": "Vis PDF"
   },
   "infoModal": {

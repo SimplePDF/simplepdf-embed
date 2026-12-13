@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Impostazioni",
     "configureAI": "Configura l’IA",
-    "fill": "Compila un modulo",
+    "fill": "Compila",
+    "create": "Crea",
     "viewPdf": "Visualizza PDF"
   },
   "infoModal": {

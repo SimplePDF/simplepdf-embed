@@ -58,7 +58,7 @@ export const ChatPaneHeader = ({
           <Cpu className="size-5 shrink-0 text-sky-700 lg:hidden" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium lg:hidden">{t('mobile.configureAI')}</span>
-            <span className="block truncate text-xs leading-4 max-lg:mt-1 max-lg:text-slate-500">
+            <span className="block truncate text-xs leading-4 lg:font-medium max-lg:mt-1 max-lg:text-slate-500">
               {activeModelLabel ?? t('chat.useYourOwnAI')}
             </span>
           </span>

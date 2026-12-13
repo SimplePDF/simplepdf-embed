@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   Calendar,
+  CheckCircleSolid,
   ClipboardCheck,
   Healthcare,
   HomeSimpleDoor,
@@ -68,16 +69,13 @@ type ChatExamplesProps = SuggestedPromptsProps & {
 
 export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: ChatExamplesProps) => {
   const { t, i18n } = useTranslation()
-  const [picked, setPicked] = useState(false)
+  const [picked, setPicked] = useState<FormId | null>(null)
   const { forms, order } = getFormsForLocale(language)
   const samples = order.filter((id) => forms[id].pdfUrl !== '')
   const creating = getChatMode(form) === 'create'
   const featured = forms[form].pdfUrl ? form : samples[0]
-  const modeClass =
-    'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-sm font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-sky-700 aria-pressed:shadow-sm'
   const choiceClass =
     'flex min-h-14 w-full items-center gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-start text-sm font-medium text-sky-700 hover:border-blue-200 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40'
-  const ModeIcon = creating ? PagePlus : PageEdit
   const choices = creating
     ? CREATE_EXAMPLES.map(({ key, Icon }) => ({
         key,
@@ -91,7 +89,7 @@ export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: C
         label: t(forms[id].labelKey),
         run: () => {
           onSwitch(id)
-          setPicked(true)
+          setPicked(id)
         },
       }))
   const [primary, ...more] = choices.map(({ key, Icon, label, run }) => (
@@ -102,43 +100,41 @@ export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: C
     </button>
   ))
   return (
-    <div dir={i18n.dir()} className="mx-auto flex w-full max-w-md flex-1 flex-col p-5 text-center">
-      <div className="flex gap-1 rounded-2xl bg-slate-100 p-1">
-        <button
-          type="button"
-          className={modeClass}
-          aria-pressed={!creating}
-          onClick={() => {
-            setPicked(false)
-            if (creating) onSwitch(featured)
-          }}
-        >
-          <PageEdit className="size-5 shrink-0" aria-hidden="true" />
-          {t('mobile.fill')}
-        </button>
-        <button
-          type="button"
-          className={modeClass}
-          aria-pressed={creating}
-          onClick={() => {
-            setPicked(false)
-            if (!creating) onSwitch('create')
-          }}
-        >
-          <PagePlus className="size-5 shrink-0" aria-hidden="true" />
-          {t('forms.labels.create')}
-        </button>
+    <div dir={i18n.dir()} className="mx-auto w-full max-w-md p-5 pt-6 text-center">
+      <div className="grid grid-cols-2 gap-3">
+        {(
+          [
+            { id: featured, label: t('mobile.fill'), Icon: PageEdit, selected: !creating },
+            { id: 'create', label: t('mobile.create'), Icon: PagePlus, selected: creating },
+          ] as const
+        ).map(({ id, label, Icon, selected }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => {
+              setPicked(null)
+              if (!selected) onSwitch(id)
+            }}
+            className="flex min-h-28 min-w-0 flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-start text-base font-semibold leading-5 text-slate-700 shadow-sm hover:border-blue-300 aria-pressed:border-sky-600 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 aria-pressed:ring-1 aria-pressed:ring-sky-600"
+          >
+            <span className="flex w-full items-start justify-between">
+              <Icon className="size-8" aria-hidden="true" />
+              {selected ? <CheckCircleSolid className="size-5 text-sky-600" aria-hidden="true" /> : null}
+            </span>
+            <span className="wrap-anywhere">{label}</span>
+          </button>
+        ))}
       </div>
-      <div key={form} className="my-auto py-6">
-        <ModeIcon aria-hidden="true" className="mx-auto size-16 rounded-2xl bg-blue-50 p-4 text-sky-600" />
-        {picked && !creating && form !== 'custom' ? (
+      <div key={form} className="mt-6">
+        {picked === form ? (
           <>
             <h2 className="mt-4 text-xl font-bold text-slate-900">{t(forms[form].labelKey)}</h2>
             <SuggestedPrompts onSelect={onSelect} disabled={disabled} />
             <button
               type="button"
               className="mx-auto flex min-h-11 items-center gap-1 text-sm text-slate-600"
-              onClick={() => setPicked(false)}
+              onClick={() => setPicked(null)}
             >
               <NavArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
               {t('createExamples.more')}
@@ -146,13 +142,10 @@ export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: C
           </>
         ) : (
           <>
-            <h2 className="mt-4 text-xl font-bold text-slate-900">
-              {t(creating ? 'forms.labels.create' : 'mobile.fill')}
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="text-sm text-slate-600">
               {t(creating ? 'createExamples.hint' : 'forms.customSubtitle')}
             </p>
-            <div className="mt-6 space-y-3">
+            <div className="mt-4 space-y-3">
               {primary}
               {!creating ? (
                 <button

@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Ρυθμίσεις",
     "configureAI": "Ρύθμιση ΤΝ",
-    "fill": "Συμπλήρωση φόρμας",
+    "fill": "Συμπλήρωση",
+    "create": "Δημιουργία",
     "viewPdf": "Προβολή PDF"
   },
   "infoModal": {

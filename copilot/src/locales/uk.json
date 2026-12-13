@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Налаштування",
     "configureAI": "Налаштувати ШІ",
-    "fill": "Заповнити форму",
+    "fill": "Заповнити",
+    "create": "Створити",
     "viewPdf": "Переглянути PDF"
   },
   "infoModal": {

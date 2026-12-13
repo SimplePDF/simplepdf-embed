@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Nastavení",
     "configureAI": "Nastavit AI",
-    "fill": "Vyplnit formulář",
+    "fill": "Vyplnit",
+    "create": "Vytvořit",
     "viewPdf": "Zobrazit PDF"
   },
   "infoModal": {

@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Settings",
     "configureAI": "Configure AI",
-    "fill": "Fill a form",
+    "fill": "Fill",
+    "create": "Create",
     "viewPdf": "View PDF"
   },
   "infoModal": {

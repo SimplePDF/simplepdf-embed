@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Asetukset",
     "configureAI": "Määritä tekoäly",
-    "fill": "Täytä lomake",
+    "fill": "Täytä",
+    "create": "Luo",
     "viewPdf": "Näytä PDF"
   },
   "infoModal": {

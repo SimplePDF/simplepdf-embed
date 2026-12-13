@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Ayarlar",
     "configureAI": "Yapay zekâyı yapılandır",
-    "fill": "Form doldur",
+    "fill": "Doldur",
+    "create": "Oluştur",
     "viewPdf": "PDF’yi görüntüle"
   },
   "infoModal": {

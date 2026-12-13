@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Setări",
     "configureAI": "Configurează AI",
-    "fill": "Completează un formular",
+    "fill": "Completează",
+    "create": "Creează",
     "viewPdf": "Vezi PDF-ul"
   },
   "infoModal": {

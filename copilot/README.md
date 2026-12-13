@@ -228,7 +228,7 @@ The chat sidebar advertises these tools to the model. Each runs inside the ifram
 | `getDocumentation` | Read the editor's PDF authoring guide (Typst) and its tested templates |
 | `buildPdf` | Design a new PDF from Typst source in an empty editor (no document loaded), display it, and return its first-page preview; poll a `running` job with `action: 'status'` |
 
-Choose **Fill a form** or **Create a PDF** in chat. Fill offers a sample, your own PDF and, where available, more examples. Selecting a sample loads it and offers help filling or understanding it. During a reply, the square **Stop** button replaces Send.
+Choose the **Fill** or **Create** card in chat. The selected card has a checkmark and shows its examples below. Fill offers a sample, your own PDF and, where available, more examples. Selecting a sample loads it and offers help filling or understanding it. During a reply, the square **Stop** button replaces Send.
 
 On phones and smaller tablets, use **Chat**, **PDF** and **Settings** at the bottom. Your draft and document stay open when switching tabs. Settings contains language and AI configuration. The mobile question mark opens [SimplePDF AI](https://simplepdf.us/ai) in a new tab. Desktop keeps the in-app information dialog. Picking your own PDF opens the editor first. Tap **View PDF** to review a generated document, then return to **Chat** to ask for changes. The mobile PDF tab has a floating Download button in the demo or Submit in a customer deployment. Desktop keeps the field toolbar.
 

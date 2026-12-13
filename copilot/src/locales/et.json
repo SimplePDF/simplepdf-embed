@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Seaded",
     "configureAI": "Seadista tehisaru",
-    "fill": "Täida vorm",
+    "fill": "Täida",
+    "create": "Loo",
     "viewPdf": "Vaata PDF-i"
   },
   "infoModal": {

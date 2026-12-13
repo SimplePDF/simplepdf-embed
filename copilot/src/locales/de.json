@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Einstellungen",
     "configureAI": "KI einrichten",
-    "fill": "Formular ausfüllen",
+    "fill": "Ausfüllen",
+    "create": "Erstellen",
     "viewPdf": "PDF ansehen"
   },
   "infoModal": {

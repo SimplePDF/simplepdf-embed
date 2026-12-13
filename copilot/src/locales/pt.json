@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Definições",
     "configureAI": "Configurar a IA",
-    "fill": "Preencher formulário",
+    "fill": "Preencher",
+    "create": "Criar",
     "viewPdf": "Ver PDF"
   },
   "infoModal": {

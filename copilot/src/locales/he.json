@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "הגדרות",
     "configureAI": "הגדרת הבינה המלאכותית",
-    "fill": "מילוי טופס",
+    "fill": "מילוי",
+    "create": "יצירה",
     "viewPdf": "הצגת PDF"
   },
   "infoModal": {

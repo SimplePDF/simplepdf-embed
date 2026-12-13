@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "الإعدادات",
     "configureAI": "إعداد الذكاء الاصطناعي",
-    "fill": "تعبئة نموذج",
+    "fill": "تعبئة",
+    "create": "إنشاء",
     "viewPdf": "عرض ملف PDF"
   },
   "infoModal": {

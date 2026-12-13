@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Inställningar",
     "configureAI": "Konfigurera AI",
-    "fill": "Fyll i ett formulär",
+    "fill": "Fyll i",
+    "create": "Skapa",
     "viewPdf": "Visa PDF"
   },
   "infoModal": {

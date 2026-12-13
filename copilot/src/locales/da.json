@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Indstillinger",
     "configureAI": "Konfigurer AI",
-    "fill": "Udfyld en formular",
+    "fill": "Udfyld",
+    "create": "Opret",
     "viewPdf": "Vis PDF"
   },
   "infoModal": {

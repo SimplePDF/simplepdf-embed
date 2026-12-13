@@ -30,7 +30,8 @@
   "mobile": {
     "settings": "Cài đặt",
     "configureAI": "Cấu hình AI",
-    "fill": "Điền biểu mẫu",
+    "fill": "Điền",
+    "create": "Tạo",
     "viewPdf": "Xem PDF"
   },
   "infoModal": {

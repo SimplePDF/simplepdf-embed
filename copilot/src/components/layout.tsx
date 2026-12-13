@@ -153,10 +153,8 @@ const Header = ({ locale }: HeaderProps) => {
             aria-hidden="true"
             className="h-[34px] w-[34px] flex-none"
           />
-          <span aria-hidden="true" className="text-sm font-semibold lg:hidden">
-            Copilot
-          </span>
-          <span className="max-lg:sr-only truncate text-lg font-semibold">{t('header.brand')}</span>
+          <span className="text-sm font-semibold lg:hidden">SimplePDF</span>
+          <span className="max-lg:hidden truncate text-lg font-semibold">{t('header.brand')}</span>
         </a>
         <span className="mt-0.5 hidden text-sm font-medium text-white lg:inline">{t('header.tagline')}</span>
         <a
