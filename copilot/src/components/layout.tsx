@@ -2,7 +2,7 @@ import { getRouteApi } from '@tanstack/react-router'
 import { ChatLines, ChatLinesSolid, Page, Settings } from 'iconoir-react'
 import { type ReactNode, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type FormId, getChatMode } from '../lib/demo/forms'
+import type { FormId } from '../lib/demo/forms'
 import { buildSimplepdfUrl } from '../lib/simplepdf_url'
 import { InfoModal } from './demo/info_modal'
 import { CerfaDorModal } from './easter-eggs/cerfa_dor_modal'
@@ -15,27 +15,17 @@ export type MobileTab = 'chat' | 'pdf' | 'settings'
 
 type LayoutProps = {
   locale: string
-  currentFormId: FormId
   editor: ReactNode
   chat: ReactNode
   tab: MobileTab
   onTabChange: (tab: MobileTab) => void
-  documentLoaded: boolean
 }
 
-export const Layout = ({
-  locale,
-  currentFormId,
-  editor,
-  chat,
-  tab,
-  onTabChange,
-  documentLoaded,
-}: LayoutProps) => {
+export const Layout = ({ locale, editor, chat, tab, onTabChange }: LayoutProps) => {
   const { t } = useTranslation()
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
   const tabClass =
-    'flex h-11 w-16 items-center justify-center rounded-full text-slate-500 aria-pressed:bg-slate-100 aria-pressed:text-sky-600 disabled:text-slate-300'
+    'flex h-11 w-16 items-center justify-center rounded-full text-slate-500 aria-pressed:bg-slate-100 aria-pressed:text-sky-600'
   const ChatIcon = tab === 'chat' ? ChatLinesSolid : ChatLines
   return (
     <div className="flex h-dvh flex-col bg-slate-50 lg:h-screen">
@@ -64,7 +54,6 @@ export const Layout = ({
           aria-label="PDF"
           aria-pressed={tab === 'pdf'}
           aria-controls="pdf"
-          disabled={!documentLoaded && getChatMode(currentFormId) === 'create'}
           onClick={() => onTabChange('pdf')}
         >
           <Page width={24} height={24} aria-hidden="true" />

@@ -1,9 +1,10 @@
-import { type EmbedDocument, type EmbedEvent, EmbedPDF, useEmbed } from '@simplepdf/react-embed-pdf'
+import { createEmbed } from '@simplepdf/embed'
+import { type EmbedDocument, EmbedPDF, useEmbed } from '@simplepdf/react-embed-pdf'
 import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, getRequestUrl } from '@tanstack/react-start/server'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { ChatPane } from '../components/chat/chat_pane'
 import { WelcomeModal } from '../components/demo/welcome_modal'
@@ -65,7 +66,11 @@ const clientEnv = ((): z.infer<typeof ClientEnvSchema> => {
 })()
 
 const COMPANY_IDENTIFIER = clientEnv.VITE_SIMPLEPDF_COMPANY_IDENTIFIER
-const BASE_DOMAIN_URL = new URL(clientEnv.VITE_SIMPLEPDF_BASE_DOMAIN ?? DEFAULT_BASE_DOMAIN)
+const BASE_DOMAIN = new URL(clientEnv.VITE_SIMPLEPDF_BASE_DOMAIN ?? DEFAULT_BASE_DOMAIN).host
+// Existing iframes must match the SDK's buildEditorDomain (embed/src/mount.ts).
+// The SDK exposes createEmbed but keeps its origin builder private.
+const EDITOR_PROTOCOL = BASE_DOMAIN.includes('.nil') || BASE_DOMAIN.includes('localhost') ? 'http' : 'https'
+const EDITOR_ORIGIN = `${EDITOR_PROTOCOL}://${COMPANY_IDENTIFIER}.${BASE_DOMAIN}`
 
 // Tuple-derived union so adding / removing a value updates the type, the
 // runtime check, and the URL contract in lockstep. No `as` casts needed at
@@ -104,7 +109,7 @@ const isEmbeddableUrl = (value: unknown): value is string => {
     if (protocol !== 'http:' && protocol !== 'https:') {
       return false
     }
-    return host === BASE_DOMAIN_URL.host || host.endsWith(`.${BASE_DOMAIN_URL.host}`)
+    return host === BASE_DOMAIN || host.endsWith(`.${BASE_DOMAIN}`)
   } catch {
     return false
   }
@@ -216,9 +221,7 @@ export const Route = createFileRoute('/')({
   },
 })
 
-// Locales the SimplePDF editor renders via i18n path-prefix routing (English is
-// the default, no prefix; an unsupported lang falls back to it). EmbedPDF builds
-// the editor URL from this locale.
+// Unsupported UI locales fall back to the editor’s English route.
 const EDITOR_LOCALES = ['de', 'es', 'fr', 'it', 'nl', 'pt'] as const
 const isEditorLocale = (value: string): value is (typeof EDITOR_LOCALES)[number] =>
   EDITOR_LOCALES.some((locale) => locale === value)
@@ -229,12 +232,10 @@ function Home() {
   const localeForms = getFormsForLocale(lang)
   const currentForm = localeForms.forms[form] ?? localeForms.forms[DEFAULT_FORM_ID]
   const navigate = Route.useNavigate()
-  // The editor is driven through <EmbedPDF> + useEmbed: <EmbedPDF> renders the
-  // iframe; useEmbed gives the ref to attach plus the imperative `actions` and the
-  // agentic `tools`. A `?url=` (validated to the editor's own base-domain family in
-  // validateSearch) becomes the document source — a `/documents/<id>` URL is
-  // navigated to directly by the embed core, otherwise the picked demo form's PDF
-  // is host-fetched. No document → the editor's native file picker.
+  // The React wrapper owns document loading and uploads. Create needs the
+  // editor's build URL, so attach the same SDK bridge to our own iframe.
+  const creating = getChatMode(form) === 'create'
+  const buildFrame = useRef<HTMLIFrameElement>(null)
   const { embedRef, actions } = useEmbed()
   const tools = useEmbedTools(embedRef)
   const editorDocument = ((): EmbedDocument | undefined => {
@@ -263,16 +264,32 @@ function Home() {
   if (editor.key !== editorResetKey) {
     setEditor(requiresUserUpload ? { ...initialEditor, tab: 'pdf' } : initialEditor)
   }
-  const handleEmbedEvent = useCallback(
-    (event: EmbedEvent): void => {
-      if (event.type === 'DOCUMENT_LOADED') {
-        setEditor((current) =>
-          current.key === editorResetKey ? { ...current, documentLoaded: true } : current,
-        )
-      }
-    },
-    [editorResetKey],
-  )
+  const handleDocumentLoaded = useCallback(() => {
+    setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
+  }, [editorResetKey])
+  useEffect(() => {
+    if (!buildFrame.current) return
+    const embed = createEmbed({
+      target: buildFrame.current,
+      companyIdentifier: COMPANY_IDENTIFIER,
+      baseDomain: BASE_DOMAIN,
+      logger: bridgeLogger,
+    })
+    // The React handle also accepts the two legacy argument shapes.
+    embedRef.current = {
+      ...embed.actions,
+      selectTool: (input) =>
+        embed.actions.selectTool(typeof input === 'object' && input !== null ? input : { tool: input }),
+      submit: (input) =>
+        embed.actions.submit('downloadCopy' in input ? input : { downloadCopy: input.downloadCopyOnDevice }),
+    }
+    const unsubscribe = embed.events.on('DOCUMENT_LOADED', handleDocumentLoaded)
+    return () => {
+      unsubscribe()
+      embed.lifecycle.dispose()
+      embedRef.current = null
+    }
+  }, [embedRef, handleDocumentLoaded])
   // The same deep link opens inline Settings on mobile and the model dialog on desktop.
   const showTab = (tab: MobileTab): void => {
     if (tab === 'settings') {
@@ -340,28 +357,40 @@ function Home() {
     <>
       <Layout
         locale={lang}
-        currentFormId={form}
         tab={show === 'model' ? 'settings' : editor.tab}
         onTabChange={showTab}
-        documentLoaded={editor.documentLoaded}
         editor={
           <div
             className="h-full w-full"
             onPointerEnter={handleEditorPointerEnter}
             onPointerLeave={handleEditorPointerLeave}
           >
-            <EmbedPDF
-              ref={embedRef}
-              key={editorResetKey}
-              mode="inline"
-              companyIdentifier={COMPANY_IDENTIFIER}
-              baseDomain={BASE_DOMAIN_URL.host}
-              locale={editorLocale}
-              document={editorDocument}
-              onEmbedEvent={handleEmbedEvent}
-              logger={bridgeLogger}
-              className="h-full w-full"
-            />
+            {creating ? (
+              <iframe
+                key={editorResetKey}
+                ref={buildFrame}
+                title="SimplePDF"
+                className="block h-full w-full border-0"
+                allow="clipboard-read; clipboard-write; web-share"
+                referrerPolicy="no-referrer-when-downgrade"
+                src={`${EDITOR_ORIGIN}/${editorLocale ?? 'en'}/editor?loadingPlaceholder=true&loadingPlaceholderType=build`}
+              />
+            ) : (
+              <EmbedPDF
+                ref={embedRef}
+                key={editorResetKey}
+                mode="inline"
+                companyIdentifier={COMPANY_IDENTIFIER}
+                baseDomain={BASE_DOMAIN}
+                locale={editorLocale}
+                document={editorDocument}
+                onEmbedEvent={(event) => {
+                  if (event.type === 'DOCUMENT_LOADED') handleDocumentLoaded()
+                }}
+                logger={bridgeLogger}
+                className="h-full w-full"
+              />
+            )}
           </div>
         }
         chat={
