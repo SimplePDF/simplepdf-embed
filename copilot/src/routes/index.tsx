@@ -11,6 +11,7 @@ import { Layout } from '../components/layout'
 import {
   DEFAULT_FORM_ID,
   type FormId,
+  getChatMode,
   getDefaultFormIdForLocale,
   getFormsForLocale,
   isFormId,
@@ -146,12 +147,33 @@ export const Route = createFileRoute('/')({
   component: Home,
   validateSearch: (raw: Record<string, unknown>): HomeSearch => {
     const lang = isLanguageCode(raw.lang) ? raw.lang : DEFAULT_LANGUAGE_CODE
+    const url = isEmbeddableUrl(raw.url) ? raw.url : undefined
+    // A `?url=` always loads a document, so it never pairs with the empty-editor
+    // "Create a PDF" entry (whose prompt only builds new PDFs).
+    const form = ((): FormId => {
+      if (!isFormId(raw.form)) {
+        return getDefaultFormIdForLocale(lang)
+      }
+      if (url === undefined) {
+        return raw.form
+      }
+      const chatMode = getChatMode(raw.form)
+      switch (chatMode) {
+        case 'create':
+          return getDefaultFormIdForLocale(lang)
+        case 'fill':
+          return raw.form
+        default:
+          chatMode satisfies never
+          return raw.form
+      }
+    })()
     return {
-      form: isFormId(raw.form) ? raw.form : getDefaultFormIdForLocale(lang),
+      form,
       lang,
       ...(isShowParam(raw.show) ? { show: raw.show } : {}),
       ...(isModelTab(raw.tab) ? { tab: raw.tab } : {}),
-      ...(isEmbeddableUrl(raw.url) ? { url: raw.url } : {}),
+      ...(url !== undefined ? { url } : {}),
     }
   },
   beforeLoad: async ({ search }) => {
@@ -226,19 +248,26 @@ function Home() {
   })()
   const editorLocale = isEditorLocale(lang) ? lang : undefined
   const editorResetKey = url ?? `${currentForm.id}:${lang}`
-  // Readiness is observed via onEmbedEvent (the DOCUMENT_LOADED editor event), keyed
-  // on the editor instance so a remount (form / locale / url change) resets it until
-  // the new document loads — no separate effect, no stale "ready".
-  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  // Readiness is observed via onEmbedEvent (the DOCUMENT_LOADED editor event) and
+  // belongs to the mounted editor: every remount (form / locale / url change)
+  // resets it until that editor loads a document, so coming back to an empty
+  // editor never inherits the "loaded" of an earlier one with the same key.
+  const [readiness, setReadiness] = useState<{ editorKey: string; documentLoaded: boolean }>({
+    editorKey: editorResetKey,
+    documentLoaded: false,
+  })
+  if (readiness.editorKey !== editorResetKey) {
+    setReadiness({ editorKey: editorResetKey, documentLoaded: false })
+  }
   const handleEmbedEvent = useCallback(
     (event: EmbedEvent): void => {
       if (event.type === 'DOCUMENT_LOADED') {
-        setLoadedKey(editorResetKey)
+        setReadiness({ editorKey: editorResetKey, documentLoaded: true })
       }
     },
     [editorResetKey],
   )
-  const isDocumentLoaded = loadedKey === editorResetKey
+  const isDocumentLoaded = readiness.editorKey === editorResetKey && readiness.documentLoaded
   // A `?url=` always supplies the document, so the user is never asked to
   // upload one — only the `custom` demo form (which opens the native file
   // picker) requires an upload.

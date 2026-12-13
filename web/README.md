@@ -108,7 +108,7 @@ SimplePDF automatically detects the language of the page (using the `lang` attri
 
 ### In-browser agents (WebMCP)
 
-While the editor is open, an agent running in the visitor's browser (ChatGPT's browser, Chrome with WebMCP) finds the editor's operations as tools on your page: read and fill fields, move between pages, submit. Every call goes through the same permissions as any other integration. Nothing happens in browsers without an agent.
+While the editor is open, an agent running in the visitor's browser (ChatGPT's browser, Chrome with WebMCP) finds the editor's operations as tools on your page: read and fill fields, move between pages, submit. From an empty editor (`window.simplePDF.openEditor({ href: null })`), the agent can also design a new PDF: `simplepdf_embed_get_documentation` serves the authoring guide and `simplepdf_embed_build_pdf` builds the PDF and displays it in the editor. Every call goes through the same permissions as any other integration. Nothing happens in browsers without an agent.
 
 To turn it off, add `webmcp="false"` to the script tag (any value other than `true` or `false` turns it off and logs an error):
 

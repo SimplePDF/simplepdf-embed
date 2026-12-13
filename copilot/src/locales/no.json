@@ -28,7 +28,7 @@
     "aboutTitle": "Personvern ved design",
     "aboutIntro": "SimplePDF er bygget fra bunnen av for sensitive arbeidsflyter. Disse tre arkitektoniske valgene forklarer hvorfor.",
     "aboutBullet1Title": "Dokumentbehandling i nettleseren.",
-    "aboutBullet1Body": "PDF-er redigeres lokalt på enheten din. Selve dokumentinnholdet lastes ikke opp til SimplePDF-serverne.",
+    "aboutBullet1Body": "PDF-er redigeres lokalt på enheten din. Selve PDF-filen lastes ikke opp til SimplePDF-serverne.",
     "aboutBullet2Title": "Ta med din egen AI.",
     "aboutBullet2Body": "I produksjon kobler du inn din egen leverandør, nøkler, RAG-pipelines og interne data, slik at trafikken holder seg mellom din server og din AI-stack.",
     "aboutBullet3Title": "Ta med din egen lagring.",
@@ -37,13 +37,13 @@
     "useCasesFooter": "Velg en arbeidsflyt over for å laste et annet skjema.",
     "architectureTitle": "Arkitektur",
     "architectureSubtext": "Fra chat til innsending er arkitekturen designet for å holde dokumenter og sensitive data under din kontroll, ikke vår.",
-    "architectureDemoSubtext": "Dokumentet du laster inn forlater aldri nettleseren din. Dataene du sender via chatten går til LLM-en du har valgt.",
+    "architectureDemoSubtext": "PDF-filen forlater aldri nettleseren din. Chatmeldingene dine, feltverdiene og teksten Copilot leser i dokumentet, og kildekoden til en PDF den lager og, når modellen kan lese bilder, forhåndsvisningene, går til LLM-en du har valgt.",
     "architectureTabs": {
       "demo": "For denne demoen",
       "production": "I produksjon"
     },
-    "architectureDemoDescription": "Denne demoen kjører på en delt SimplePDF-konto. Nettleseren er vert for både SimplePDF Copilot og SimplePDF-redigeringsverktøyet (lastet i en iframe). Feltdata blir værende i nettleseren via postMessage verktøykall på klientsiden. Chattrafikk går gjennom demoens hostede server til en hostet AI-leverandør, eller direkte fra nettleseren når du tar med din egen API-nøkkel. SimplePDF-serveren registrerer bare telemetri og metadata; den ser aldri innholdet i dokumentet.",
-    "architectureDescription": "Nettleseren kjører SimplePDF Copilot og SimplePDF-redigeringsverktøyet inne i en iframe. De to kommuniserer gjennom postMessage verktøykall på klientsiden, slik at feltdata aldri forlater nettleseren. Chatmeldinger sendes via din server til din AI-stack (leverandør, nøkler, RAG, interne data). SimplePDF-serveren mottar bare telemetri og metadata og ser aldri selve dokumentet. Det ferdige dokumentet lastes direkte opp fra redigeringsverktøyet til din lagring (S3, Azure Blob Storage eller SharePoint), og omgår SimplePDF-serveren. Når en innsending er ferdig, kan en valgfri webhook varsle din server. Webhooken inneholder kun metadata, aldri dokumentinnholdet.",
+    "architectureDemoDescription": "Denne demoen kjører på en delt SimplePDF-konto. Nettleseren er vert for både SimplePDF Copilot og SimplePDF-editoren (lastet inn i en iframe), som kommuniserer via postMessage-verktøykall på klientsiden; PDF-filen forlater aldri nettleseren. Det modellen arbeider med (chatmeldingene dine, feltverdiene og teksten Copilot leser i dokumentet, og for en PDF som Copilot lager, kildekoden og, når modellen kan lese bilder, forhåndsvisninger av sidene) går til en hostet AI-leverandør via SimplePDF Copilot-serveren, eller direkte fra nettleseren din når du bruker din egen API-nøkkel. Serveren til SimplePDF-editoren er atskilt: den registrerer bare telemetri og metadata og mottar aldri dokumentet.",
+    "architectureDescription": "Nettleseren kjører SimplePDF Copilot og SimplePDF-editoren i en iframe; de kommuniserer via postMessage-verktøykall på klientsiden, og PDF-filen blir i nettleseren mens den redigeres. Det modellen arbeider med (chatmeldinger, feltverdiene og teksten Copilot leser i dokumentet, og for en laget PDF kildekoden og, når det støttes, forhåndsvisninger av sidene) sendes via serveren din til AI-stakken din (leverandør, nøkler, RAG, interne data). SimplePDF-serveren mottar bare telemetri og metadata og ser aldri selve dokumentet. Det ferdige dokumentet lastes direkte opp fra redigeringsverktøyet til din lagring (S3, Azure Blob Storage eller SharePoint), og omgår SimplePDF-serveren. Når en innsending er ferdig, kan en valgfri webhook varsle din server. Webhooken inneholder kun metadata, aldri dokumentinnholdet.",
     "tryThisForm": "Prøv dette skjemaet →",
     "useCases": {
       "healthcare": {
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Last ned den utfylte PDF-en",
-    "intro": "PDF-en din genereres i denne nettleserfanen. Ingenting forlater enheten din, og SimplePDFs servere ser aldri den utfylte filen.",
+    "intro": "PDF-en din genereres i denne nettleserfanen og lagres på enheten din: SimplePDFs servere mottar den aldri. Chatmeldingene dine, feltverdiene og teksten Copilot leser i dokumentet, og kildekoden til en PDF den lager og, når modellen kan lese bilder, forhåndsvisningene, går til AI-modellen du har valgt.",
     "cta": "Last ned",
     "upsellHeading": "Ta SimplePDF Copilot videre",
     "upsellStorage": "På betalte SimplePDF-abonnementer blir denne Nedlastingen til en <b>Send inn</b>-flyt. Utfylte PDF-er havner automatisk i ditt eget lager (S3, Azure Blob Storage eller SharePoint), og systemene dine varsles via webhook eller e-post. Nedlasting forblir valgfritt.",
@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Henter felt",
       "getDocumentContent": "Leser dokumentet",
+      "getDocumentation": "Leser veiledningen",
       "detectFields": "Registrerer felt",
       "focusField": "Uthever feltet",
       "goTo": "Går til siden",
       "setFieldValue": "Fyller ut feltet",
       "batchSetFieldValues": "Fyller ut feltene",
+      "buildPdf": "Lager PDF-en",
       "selectTool": "Bytter verktøy",
       "deleteFields": "Sletter felt",
       "movePage": "Flytter siden",
@@ -224,7 +226,8 @@
       "hr": "HR-onboarding",
       "state": "Offentlig byråkrati",
       "stateScanned": "Offentlig byråkrati (skannet PDF)",
-      "custom": "Din PDF"
+      "custom": "Din PDF",
+      "create": "Beskriv den i chatten"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -232,7 +235,8 @@
       "mnda": "Gjensidig NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen skannet",
-      "custom": "Velg din egen PDF"
+      "custom": "Velg din egen PDF",
+      "create": "Lag en PDF"
     },
     "customSubtitle": "Enhver PDF fungerer - blir på enheten din"
   },

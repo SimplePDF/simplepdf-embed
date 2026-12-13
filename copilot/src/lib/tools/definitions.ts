@@ -1,10 +1,14 @@
 import { type SimplePDFToolName, simplePDFToolDefinitions } from '@simplepdf/embed/ai-sdk'
-import type { FinalisationAction } from '../../server/tools'
+import { getToolName, isToolUIPart, type Tool, type UIMessage } from 'ai'
+import type { ChatMode, FinalisationAction } from '../../server/tools'
+import type { ByokProviderId } from '../byok/providers'
 import { IS_DEMO_MODE } from '../mode'
 import type { ToolInput } from './middleware'
+import { readToolOutput } from './tool_call_state'
+import { BUILD_PDF_TOOL_NAME, toBuildPdfModelOutput } from './tool_output'
 
 // The finalisation tool name + verb depend on deployment mode. The demo
-// (companyIdentifier === 'copilot') exposes only `download`; a SimplePDF
+// (companyIdentifier === 'spdf-copilot') exposes only `download`; a SimplePDF
 // customer fork exposes only `submit` and routes through the SUBMIT iframe
 // event. The system prompt is parameterised so the LLM gets the exact tool name
 // in scope.
@@ -13,15 +17,19 @@ export const FINALISATION_ACTION: FinalisationAction = IS_DEMO_MODE
   : { toolName: 'submit', verb: 'submit' }
 
 type SimplePDFToolDefinitions = ReturnType<typeof simplePDFToolDefinitions>
-type ToolDefinition = SimplePDFToolDefinitions[keyof SimplePDFToolDefinitions]
+type ToolDefinition = SimplePDFToolDefinitions[keyof SimplePDFToolDefinitions] & {
+  toModelOutput?: Tool<unknown, unknown>['toModelOutput']
+}
 
-// Copilot's LLM tool set, opted into one by one so an SDK bump never hands the
-// model a tool copilot has not reviewed. Left out: createField (copilot never asks
-// the model to create fields) and getAnnotatedPage (its PNG would reach the model
-// as base64 text, copilot has no image path for it). The finalisation tool follows
-// the mode (submit XOR download). Returned as the plain
-// { name: { description, inputSchema } } record streamText consumes.
-const SHARED_TOOL_NAMES = [
+// Copilot's LLM tool sets, opted into one by one so an SDK bump never hands the
+// model a tool copilot has not reviewed. Each chat mode gets only what its prompt
+// drives: filling never sees the builder, creating never sees the field tools.
+// Left out of both: createField (copilot never asks the model to create fields)
+// and getAnnotatedPage (copilot maps only the build preview to an image). The
+// finalisation tool follows the deployment (submit XOR download). Returned as the
+// plain { name: { description, inputSchema } } record streamText consumes,
+// buildPdf adding the toModelOutput that turns its preview into an image.
+const FILL_TOOL_NAMES = [
   'batchSetFieldValues',
   'deleteFields',
   'deletePages',
@@ -36,21 +44,139 @@ const SHARED_TOOL_NAMES = [
   'setFieldValue',
 ] satisfies readonly SimplePDFToolName[]
 
-export const buildCopilotToolDefinitions = (): Record<string, ToolDefinition> => {
-  const all = simplePDFToolDefinitions()
-  const names: readonly SimplePDFToolName[] = [...SHARED_TOOL_NAMES, FINALISATION_ACTION.toolName]
-  return Object.fromEntries(names.map((name) => [name, all[name]]))
+const CREATE_TOOL_NAMES = [
+  BUILD_PDF_TOOL_NAME,
+  'getDocumentation',
+  'goTo',
+] satisfies readonly SimplePDFToolName[]
+
+const toolNamesFor = (mode: ChatMode): readonly SimplePDFToolName[] => {
+  switch (mode) {
+    case 'create':
+      return [...CREATE_TOOL_NAMES, FINALISATION_ACTION.toolName]
+    case 'fill':
+      return [...FILL_TOOL_NAMES, FINALISATION_ACTION.toolName]
+    default:
+      mode satisfies never
+      return [...FILL_TOOL_NAMES, FINALISATION_ACTION.toolName]
+  }
 }
 
-// The exact set of tool names copilot exposes to the model — the executable
-// allowlist. The browser-side executor is gated on this (defense in depth: the
-// model only ever sees this set in its server tool definitions, but the executor
-// must not run anything outside it either, e.g. createField or the inactive
-// finalisation tool).
-const COPILOT_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(buildCopilotToolDefinitions()))
+const otherMode = (mode: ChatMode): ChatMode => {
+  switch (mode) {
+    case 'create':
+      return 'fill'
+    case 'fill':
+      return 'create'
+    default:
+      mode satisfies never
+      return mode
+  }
+}
 
-export const isCopilotToolName = (value: unknown): value is SimplePDFToolName =>
-  typeof value === 'string' && COPILOT_TOOL_NAMES.has(value)
+// A tool only the other mode exposes, e.g. buildPdf under a fill form: such a
+// result never belongs in this mode's history, and without this mode's model
+// output conversion it would reach the model as raw JSON (a preview included).
+export const belongsToOtherMode = (toolName: string, { mode }: { mode: ChatMode }): boolean =>
+  !toolNamesFor(mode).some((name) => name === toolName) &&
+  toolNamesFor(otherMode(mode)).some((name) => name === toolName)
+
+// A call of the other mode's tools never ran (the SDK or the executor rejected
+// it), so it carries no editor result. Dropping it before a request keeps one
+// model mistake from making every later request fail the boundary check that
+// refuses another mode's results.
+export const withoutRejectedCallsOfOtherMode = (
+  messages: UIMessage[],
+  { mode }: { mode: ChatMode },
+): UIMessage[] => {
+  const isRejectedCallOfOtherMode = (part: UIMessage['parts'][number]): boolean =>
+    isToolUIPart(part) && belongsToOtherMode(getToolName(part), { mode }) && readToolOutput(part) === null
+  if (!messages.some((message) => message.parts.some(isRejectedCallOfOtherMode))) {
+    return messages
+  }
+  return messages.map((message) => ({
+    ...message,
+    parts: message.parts.filter((part) => !isRejectedCallOfOtherMode(part)),
+  }))
+}
+
+// The other providers' AI SDK adapters serialize a tool-result image into the
+// prompt as base64 text: they get the build result without its preview.
+export const readsToolResultImages = (provider: ByokProviderId): boolean => {
+  switch (provider) {
+    case 'anthropic':
+    case 'google':
+    case 'openai':
+      return true
+    case 'custom':
+    case 'deepseek':
+    case 'mistral':
+      return false
+    default:
+      provider satisfies never
+      return false
+  }
+}
+
+const withModelOutput = (
+  name: SimplePDFToolName,
+  definition: ToolDefinition,
+  { withPreviewImage }: { withPreviewImage: boolean },
+): ToolDefinition => {
+  switch (name) {
+    case BUILD_PDF_TOOL_NAME:
+      return {
+        ...definition,
+        toModelOutput: ({ output }) => toBuildPdfModelOutput({ output, withPreviewImage }),
+      }
+    case 'batchSetFieldValues':
+    case 'createField':
+    case 'deleteFields':
+    case 'deletePages':
+    case 'detectFields':
+    case 'download':
+    case 'focusField':
+    case 'getAnnotatedPage':
+    case 'getDocumentation':
+    case 'getDocumentContent':
+    case 'getFields':
+    case 'goTo':
+    case 'movePage':
+    case 'rotatePage':
+    case 'selectTool':
+    case 'setFieldValue':
+    case 'submit':
+      return definition
+    default:
+      name satisfies never
+      return definition
+  }
+}
+
+export const buildCopilotToolDefinitions = ({
+  provider,
+  mode,
+}: {
+  provider: ByokProviderId
+  mode: ChatMode
+}): Record<string, ToolDefinition> => {
+  const all = simplePDFToolDefinitions()
+  const withPreviewImage = readsToolResultImages(provider)
+  return Object.fromEntries(
+    toolNamesFor(mode).map((name): [string, ToolDefinition] => [
+      name,
+      withModelOutput(name, all[name], { withPreviewImage }),
+    ]),
+  )
+}
+
+// The exact set of tool names copilot exposes to the model in a mode: the
+// executable allowlist. The browser-side executor is gated on it (defense in
+// depth: the model only ever sees this set in its tool definitions, but the
+// executor must not run anything outside it either, e.g. createField, the
+// inactive finalisation tool, or a tool of the other mode).
+export const isCopilotToolName = (value: unknown, { mode }: { mode: ChatMode }): value is SimplePDFToolName =>
+  typeof value === 'string' && toolNamesFor(mode).some((name) => name === value)
 
 // Copilot pins the flags its UX depends on, whatever the model sends: the agent
 // never also downloads a copy on submit, and a single setFieldValue always types
@@ -63,6 +189,7 @@ export const pinCopilotFlags = (toolName: SimplePDFToolName, input: ToolInput): 
     case 'setFieldValue':
       return { ...input, animate: true }
     case 'batchSetFieldValues':
+    case BUILD_PDF_TOOL_NAME:
     case 'createField':
     case 'deleteFields':
     case 'deletePages':
@@ -70,6 +197,7 @@ export const pinCopilotFlags = (toolName: SimplePDFToolName, input: ToolInput): 
     case 'download':
     case 'focusField':
     case 'getAnnotatedPage':
+    case 'getDocumentation':
     case 'getDocumentContent':
     case 'getFields':
     case 'goTo':

@@ -28,7 +28,7 @@
     "aboutTitle": "Datenschutz von Anfang an",
     "aboutIntro": "SimplePDF wurde von Grund auf für sensible Workflows entwickelt. Diese drei Architekturentscheidungen erklären warum.",
     "aboutBullet1Title": "Dokumentenverarbeitung im Browser.",
-    "aboutBullet1Body": "PDFs werden lokal auf Ihrem Gerät bearbeitet. Der Dokumenteninhalt selbst wird nicht auf SimplePDF-Server hochgeladen.",
+    "aboutBullet1Body": "PDFs werden lokal auf Ihrem Gerät bearbeitet. Die PDF-Datei selbst wird nicht auf SimplePDF-Server hochgeladen.",
     "aboutBullet2Title": "Nutzen Sie Ihre eigene KI.",
     "aboutBullet2Body": "In der Produktion binden Sie Ihren eigenen Anbieter, Ihre Schlüssel, RAG-Pipelines und internen Daten ein, sodass der Datenverkehr zwischen Ihrem Server und Ihrem KI-Stack bleibt.",
     "aboutBullet3Title": "Nutzen Sie Ihren eigenen Speicher.",
@@ -37,13 +37,13 @@
     "useCasesFooter": "Wählen Sie oben einen Workflow aus, um ein anderes Formular zu laden.",
     "architectureTitle": "Architektur",
     "architectureSubtext": "Vom Chat bis zur Einreichung ist die Architektur darauf ausgelegt, Dokumente und sensible Daten unter Ihrer Kontrolle zu halten, nicht unter unserer.",
-    "architectureDemoSubtext": "Das von Ihnen geladene Dokument verlässt Ihren Browser nie. Die Daten, die Sie über den Chat senden, gehen an das von Ihnen gewählte LLM.",
+    "architectureDemoSubtext": "Die PDF-Datei verlässt Ihren Browser nie. Ihre Chatnachrichten, die Feldwerte und Texte, die Copilot aus dem Dokument liest, sowie der Quelltext einer PDF, die es erstellt, und, wenn das Modell Bilder lesen kann, ihre Vorschauen, gehen an das von Ihnen gewählte LLM.",
     "architectureTabs": {
       "demo": "Für diese Demo",
       "production": "In der Produktion"
     },
-    "architectureDemoDescription": "Diese Demo läuft auf einem gemeinsam genutzten SimplePDF-Konto. Der Browser hostet sowohl SimplePDF Copilot als auch den SimplePDF-Editor (geladen in einem iframe). Felddaten bleiben dank postMessage-clientseitiger Tool-Aufrufe im Browser. Der Chat-Verkehr läuft über den gehosteten Server der Demo zu einem gehosteten KI-Anbieter, oder direkt aus dem Browser, wenn Sie Ihren eigenen API-Schlüssel mitbringen. Der SimplePDF-Server zeichnet nur Telemetrie und Metadaten auf; den Dokumentinhalt sieht er nie.",
-    "architectureDescription": "Der Browser führt SimplePDF Copilot und den SimplePDF-Editor in einem iframe aus. Beide kommunizieren über postMessage-clientseitige Tool-Aufrufe, sodass Felddaten den Browser nie verlassen. Chat-Nachrichten werden über Ihren Server an Ihren KI-Stack weitergeleitet (Anbieter, Schlüssel, RAG, interne Daten). Der SimplePDF-Server erhält nur Telemetrie und Metadaten und sieht das Dokument selbst nie. Das fertige Dokument wird direkt vom Editor an Ihren Speicher (S3, Azure Blob Storage oder SharePoint) hochgeladen, am SimplePDF-Server vorbei. Nach Abschluss einer Einreichung kann ein optionaler Webhook Ihren Server benachrichtigen. Der Webhook überträgt nur Metadaten, niemals den Dokumentinhalt.",
+    "architectureDemoDescription": "Diese Demo läuft auf einem gemeinsam genutzten SimplePDF-Konto. Der Browser hostet sowohl SimplePDF Copilot als auch den SimplePDF-Editor (geladen in einem iframe), die über postMessage-clientseitige Tool-Aufrufe kommunizieren; die PDF-Datei verlässt den Browser nie. Womit das Modell arbeitet (Ihre Chatnachrichten, die Feldwerte und Texte, die Copilot aus dem Dokument liest, und bei einer von Copilot erstellten PDF deren Quelltext und, wenn das Modell Bilder lesen kann, Seitenvorschauen), geht über den SimplePDF-Copilot-Server an einen gehosteten KI-Anbieter, oder direkt aus Ihrem Browser, wenn Sie Ihren eigenen API-Schlüssel mitbringen. Der Server des SimplePDF-Editors ist davon getrennt: Er zeichnet nur Telemetrie und Metadaten auf und erhält das Dokument nie.",
+    "architectureDescription": "Der Browser führt SimplePDF Copilot und den SimplePDF-Editor in einem iframe aus; beide kommunizieren über postMessage-clientseitige Tool-Aufrufe, und die PDF-Datei bleibt während der Bearbeitung im Browser. Womit das Modell arbeitet (Chatnachrichten, die Feldwerte und Texte, die Copilot aus dem Dokument liest, und bei einer erstellten PDF deren Quelltext und, sofern unterstützt, Seitenvorschauen), wird über Ihren Server an Ihren KI-Stack weitergeleitet (Anbieter, Schlüssel, RAG, interne Daten). Der SimplePDF-Server erhält nur Telemetrie und Metadaten und sieht das Dokument selbst nie. Das fertige Dokument wird direkt vom Editor an Ihren Speicher (S3, Azure Blob Storage oder SharePoint) hochgeladen, am SimplePDF-Server vorbei. Nach Abschluss einer Einreichung kann ein optionaler Webhook Ihren Server benachrichtigen. Der Webhook überträgt nur Metadaten, niemals den Dokumentinhalt.",
     "tryThisForm": "Dieses Formular ausprobieren →",
     "useCases": {
       "healthcare": {
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Laden Sie Ihre ausgefüllte PDF herunter",
-    "intro": "Ihre PDF wird in diesem Browser-Tab erzeugt. Nichts verlässt Ihr Gerät, und die Server von SimplePDF sehen die ausgefüllte Datei nie.",
+    "intro": "Ihre PDF wird in diesem Browser-Tab erzeugt und auf Ihrem Gerät gespeichert: Die Server von SimplePDF erhalten sie nie. Ihre Chatnachrichten, die Feldwerte und Texte, die Copilot aus dem Dokument liest, sowie der Quelltext einer PDF, die es erstellt, und, wenn das Modell Bilder lesen kann, ihre Vorschauen, gehen an das von Ihnen gewählte KI-Modell.",
     "cta": "Herunterladen",
     "upsellHeading": "SimplePDF Copilot weiterbringen",
     "upsellStorage": "In bezahlten SimplePDF-Plänen wird aus diesem Herunterladen ein <b>Senden</b>-Ablauf. Ausgefüllte PDFs landen automatisch in Ihrem eigenen Speicher (S3, Azure Blob Storage oder SharePoint), und Ihre Systeme werden per Webhook oder E-Mail benachrichtigt. Herunterladen bleibt optional.",
@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Felder werden abgerufen",
       "getDocumentContent": "Dokument wird gelesen",
+      "getDocumentation": "Anleitung wird gelesen",
       "detectFields": "Felder werden erkannt",
       "focusField": "Feld wird hervorgehoben",
       "goTo": "Wechsel zur Seite",
       "setFieldValue": "Feld wird ausgefüllt",
       "batchSetFieldValues": "Felder werden ausgefüllt",
+      "buildPdf": "PDF wird erstellt",
       "selectTool": "Werkzeug wird gewechselt",
       "deleteFields": "Felder werden gelöscht",
       "movePage": "Seite wird verschoben",
@@ -224,7 +226,8 @@
       "hr": "HR-Onboarding",
       "state": "Behördenbürokratie",
       "stateScanned": "Behördenbürokratie (gescannte PDF)",
-      "custom": "Ihre PDF"
+      "custom": "Ihre PDF",
+      "create": "Im Chat beschreiben"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -232,7 +235,8 @@
       "mnda": "Gegenseitiges NDA",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen gescannt",
-      "custom": "Eigene PDF auswählen"
+      "custom": "Eigene PDF auswählen",
+      "create": "PDF erstellen"
     },
     "customSubtitle": "Jede PDF funktioniert - bleibt auf deinem Gerät"
   },

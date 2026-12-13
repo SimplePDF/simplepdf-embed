@@ -101,7 +101,7 @@ See [Data Privacy & companyIdentifier](../README.md#data-privacy--companyidentif
 
 ## Iframe Communication
 
-_Programmatic control is only available with a SimplePDF account_
+_Programmatic control of your own portal needs a SimplePDF account; the free `embed` portal (`companyIdentifier: "embed"`) supports a subset, including building a new PDF_
 
 The iframe communicates over the `postMessage` API. Use **[`@simplepdf/embed`](../embed/README.md)**, a zero-dependency client that drives the editor over the iframe for you, **generated from the editor contract** so it can't drift. It wraps everything for you: request/response correlation, timeouts, the editor-ready / document-loaded lifecycle, typed events, and the closed error model. Methods + arguments are camelCase; the editor's `snake_case` wire is handled behind the scenes. (If you'd rather add no dependency, the raw protocol is documented under [Wire shape](#wire-shape).)
 
@@ -200,7 +200,7 @@ import { createSimplePDFExecutor } from "@simplepdf/embed/ai-sdk";
 const execute = createSimplePDFExecutor({ embed });
 ```
 
-In React, `@simplepdf/react-embed-pdf/ai-sdk`'s `useEmbedTools(embedRef)` is the same registry pre-bound to the live editor, drop it straight into `useChat({ tools })`.
+In React, `@simplepdf/react-embed-pdf/ai-sdk`'s `useEmbedTools(embedRef)` is the same registry pre-bound to the live editor: the current AI SDK's `useChat` has no `tools` option, so run the model's calls from `onToolCall` with it and report each result with `addToolOutput`.
 
 ---
 
@@ -212,6 +212,7 @@ It describes every operation (its `request_type`, input/output JSON Schema, and 
 
 - **Programmatic access (recommended):** [`@simplepdf/embed`](https://github.com/SimplePDF/simplepdf-embed/tree/main/embed) generates its client, zod schemas (`/schemas`), and agentic tool registry (`/tools`, `/ai-sdk`) from this exact contract, use the package and you never read the raw spec.
 - **Agents / LLMs:** point the model at `/embed/json` (or `@simplepdf/embed/ai-sdk`) to discover and drive the editor programmatically.
+- **Creating a new PDF:** `BUILD_PDF` compiles a document (Typst) in the browser and displays it in the editor, and `GET_DOCUMENTATION` serves the authoring guide an agent reads first. Start in an empty, editable editor (no document loaded); the agent can then revise its generated PDF until someone edits the document, which a build never replaces. Both operations, their inputs and their error codes are in `/embed/json`.
 
 ### Wire shape
 

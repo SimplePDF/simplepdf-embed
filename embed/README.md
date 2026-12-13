@@ -59,6 +59,8 @@ const execute = createSimplePDFExecutor({ embed })
 
 `@simplepdf/embed/tools` exposes the same registry SDK-agnostically (`routeToolCall`, `isSimplePDFToolName`). In React, `@simplepdf/react-embed-pdf/ai-sdk`'s `useEmbedTools(embedRef)` is the same registry pre-bound to the live editor.
 
+The registry includes `buildPdf` and `getDocumentation`, so a model can also design a new PDF, not only fill one. Mount an empty editor (no `document`) and ask, for example, "Design a one-page invoice for 48 nursing visits at $145": the model reads `getDocumentation({ topic: 'build_pdf' })` and calls `buildPdf({ action: 'build', code })`. Follow the [build status and preview steps](#actions) (poll a `running` job; a successful build carries a first-page preview, which can fail on its own) to let a vision-capable model check the page before revising.
+
 For TanStack AI, the same registry is exposed via `@simplepdf/embed/tanstack-ai`:
 
 ```ts
@@ -188,7 +190,7 @@ await embed.actions.download()
 
 Full set: `batchSetFieldValues`, `buildPdf`, `createField`, `deleteFields`, `deletePages`, `detectFields`, `download`, `focusField`, `getAnnotatedPage`, `getDocumentation`, `getDocumentContent`, `getFields`, `goTo`, `loadDocument`, `movePage`, `rotatePage`, `selectTool`, `setFieldValue`, `submit`.
 
-Start a build in an empty editor. If the job is still `running` after five seconds, call `buildPdf({ action: 'status', jobId })` until it finishes. A failed build reports diagnostics in `error`. A successful build opens the PDF and returns its page count, warnings and a first-page `preview`. Check `preview.success` before reading `preview.data.imageDataUrl`. To inspect another page of the currently open document, call `getAnnotatedPage({ page: 2 })`. Manual edits protect the document from replacement by a subsequent build.
+Start a build in an empty editor. If the job is still `running` after five seconds, call `buildPdf({ action: 'status', jobId })` until it finishes. A failed build reports diagnostics in `error`. A successful build opens the PDF and returns its page count, warnings and a first-page `preview`. Check `preview.success` before reading `preview.data.imageDataUrl`; for a vision-capable model, pass that data URL as image input (WebMCP does this for you). To inspect another page of the currently open document, call `getAnnotatedPage({ page: 2 })`. Manual edits protect the document from replacement by a subsequent build.
 
 Call `getDocumentation()` for the topic index, then `getDocumentation({ topic })` to read a topic.
 

@@ -21,16 +21,16 @@ import { type MutableRefObject, useEffect, useRef } from 'react'
 // surface to the LLM. With persistence, the next post-stream poll diffs
 // the current set against the seen set and fires once.
 //
-// Stream safety: if the assistant is mid-response, the poll skips the
-// iframe call entirely and `onFieldAdded` is not called. The first tick
-// after streaming ends catches whatever was dropped mid-stream.
+// Busy safety: while the assistant is mid-response or a tool call still runs,
+// the poll skips the iframe call entirely and `onFieldAdded` is not called.
+// The first tick after that catches whatever was dropped meanwhile.
 //
 // Per-type tracking: the hook diffs by field id, not by count. The fire
 // payload carries the list of tool types of the newly-added fields so
 // the UI can show one icon per unique type when the user mixed (e.g.
 // TEXT + SIGNATURE in the same batch).
 //
-// Refs-not-props for the streaming flag and the fire callback let the
+// Refs-not-props for the busy flag and the fire callback let the
 // hook be called BEFORE useChat in the consumer (useChat produces the
 // status + sendMessage used downstream). The consumer syncs the refs
 // after useChat runs.
@@ -49,7 +49,7 @@ type UseDetectUserAddedFieldArgs = {
   isReady: boolean
   toolbarTool: OverlayToolType | null
   isCursorOverEditor: boolean
-  isStreamingRef: MutableRefObject<boolean>
+  isBusyRef: MutableRefObject<boolean>
   onFieldAddedRef: MutableRefObject<(event: FieldAddedEvent) => void>
 }
 
@@ -59,7 +59,7 @@ export const useDetectUserAddedField = ({
   isReady,
   toolbarTool,
   isCursorOverEditor,
-  isStreamingRef,
+  isBusyRef,
   onFieldAddedRef,
 }: UseDetectUserAddedFieldArgs): void => {
   const seenIdsRef = useRef<Set<string> | null>(null)
@@ -82,7 +82,7 @@ export const useDetectUserAddedField = ({
     let cancelled = false
     let timeoutId: ReturnType<typeof setTimeout> | null = null
     const poll = async (): Promise<void> => {
-      if (isStreamingRef.current) {
+      if (isBusyRef.current) {
         // No iframe traffic during a stream; the first post-stream tick
         // will see whatever's currently in the editor and diff against
         // the seen set.
@@ -100,7 +100,7 @@ export const useDetectUserAddedField = ({
       }
       const seen = seenIdsRef.current
       const addedFields = currentFields.filter((field) => !seen.has(field.fieldId))
-      if (isStreamingRef.current) {
+      if (isBusyRef.current) {
         // Race-safety: if the stream started between the top of poll and
         // the get_fields resolve, hold the seen set for the next tick.
         return
@@ -131,5 +131,5 @@ export const useDetectUserAddedField = ({
         clearTimeout(timeoutId)
       }
     }
-  }, [actions, resetKey, isReady, toolbarTool, isCursorOverEditor, isStreamingRef, onFieldAddedRef])
+  }, [actions, resetKey, isReady, toolbarTool, isCursorOverEditor, isBusyRef, onFieldAddedRef])
 }

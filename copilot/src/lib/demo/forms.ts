@@ -1,3 +1,5 @@
+import type { ChatMode } from '../../server/tools'
+
 export type FormId =
   | 'w9'
   | 'w4'
@@ -10,9 +12,11 @@ export type FormId =
   | 'cerfa_14598'
   | 'pre_anesthesia'
   | 'custom'
+  | 'create'
 
 export type FormConfig = {
   id: FormId
+  chatMode: ChatMode
   useCaseKey: string
   // Optional override for the picker subtext. Falls back to `useCaseKey` when
   // unset. Use when two forms share the same vertical but one needs extra
@@ -32,30 +36,35 @@ const CDN_BASE = 'https://cdn.simplepdf.com/simple-pdf/assets'
 const ALL_FORMS: Record<FormId, FormConfig> = {
   w9: {
     id: 'w9',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.tax',
     labelKey: 'forms.labels.w9',
     pdfUrl: `${CDN_BASE}/demo/fw9.pdf`,
   },
   w4: {
     id: 'w4',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.tax',
     labelKey: 'forms.labels.w4',
     pdfUrl: `${CDN_BASE}/form-copilot/fw4.pdf`,
   },
   i9: {
     id: 'i9',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.hr',
     labelKey: 'forms.labels.i9',
     pdfUrl: `${CDN_BASE}/form-copilot/i-9.pdf`,
   },
   healthcare: {
     id: 'healthcare',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.healthcare',
     labelKey: 'forms.labels.cms1500',
     pdfUrl: `${CDN_BASE}/onboarding/cms-1500.pdf`,
   },
   hr: {
     id: 'hr',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.hr',
     subtitleKey: 'forms.subtitles.mndaScanned',
     labelKey: 'forms.labels.mnda',
@@ -63,24 +72,28 @@ const ALL_FORMS: Record<FormId, FormConfig> = {
   },
   state: {
     id: 'state',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.state',
     labelKey: 'forms.labels.loonheffingen',
     pdfUrl: `${CDN_BASE}/demo/loonheffingen.pdf`,
   },
   state_scanned: {
     id: 'state_scanned',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.stateScanned',
     labelKey: 'forms.labels.loonheffingenScanned',
     pdfUrl: `${CDN_BASE}/demo/loonheffingen-scanned.pdf`,
   },
   cerfa_12485: {
     id: 'cerfa_12485',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.healthcare',
     labelKey: 'forms.labels.cerfa12485',
     pdfUrl: `${CDN_BASE}/form-copilot/cerfa-12485.pdf`,
   },
   cerfa_14598: {
     id: 'cerfa_14598',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.hr',
     subtitleKey: 'forms.subtitles.ruptureConventionnelle',
     labelKey: 'forms.labels.cerfa14598',
@@ -88,27 +101,36 @@ const ALL_FORMS: Record<FormId, FormConfig> = {
   },
   pre_anesthesia: {
     id: 'pre_anesthesia',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.healthcare',
     labelKey: 'forms.labels.preAnesthesia',
     pdfUrl: `${CDN_BASE}/form-copilot/pre-anesthesia.pdf`,
   },
   custom: {
     id: 'custom',
+    chatMode: 'fill',
     useCaseKey: 'forms.useCases.custom',
     labelKey: 'forms.labels.custom',
     pdfUrl: '',
   },
+  create: {
+    id: 'create',
+    chatMode: 'create',
+    useCaseKey: 'forms.useCases.create',
+    labelKey: 'forms.labels.create',
+    pdfUrl: '',
+  },
 }
 
-const EN_ORDER: FormId[] = ['custom', 'w9', 'w4', 'i9', 'healthcare', 'hr']
-const NL_ORDER: FormId[] = ['custom', 'state', 'state_scanned']
-const FR_ORDER: FormId[] = ['custom', 'pre_anesthesia', 'cerfa_12485', 'cerfa_14598']
-const FALLBACK_ORDER: FormId[] = ['custom', 'w9']
+const EN_ORDER: FormId[] = ['custom', 'create', 'w9', 'w4', 'i9', 'healthcare', 'hr']
+const NL_ORDER: FormId[] = ['custom', 'create', 'state', 'state_scanned']
+const FR_ORDER: FormId[] = ['custom', 'create', 'pre_anesthesia', 'cerfa_12485', 'cerfa_14598']
+const FALLBACK_ORDER: FormId[] = ['custom', 'create', 'w9']
 
 export const DEFAULT_FORM_ID: FormId = 'w9'
 
-// Per-locale landing default. The picker order's first non-custom entry is
-// the form a visitor sees on their first paint when no `?form=` is set.
+// Per-locale landing default: the ready-made form a visitor sees on their first
+// paint when no `?form=` is set, never one of the empty-editor entries.
 export const getDefaultFormIdForLocale = (locale: string): FormId => {
   if (locale === 'fr') {
     return 'pre_anesthesia'
@@ -137,15 +159,7 @@ export const getFormsForLocale = (locale: string): LocaleForms => {
   return { order, forms: ALL_FORMS }
 }
 
+export const getChatMode = (form: FormId): ChatMode => ALL_FORMS[form].chatMode
+
 export const isFormId = (value: unknown): value is FormId =>
-  value === 'w9' ||
-  value === 'w4' ||
-  value === 'i9' ||
-  value === 'healthcare' ||
-  value === 'hr' ||
-  value === 'state' ||
-  value === 'state_scanned' ||
-  value === 'cerfa_12485' ||
-  value === 'cerfa_14598' ||
-  value === 'pre_anesthesia' ||
-  value === 'custom'
+  typeof value === 'string' && Object.hasOwn(ALL_FORMS, value)

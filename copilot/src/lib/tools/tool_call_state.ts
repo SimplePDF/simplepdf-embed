@@ -1,0 +1,128 @@
+import { type DynamicToolUIPart, isToolUIPart, type ToolUIPart, type UIMessage } from 'ai'
+
+type MessagePart = UIMessage['parts'][number]
+type ToolCallPart = ToolUIPart | DynamicToolUIPart
+
+// Where a tool call stands. Busy detection, abandonment and the build-preview
+// helpers all read it from here, so a new SDK state is decided once.
+type ToolCallPhase = 'streaming' | 'awaiting_result' | 'settled'
+
+const toolCallPhase = (part: ToolCallPart): ToolCallPhase => {
+  switch (part.state) {
+    case 'input-streaming':
+      return 'streaming'
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+      return 'awaiting_result'
+    case 'output-available':
+    case 'output-error':
+    case 'output-denied':
+      return 'settled'
+    default:
+      part satisfies never
+      return 'settled'
+  }
+}
+
+// What each phase means for the chat: a call waiting for its result holds the
+// chat busy; any call not settled yet is left unfinished by an abandonment.
+const phaseTraits = (phase: ToolCallPhase): { holdsChat: boolean; unsettled: boolean } => {
+  switch (phase) {
+    case 'streaming':
+      return { holdsChat: false, unsettled: true }
+    case 'awaiting_result':
+      return { holdsChat: true, unsettled: true }
+    case 'settled':
+      return { holdsChat: false, unsettled: false }
+    default:
+      phase satisfies never
+      return { holdsChat: false, unsettled: true }
+  }
+}
+
+// The result a tool call reported, when it succeeded.
+export const readToolOutput = (part: ToolCallPart): { output: unknown } | null => {
+  switch (part.state) {
+    case 'output-available':
+      return { output: part.output }
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+    case 'output-error':
+    case 'output-denied':
+      return null
+    default:
+      part satisfies never
+      return null
+  }
+}
+
+// The same call with another reported result; any other state is left as is.
+export const replaceToolOutput = (part: ToolCallPart, output: unknown): ToolCallPart => {
+  switch (part.state) {
+    case 'output-available':
+      return { ...part, output }
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+    case 'output-error':
+    case 'output-denied':
+      return part
+    default:
+      part satisfies never
+      return part
+  }
+}
+
+// Until every call of the last turn has its result, the conversation cannot take
+// another turn: the next request would carry a tool call without a result.
+export const hasOutstandingToolCalls = (messages: UIMessage[]): boolean =>
+  messages.at(-1)?.parts.some((part) => isToolUIPart(part) && phaseTraits(toolCallPhase(part)).holdsChat) ??
+  false
+
+const toErrorResult = (part: ToolCallPart, errorText: string): ToolCallPart => {
+  if (part.type === 'dynamic-tool') {
+    const { type, toolName, toolCallId, input } = part
+    return { type, toolName, toolCallId, state: 'output-error', input, errorText }
+  }
+  const { type, toolCallId, input } = part
+  return { type, toolCallId, state: 'output-error', input, errorText }
+}
+
+const isUnsettled = (part: MessagePart): boolean =>
+  isToolUIPart(part) && phaseTraits(toolCallPhase(part)).unsettled
+
+// A conversation abandoned mid-turn (stopped, or left for another editor) stays
+// valid to continue: a call still streaming its arguments is dropped, a complete
+// one waiting for its result gets an error result.
+export const settleAbandonedToolCalls = (
+  messages: UIMessage[],
+  { reason }: { reason: string },
+): UIMessage[] => {
+  if (!messages.some((message) => message.parts.some(isUnsettled))) {
+    return messages
+  }
+  return messages.map((message) => ({
+    ...message,
+    parts: message.parts.flatMap((part): MessagePart[] => {
+      if (!isToolUIPart(part)) {
+        return [part]
+      }
+      const phase = toolCallPhase(part)
+      switch (phase) {
+        case 'streaming':
+          return []
+        case 'awaiting_result':
+          return [toErrorResult(part, reason)]
+        case 'settled':
+          return [part]
+        default:
+          phase satisfies never
+          return [part]
+      }
+    }),
+  }))
+}

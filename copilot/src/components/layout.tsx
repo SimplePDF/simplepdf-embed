@@ -1,7 +1,7 @@
 import { getRouteApi } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type FormId, getFormsForLocale } from '../lib/demo/forms'
+import { type FormId, getChatMode, getFormsForLocale } from '../lib/demo/forms'
 import { buildSimplepdfUrl } from '../lib/simplepdf_url'
 import { InfoModal } from './demo/info_modal'
 import { CerfaDorModal } from './easter-eggs/cerfa_dor_modal'
@@ -92,9 +92,24 @@ const Header = ({ locale, currentFormId }: HeaderProps) => {
     })
   }
 
+  // A ?url= document wins over the picked form, except for "Create a PDF": its
+  // editor starts empty, so picking it leaves the document behind.
   const switchForm = (next: FormId): void => {
+    const chatMode = getChatMode(next)
     void navigate({
-      search: (prev) => ({ ...prev, form: next }),
+      search: (prev) => {
+        switch (chatMode) {
+          case 'create': {
+            const { url: _url, ...withoutUrl } = prev
+            return { ...withoutUrl, form: next }
+          }
+          case 'fill':
+            return { ...prev, form: next }
+          default:
+            chatMode satisfies never
+            return { ...prev, form: next }
+        }
+      },
     })
   }
 

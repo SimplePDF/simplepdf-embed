@@ -1,4 +1,7 @@
 import type { BridgeError } from '@simplepdf/embed'
+import type { SimplePDFToolName } from '@simplepdf/embed/ai-sdk'
+import { getToolName, isToolUIPart, type ToolResultPart, type UIMessage } from 'ai'
+import { readToolOutput, replaceToolOutput } from './tool_call_state'
 
 // What the model reads back from a tool call. Iframe-sourced data (potentially
 // adversarial) travels in a structural envelope so the model can tell it apart
@@ -26,3 +29,156 @@ export const toToolErrorText = (error: BridgeError): string => {
   }
   return `${summary}\n${JSON.stringify(wrapToolData(error.details))}`
 }
+
+export const BUILD_PDF_TOOL_NAME = 'buildPdf' satisfies SimplePDFToolName
+
+// The formats every image-reading provider accepts; any other image never reaches
+// the model as an image.
+const PREVIEW_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
+type PreviewMediaType = (typeof PREVIEW_MEDIA_TYPES)[number]
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+// What the model reads in place of the data URL: whether the image travels
+// beside the result. The creation prompt reviews a preview only when attached.
+type PreviewImageMarker = 'attached' | 'omitted'
+
+type PreviewImage = {
+  imageDataUrl: string
+  image: { base64: string; mediaType: PreviewMediaType } | null
+  withMarker: (marker: PreviewImageMarker) => Record<string, unknown>
+  withImage: (imageDataUrl: string) => Record<string, unknown>
+}
+
+const readSupportedImage = (imageDataUrl: string): { base64: string; mediaType: PreviewMediaType } | null => {
+  const mediaType = PREVIEW_MEDIA_TYPES.find((type) => imageDataUrl.startsWith(`data:${type};base64,`))
+  if (mediaType === undefined) {
+    return null
+  }
+  return { base64: imageDataUrl.slice(`data:${mediaType};base64,`.length), mediaType }
+}
+
+export const readPreviewImage = (job: unknown): PreviewImage | null => {
+  if (!isRecord(job) || !isRecord(job.preview) || !isRecord(job.preview.data)) {
+    return null
+  }
+  const { preview } = job
+  const { imageDataUrl, ...previewData } = job.preview.data
+  if (typeof imageDataUrl !== 'string') {
+    return null
+  }
+  return {
+    imageDataUrl,
+    image: readSupportedImage(imageDataUrl),
+    withMarker: (marker) => ({ ...job, preview: { ...preview, data: { ...previewData, image: marker } } }),
+    withImage: (nextImageDataUrl) => ({
+      ...job,
+      preview: { ...preview, data: { ...previewData, imageDataUrl: nextImageDataUrl } },
+    }),
+  }
+}
+
+// A build result whose preview the model cannot read: the image never leaves
+// the browser, not even re-encoded.
+export const omitPreviewImage = (job: unknown): unknown => readPreviewImage(job)?.withMarker('omitted') ?? job
+
+const readWrappedPreviewImage = (
+  output: unknown,
+): {
+  image: PreviewImage['image']
+  outputWithMarker: (marker: PreviewImageMarker) => Record<string, unknown>
+} | null => {
+  if (!isRecord(output)) {
+    return null
+  }
+  const preview = readPreviewImage(output.data)
+  if (preview === null) {
+    return null
+  }
+  return {
+    image: preview.image,
+    outputWithMarker: (marker) => ({ ...output, data: preview.withMarker(marker) }),
+  }
+}
+
+// A successful build's first-page preview reaches the model as an image when both
+// the format and the provider allow it; the data URL never reaches it as text.
+export const toBuildPdfModelOutput = ({
+  output,
+  withPreviewImage,
+}: {
+  output: unknown
+  withPreviewImage: boolean
+}): ToolResultPart['output'] => {
+  const preview = readWrappedPreviewImage(output)
+  if (preview === null) {
+    return { type: 'text', value: JSON.stringify(output) }
+  }
+  if (!withPreviewImage || preview.image === null) {
+    return { type: 'text', value: JSON.stringify(preview.outputWithMarker('omitted')) }
+  }
+  return {
+    type: 'content',
+    value: [
+      { type: 'text', text: JSON.stringify(preview.outputWithMarker('attached')) },
+      { type: 'image-data', data: preview.image.base64, mediaType: preview.image.mediaType },
+    ],
+  }
+}
+
+type MessagePart = UIMessage['parts'][number]
+
+const readBuildPreview = (part: MessagePart): ReturnType<typeof readWrappedPreviewImage> => {
+  if (!isToolUIPart(part) || getToolName(part) !== BUILD_PDF_TOOL_NAME) {
+    return null
+  }
+  const result = readToolOutput(part)
+  return result === null ? null : readWrappedPreviewImage(result.output)
+}
+
+type PreviewPosition = { messageIndex: number; partIndex: number }
+
+const findPreviewPositions = (messages: UIMessage[]): PreviewPosition[] =>
+  messages.flatMap((message, messageIndex) =>
+    message.parts.flatMap((part, partIndex) =>
+      readBuildPreview(part) === null ? [] : [{ messageIndex, partIndex }],
+    ),
+  )
+
+// Returns the very same messages when nothing is stripped, so an ordinary fill
+// conversation is never copied.
+const stripPreviewsAt = (messages: UIMessage[], positions: PreviewPosition[]): UIMessage[] => {
+  if (positions.length === 0) {
+    return messages
+  }
+  const isStripped = (messageIndex: number, partIndex: number): boolean =>
+    positions.some((position) => position.messageIndex === messageIndex && position.partIndex === partIndex)
+  return messages.map((message, messageIndex) => {
+    if (!positions.some((position) => position.messageIndex === messageIndex)) {
+      return message
+    }
+    return {
+      ...message,
+      parts: message.parts.map((part, partIndex) => {
+        const preview = isStripped(messageIndex, partIndex) ? readBuildPreview(part) : null
+        if (preview === null || !isToolUIPart(part)) {
+          return part
+        }
+        return replaceToolOutput(part, preview.outputWithMarker('omitted'))
+      }),
+    }
+  })
+}
+
+// Every request resends the whole conversation: only the latest build preview
+// stays, so the request does not grow by an image per revision.
+export const keepLatestBuildPreview = (
+  messages: UIMessage[],
+): { messages: UIMessage[]; keptPreview: boolean } => {
+  const positions = findPreviewPositions(messages)
+  return { messages: stripPreviewsAt(messages, positions.slice(0, -1)), keptPreview: positions.length > 0 }
+}
+
+export const dropBuildPreviews = (messages: UIMessage[]): UIMessage[] =>
+  stripPreviewsAt(messages, findPreviewPositions(messages))

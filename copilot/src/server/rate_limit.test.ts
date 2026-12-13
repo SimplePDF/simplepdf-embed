@@ -179,3 +179,68 @@ describe('rate_limit (Redis mode)', () => {
     expect(rateLimiter.statusDetail()).toBe('redis:ready')
   })
 })
+
+// The demo pays for every model call; these pin which chat requests reach the
+// lifetime counter.
+describe('rate_limit chat admission (in-memory mode)', () => {
+  beforeEach(() => {
+    setEnv({ REDIS_URL: undefined, IP_HASH_SALT: undefined })
+  })
+
+  const request = { bucket: 'demo', ipHash: 'ip', lifetime: 5 }
+
+  it('charges a continuation that no admitted turn precedes', async () => {
+    const { rateLimiter } = await importFresh()
+    expect(await rateLimiter.admitChatRequest({ ...request, freshUserTurn: false })).toEqual({
+      charged: true,
+      decision: { allowed: true, remaining: 4 },
+    })
+  })
+
+  it('lets an admitted turn carry nine uncharged continuations, then charges the tenth', async () => {
+    const { rateLimiter } = await importFresh()
+    await rateLimiter.admitChatRequest({ ...request, freshUserTurn: true })
+    const charges: boolean[] = []
+    for (let index = 0; index < 10; index += 1) {
+      const admission = await rateLimiter.admitChatRequest({ ...request, freshUserTurn: false })
+      charges.push(admission.charged)
+    }
+    expect(charges).toEqual([false, false, false, false, false, false, false, false, false, true])
+  })
+
+  // Two continuations arriving together once the allowance ran out: the first is
+  // charged and grants a fresh allowance, the second rides on it.
+  it('decides concurrent continuations as if they came one after the other, on the last lifetime turn', async () => {
+    const { rateLimiter } = await importFresh()
+    const lastTurn = { ...request, lifetime: 2 }
+    await rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: true })
+    for (let index = 0; index < 9; index += 1) {
+      await rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: false })
+    }
+    const together = await Promise.all([
+      rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: false }),
+      rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: false }),
+    ])
+    expect(together).toEqual([
+      { charged: true, decision: { allowed: true, remaining: 0 } },
+      { charged: false },
+    ])
+    expect(await rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: false })).toEqual({
+      charged: false,
+    })
+  })
+
+  it('charges every continuation once the lifetime is exhausted', async () => {
+    const { rateLimiter } = await importFresh()
+    const exhausted = { ...request, lifetime: 1 }
+    await rateLimiter.admitChatRequest({ ...exhausted, freshUserTurn: true })
+    expect(await rateLimiter.admitChatRequest({ ...exhausted, freshUserTurn: true })).toEqual({
+      charged: true,
+      decision: { allowed: false, reason: 'lifetime' },
+    })
+    expect(await rateLimiter.admitChatRequest({ ...exhausted, freshUserTurn: false })).toEqual({
+      charged: true,
+      decision: { allowed: false, reason: 'lifetime' },
+    })
+  })
+})

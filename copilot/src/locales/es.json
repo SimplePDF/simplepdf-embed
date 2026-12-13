@@ -28,7 +28,7 @@
     "aboutTitle": "Privacidad desde el diseño",
     "aboutIntro": "SimplePDF está creado desde el inicio para flujos de trabajo sensibles. Estas tres decisiones de arquitectura explican por qué.",
     "aboutBullet1Title": "Procesamiento de documentos en el navegador.",
-    "aboutBullet1Body": "Los PDF se editan localmente en tu dispositivo. El contenido del documento como tal no se sube a los servidores de SimplePDF.",
+    "aboutBullet1Body": "Los PDF se editan localmente en tu dispositivo. El archivo PDF como tal no se sube a los servidores de SimplePDF.",
     "aboutBullet2Title": "Trae tu propia IA.",
     "aboutBullet2Body": "En producción, conecta tu propio proveedor, claves, pipelines RAG y datos internos, de modo que el tráfico permanezca entre tu servidor y tu stack de IA.",
     "aboutBullet3Title": "Trae tu propio almacenamiento.",
@@ -37,13 +37,13 @@
     "useCasesFooter": "Selecciona un flujo de trabajo arriba para cargar un formulario distinto.",
     "architectureTitle": "Arquitectura",
     "architectureSubtext": "Desde el chat hasta el envío, la arquitectura está diseñada para que los documentos y los datos sensibles permanezcan bajo tu control, no el nuestro.",
-    "architectureDemoSubtext": "El documento que cargas nunca sale de tu navegador. Los datos que envías por el chat van al LLM que has seleccionado.",
+    "architectureDemoSubtext": "El archivo PDF nunca sale de tu navegador. Tus mensajes del chat, los valores de los campos y el texto que Copilot lee del documento, y el código fuente de un PDF que crea y, cuando el modelo puede leer imágenes, sus vistas previas van al LLM que has seleccionado.",
     "architectureTabs": {
       "demo": "Para esta demo",
       "production": "En producción"
     },
-    "architectureDemoDescription": "Esta demo se ejecuta en una cuenta compartida de SimplePDF. El navegador aloja tanto SimplePDF Copilot como el editor SimplePDF (cargado en un iframe). Los datos de los campos permanecen en el navegador mediante llamadas a herramientas postMessage del lado del cliente. El tráfico del chat pasa por el servidor alojado de la demo hasta un proveedor de IA alojado, o directo desde el navegador cuando aportas tu propia clave API. El servidor de SimplePDF solo registra telemetría y metadatos; nunca ve el contenido del documento.",
-    "architectureDescription": "El navegador ejecuta SimplePDF Copilot y el editor SimplePDF dentro de un iframe. Ambos se comunican mediante llamadas de herramientas del lado del cliente con postMessage, de modo que los datos de los campos nunca salen del navegador. Los mensajes del chat se redirigen a través de tu servidor hacia tu stack de IA (proveedor, claves, RAG, datos internos). El servidor de SimplePDF solo recibe telemetría y metadatos y nunca ve el documento. El documento completado se sube directamente desde el editor a tu almacenamiento (S3, Azure Blob Storage o SharePoint), sin pasar por el servidor de SimplePDF. Cuando un envío termina, un webhook opcional puede notificar a tu servidor. El webhook solo transporta metadatos, nunca el contenido del documento.",
+    "architectureDemoDescription": "Esta demo funciona con una cuenta compartida de SimplePDF. El navegador aloja tanto SimplePDF Copilot como el editor de SimplePDF (cargado en un iframe), que se comunican mediante llamadas a herramientas postMessage del lado del cliente; el archivo PDF nunca sale del navegador. Aquello con lo que trabaja el modelo (tus mensajes del chat, los valores de los campos y el texto que Copilot lee del documento, y para un PDF que crea Copilot su código fuente y, cuando el modelo puede leer imágenes, las vistas previas de las páginas) va a un proveedor de IA alojado a través del servidor de SimplePDF Copilot, o directamente desde tu navegador cuando usas tu propia clave de API. El servidor del editor de SimplePDF es independiente: solo registra telemetría y metadatos y nunca recibe el documento.",
+    "architectureDescription": "El navegador ejecuta SimplePDF Copilot y el editor de SimplePDF dentro de un iframe; se comunican mediante llamadas a herramientas postMessage del lado del cliente y el archivo PDF se queda en el navegador mientras se edita. Aquello con lo que trabaja el modelo (mensajes del chat, los valores de los campos y el texto que Copilot lee del documento, y para un PDF creado su código fuente y, cuando se admite, las vistas previas de las páginas) se envía a través de tu servidor a tu stack de IA (proveedor, claves, RAG, datos internos). El servidor de SimplePDF solo recibe telemetría y metadatos y nunca ve el documento. El documento completado se sube directamente desde el editor a tu almacenamiento (S3, Azure Blob Storage o SharePoint), sin pasar por el servidor de SimplePDF. Cuando un envío termina, un webhook opcional puede notificar a tu servidor. El webhook solo transporta metadatos, nunca el contenido del documento.",
     "tryThisForm": "Probar este formulario →",
     "useCases": {
       "healthcare": {
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Descarga tu PDF completado",
-    "intro": "Tu PDF se genera en esta pestaña del navegador. Nada sale de tu dispositivo y los servidores de SimplePDF nunca ven el archivo completado.",
+    "intro": "Tu PDF se genera en esta pestaña del navegador y se guarda en tu dispositivo: los servidores de SimplePDF nunca lo reciben. Tus mensajes del chat, los valores de los campos y el texto que Copilot lee del documento, y el código fuente de un PDF que crea y, cuando el modelo puede leer imágenes, sus vistas previas van al modelo de IA que has seleccionado.",
     "cta": "Descargar",
     "upsellHeading": "Lleva SimplePDF Copilot más lejos",
     "upsellStorage": "En los planes de pago de SimplePDF, esta Descarga se convierte en un flujo de <b>Enviar</b>. Los PDF completados llegan automáticamente a tu propio almacenamiento (S3, Azure Blob Storage o SharePoint) y tus sistemas reciben notificaciones por webhook o correo electrónico. La Descarga sigue siendo opcional.",
@@ -203,11 +203,13 @@
     "names": {
       "getFields": "Obteniendo los campos",
       "getDocumentContent": "Leyendo el documento",
+      "getDocumentation": "Leyendo la guía",
       "detectFields": "Detectando los campos",
       "focusField": "Resaltando el campo",
       "goTo": "Yendo a la página",
       "setFieldValue": "Completando el campo",
       "batchSetFieldValues": "Completando los campos",
+      "buildPdf": "Creando el PDF",
       "selectTool": "Cambiando de herramienta",
       "deleteFields": "Eliminando campos",
       "movePage": "Moviendo la página",
@@ -224,7 +226,8 @@
       "hr": "Incorporación de RR. HH.",
       "state": "Burocracia estatal",
       "stateScanned": "Burocracia estatal (PDF escaneado)",
-      "custom": "Tu PDF"
+      "custom": "Tu PDF",
+      "create": "Descríbelo en el chat"
     },
     "labels": {
       "w9": "IRS W-9",
@@ -232,7 +235,8 @@
       "mnda": "NDA mutuo",
       "loonheffingen": "Loonheffingen (NL)",
       "loonheffingenScanned": "Loonheffingen escaneado",
-      "custom": "Elige tu propio PDF"
+      "custom": "Elige tu propio PDF",
+      "create": "Crea un PDF"
     },
     "customSubtitle": "Cualquier PDF funciona - se queda en tu dispositivo"
   },

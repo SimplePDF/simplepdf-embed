@@ -58,11 +58,31 @@ export type RateLimitInput = {
   lifetime: number
 }
 
+// A chat request either rides on the allowance of an admitted turn (a
+// continuation: the tool-result POSTs of an agent loop) or is charged against
+// the lifetime cap like a fresh turn.
+export type ChatAdmission = { charged: false } | { charged: true; decision: RateLimitDecision }
+
 export type RateLimiter = {
   check: (input: RateLimitInput) => Promise<RateLimitDecision>
+  admitChatRequest: (input: RateLimitInput & { freshUserTurn: boolean }) => Promise<ChatAdmission>
   isReady: () => boolean
   statusDetail: () => string
 }
+
+// Abuse guard: an attacker can craft a messages array ending in a fake
+// tool-result (role !== 'user') and get unlimited uncounted POSTs. A request is
+// left uncounted only as one of the continuations an admitted turn earns: a
+// charged request the limiter allowed grants the next CONTINUATIONS_PER_TURN
+// continuations from that IP, a denied one revokes them, and a continuation
+// with none left is charged like a fresh turn. The allowance lives with the
+// lifetime counter (in memory, or in Redis for every instance) and never
+// expires: the next charged request replaces it, a denial revokes it. The whole
+// consume-or-charge decision is one atomic step.
+const CONTINUATIONS_PER_TURN = 9
+// Bounds the in-memory allowances like the lifetime counters' churn: the oldest
+// entry is evicted first.
+const MAX_TRACKED_ALLOWANCES = 10_000
 
 const validateLifetime = (lifetime: number): { ok: true } | { ok: false; detail: string } => {
   if (!Number.isFinite(lifetime) || lifetime <= 0) {
@@ -73,10 +93,10 @@ const validateLifetime = (lifetime: number): { ok: true } | { ok: false; detail:
 
 // In-memory limiter for deployments without REDIS_URL (BYOK-only mode, local
 // dev, single-instance hosts that don't justify a managed cache). Counters
-// reset on every restart, which is fine because there is no shared-key
-// traffic in this mode.
+// reset on every restart, and are not shared between instances.
 const createInMemoryLimiter = (): RateLimiter => {
   const buckets = new Map<string, Map<string, number>>()
+  const allowances = new Map<string, number>()
 
   const getOrCreateInner = (bucket: string): Map<string, number> => {
     const existing = buckets.get(bucket)
@@ -88,28 +108,82 @@ const createInMemoryLimiter = (): RateLimiter => {
     return fresh
   }
 
+  // Synchronous, so a decision never interleaves with another one.
+  const charge = ({ bucket, ipHash, lifetime }: RateLimitInput): RateLimitDecision => {
+    const validated = validateLifetime(lifetime)
+    if (!validated.ok) {
+      return { allowed: false, reason: 'system_failure', detail: validated.detail }
+    }
+    const inner = getOrCreateInner(bucket)
+    // Check before increment so a rate-limited IP doesn't bloat its counter
+    // unbounded on retry; if the operator later raises the lifetime cap,
+    // the IP unlocks at the new threshold instead of staying stuck.
+    const current = inner.get(ipHash) ?? 0
+    if (current >= lifetime) {
+      return { allowed: false, reason: 'lifetime' }
+    }
+    const next = current + 1
+    inner.set(ipHash, next)
+    return { allowed: true, remaining: lifetime - next }
+  }
+
+  const setAllowance = (key: string, remaining: number): void => {
+    allowances.delete(key)
+    if (remaining <= 0) {
+      return
+    }
+    allowances.set(key, remaining)
+    if (allowances.size > MAX_TRACKED_ALLOWANCES) {
+      const oldest = allowances.keys().next().value
+      if (oldest !== undefined) {
+        allowances.delete(oldest)
+      }
+    }
+  }
+
   return {
-    check: async ({ bucket, ipHash, lifetime }) => {
-      const validated = validateLifetime(lifetime)
-      if (!validated.ok) {
-        return { allowed: false, reason: 'system_failure', detail: validated.detail }
+    check: async (input) => charge(input),
+    admitChatRequest: async ({ bucket, ipHash, lifetime, freshUserTurn }) => {
+      const allowanceKey = `${bucket}:${ipHash}`
+      const remaining = allowances.get(allowanceKey) ?? 0
+      if (!freshUserTurn && remaining > 0) {
+        setAllowance(allowanceKey, remaining - 1)
+        return { charged: false }
       }
-      const inner = getOrCreateInner(bucket)
-      // Check before increment so a rate-limited IP doesn't bloat its counter
-      // unbounded on retry; if the operator later raises the lifetime cap,
-      // the IP unlocks at the new threshold instead of staying stuck.
-      const current = inner.get(ipHash) ?? 0
-      if (current >= lifetime) {
-        return { allowed: false, reason: 'lifetime' }
-      }
-      const next = current + 1
-      inner.set(ipHash, next)
-      return { allowed: true, remaining: lifetime - next }
+      const decision = charge({ bucket, ipHash, lifetime })
+      setAllowance(allowanceKey, decision.allowed ? CONTINUATIONS_PER_TURN : 0)
+      return { charged: true, decision }
     },
     isReady: () => true,
     statusDetail: () => 'ready:in_memory',
   }
 }
+
+// The whole admission in one step: a continuation spends one credit of the
+// allowance when there is one (-2); otherwise the request is charged against the
+// lifetime counter and grants a fresh allowance (the new count) or, denied,
+// revokes it (-1). The allowance never expires.
+const ADMIT_CHAT_REQUEST_SCRIPT = `
+if ARGV[3] == 'continuation' then
+  local remaining = tonumber(redis.call('GET', KEYS[2]) or '0')
+  if remaining > 1 then
+    redis.call('DECR', KEYS[2])
+    return -2
+  end
+  if remaining == 1 then
+    redis.call('DEL', KEYS[2])
+    return -2
+  end
+end
+local next = redis.call('INCR', KEYS[1])
+if next > tonumber(ARGV[1]) then
+  redis.call('DECR', KEYS[1])
+  redis.call('DEL', KEYS[2])
+  return -1
+end
+redis.call('SET', KEYS[2], ARGV[2])
+return next
+`
 
 // Redis-protocol limiter (Valkey, Redis, KeyDB, anything compatible). Atomic
 // INCR per `(bucket, ipHash)` with no TTL — lifetime caps are persistent by
@@ -156,48 +230,96 @@ const createRedisLimiter = (url: string): RateLimiter => {
   })
 
   const buildKey = (bucket: string, ipHash: string): string => `rl:${bucket}:${ipHash}`
+  const buildAllowanceKey = (bucket: string, ipHash: string): string => `rl:${bucket}:${ipHash}:continuations`
+
+  const runScript = async (
+    script: string,
+    keys: string[],
+    args: Array<string | number>,
+  ): Promise<{ ok: true; value: number } | { ok: false; detail: string }> => {
+    if (client.status !== 'ready') {
+      return { ok: false, detail: `redis_not_ready:${client.status}` }
+    }
+    try {
+      const value = await client.eval(script, keys.length, ...keys, ...args)
+      return typeof value === 'number'
+        ? { ok: true, value }
+        : { ok: false, detail: 'redis_script_unexpected_reply' }
+    } catch (error) {
+      return { ok: false, detail: `redis_script_failed:${normalizeError(error)}` }
+    }
+  }
+
+  const check: RateLimiter['check'] = async ({ bucket, ipHash, lifetime }) => {
+    const validated = validateLifetime(lifetime)
+    if (!validated.ok) {
+      return { allowed: false, reason: 'system_failure', detail: validated.detail }
+    }
+    if (client.status !== 'ready') {
+      return {
+        allowed: false,
+        reason: 'system_failure',
+        detail: `redis_not_ready:${client.status}`,
+      }
+    }
+    const incrResult = await (async (): Promise<
+      { ok: true; next: number } | { ok: false; detail: string }
+    > => {
+      try {
+        return { ok: true, next: await client.incr(buildKey(bucket, ipHash)) }
+      } catch (error) {
+        return { ok: false, detail: `redis_incr_failed:${normalizeError(error)}` }
+      }
+    })()
+    if (!incrResult.ok) {
+      return { allowed: false, reason: 'system_failure', detail: incrResult.detail }
+    }
+    if (incrResult.next > lifetime) {
+      // Best-effort DECR rollback so a rate-limited IP doesn't grow its
+      // counter unbounded on retry. If the rollback fails (e.g. transient
+      // disconnect mid-decision), don't downgrade the lifetime decision to
+      // a 503: the user is genuinely over the cap regardless. The counter
+      // will self-heal on the next successful operation.
+      try {
+        await client.decr(buildKey(bucket, ipHash))
+      } catch (error) {
+        monitoring.error('rate_limit.redis_error', {
+          detail: `decr_rollback_failed:${normalizeError(error)}`,
+        })
+      }
+      return { allowed: false, reason: 'lifetime' }
+    }
+    return { allowed: true, remaining: lifetime - incrResult.next }
+  }
 
   return {
-    check: async ({ bucket, ipHash, lifetime }) => {
+    check,
+    admitChatRequest: async ({ bucket, ipHash, lifetime, freshUserTurn }) => {
       const validated = validateLifetime(lifetime)
       if (!validated.ok) {
-        return { allowed: false, reason: 'system_failure', detail: validated.detail }
-      }
-      if (client.status !== 'ready') {
         return {
-          allowed: false,
-          reason: 'system_failure',
-          detail: `redis_not_ready:${client.status}`,
+          charged: true,
+          decision: { allowed: false, reason: 'system_failure', detail: validated.detail },
         }
       }
-      const incrResult = await (async (): Promise<
-        { ok: true; next: number } | { ok: false; detail: string }
-      > => {
-        try {
-          return { ok: true, next: await client.incr(buildKey(bucket, ipHash)) }
-        } catch (error) {
-          return { ok: false, detail: `redis_incr_failed:${normalizeError(error)}` }
+      const admitted = await runScript(
+        ADMIT_CHAT_REQUEST_SCRIPT,
+        [buildKey(bucket, ipHash), buildAllowanceKey(bucket, ipHash)],
+        [lifetime, CONTINUATIONS_PER_TURN, freshUserTurn ? 'fresh' : 'continuation'],
+      )
+      if (!admitted.ok) {
+        return {
+          charged: true,
+          decision: { allowed: false, reason: 'system_failure', detail: admitted.detail },
         }
-      })()
-      if (!incrResult.ok) {
-        return { allowed: false, reason: 'system_failure', detail: incrResult.detail }
       }
-      if (incrResult.next > lifetime) {
-        // Best-effort DECR rollback so a rate-limited IP doesn't grow its
-        // counter unbounded on retry. If the rollback fails (e.g. transient
-        // disconnect mid-decision), don't downgrade the lifetime decision to
-        // a 503: the user is genuinely over the cap regardless. The counter
-        // will self-heal on the next successful operation.
-        try {
-          await client.decr(buildKey(bucket, ipHash))
-        } catch (error) {
-          monitoring.error('rate_limit.redis_error', {
-            detail: `decr_rollback_failed:${normalizeError(error)}`,
-          })
-        }
-        return { allowed: false, reason: 'lifetime' }
+      if (admitted.value === -2) {
+        return { charged: false }
       }
-      return { allowed: true, remaining: lifetime - incrResult.next }
+      if (admitted.value < 0) {
+        return { charged: true, decision: { allowed: false, reason: 'lifetime' } }
+      }
+      return { charged: true, decision: { allowed: true, remaining: lifetime - admitted.value } }
     },
     isReady: () => client.status === 'ready',
     statusDetail: () => {
