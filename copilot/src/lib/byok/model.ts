@@ -1,9 +1,10 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
-import { createDeepSeek } from '@ai-sdk/deepseek'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createMistral } from '@ai-sdk/mistral'
 import { createOpenAI } from '@ai-sdk/openai'
 import type { SharedV2ProviderOptions } from '@ai-sdk/provider'
+import type { ChatMode } from '../../server/tools'
+import { buildDeepSeekModel } from '../deepseek'
 import type { ByokConfig } from './providers'
 
 // OpenAI reasoning models (gpt-5*, o1*, o3*, o4*) count internal reasoning
@@ -38,10 +39,7 @@ export const getRequestTuning = (config: ByokConfig): RequestTuning => {
   return { providerOptions: undefined }
 }
 
-// Single source of truth for the browser-direct LanguageModel wiring shared
-// by `validate.ts` (probe) and `transport.ts` (stream). Adding a fourth BYOK
-// provider is now a one-switch edit in one file.
-export const buildBrowserModel = (config: ByokConfig) => {
+export const buildBrowserModel = (config: ByokConfig, mode?: ChatMode) => {
   switch (config.provider) {
     case 'anthropic': {
       const anthropic = createAnthropic({
@@ -56,10 +54,8 @@ export const buildBrowserModel = (config: ByokConfig) => {
       const openai = createOpenAI({ apiKey: config.apiKey })
       return openai(config.model)
     }
-    case 'deepseek': {
-      const deepseek = createDeepSeek({ apiKey: config.apiKey })
-      return deepseek(config.model)
-    }
+    case 'deepseek':
+      return buildDeepSeekModel({ apiKey: config.apiKey, modelId: config.model, mode })
     case 'google': {
       const google = createGoogleGenerativeAI({ apiKey: config.apiKey })
       return google(config.model)

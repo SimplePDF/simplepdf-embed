@@ -50,17 +50,18 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
     config.customInstructions === null
       ? { anthropic: { cacheControl: { type: 'ephemeral' as const } } }
       : undefined
+  const model = buildBrowserModel(config, mode)
   const tuning = getRequestTuning(config)
   monitoring.info('byok.system_prompt_built', {
     provider: config.provider,
-    model: config.model,
+    model: model.modelId,
     instructions_mode: config.customInstructions?.mode ?? null,
     instructions_length: config.customInstructions?.text.length ?? 0,
     system_prompt_length: systemContent.length,
     max_output_tokens: CHAT_MAX_OUTPUT_TOKENS,
   })
   const result = streamText({
-    model: buildBrowserModel(config),
+    model,
     messages: [
       { role: 'system', content: systemContent, providerOptions: cacheControl },
       { role: 'system', content: buildLanguageInstruction(languageLabel) },

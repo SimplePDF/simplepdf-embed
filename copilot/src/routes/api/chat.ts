@@ -174,7 +174,7 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
   const streamStartedAt = Date.now()
 
   const result = streamText({
-    model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey }),
+    model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey, mode: chatMode }),
     // The ONLY system messages here are these two, both server-controlled:
     // the prompt of the validated form id's mode + a `languageInstruction` whose only variable is
     // whitelisted by LanguageLabelSchema. The user-supplied `modelMessages`
