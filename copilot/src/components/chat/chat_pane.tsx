@@ -15,6 +15,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStickToBottom } from 'use-stick-to-bottom'
@@ -98,7 +99,7 @@ import { DocumentModal } from '../demo/document_modal'
 import { ErrorBanner, RateLimitPanel } from '../error_banner'
 import { FormPicker } from '../form_picker'
 import type { ChatNotice } from '../layout'
-import { isMobileLayout } from '../ui/mobile_layout'
+import { isMobileLayout, subscribeToLayout } from '../ui/mobile_layout'
 import { ChatLLMMessage } from './chat_llm_message'
 import { ChatPaneHeader } from './chat_pane_header'
 import { replyNotice } from './chat_reply'
@@ -285,7 +286,7 @@ const createCompactionMiddleware = ({
   demoGate,
 }: {
   turns: TurnController
-  onBuildPreview: (image: string | null) => void
+  onBuildPreview: (image: string | undefined) => void
   demoGate: () => DemoGate
 }): ToolMiddleware => {
   const compactFields = (fields: FieldRecord[]): CompactedField[] =>
@@ -352,7 +353,7 @@ const createCompactionMiddleware = ({
           'preview' in result.data
         ) {
           const preview = readPreviewImage(result.data)
-          onBuildPreview(preview?.image ? preview.imageDataUrl : null)
+          onBuildPreview(preview?.image ? preview.imageDataUrl : undefined)
         }
         const destination = turn?.destination ?? null
         const provider =
@@ -502,9 +503,8 @@ export const ChatPane = ({
     // A linked document wins on initial load. An explicit choice replaces it.
     void navigate({ search: ({ url: _url, show: _show, ...rest }) => ({ ...rest, form: next }) })
   }
-  const [buildPreview, setBuildPreview] = useState<{ image: string | null; dismissedBy?: string } | null>(
-    null,
-  )
+  const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
+  const [buildPreview, setBuildPreview] = useState<{ image?: string; dismissedBy?: string }>({})
   const chatMode = getChatMode(form)
   const createDraft = useState('')
   const fillDraft = useState('')
@@ -989,9 +989,7 @@ export const ChatPane = ({
 
   const sessionChatRef = useRef<{ key: string; chat: Chat<UIMessage> } | null>(null)
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
-    if (buildPreview !== null) {
-      setBuildPreview(null)
-    }
+    if (sessionChatRef.current !== null) setBuildPreview({})
     sessionChatRef.current = {
       key: conversationKey,
       chat: createSessionChat({
@@ -1111,6 +1109,7 @@ export const ChatPane = ({
   // read is pending, or the deployment needs the visitor's own provider): a
   // message dispatched during the IDB load window would otherwise go to the
   // demo path instead of the visitor's BYOK + custom-instructions config.
+  const hasPreview = isReady && modeBehaviour.startsWithoutDocument
   const isChatReady = isReady || modeBehaviour.startsWithoutDocument
   const canSend = isChatReady && !isBusy && chatDestination !== null
   // Mic is VISIBLE whenever the browser can record; DISABLED (not hidden) while
@@ -1235,10 +1234,10 @@ export const ChatPane = ({
         return
       }
       turns.start({ destination, form: formRef.current, chatKey: conversationKey })
-      setBuildPreview((preview) => preview && { ...preview, dismissedBy: id })
+      if (hasPreview) setBuildPreview((preview) => ({ ...preview, dismissedBy: id }))
       void sendMessage({ id, parts: [{ type: 'text', text }] })
     },
-    [turns, conversationKey, sendMessage],
+    [turns, conversationKey, sendMessage, hasPreview],
   )
 
   const canSubmit = (prompt: string) =>
@@ -1402,7 +1401,7 @@ export const ChatPane = ({
               }
               switch (message.role) {
                 case 'user':
-                  if (message.id === buildPreview?.dismissedBy) previewIndex = index
+                  if (mobile ? message.id === buildPreview.dismissedBy : isBusy) previewIndex = index
                   return (
                     <ChatUserMessage
                       key={message.id}
@@ -1427,7 +1426,7 @@ export const ChatPane = ({
                   return null
               }
             })
-            if (isReady && modeBehaviour.startsWithoutDocument && buildPreview) {
+            if (hasPreview) {
               rows.splice(
                 previewIndex,
                 0,
@@ -1443,7 +1442,7 @@ export const ChatPane = ({
                       disabled={voice.status === 'recording'}
                       className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-sky-700 shadow-sm"
                     >
-                      {buildPreview.image !== null ? (
+                      {buildPreview.image ? (
                         <span className="block h-[min(22dvh,12rem)] overflow-hidden">
                           <img src={buildPreview.image} loading="lazy" alt="" className="w-full bg-white" />
                         </span>

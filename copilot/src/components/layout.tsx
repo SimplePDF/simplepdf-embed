@@ -74,24 +74,26 @@ export const Layout = ({ locale, editor, chat, tab, notice, onTabChange }: Layou
         </button>
         <button
           type="button"
-          className={`relative ${tabClass}`}
+          className={tabClass}
           aria-describedby={notice ? 'chat-notice' : undefined}
           aria-label={t('chat.modelPicker.tabChat')}
           aria-pressed={tab === 'chat'}
           aria-controls="chat"
           onClick={() => onTabChange('chat')}
         >
-          <ChatIcon width={24} height={24} aria-hidden="true" />
-          {badge ? (
-            <span
-              id="chat-notice"
-              role="status"
-              className={`absolute top-1 right-3 grid size-4 place-items-center rounded-full text-[11px] font-bold text-white ring-2 ring-white ${badge.color}`}
-            >
-              <span aria-hidden>{badge.icon}</span>
-              <span className="sr-only">{t(badge.label)}</span>
-            </span>
-          ) : null}
+          <span className="relative grid size-6 place-items-center">
+            <ChatIcon width={24} height={24} aria-hidden="true" />
+            {badge ? (
+              <span
+                id="chat-notice"
+                role="status"
+                className={`absolute -top-1.5 -right-2 grid size-4 place-items-center rounded-full text-[11px] font-bold text-white ring-2 ring-white ${badge.color}`}
+              >
+                <span aria-hidden>{badge.icon}</span>
+                <span className="sr-only">{t(badge.label)}</span>
+              </span>
+            ) : null}
+          </span>
         </button>
         <button
           type="button"

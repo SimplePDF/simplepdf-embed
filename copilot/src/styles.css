@@ -149,7 +149,7 @@ button:not(:disabled),
     inset: 0;
   }
   .pdf-tools {
-    inset: auto auto 4px 50%;
+    inset: auto auto var(--spacing) 50%;
     transform: translateX(-50%);
     width: max-content;
     max-width: calc(100% - 24px);
