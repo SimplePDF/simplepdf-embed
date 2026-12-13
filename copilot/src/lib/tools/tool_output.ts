@@ -163,62 +163,63 @@ export const toBuildPdfModelOutput = ({
   }
 }
 
-type MessagePart = UIMessage['parts'][number]
-
-const readBuildPreview = (part: MessagePart): ReturnType<typeof readWrappedPreviewImage> => {
-  if (!isToolUIPart(part) || getToolName(part) !== BUILD_PDF_TOOL_NAME) {
-    return null
-  }
-  const result = readToolOutput(part)
-  return result === null ? null : readWrappedPreviewImage(result.output)
+const buildOutput = (part: UIMessage['parts'][number]) => {
+  if (!isToolUIPart(part) || getToolName(part) !== BUILD_PDF_TOOL_NAME) return null
+  const output = readToolOutput(part)?.output
+  if (!isRecord(output) || !isRecord(output.data)) return null
+  return { part, output, job: output.data }
 }
 
-type PreviewPosition = { messageIndex: number; partIndex: number }
-
-const findPreviewPositions = (messages: UIMessage[]): PreviewPosition[] =>
-  messages.flatMap((message, messageIndex) =>
-    message.parts.flatMap((part, partIndex) =>
-      readBuildPreview(part) === null ? [] : [{ messageIndex, partIndex }],
-    ),
-  )
-
-// Returns the very same messages when nothing is stripped, so an ordinary fill
-// conversation is never copied.
-const stripPreviewsAt = (messages: UIMessage[], positions: PreviewPosition[]): UIMessage[] => {
-  if (positions.length === 0) {
-    return messages
+// A late status for an old job can follow a newer build. Keep detailed feedback
+// once, on the most recent success in build order, even for text-only providers.
+const prepareBuildHistory = (messages: UIMessage[], withImage: boolean) => {
+  const starts = new Map<string, number>()
+  let latestOrder = -1
+  let latest: UIMessage['parts'][number] | undefined
+  let order = 0
+  for (const message of messages) {
+    for (const part of message.parts) {
+      const build = buildOutput(part)
+      if (!build || !isRecord(build.part.input)) continue
+      const { job } = build
+      const isStart = build.part.input.action === 'build'
+      const id = typeof job.jobId === 'string' ? job.jobId : undefined
+      if (isStart) {
+        order++
+        if (id !== undefined) starts.set(id, order)
+      }
+      const started = isStart ? order : id === undefined ? undefined : starts.get(id)
+      if (job.status === 'succeeded' && started !== undefined && started >= latestOrder) {
+        latestOrder = started
+        latest = part
+      }
+    }
   }
-  const strippedParts = new Set(
-    positions.map(({ messageIndex, partIndex }) => `${messageIndex}:${partIndex}`),
-  )
-  const strippedMessages = new Set(positions.map(({ messageIndex }) => messageIndex))
-  const isStripped = (messageIndex: number, partIndex: number): boolean =>
-    strippedParts.has(`${messageIndex}:${partIndex}`)
-  return messages.map((message, messageIndex) => {
-    if (!strippedMessages.has(messageIndex)) {
-      return message
-    }
-    return {
-      ...message,
-      parts: message.parts.map((part, partIndex) => {
-        const preview = isStripped(messageIndex, partIndex) ? readBuildPreview(part) : null
-        if (preview === null || !isToolUIPart(part)) {
-          return part
-        }
-        return replaceToolOutput(part, preview.outputWithMarker('omitted'))
-      }),
-    }
+  let keptPreview = false
+  let changed = false
+  const prepared = messages.map((message) => {
+    let modified = false
+    const parts = message.parts.map((part) => {
+      const build = buildOutput(part)
+      if (!build) return part
+      const { job, output } = build
+      const preview = readPreviewImage(job)
+      const keep = part === latest
+      if (keep && withImage && preview !== null) keptPreview = true
+      const data = preview !== null && !(keep && withImage) ? preview.withMarker('omitted') : job
+      if (data === job && (keep || !('lint' in data))) return part
+      modified = true
+      const { lint, ...rest } = data
+      return replaceToolOutput(build.part, { ...output, data: keep ? data : rest })
+    })
+    if (!modified) return message
+    changed = true
+    return { ...message, parts }
   })
+  return { messages: changed ? prepared : messages, keptPreview }
 }
 
-// Every request resends the whole conversation: only the latest build preview
-// stays, so the request does not grow by an image per revision.
-export const keepLatestBuildPreview = (
-  messages: UIMessage[],
-): { messages: UIMessage[]; keptPreview: boolean } => {
-  const positions = findPreviewPositions(messages)
-  return { messages: stripPreviewsAt(messages, positions.slice(0, -1)), keptPreview: positions.length > 0 }
-}
+export const keepLatestBuildPreview = (messages: UIMessage[]) => prepareBuildHistory(messages, true)
 
 export const dropBuildPreviews = (messages: UIMessage[]): UIMessage[] =>
-  stripPreviewsAt(messages, findPreviewPositions(messages))
+  prepareBuildHistory(messages, false).messages

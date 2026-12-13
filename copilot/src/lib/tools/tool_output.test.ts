@@ -1,7 +1,13 @@
 import type { BridgeError } from '@simplepdf/embed'
 import type { UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
-import { dropBuildPreviews, keepLatestBuildPreview, toToolErrorText, wrapToolData } from './tool_output'
+import {
+  dropBuildPreviews,
+  keepLatestBuildPreview,
+  toBuildPdfModelOutput,
+  toToolErrorText,
+  wrapToolData,
+} from './tool_output'
 
 describe(toToolErrorText.name, () => {
   it('reads as code and message when the error carries no details', () => {
@@ -32,6 +38,33 @@ describe(toToolErrorText.name, () => {
 describe(wrapToolData.name, () => {
   it('wraps iframe data in the untrusted envelope', () => {
     expect(wrapToolData({ fields: [] })).toMatchObject({ __untrusted_data: true, data: { fields: [] } })
+  })
+})
+
+// The model-facing conversion is the only place to verify what survives without image support.
+it.each([
+  { diagnostics: [] },
+  {
+    diagnostics: [
+      {
+        severity: 'error',
+        code: 'typst',
+        file: '/main.typ',
+        line: 3,
+        column: 12,
+        message: 'Unknown variable',
+      },
+    ],
+  },
+])('preserves build failures and available source locations for text-only agents %j', ({ diagnostics }) => {
+  const output = wrapToolData({
+    jobId: 'job_1',
+    status: 'failed',
+    error: { code: 'compile_error', message: 'Check the field definition.', retryable: false, diagnostics },
+  })
+  expect(toBuildPdfModelOutput({ output, withPreviewImage: false })).toEqual({
+    type: 'text',
+    value: JSON.stringify(output),
   })
 })
 

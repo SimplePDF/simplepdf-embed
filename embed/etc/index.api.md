@@ -154,6 +154,60 @@ export type BuildPdfOutput = {
         line?: number;
         column?: number;
     }>;
+    lint: {
+        version: 1;
+        coverage: "complete";
+        findings: Array<{
+            rule: "widget_overlap";
+            page: number;
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            };
+            second: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            };
+            hint: string;
+            occurrences?: number;
+        }>;
+        omitted?: number;
+    } | {
+        version: 1;
+        coverage: "partial";
+        findings: Array<{
+            rule: "widget_overlap";
+            page: number;
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            };
+            second: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            };
+            hint: string;
+            occurrences?: number;
+        }>;
+        omitted?: number;
+        skipped: Array<{
+            rule: "widget_overlap";
+            reason: "work_limit";
+            pages: number[];
+        }>;
+    } | {
+        version: 1;
+        coverage: "unavailable";
+        reason: "work_limit" | "internal_error";
+    };
     preview: {
         success: true;
         data: {

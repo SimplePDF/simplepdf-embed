@@ -65,7 +65,7 @@ Browser
                      └─ Vercel AI SDK ──> Anthropic / OpenAI / DeepSeek
 ```
 
-- The PDF editor renders inside the SimplePDF iframe. **The PDF stays in the browser while it is edited**; on submission, a fork whose SimplePDF account has Bring Your Own Storage configured uploads the completed PDF from the editor straight to your storage (without it, submissions are stored in SimplePDF-managed storage). What the model works with travels with the chat stream (through your server, or browser-direct to the provider on BYOK): chat messages, the text and field values tools read from the document, and for a PDF Copilot creates, its Typst source and, when the provider reads images and the request fits, first-page preview image.
+- The PDF editor renders inside the SimplePDF iframe. **The PDF stays in the browser while it is edited**; on submission, a fork whose SimplePDF account has Bring Your Own Storage configured uploads the completed PDF from the editor straight to your storage (without it, submissions are stored in SimplePDF-managed storage). What the model works with travels with the chat stream (through your server, or browser-direct to the provider on BYOK): chat messages, the text and field values tools read from the document, and for a PDF Copilot creates, its Typst source, native field overlap measurements and, when the provider reads images and the request fits, first-page preview image.
 - SimplePDF Copilot drives the editor through `postMessage` (focus a field, set a value, navigate, submit)
 - LLM streaming runs through your server via the Vercel AI SDK; you choose the provider
 - Tool calls are executed in the browser, against the iframe. Your server only proxies the chat stream.
@@ -237,7 +237,7 @@ The chat sidebar advertises these tools to the model. Each runs inside the ifram
 | `rotatePage` | Rotate a visible page 90° clockwise per call. Destructive, only fired on explicit user request |
 | `submit` (Pro mode) / `download` (demo mode) | Finalize: real iframe `SUBMIT` on a Pro fork (lands in BYOS + webhooks) vs. an in-browser `DOWNLOAD` on the hosted demo |
 | `getDocumentation` | Read the editor's PDF authoring guide (Typst) and its tested templates |
-| `buildPdf` | Design a new PDF from Typst source in an empty editor (no document loaded), display it, and return its first-page preview; poll a `running` job with `action: 'status'` |
+| `buildPdf` | Design a new PDF from Typst source in an empty editor (no document loaded), display it, and return native field overlap feedback and a clean first-page preview; poll a `running` job with `action: 'status'` |
 
 Choose **Fill** or **Create** in chat. The selected card is highlighted in blue and its examples appear below. Fill offers a sample, your own PDF and, where available, more examples. Selecting a sample loads it and offers help filling or understanding it. During a reply, the square **Stop** button replaces Send.
 
@@ -279,7 +279,7 @@ Tool input + output schemas + the bridge that posts these events into the iframe
 
 The architecture is deliberate:
 
-- **PDF files stay in the browser while they are edited.** SimplePDF processes PDFs client-side. The iframe never uploads the file bytes to SimplePDF while they are edited; on submission they go to your storage when Bring Your Own Storage is configured (below). What the model works with (chat messages, the field values and text it reads from the document, and a created PDF's Typst source and, when the provider reads images and the request fits its size limit, first-page preview) is part of the chat traffic below.
+- **PDF files stay in the browser while they are edited.** SimplePDF processes PDFs client-side. The iframe never uploads the file bytes to SimplePDF while they are edited; on submission they go to your storage when Bring Your Own Storage is configured (below). What the model works with (chat messages, the field values and text it reads from the document, and a created PDF's Typst source, native field overlap measurements and, when the provider reads images and the request fits its size limit, first-page preview) is part of the chat traffic below.
 - **Chat traffic flows through your server.** You control the provider, the keys, the logs, and any RAG / internal data layered in.
 - **With Bring Your Own Storage, submission is direct to your storage.** With [Bring Your Own Storage](https://simplepdf.com/pricing) configured (S3, Azure Blob Storage, or SharePoint), completed PDFs upload from the browser to your storage, never to SimplePDF servers. Without it, submissions are stored in SimplePDF-managed storage.
 - **Voice input is a separate, opt-in egress.** Dictation sends the recorded audio clip out of the browser, unlike PDF bytes, dictated audio (which can contain PII/PHI) leaves the device. Two routes, each disclosed before recording: the **demo** route uploads to SimplePDF's server and on to OpenAI (the server keeps no audio and logs no transcript text, only an IP hash, byte size, and elapsed time); the **BYOK** route sends audio **directly to the user's chosen provider, never to SimplePDF** (SimplePDF makes no retention claim for user-selected providers, that's the provider's policy). Audio is sent only on an explicit Record.
@@ -312,7 +312,7 @@ What's actually running when you open <https://copilot.simplepdf.com> or `npm ru
   └─────────────────────────────────┘
 ```
 
-The PDF file stays in the browser (the demo downloads it, it never submits it); the chat sidebar drives the editor iframe through `postMessage`. What the model works with (chat messages, the field values and text it reads from the document, and for a PDF Copilot creates its Typst source and, when the provider reads images (Anthropic, OpenAI, Google), first-page preview) flows through the SimplePDF Copilot server to a hosted AI provider, or browser-direct when you bring your own API key. The SimplePDF editor server is separate: it records only telemetry and metadata; no webhooks, no document storage, no document content.
+The PDF file stays in the browser (the demo downloads it, it never submits it); the chat sidebar drives the editor iframe through `postMessage`. What the model works with (chat messages, the field values and text it reads from the document, and for a PDF Copilot creates its Typst source, native field overlap measurements and, when the provider reads images (Anthropic, OpenAI, Google), first-page preview) flows through the SimplePDF Copilot server to a hosted AI provider, or browser-direct when you bring your own API key. The SimplePDF editor server is separate: it records only telemetry and metadata; no webhooks, no document storage, no document content.
 
 ### Using your own SimplePDF account
 

@@ -30,7 +30,7 @@ export const OPERATIONS: readonly [{
     readonly request_type: "BUILD_PDF";
     readonly wire_type: "BUILD_PDF";
     readonly method: "buildPdf";
-    readonly description: "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a first-page preview. Edits block rebuilding. No sharing.";
+    readonly description: "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a clean first-page preview and advisory native widget overlap checks. Edits block rebuilding. No sharing.";
     readonly error_codes: readonly ["conflict:editor_modified", "conflict:unmanaged_document", "not_found:job", "not_found:job_expired", "resource:session_limit", "bad_request:invalid_value", "forbidden:editing_not_allowed"];
     readonly is_agentic_tool: true;
     readonly has_output: true;

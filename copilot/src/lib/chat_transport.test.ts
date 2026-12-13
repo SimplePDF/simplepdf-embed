@@ -57,6 +57,70 @@ describe('hosted chat request body', () => {
     expect(JSON.stringify(body)).not.toContain('link=private')
   })
 
+  it('retains the current lint once across revisions, omitted images, failed previews and stale polls', async () => {
+    const lint = { version: 1, coverage: 'complete', findings: [] }
+    const warnings = (jobId: string) => [{ severity: 'warning', code: 'typst', message: jobId + ' warning' }]
+    const call = (jobId: string, action: 'build' | 'status', status: 'running' | 'succeeded'): UIMessage => ({
+      id: action + jobId,
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-buildPdf',
+          toolCallId: action + jobId,
+          state: 'output-available',
+          input: action === 'build' ? { action, code: jobId } : { action, jobId },
+          output: wrapToolData(
+            status === 'running'
+              ? { jobId, status }
+              : {
+                  jobId,
+                  status,
+                  pageCount: 1,
+                  lint,
+                  warnings: warnings(jobId),
+                  preview:
+                    action === 'status'
+                      ? { success: false, error: { code: 'conflict:inspection_state_changed' } }
+                      : { success: true, data: { image: 'omitted' } },
+                },
+          ),
+        },
+      ],
+    })
+    const messages = ['A', 'B', 'C', 'D', 'E'].map((id) => call(id, 'build', 'succeeded'))
+    messages.push(
+      call('F', 'build', 'running'),
+      call('F', 'status', 'succeeded'),
+      call('A', 'status', 'succeeded'),
+      call('unknown', 'status', 'succeeded'),
+    )
+    const original = JSON.stringify(messages)
+    const sent = await sendHosted({ chatKey: TEST_FORM, messages })
+    expect(JSON.stringify(sent).match(/"lint"/g)).toHaveLength(1)
+    for (const id of ['F', 'A', 'unknown']) {
+      expect(sent).toMatchObject({
+        messages: expect.arrayContaining([
+          expect.objectContaining({
+            parts: [
+              expect.objectContaining({
+                toolCallId: 'status' + id,
+                output: wrapToolData({
+                  jobId: id,
+                  status: 'succeeded',
+                  pageCount: 1,
+                  warnings: warnings(id),
+                  preview: { success: false, error: { code: 'conflict:inspection_state_changed' } },
+                  ...(id === 'F' ? { lint } : {}),
+                }),
+              }),
+            ],
+          }),
+        ]),
+      })
+    }
+    expect(JSON.stringify(messages)).toBe(original)
+  })
+
   // The rendered PDF cannot reveal whether the request replays signed
   // reasoning against a preview that is no longer in the conversation.
   it('omits stale Claude signatures after a second build replaces the first preview', async () => {

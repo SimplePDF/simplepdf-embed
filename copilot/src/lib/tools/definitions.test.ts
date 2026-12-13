@@ -105,6 +105,19 @@ describe(pinCopilotFlags.name, () => {
 // A successful build through the real AI SDK message conversion: no model call
 // reveals what the provider receives, so the converted tool result is the observable.
 describe('build preview in the model view', () => {
+  const lint = {
+    version: 1,
+    coverage: 'complete',
+    findings: [
+      {
+        rule: 'widget_overlap',
+        page: 1,
+        first: { x: 48, y: 212, width: 220, height: 28 },
+        second: { x: 48, y: 237, width: 220, height: 28 },
+        hint: 'Overlapping fields. Increase vertical separation by at least 3 pt.',
+      },
+    ],
+  }
   const buildMessages = (imageDataUrl: string): UIMessage[] => [
     { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Create an invoice' }] },
     {
@@ -118,6 +131,7 @@ describe('build preview in the model view', () => {
           input: { action: 'build', code: '= Invoice' },
           output: wrapToolData({
             jobId: 'job_1',
+            lint,
             status: 'succeeded',
             pageCount: 1,
             warnings: [],
@@ -162,6 +176,12 @@ describe('build preview in the model view', () => {
         ],
       })
       expect(JSON.stringify(output)).not.toContain('data:image/')
+      expect(output).toMatchObject({
+        value: [
+          { type: 'text', text: expect.stringContaining(JSON.stringify(lint)) },
+          { type: 'image-data' },
+        ],
+      })
       expect(JSON.stringify(output)).toContain('__untrusted_data')
     }
   })
@@ -173,6 +193,7 @@ describe('build preview in the model view', () => {
       imageDataUrl: 'data:image/png;base64,iVBORw0KGgo',
     })
     expect(output).toMatchObject({ type: 'text', value: expect.stringContaining('"image":"omitted"') })
+    expect(output).toMatchObject({ value: expect.stringContaining(JSON.stringify(lint)) })
     expect(JSON.stringify(output)).not.toContain('iVBORw0KGgo')
   })
 
