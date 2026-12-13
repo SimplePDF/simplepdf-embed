@@ -6,8 +6,28 @@
     "useCase": "Laddad PDF",
     "poweredBy": "Drivs av SimplePDF"
   },
+  "createExamples": {
+    "hint": "Beskriv vad du behöver eller prova ett exempel.",
+    "more": "Fler exempel",
+    "less": "Färre exempel",
+    "intake": {
+      "label": "Patientformulär",
+      "prompt": "Skapa ett tomt ifyllbart patientformulär på en sida för en tandklinik med turkosa detaljer och diskreta vågor. Ta med kontaktuppgifter, nödkontakt, kryssrutor för sjukdomshistorik och separata rader för allergier och läkemedel."
+    },
+    "rental": {
+      "label": "Hyresansökan",
+      "prompt": "Skapa en ifyllbar hyresansökan på en sida med en enkel stadssiluett. Använd separata fält för kontaktuppgifter, inflyttningsdatum, arbete, tidigare hyresbostäder och två referenser."
+    },
+    "expense": {
+      "label": "Godkännande av utlägg",
+      "prompt": "Skapa ett tomt formulär på en sida för godkännande av utlägg med mörkblå rubriker. Lägg till redigerbara rader för datum, beskrivning och belopp, totalsumma, val mellan godkännande och avslag samt plats för chefens kommentarer och underskrift."
+    },
+    "calendar": {
+      "label": "Illustrerad kalender",
+      "prompt": "Skapa en ifyllbar kalender för {{year}} med en månad per sida. Använd en shader för att illustrera en fjällsjö i årstidernas färger. Börja veckorna på måndag, kontrollera datumen och ge varje dag fyra separata ifyllbara rader."
+    }
+  },
   "mobile": {
-    "example": "Skapa en anmälningslista för volontärer till en strandstädning.",
     "viewPdf": "Visa PDF"
   },
   "infoModal": {

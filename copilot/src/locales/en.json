@@ -6,8 +6,28 @@
     "useCase": "Loaded PDF",
     "poweredBy": "Powered by SimplePDF"
   },
+  "createExamples": {
+    "hint": "Describe what you need or try an example.",
+    "more": "More examples",
+    "less": "Fewer examples",
+    "intake": {
+      "label": "Patient intake form",
+      "prompt": "Create a blank, fillable one-page intake form for a dental clinic. Use teal accents and a subtle wave pattern. Include contact details, an emergency contact, medical history checkboxes and separate writing lines for allergies and medications."
+    },
+    "rental": {
+      "label": "Rental application",
+      "prompt": "Make a one-page fillable rental application with a simple illustration of a city skyline. Leave space for contact details, move-in date, employment, rental history and two references. Give each entry its own field."
+    },
+    "expense": {
+      "label": "Expense approval form",
+      "prompt": "Create a blank one-page expense approval form with navy headings. Include editable rows for date, description and amount, a total, a choice to approve or decline, and space for the manager’s comments and signature."
+    },
+    "calendar": {
+      "label": "Illustrated calendar",
+      "prompt": "Create a fillable {{year}} calendar, one month per page. Use a shader to illustrate a mountain lake with changing seasonal colors. Start weeks on Monday, check the dates and fit four separate editable lines inside each day."
+    }
+  },
   "mobile": {
-    "example": "Create a volunteer sign-up sheet for a beach cleanup.",
     "viewPdf": "View PDF"
   },
   "infoModal": {

@@ -6,8 +6,28 @@
     "useCase": "Geladen PDF",
     "poweredBy": "Mogelijk gemaakt door SimplePDF"
   },
+  "createExamples": {
+    "hint": "Beschrijf wat je nodig hebt of probeer een voorbeeld.",
+    "more": "Meer voorbeelden",
+    "less": "Minder voorbeelden",
+    "intake": {
+      "label": "Intakeformulier patiënt",
+      "prompt": "Maak een leeg, invulbaar intakeformulier van één pagina voor een tandartspraktijk. Gebruik turquoise accenten en subtiele golven. Voeg contactgegevens, een noodcontact, aankruisvakjes voor de medische voorgeschiedenis en aparte regels voor allergieën en medicijnen toe."
+    },
+    "rental": {
+      "label": "Huuraanvraag",
+      "prompt": "Maak een invulbare huuraanvraag van één pagina met een eenvoudig stadssilhouet. Gebruik aparte velden voor contactgegevens, verhuisdatum, werk, eerdere huurwoningen en twee referenties."
+    },
+    "expense": {
+      "label": "Onkosten goedkeuren",
+      "prompt": "Maak een leeg goedkeuringsformulier voor onkosten van één pagina met donkerblauwe koppen. Geef elke uitgave invulvelden voor datum, omschrijving en bedrag. Voeg een totaal, goedkeuring of afwijzing en ruimte voor opmerkingen en de handtekening van de manager toe."
+    },
+    "calendar": {
+      "label": "Geïllustreerde kalender",
+      "prompt": "Maak een invulbare kalender voor {{year}} met één maand per pagina. Teken met een shader een bergmeer in seizoenskleuren. Begin op maandag, controleer de datums en geef elke dag vier afzonderlijk invulbare regels."
+    }
+  },
   "mobile": {
-    "example": "Maak een inschrijflijst voor vrijwilligers voor een strandschoonmaak.",
     "viewPdf": "Pdf bekijken"
   },
   "infoModal": {

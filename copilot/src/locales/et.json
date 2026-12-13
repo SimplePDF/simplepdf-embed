@@ -6,8 +6,28 @@
     "useCase": "Laetud PDF",
     "poweredBy": "Jooksutab SimplePDF"
   },
+  "createExamples": {
+    "hint": "Kirjelda oma soovi või proovi näidet.",
+    "more": "Rohkem näiteid",
+    "less": "Vähem näiteid",
+    "intake": {
+      "label": "Patsiendi ankeet",
+      "prompt": "Loo hambakliinikule tühi üheleheküljeline täidetav patsiendiankeet türkiissiniste detailide ja õrna lainemustriga. Lisa kontaktandmed, hädaabikontakt, märkeruudud haigusloo jaoks ning eraldi read allergiatele ja ravimitele."
+    },
+    "rental": {
+      "label": "Üüritaotlus",
+      "prompt": "Loo üheleheküljeline täidetav üüritaotlus lihtsa linnasiluetiga. Lisa eraldi väljad kontaktandmete, sissekolimise kuupäeva, töökoha, varasemate üüripindade ja kahe soovitaja jaoks."
+    },
+    "expense": {
+      "label": "Kulude kinnitamine",
+      "prompt": "Loo tühi üheleheküljeline kulude kinnitamise vorm tumesiniste pealkirjadega. Lisa täidetavad read kuupäeva, kirjelduse ja summa jaoks, kogusumma, kinnitamise või tagasilükkamise valik ning ruum juhi märkuste ja allkirja jaoks."
+    },
+    "calendar": {
+      "label": "Illustreeritud kalender",
+      "prompt": "Loo täidetav kalender aastaks {{year}}, üks kuu leheküljel. Joonista varjutaja abil mägijärv aastaaegade värvides. Alusta nädalaid esmaspäevast, kontrolli kuupäevi ja lisa igasse päeva neli eraldi täidetavat rida."
+    }
+  },
   "mobile": {
-    "example": "Koosta vabatahtlike registreerimisleht rannakoristuseks.",
     "viewPdf": "Vaata PDF-i"
   },
   "infoModal": {

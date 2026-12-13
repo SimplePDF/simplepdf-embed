@@ -6,8 +6,28 @@
     "useCase": "Yüklenmiş PDF",
     "poweredBy": "SimplePDF tarafından güçlendirilmiştir"
   },
+  "createExamples": {
+    "hint": "İhtiyacınızı anlatın veya bir örnek deneyin.",
+    "more": "Daha fazla örnek",
+    "less": "Daha az örnek",
+    "intake": {
+      "label": "Hasta kabul formu",
+      "prompt": "Bir diş kliniği için turkuaz vurgulu ve ince dalga desenli, tek sayfalık boş bir hasta kabul formu oluştur. İletişim bilgileri, acil durumda aranacak kişi, sağlık geçmişi için onay kutuları, alerjiler ve ilaçlar için ayrı doldurulabilir satırlar ekle."
+    },
+    "rental": {
+      "label": "Kiralama başvurusu",
+      "prompt": "Basit bir şehir silüeti içeren tek sayfalık, doldurulabilir bir kiralama başvurusu oluştur. İletişim bilgileri, taşınma tarihi, iş, kiralama geçmişi ve iki referans için ayrı alanlar ekle."
+    },
+    "expense": {
+      "label": "Masraf onay formu",
+      "prompt": "Lacivert başlıklı, tek sayfalık boş bir masraf onay formu oluştur. Tarih, açıklama ve tutar için düzenlenebilir satırlar, toplam, onay veya ret seçeneği ve yöneticinin yorumları ile imzası için alan ekle."
+    },
+    "calendar": {
+      "label": "Resimli takvim",
+      "prompt": "{{year}} yılı için her ayı ayrı sayfada olan doldurulabilir bir takvim oluştur. Bir shader ile mevsim renklerinde bir dağ gölü çiz. Haftaları pazartesi başlat, tarihleri kontrol et ve her güne ayrı ayrı düzenlenebilen dört satır sığdır."
+    }
+  },
   "mobile": {
-    "example": "Sahil temizliği için gönüllü kayıt formu oluştur.",
     "viewPdf": "PDF’yi görüntüle"
   },
   "infoModal": {

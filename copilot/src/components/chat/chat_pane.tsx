@@ -5,7 +5,7 @@ import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { getRouteApi } from '@tanstack/react-router'
 import type { UIMessage } from 'ai'
-import { ArrowRight, ArrowUp, FilePlus2, FileText, Mic, X } from 'lucide-react'
+import { ArrowRight, ArrowUp, FileText, Mic, X } from 'lucide-react'
 import {
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
@@ -93,7 +93,7 @@ import { useAudioRecorder } from './hooks/use_audio_recorder'
 import { type FieldAddedEvent, useDetectUserAddedField } from './hooks/use_detect_user_added_field'
 import { useVoiceInputSupport } from './hooks/use_voice_input_support'
 import { ModelPickerModal } from './model_picker_modal'
-import { SuggestedPrompts } from './suggested_prompts'
+import { CreateExamples, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
 import { TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
 import { VoiceInputBar } from './voice_input_bar'
@@ -1295,23 +1295,7 @@ export const ChatPane = ({
                   {modeBehaviour.formFillingAids ? (
                     <SuggestedPrompts onSelect={handleSend} disabled={!canSend} />
                   ) : (
-                    <div className="m-auto flex max-w-sm flex-col items-center gap-3 p-5 text-center lg:hidden">
-                      <FilePlus2
-                        className="size-16 rounded-2xl bg-sky-50 p-3 text-sky-600"
-                        aria-hidden="true"
-                      />
-                      <h2 className="text-xl font-semibold text-slate-900">{t('forms.labels.create')}</h2>
-                      <p className="text-sm text-slate-600">{t('forms.useCases.create')}</p>
-                      <button
-                        type="button"
-                        onClick={() => handleSend(t('mobile.example'))}
-                        disabled={!canSend}
-                        className="mt-4 flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 text-left text-sm font-medium text-sky-700 disabled:opacity-50"
-                      >
-                        {t('mobile.example')}
-                        <ArrowRight className="shrink-0" size={18} aria-hidden="true" />
-                      </button>
-                    </div>
+                    <CreateExamples onSelect={handleSend} disabled={!canSend} />
                   )}
                   {voiceRateLimitPanel}
                 </>

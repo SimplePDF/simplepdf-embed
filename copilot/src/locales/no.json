@@ -6,8 +6,28 @@
     "useCase": "Lastet PDF",
     "poweredBy": "Drevet av SimplePDF"
   },
+  "createExamples": {
+    "hint": "Beskriv behovet ditt eller prøv et eksempel.",
+    "more": "Flere eksempler",
+    "less": "Færre eksempler",
+    "intake": {
+      "label": "Pasientskjema",
+      "prompt": "Lag et tomt, utfyllbart pasientskjema på én side for en tannklinikk med turkise detaljer og diskrete bølger. Ta med kontaktinformasjon, nødkontakt, avkrysningsbokser for sykehistorie og separate linjer for allergier og medisiner."
+    },
+    "rental": {
+      "label": "Leiesøknad",
+      "prompt": "Lag en utfyllbar leiesøknad på én side med en enkel bysilhuett. Bruk egne felt for kontaktinformasjon, innflyttingsdato, arbeid, tidligere leieforhold og to referanser."
+    },
+    "expense": {
+      "label": "Utgiftsgodkjenning",
+      "prompt": "Lag et tomt skjema på én side for godkjenning av utgifter med mørkeblå overskrifter. Ta med redigerbare rader for dato, beskrivelse og beløp, totalsum, valg mellom godkjenning og avslag og plass til lederens kommentarer og underskrift."
+    },
+    "calendar": {
+      "label": "Illustrert kalender",
+      "prompt": "Lag en utfyllbar kalender for {{year}} med én måned per side. Bruk en shader til å tegne et fjellvann i årstidenes farger. Start ukene på mandag, sjekk datoene og gi hver dag fire separate linjer som kan fylles ut."
+    }
+  },
   "mobile": {
-    "example": "Lag en påmeldingsliste for frivillige til en strandrydding.",
     "viewPdf": "Vis PDF"
   },
   "infoModal": {

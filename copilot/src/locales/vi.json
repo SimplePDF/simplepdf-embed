@@ -6,8 +6,28 @@
     "useCase": "PDF đã tải",
     "poweredBy": "Được cung cấp bởi SimplePDF"
   },
+  "createExamples": {
+    "hint": "Mô tả nhu cầu của bạn hoặc thử một ví dụ.",
+    "more": "Thêm ví dụ",
+    "less": "Thu gọn",
+    "intake": {
+      "label": "Phiếu tiếp nhận bệnh nhân",
+      "prompt": "Tạo phiếu tiếp nhận bệnh nhân trống có thể điền trên một trang cho phòng khám nha khoa. Dùng điểm nhấn xanh ngọc và họa tiết sóng nhẹ. Thêm thông tin liên lạc, người liên hệ khẩn cấp, ô đánh dấu tiền sử bệnh và các dòng riêng cho dị ứng và thuốc."
+    },
+    "rental": {
+      "label": "Đơn xin thuê nhà",
+      "prompt": "Tạo đơn xin thuê nhà có thể điền trên một trang với hình minh họa đường chân trời thành phố. Thêm các trường riêng cho thông tin liên hệ, ngày chuyển vào, việc làm, lịch sử thuê nhà và hai người giới thiệu."
+    },
+    "expense": {
+      "label": "Phiếu duyệt chi phí",
+      "prompt": "Tạo phiếu duyệt chi phí trống một trang với tiêu đề xanh đậm. Thêm các hàng có thể chỉnh sửa cho ngày, nội dung và số tiền, tổng cộng, lựa chọn duyệt hoặc từ chối và chỗ cho nhận xét và chữ ký của quản lý."
+    },
+    "calendar": {
+      "label": "Lịch minh họa",
+      "prompt": "Tạo lịch có thể điền cho năm {{year}}, mỗi tháng một trang. Dùng shader để minh họa hồ trên núi với màu sắc thay đổi theo mùa. Bắt đầu tuần vào thứ Hai, kiểm tra ngày tháng và đặt bốn dòng có thể chỉnh sửa độc lập trong mỗi ô ngày."
+    }
+  },
   "mobile": {
-    "example": "Tạo phiếu đăng ký tình nguyện viên dọn rác bãi biển.",
     "viewPdf": "Xem PDF"
   },
   "infoModal": {
