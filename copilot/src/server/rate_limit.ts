@@ -76,9 +76,13 @@ export type RateLimiter = {
 // charged request the limiter allowed grants the next CONTINUATIONS_PER_TURN
 // continuations from that IP, a denied one revokes them, and a continuation
 // with none left is charged like a fresh turn. The allowance lives with the
-// lifetime counter (in memory, or in Redis for every instance), each step atomic.
+// lifetime counter (in memory, or in Redis for every instance) and never
+// expires: the next charged request replaces it, a denial revokes it. The whole
+// consume-or-charge decision is one atomic step.
 const CONTINUATIONS_PER_TURN = 9
-const CONTINUATION_ALLOWANCE_TTL_SECONDS = 600
+// Bounds the in-memory allowances like the lifetime counters' churn: the oldest
+// entry is evicted first.
+const MAX_TRACKED_ALLOWANCES = 10_000
 
 const validateLifetime = (lifetime: number): { ok: true } | { ok: false; detail: string } => {
   if (!Number.isFinite(lifetime) || lifetime <= 0) {
@@ -89,8 +93,7 @@ const validateLifetime = (lifetime: number): { ok: true } | { ok: false; detail:
 
 // In-memory limiter for deployments without REDIS_URL (BYOK-only mode, local
 // dev, single-instance hosts that don't justify a managed cache). Counters
-// reset on every restart, which is fine because there is no shared-key
-// traffic in this mode.
+// reset on every restart, and are not shared between instances.
 const createInMemoryLimiter = (): RateLimiter => {
   const buckets = new Map<string, Map<string, number>>()
   const allowances = new Map<string, number>()
@@ -105,7 +108,8 @@ const createInMemoryLimiter = (): RateLimiter => {
     return fresh
   }
 
-  const check: RateLimiter['check'] = async ({ bucket, ipHash, lifetime }) => {
+  // Synchronous, so a decision never interleaves with another one.
+  const charge = ({ bucket, ipHash, lifetime }: RateLimitInput): RateLimitDecision => {
     const validated = validateLifetime(lifetime)
     if (!validated.ok) {
       return { allowed: false, reason: 'system_failure', detail: validated.detail }
@@ -123,21 +127,31 @@ const createInMemoryLimiter = (): RateLimiter => {
     return { allowed: true, remaining: lifetime - next }
   }
 
+  const setAllowance = (key: string, remaining: number): void => {
+    allowances.delete(key)
+    if (remaining <= 0) {
+      return
+    }
+    allowances.set(key, remaining)
+    if (allowances.size > MAX_TRACKED_ALLOWANCES) {
+      const oldest = allowances.keys().next().value
+      if (oldest !== undefined) {
+        allowances.delete(oldest)
+      }
+    }
+  }
+
   return {
-    check,
+    check: async (input) => charge(input),
     admitChatRequest: async ({ bucket, ipHash, lifetime, freshUserTurn }) => {
       const allowanceKey = `${bucket}:${ipHash}`
       const remaining = allowances.get(allowanceKey) ?? 0
       if (!freshUserTurn && remaining > 0) {
-        allowances.set(allowanceKey, remaining - 1)
+        setAllowance(allowanceKey, remaining - 1)
         return { charged: false }
       }
-      const decision = await check({ bucket, ipHash, lifetime })
-      if (decision.allowed) {
-        allowances.set(allowanceKey, CONTINUATIONS_PER_TURN)
-      } else {
-        allowances.delete(allowanceKey)
-      }
+      const decision = charge({ bucket, ipHash, lifetime })
+      setAllowance(allowanceKey, decision.allowed ? CONTINUATIONS_PER_TURN : 0)
       return { charged: true, decision }
     },
     isReady: () => true,
@@ -145,26 +159,29 @@ const createInMemoryLimiter = (): RateLimiter => {
   }
 }
 
-// Spends one continuation of the allowance: 1 when there was one, 0 otherwise.
-const CONSUME_CONTINUATION_SCRIPT = `
-local remaining = tonumber(redis.call('GET', KEYS[1]) or '0')
-if remaining > 0 then
-  redis.call('DECR', KEYS[1])
-  return 1
+// The whole admission in one step: a continuation spends one credit of the
+// allowance when there is one (-2); otherwise the request is charged against the
+// lifetime counter and grants a fresh allowance (the new count) or, denied,
+// revokes it (-1). The allowance never expires.
+const ADMIT_CHAT_REQUEST_SCRIPT = `
+if ARGV[3] == 'continuation' then
+  local remaining = tonumber(redis.call('GET', KEYS[2]) or '0')
+  if remaining > 1 then
+    redis.call('DECR', KEYS[2])
+    return -2
+  end
+  if remaining == 1 then
+    redis.call('DEL', KEYS[2])
+    return -2
+  end
 end
-return 0
-`
-
-// Charges a turn against the lifetime counter and, in the same step, grants its
-// continuations (allowed) or revokes them (denied): the new count, or -1.
-const CHARGE_TURN_SCRIPT = `
 local next = redis.call('INCR', KEYS[1])
 if next > tonumber(ARGV[1]) then
   redis.call('DECR', KEYS[1])
   redis.call('DEL', KEYS[2])
   return -1
 end
-redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
+redis.call('SET', KEYS[2], ARGV[2])
 return next
 `
 
@@ -285,34 +302,24 @@ const createRedisLimiter = (url: string): RateLimiter => {
           decision: { allowed: false, reason: 'system_failure', detail: validated.detail },
         }
       }
-      const allowanceKey = buildAllowanceKey(bucket, ipHash)
-      if (!freshUserTurn) {
-        const consumed = await runScript(CONSUME_CONTINUATION_SCRIPT, [allowanceKey], [])
-        if (!consumed.ok) {
-          return {
-            charged: true,
-            decision: { allowed: false, reason: 'system_failure', detail: consumed.detail },
-          }
-        }
-        if (consumed.value === 1) {
-          return { charged: false }
-        }
-      }
-      const charged = await runScript(
-        CHARGE_TURN_SCRIPT,
-        [buildKey(bucket, ipHash), allowanceKey],
-        [lifetime, CONTINUATIONS_PER_TURN, CONTINUATION_ALLOWANCE_TTL_SECONDS],
+      const admitted = await runScript(
+        ADMIT_CHAT_REQUEST_SCRIPT,
+        [buildKey(bucket, ipHash), buildAllowanceKey(bucket, ipHash)],
+        [lifetime, CONTINUATIONS_PER_TURN, freshUserTurn ? 'fresh' : 'continuation'],
       )
-      if (!charged.ok) {
+      if (!admitted.ok) {
         return {
           charged: true,
-          decision: { allowed: false, reason: 'system_failure', detail: charged.detail },
+          decision: { allowed: false, reason: 'system_failure', detail: admitted.detail },
         }
       }
-      if (charged.value < 0) {
+      if (admitted.value === -2) {
+        return { charged: false }
+      }
+      if (admitted.value < 0) {
         return { charged: true, decision: { allowed: false, reason: 'lifetime' } }
       }
-      return { charged: true, decision: { allowed: true, remaining: lifetime - charged.value } }
+      return { charged: true, decision: { allowed: true, remaining: lifetime - admitted.value } }
     },
     isReady: () => client.status === 'ready',
     statusDetail: () => {

@@ -208,6 +208,28 @@ describe('rate_limit chat admission (in-memory mode)', () => {
     expect(charges).toEqual([false, false, false, false, false, false, false, false, false, true])
   })
 
+  // Two continuations arriving together once the allowance ran out: the first is
+  // charged and grants a fresh allowance, the second rides on it.
+  it('decides concurrent continuations as if they came one after the other, on the last lifetime turn', async () => {
+    const { rateLimiter } = await importFresh()
+    const lastTurn = { ...request, lifetime: 2 }
+    await rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: true })
+    for (let index = 0; index < 9; index += 1) {
+      await rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: false })
+    }
+    const together = await Promise.all([
+      rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: false }),
+      rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: false }),
+    ])
+    expect(together).toEqual([
+      { charged: true, decision: { allowed: true, remaining: 0 } },
+      { charged: false },
+    ])
+    expect(await rateLimiter.admitChatRequest({ ...lastTurn, freshUserTurn: false })).toEqual({
+      charged: false,
+    })
+  })
+
   it('charges every continuation once the lifetime is exhausted', async () => {
     const { rateLimiter } = await importFresh()
     const exhausted = { ...request, lifetime: 1 }

@@ -51,4 +51,33 @@ describe.skipIf(redisUrl === undefined)('rate_limit chat admission across instan
     await cleanup.connect()
     await cleanup.del(`rl:demo:${ipHash}`, `rl:demo:${ipHash}:continuations`)
   })
+
+  // Credits never expire, and two continuations arriving together at two
+  // instances once the allowance ran out are decided one after the other.
+  it('keeps the allowance without expiry and decides concurrent continuations atomically, on the last lifetime turn', async () => {
+    const ipHash = `ip_concurrent_${Date.now()}`
+    const lastTurn = { bucket: 'demo', ipHash, lifetime: 2 }
+    const instanceA = await importInstance()
+    const instanceB = await importInstance()
+    await instanceA.admitChatRequest({ ...lastTurn, freshUserTurn: true })
+    if (cleanup.status !== 'ready') {
+      await cleanup.connect()
+    }
+    expect(await cleanup.ttl(`rl:demo:${ipHash}:continuations`)).toBe(-1)
+    for (let index = 0; index < 9; index += 1) {
+      await instanceB.admitChatRequest({ ...lastTurn, freshUserTurn: false })
+    }
+    const together = await Promise.all([
+      instanceA.admitChatRequest({ ...lastTurn, freshUserTurn: false }),
+      instanceB.admitChatRequest({ ...lastTurn, freshUserTurn: false }),
+    ])
+    expect(together.filter((admission) => admission.charged)).toEqual([
+      { charged: true, decision: { allowed: true, remaining: 0 } },
+    ])
+    expect(together.filter((admission) => !admission.charged)).toHaveLength(1)
+    expect(await instanceB.admitChatRequest({ ...lastTurn, freshUserTurn: false })).toEqual({
+      charged: false,
+    })
+    await cleanup.del(`rl:demo:${ipHash}`, `rl:demo:${ipHash}:continuations`)
+  })
 })
