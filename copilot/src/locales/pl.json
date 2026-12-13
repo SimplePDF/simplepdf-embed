@@ -177,7 +177,7 @@
     "welcomeBody": "Twoje dane uwierzytelniające pozostają w tej karcie. Żądania są wysyłane z Twojej przeglądarki do wybranego dostawcy AI.",
     "welcomeCta": "Przynieś własną AI",
     "welcomeInfoLink": "Jak działa SimplePDF Copilot",
-    "inputPlaceholderReady": "Porozmawiaj z SimplePDF Copilot…",
+    "inputPlaceholderReady": "Zapytaj SimplePDF Copilot",
     "send": "Wyślij"
   },
   "suggestedPrompts": {

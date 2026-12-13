@@ -173,7 +173,7 @@
     "welcomeBody": "Tus credenciales se quedan en esta pestaña. Las peticiones se envían desde tu navegador al proveedor de IA que elijas.",
     "welcomeCta": "Trae tu propia IA",
     "welcomeInfoLink": "Cómo funciona SimplePDF Copilot",
-    "inputPlaceholderReady": "Habla con SimplePDF Copilot…",
+    "inputPlaceholderReady": "Pregunta a SimplePDF Copilot",
     "send": "Enviar"
   },
   "suggestedPrompts": {

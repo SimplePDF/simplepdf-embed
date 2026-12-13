@@ -173,7 +173,7 @@
     "welcomeBody": "Ihre Zugangsdaten bleiben in diesem Tab. Anfragen werden von Ihrem Browser direkt an den gewählten KI-Anbieter gesendet.",
     "welcomeCta": "Eigene KI mitbringen",
     "welcomeInfoLink": "So funktioniert SimplePDF Copilot",
-    "inputPlaceholderReady": "Mit SimplePDF Copilot sprechen…",
+    "inputPlaceholderReady": "SimplePDF Copilot fragen",
     "send": "Senden"
   },
   "suggestedPrompts": {

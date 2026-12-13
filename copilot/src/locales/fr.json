@@ -173,7 +173,7 @@
     "welcomeBody": "Vos identifiants restent dans cet onglet. Les requêtes partent de votre navigateur vers le fournisseur d’IA que vous avez choisi.",
     "welcomeCta": "Utiliser votre propre IA",
     "welcomeInfoLink": "Comment fonctionne SimplePDF Copilot",
-    "inputPlaceholderReady": "Discuter avec SimplePDF Copilot…",
+    "inputPlaceholderReady": "Demander à SimplePDF Copilot",
     "send": "Envoyer"
   },
   "suggestedPrompts": {

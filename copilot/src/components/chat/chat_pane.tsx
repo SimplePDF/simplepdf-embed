@@ -1388,10 +1388,10 @@ export const ChatPane = ({
                     type="button"
                     onClick={onViewPdf}
                     disabled={voice.status === 'recording'}
-                    className="block w-full overflow-hidden rounded-xl border border-slate-200 text-sm font-semibold text-sky-700 shadow-sm lg:hidden"
+                    className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-sky-700 shadow-sm lg:hidden"
                   >
                     {buildPreview !== null ? (
-                      <span className="block h-[min(22dvh,12rem)] overflow-hidden bg-slate-100">
+                      <span className="block h-[min(22dvh,12rem)] overflow-hidden">
                         <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white" />
                       </span>
                     ) : null}

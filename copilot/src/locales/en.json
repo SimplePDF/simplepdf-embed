@@ -190,7 +190,7 @@
     "welcomeBody": "Your credentials stay in this tab. Requests are sent from your browser to your selected AI provider.",
     "welcomeCta": "Use your own AI",
     "welcomeInfoLink": "How SimplePDF Copilot works",
-    "inputPlaceholderReady": "Talk to SimplePDF Copilot…",
+    "inputPlaceholderReady": "Ask SimplePDF Copilot",
     "send": "Send"
   },
   "suggestedPrompts": {
