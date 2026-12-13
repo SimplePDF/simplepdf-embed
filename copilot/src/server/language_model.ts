@@ -18,7 +18,7 @@ export const buildLanguageModel = ({
     case 'anthropic':
       return createAnthropic({ apiKey })(config.modelId)
     case 'deepseek':
-      return buildDeepSeekModel(apiKey, config.modelId, mode)
+      return buildDeepSeekModel({ apiKey, modelId: config.modelId, mode })
     default:
       config.provider satisfies never
       throw new Error(`Unhandled provider: ${String(config.provider)}`)

@@ -58,7 +58,7 @@ export const buildBrowserModel = (config: ByokConfig, mode?: ChatMode) => {
       return openai(config.model)
     }
     case 'deepseek':
-      return buildDeepSeekModel(config.apiKey, config.model, mode)
+      return buildDeepSeekModel({ apiKey: config.apiKey, modelId: config.model, mode })
     case 'google': {
       const google = createGoogleGenerativeAI({ apiKey: config.apiKey })
       return google(config.model)
