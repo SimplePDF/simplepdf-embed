@@ -69,7 +69,7 @@ const ProviderCard = ({
   </button>
 )
 
-export const SttProviderPanel = ({
+export const useSttProviderPanel = ({
   activeStt,
   onApply,
   onForget,

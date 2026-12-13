@@ -11,6 +11,7 @@ import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
 import { REPLY_CUT_OFF, REPLY_TIMEOUT } from '../../lib/chat_turn'
+import { ABANDONED_REPLY } from '../../lib/tools/tool_call_state'
 import { BUILD_PDF_TOOL_NAME, readBuildStatus } from '../../lib/tools/tool_output'
 import { TraceLine } from '../ui/trace'
 import type { ToolInvocationPart } from './tool_invocation_card'
@@ -103,7 +104,7 @@ const BuildNotice = ({ status }: { status: BuildStatus }) => {
 // non-build tools share a collapsible action card.
 type RenderBlock =
   | { kind: 'build'; key: string; status: BuildStatus }
-  | { kind: 'text'; key: string; text: string; streaming: boolean }
+  | { kind: 'text'; key: string; text: string }
   | { kind: 'tool-group'; key: string; parts: ToolInvocationPart[] }
 
 const toBlocks = (message: UIMessage): RenderBlock[] => {
@@ -112,8 +113,7 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
   message.parts.forEach((part, index) => {
     const key = `${message.id}_${index}`
     if (isTextUIPart(part)) {
-      if (part.text.trim())
-        blocks.push({ kind: 'text', key, text: part.text, streaming: part.state === 'streaming' })
+      if (part.text.trim()) blocks.push({ kind: 'text', key, text: part.text })
       return
     }
     if (isToolUIPart(part)) {
@@ -160,16 +160,20 @@ export const ChatLLMMessage = ({ message, active }: ChatLLMMessageProps): ReactE
   if (blocks.length === 0) return null
   return (
     <div data-slot="trace" className="flex w-full min-w-0 flex-col items-start gap-2 wrap-anywhere">
-      {blocks.map((block, index) => {
+      {blocks.map((block) => {
         if (block.kind === 'build') {
           // A published page can be an intermediate result. A stopped turn
           // may leave it visible without the closing reply.
           if (block.status === 'succeeded') {
             if (active) return <BuildNotice key={block.key} status="progress" />
+            const closing = message.parts.at(-1)
             if (
+              message.metadata === ABANDONED_REPLY ||
               message.metadata === REPLY_TIMEOUT ||
               message.metadata === REPLY_CUT_OFF ||
-              !blocks.slice(index + 1).some((next) => next.kind === 'text' && !next.streaming)
+              closing?.type !== 'text' ||
+              !closing.text.trim() ||
+              closing.state === 'streaming'
             ) {
               return <BuildNotice key={block.key} status="draft" />
             }

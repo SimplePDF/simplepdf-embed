@@ -36,7 +36,7 @@ import { DefaultPromptModal } from './default_prompt_modal'
 import { ModalFooterActions } from './modal_footer_actions'
 import { ModelCard } from './model_card'
 import { StoredOnDeviceNote } from './stored_on_device_note'
-import { SttProviderPanel } from './stt_provider_panel'
+import { useSttProviderPanel } from './stt_provider_panel'
 
 type ModelPickerProps = {
   children?: ReactNode
@@ -385,9 +385,7 @@ export const ModelPicker = ({
     onClose()
   }
 
-  // STT save/forget close the modal, matching the Chat tab (handleApply /
-  // handleForget both onClose). Stable identities so SttProviderPanel's
-  // useCallback handlers don't churn.
+  // STT save/forget close the picker, matching the Chat tab.
   const handleApplySttAndClose = useCallback(
     (config: ByokSttConfig): void => {
       onApplyStt(config)
@@ -510,6 +508,13 @@ export const ModelPicker = ({
     onClose()
   }
 
+  // Keep the speech draft in the picker when rotation moves the controls into a portal.
+  const speechPanel = useSttProviderPanel({
+    activeStt: sttActive,
+    onApply: handleApplySttAndClose,
+    onForget: handleForgetSttAndClose,
+    onCancel: handleCancel,
+  })
   const controls = (
     <>
       {children}
@@ -578,12 +583,7 @@ export const ModelPicker = ({
               notSetLabel={t('chat.modelPicker.currentlyUsedNotSet')}
               demoBadgeLabel={t('chat.modelPicker.demoRateLimitedBadge')}
             />
-            <SttProviderPanel
-              activeStt={sttActive}
-              onApply={handleApplySttAndClose}
-              onForget={handleForgetSttAndClose}
-              onCancel={handleCancel}
-            />
+            {speechPanel}
           </section>
         ) : (
           <div
