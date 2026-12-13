@@ -142,6 +142,7 @@ test('pasting several pictures keeps each address private to its host', async ({
   urls.push(`${origin}/one.png?sig=one`, `${origin}/two.png?sig=two`)
   urls.push(`${origin}/plain?sig=plain`, `${origin}/unused.png?sig=private`)
   urls.push(`${origin}/content?sig=signed%3D&auto=format`, `${origin}/footer`)
+  urls.push(`${origin}/content?sig=another%3D&auto=format`)
   const requests: string[] = []
   page.on('request', (request) => {
     if (request.url().includes('sig=') || request.url().endsWith('/footer')) requests.push(request.url())
@@ -166,7 +167,9 @@ Print ${origin}/terms on the footer.
 
 Use ${urls[17]}, then add a title.
 Put ${urls[18]} in the footer.
-${urls[18]}`
+${urls[18]}
+${origin}/ordinary ![Image](${urls[0]})
+Can you use ${urls[19]}?`
   await page.evaluate((text) => navigator.clipboard.writeText(text), clipboard)
   await draft.press('ControlOrMeta+v')
   await expect.poll(() => requests).toEqual(urls)
@@ -177,6 +180,8 @@ ${urls[18]}`
   await expect(draft).toHaveValue(/terms on the footer/)
   await expect(draft).toHaveValue(/Use , then add a title/)
   await expect(draft).toHaveValue(/footer in the footer/)
+  await expect(draft).toHaveValue(/ordinary /)
+  await expect(draft).toHaveValue(/Can you use \?/)
   await expect(draft).toHaveValue(/logo.*badge/)
   await expect(draft).toHaveValue(/Click here/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)

@@ -175,7 +175,7 @@
     "errorByokActivatedButton": "Jatka keskustelua",
     "errorByokActivatedResumeMessage": "Jatketaan",
     "errorUnreadableReply": "Copilot ei voinut lukea tekoälyn vastausta. Yritä uudelleen.",
-    "errorGenericTitle": "Hups, jokin meni pieleen",
+    "errorServerTitle": "Jokin meni pieleen",
     "welcomeTitle": "Kokeile SimplePDF Copilotia omalla tekoälylläsi",
     "welcomeCta": "Tuo oma tekoäly",
     "welcomeInfoLink": "Näin SimplePDF Copilot toimii",

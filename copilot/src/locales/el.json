@@ -175,7 +175,7 @@
     "errorByokActivatedButton": "Συνέχιση συνομιλίας",
     "errorByokActivatedResumeMessage": "Ας συνεχίσουμε",
     "errorUnreadableReply": "Το Copilot δεν μπόρεσε να διαβάσει την απάντηση της ΤΝ. Δοκιμάστε ξανά.",
-    "errorGenericTitle": "Ωχ, αντιμετώπισα ένα πρόβλημα",
+    "errorServerTitle": "Κάτι πήγε στραβά",
     "welcomeTitle": "Δοκιμάστε το SimplePDF Copilot με το δικό σας AI",
     "welcomeCta": "Φέρτε το δικό σας AI",
     "welcomeInfoLink": "Πώς λειτουργεί το SimplePDF Copilot",

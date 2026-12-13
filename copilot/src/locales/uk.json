@@ -179,7 +179,7 @@
     "errorByokActivatedButton": "Відновити розмову",
     "errorByokActivatedResumeMessage": "Продовжуймо",
     "errorUnreadableReply": "Copilot не вдалося прочитати відповідь ШІ. Спробуйте ще раз.",
-    "errorGenericTitle": "Ой, виникла проблема",
+    "errorServerTitle": "Щось пішло не так",
     "welcomeTitle": "Спробуйте SimplePDF Copilot з власним ШІ",
     "welcomeCta": "Принесіть власний ШІ",
     "welcomeInfoLink": "Як працює SimplePDF Copilot",

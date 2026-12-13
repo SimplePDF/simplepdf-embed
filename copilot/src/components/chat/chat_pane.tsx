@@ -1390,59 +1390,70 @@ export const ChatPane = ({
                 </>
               )
             }
+            // Leave the old preview above the incoming turn as it fades out.
+            let previewIndex = messages.length
+            const rows = messages.map((message, index) => {
+              const hintMetadata = readFieldHintMetadata(message)
+              if (hintMetadata !== null) {
+                return <FieldAddedHint key={message.id} tools={hintMetadata.tools} />
+              }
+              switch (message.role) {
+                case 'user':
+                  if (isBusy) previewIndex = index
+                  return (
+                    <ChatUserMessage
+                      key={message.id}
+                      message={message}
+                      images={images.filter((image) => image.messageId === message.id)}
+                    />
+                  )
+                case 'assistant':
+                  return (
+                    <ChatLLMMessage
+                      key={message.id}
+                      message={message}
+                      active={isBusy && message === messages.at(-1)}
+                    />
+                  )
+                case 'system':
+                  // System messages aren't rendered in the chat surface;
+                  // they're applied by the SDK at request time.
+                  return null
+                default:
+                  message.role satisfies never
+                  return null
+              }
+            })
+            if (isReady && modeBehaviour.startsWithoutDocument) {
+              rows.splice(
+                previewIndex,
+                0,
+                <div key="pdf-preview" inert={isBusy} className="pdf-preview lg:hidden">
+                  <div className="min-h-0">
+                    <button
+                      type="button"
+                      onClick={onViewPdf}
+                      disabled={voice.status === 'recording'}
+                      className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-sky-700 shadow-sm"
+                    >
+                      {buildPreview !== null ? (
+                        <span className="block h-[min(22dvh,12rem)] overflow-hidden">
+                          <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white" />
+                        </span>
+                      ) : null}
+                      <span className="flex items-center gap-2 p-3">
+                        <FileText size={18} aria-hidden="true" />
+                        {t('mobile.viewPdf')}
+                        <ArrowRight className="ml-auto" size={18} aria-hidden="true" />
+                      </span>
+                    </button>
+                  </div>
+                </div>,
+              )
+            }
             return (
               <div className="space-y-4 p-4">
-                {messages.map((message) => {
-                  const hintMetadata = readFieldHintMetadata(message)
-                  if (hintMetadata !== null) {
-                    return <FieldAddedHint key={message.id} tools={hintMetadata.tools} />
-                  }
-                  switch (message.role) {
-                    case 'user':
-                      return (
-                        <ChatUserMessage
-                          key={message.id}
-                          message={message}
-                          images={images.filter((image) => image.messageId === message.id)}
-                        />
-                      )
-                    case 'assistant':
-                      return (
-                        <ChatLLMMessage
-                          key={message.id}
-                          message={message}
-                          active={isBusy && message === messages.at(-1)}
-                        />
-                      )
-                    case 'system':
-                      // System messages aren't rendered in the chat surface;
-                      // they're applied by the SDK at request time.
-                      return null
-                    default:
-                      message.role satisfies never
-                      return null
-                  }
-                })}
-                {isReady && modeBehaviour.startsWithoutDocument ? (
-                  <button
-                    type="button"
-                    onClick={onViewPdf}
-                    inert={isBusy}
-                    disabled={voice.status === 'recording'}
-                    className="pdf-preview block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-sky-700 shadow-sm lg:hidden"
-                  >
-                    {buildPreview !== null ? (
-                      <span className="block h-[min(22dvh,12rem)] overflow-hidden">
-                        <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white" />
-                      </span>
-                    ) : null}
-                    <span className="flex items-center gap-2 p-3">
-                      <FileText size={18} aria-hidden="true" />
-                      {t('mobile.viewPdf')}
-                      <ArrowRight className="ml-auto" size={18} aria-hidden="true" />
-                    </span>
-                  </button>
-                ) : null}
+                {rows}
                 {isStreaming && !building ? <ThinkingIndicator /> : null}
                 {error !== undefined && error !== dismissedError ? (
                   <ErrorBanner

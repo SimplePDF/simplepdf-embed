@@ -51,13 +51,13 @@ export const ErrorBanner = ({
           <details className="group text-sm text-rose-700">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
               <Info size={16} className="shrink-0" aria-hidden="true" />
-              {t('chat.errorGenericTitle')}
+              {t('chat.errorServerTitle')}
               <ChevronDown size={16} className="shrink-0 group-open:rotate-180" aria-hidden="true" />
             </summary>
             <p className="max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-100 px-3 py-2 leading-relaxed wrap-anywhere text-slate-900">
               {kind === 'unreadable_reply'
                 ? t('chat.errorUnreadableReply')
-                : getErrorDisplayMessage(error) || t('chat.errorServerTitle')}
+                : getErrorDisplayMessage(error) || t('chat.errorUnreadableReply')}
             </p>
           </details>
         </div>

@@ -27,16 +27,21 @@ export const pastedImages = (text: string) => {
     /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic)$/i.test(url.split(/[?#]/, 1)[0]) ||
     /[?&](?:auto=format|(?:fm|format)=(?:png|jpe?g|gif|webp|avif))(?:[&#]|$)/i.test(url)
   // Plain links inside sentences can be text destined for the PDF.
+  let offset = 0
   const plainText = (part: string) =>
     part
       .split('\n')
-      .map((line) => {
+      .map((line, index, lines) => {
+        // Markdown spans split a line into fragments. Only the original
+        // line can qualify as a standalone URL.
+        const wholeLine =
+          (index > 0 || offset === 0) && (index < lines.length - 1 || offset + part.length === text.length)
         const trimmed = line.trim()
         return line.replace(
           /https?:\/\/[^\s|<>"`、，。；！？]+?(?=[,;][(['"]?https?:\/\/|[\s|<>"`、，。；！？]|$)/gi,
           (raw: string, start: number) => {
             // A standalone address may be signed. Keep its exact bytes.
-            if (trimmed === raw) {
+            if (wholeLine && trimmed === raw) {
               urls.add(raw)
               return ''
             }
@@ -46,14 +51,17 @@ export const pastedImages = (text: string) => {
               (opening === '(' && unpunctuated.endsWith(')')) ||
               (opening === '[' && unpunctuated.endsWith(']')) ||
               (opening === "'" && unpunctuated.endsWith("'"))
-            const url = wrapped
+            let url = wrapped
               ? unpunctuated.slice(0, -1)
               : /[?#]/.test(raw)
                 ? raw.replace(/[.,;:]+$/, '')
                 : raw
                     .replace(/[.,!?;:'\]}。，！？]+$/, '')
                     .replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
-            if (!looksLikeImage(url)) return raw
+            if (!looksLikeImage(url)) {
+              if (!looksLikeImage(unpunctuated)) return raw
+              url = unpunctuated
+            }
             urls.add(url)
             return raw.slice(url.length)
           },
@@ -107,7 +115,6 @@ export const pastedImages = (text: string) => {
     })
   }
   let draft = ''
-  let offset = 0
   for (const span of spans.sort((a, b) => a.start - b.start)) {
     draft += plainText(text.slice(offset, span.start)) + span.label
     for (const url of span.images) urls.add(url)

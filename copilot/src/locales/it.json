@@ -175,7 +175,7 @@
     "errorByokActivatedButton": "Riprendi conversazione",
     "errorByokActivatedResumeMessage": "Continuiamo",
     "errorUnreadableReply": "Copilot non è riuscito a leggere la risposta dell’IA. Riprova.",
-    "errorGenericTitle": "Ops, ho riscontrato un problema",
+    "errorServerTitle": "Qualcosa è andato storto",
     "welcomeTitle": "Prova SimplePDF Copilot con la tua IA",
     "welcomeCta": "Porta la tua IA",
     "welcomeInfoLink": "Come funziona SimplePDF Copilot",

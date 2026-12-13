@@ -177,7 +177,7 @@
     "errorByokActivatedButton": "Reia conversația",
     "errorByokActivatedResumeMessage": "Hai să continuăm",
     "errorUnreadableReply": "Copilot nu a putut citi răspunsul AI. Încearcă din nou.",
-    "errorGenericTitle": "Ups, am întâmpinat o problemă",
+    "errorServerTitle": "Ceva nu a mers bine",
     "welcomeTitle": "Încearcă SimplePDF Copilot cu propriul tău AI",
     "welcomeCta": "Adu-ți propriul AI",
     "welcomeInfoLink": "Cum funcționează SimplePDF Copilot",

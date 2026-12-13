@@ -175,7 +175,7 @@
     "errorByokActivatedButton": "Genoptag samtalen",
     "errorByokActivatedResumeMessage": "Vi fortsætter",
     "errorUnreadableReply": "Copilot kunne ikke læse svaret fra AI’en. Prøv igen.",
-    "errorGenericTitle": "Ups, jeg stødte på et problem",
+    "errorServerTitle": "Der gik noget galt",
     "welcomeTitle": "Prøv SimplePDF Copilot med din egen AI",
     "welcomeCta": "Medbring din egen AI",
     "welcomeInfoLink": "Sådan fungerer SimplePDF Copilot",

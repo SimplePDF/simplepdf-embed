@@ -177,7 +177,7 @@
     "errorByokActivatedButton": "Pokračovat v konverzaci",
     "errorByokActivatedResumeMessage": "Pokračujme",
     "errorUnreadableReply": "Copilot nemohl přečíst odpověď AI. Zkuste to znovu.",
-    "errorGenericTitle": "Jejda, narazil jsem na problém",
+    "errorServerTitle": "Něco se pokazilo",
     "welcomeTitle": "Vyzkoušejte SimplePDF Copilot s vlastní AI",
     "welcomeCta": "Přineste si vlastní AI",
     "welcomeInfoLink": "Jak SimplePDF Copilot funguje",
