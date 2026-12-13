@@ -1,10 +1,10 @@
-import { useChat } from '@ai-sdk/react'
+import { type Chat, useChat } from '@ai-sdk/react'
 import type { BridgeResult, DocumentContentPage, DocumentContentResult, FieldRecord } from '@simplepdf/embed'
 import { OVERLAY_TOOL_TYPES } from '@simplepdf/embed/protocol'
 import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { getRouteApi } from '@tanstack/react-router'
-import { DefaultChatTransport, type UIMessage } from 'ai'
+import type { UIMessage } from 'ai'
 import { ArrowUp, Mic, X } from 'lucide-react'
 import {
   type ReactElement,
@@ -18,10 +18,8 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStickToBottom } from 'use-stick-to-bottom'
-import { CHAT_REQUEST_MAX_BYTES } from '../../lib/api_envelope'
 import {
   type ByokConfig,
-  type ByokProviderId,
   type ByokSttConfig,
   type CredentialKey,
   credentialKey,
@@ -37,11 +35,15 @@ import {
   touchLastUsed,
   type Vault,
 } from '../../lib/byok'
+import { createChatTransport } from '../../lib/chat_transport'
 import {
   type ChatDestination,
-  continueWithinLiveTurn,
+  createSessionChat,
   createTurnController,
-  fetchForLiveTurn,
+  credentialChangeEndsTurn,
+  describeDestination,
+  type ExecuteToolCall,
+  routeFieldHint,
   type TurnController,
 } from '../../lib/chat_turn'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
@@ -61,8 +63,6 @@ import { reencodeBuildPreview } from '../../lib/tools/preview_image'
 import { hasOutstandingToolCalls, settleAbandonedToolCalls } from '../../lib/tools/tool_call_state'
 import {
   BUILD_PDF_TOOL_NAME,
-  dropBuildPreviews,
-  keepLatestBuildPreview,
   omitPreviewImage,
   toToolErrorText,
   wrapToolData,
@@ -81,7 +81,6 @@ import { transcribeByokStreaming } from '../../lib/voice/transcribe_byok_streami
 import { transcribeClient } from '../../lib/voice/transcribe_client'
 import { voiceErrorTranslationKey } from '../../lib/voice/voice_error_translation_key'
 import type { DemoGate, ModelTab } from '../../routes/index'
-import type { ChatRequest } from '../../server/tools'
 import { DownloadModal } from '../demo/download_modal'
 import { ErrorBanner, RateLimitPanel } from '../error_banner'
 import { ChatLLMMessage } from './chat_llm_message'
@@ -136,41 +135,33 @@ type ChatPaneProps = {
   isCursorOverEditor: boolean
 }
 
-// In-memory chat store keyed by (form, language). Survives component
-// remounts (e.g. form switches that tear down the ChatPane) but intentionally
-// resets on page reload. Language is part of the key so switching locale
-// starts a fresh thread in the new language and restores the previous one on
-// switch-back. Capped at MAX_TRACKED_ENTRIES with LRU eviction to prevent
-// unbounded growth on power-users who explore many forms / languages.
+// In-memory chat store keyed by the conversation key: the editor (a bundled
+// form, or a ?url= document) and the language. Survives component remounts but
+// intentionally resets on page reload. Switching locale starts a fresh thread
+// in the new language and restores the previous one on switch-back; a ?url=
+// document and the bundled form of the same slot never share a history. The
+// same key names the SDK chat, so what is restored and what is persisted are
+// one conversation. It stays local: it can carry a document URL. Capped at
+// MAX_TRACKED_ENTRIES with LRU eviction.
 //
-// Why `form` and not the editor's document_id: a SimplePDF document_id is
-// content-derived (binary hash of the loaded PDF). When the user merges a
-// new page in via the editor's "Add document" button, the underlying
-// document changes and so does its id — the chat would reset mid-session
-// on a routine merge. Keying on the URL-stable `form` slot keeps the chat
-// thread alive across in-editor mutations and only resets when the user
-// explicitly picks a different form from the FormPicker (which is what
-// changes `?form=` in the URL).
+// Why not the editor's document_id: a SimplePDF document_id is content-derived
+// (binary hash of the loaded PDF). When the user merges a new page in via the
+// editor's "Add document" button, the document changes and so does its id; the
+// chat would reset mid-session on a routine merge. The editor key only changes
+// when the visitor picks another form, locale or document.
 const MAX_TRACKED_ENTRIES = 50
 const chatHistoryStore = new Map<string, UIMessage[]>()
 
-const buildCacheKey = (form: FormId, language: string): string => {
-  // FormId is a fixed string-literal union and language is a fixed ISO code
-  // (two/three-letter ASCII). Neither can contain ':', so a plain colon is
-  // a safe delimiter.
-  return `${form}:${language}`
+const readPersistedMessages = (conversationKey: string): UIMessage[] => {
+  return chatHistoryStore.get(conversationKey) ?? []
 }
 
-const readPersistedMessages = (cacheKey: string): UIMessage[] => {
-  return chatHistoryStore.get(cacheKey) ?? []
-}
-
-const writePersistedMessages = (cacheKey: string, messages: UIMessage[]): void => {
+const writePersistedMessages = (conversationKey: string, messages: UIMessage[]): void => {
   // Map iteration order is insertion order, so delete-then-set moves the key
   // to the end, a poor-man's LRU. Evict the oldest when capacity exceeds the
   // cap.
-  chatHistoryStore.delete(cacheKey)
-  chatHistoryStore.set(cacheKey, messages)
+  chatHistoryStore.delete(conversationKey)
+  chatHistoryStore.set(conversationKey, messages)
   if (chatHistoryStore.size > MAX_TRACKED_ENTRIES) {
     const oldest = chatHistoryStore.keys().next().value
     if (oldest !== undefined) {
@@ -325,12 +316,17 @@ const createCompactionMiddleware = ({
           return result
         }
         const name = result.data.name === '' ? null : result.data.name
-        const pages = getDestination()?.kind === 'byok' ? result.data.pages : truncatePages(result.data.pages)
+        const destination = getDestination()
+        const isBrowserDirect =
+          destination !== null && describeDestination({ destination, demoGate: demoGate() }).browserDirect
+        const pages = isBrowserDirect ? result.data.pages : truncatePages(result.data.pages)
         const compacted: CompactedDocumentContent = { name, pages }
         return { success: true, data: compacted }
       }
       case BUILD_PDF_TOOL_NAME: {
-        const provider = resolveChatProvider({ destination: getDestination(), demoGate: demoGate() })
+        const destination = getDestination()
+        const provider =
+          destination === null ? null : describeDestination({ destination, demoGate: demoGate() }).provider
         if (provider === null || !readsToolResultImages(provider)) {
           return { success: true, data: omitPreviewImage(result.data) }
         }
@@ -436,30 +432,6 @@ type ByokState =
   | { kind: 'loading' }
   | { kind: 'absent'; vault: Vault }
   | { kind: 'present'; active: ByokConfig; vault: Vault }
-
-const resolveChatProvider = ({
-  destination,
-  demoGate,
-}: {
-  destination: ChatDestination | null
-  demoGate: DemoGate
-}): ByokProviderId | null => {
-  if (destination === null) {
-    return null
-  }
-  if (destination.kind === 'byok') {
-    return destination.config.provider
-  }
-  switch (demoGate.kind) {
-    case 'demo':
-      return DEMO_MODELS[demoGate.model].provider
-    case 'byok':
-      return null
-    default:
-      demoGate satisfies never
-      return null
-  }
-}
 
 const resolveActiveModelLabel = ({
   byokConfig,
@@ -592,8 +564,7 @@ export const ChatPane = ({
     maxDurationMs: VOICE_MAX_DURATION_MS,
   })
   const toolExecutionQueueRef = useRef<Promise<void>>(Promise.resolve())
-  const turnsRef = useRef<TurnController>(createTurnController())
-  const turns = turnsRef.current
+  const [turns] = useState<TurnController>(createTurnController)
   const isBusyRef = useRef(false)
   // Assigned once useChat is in scope: ends the live turn (its calls, its
   // automatic continuation) and settles what it left pending.
@@ -642,43 +613,54 @@ export const ChatPane = ({
     })()
   }, [])
 
-  const handleApplyByok = useCallback((next: ByokConfig): void => {
-    abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
-    const key = credentialKey(next)
-    setByokState((current) => {
-      const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
-      const vault: Vault = {
-        ...baseVault,
-        active: key,
-        credentials: { ...baseVault.credentials, [key]: next },
+  const handleApplyByok = useCallback(
+    (next: ByokConfig): void => {
+      if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'apply', config: next } })) {
+        abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
-      return { kind: 'present', active: next, vault }
-    })
-    void saveCredential(next)
-  }, [])
+      const key = credentialKey(next)
+      setByokState((current) => {
+        const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
+        const vault: Vault = {
+          ...baseVault,
+          active: key,
+          credentials: { ...baseVault.credentials, [key]: next },
+        }
+        return { kind: 'present', active: next, vault }
+      })
+      void saveCredential(next)
+    },
+    [turns],
+  )
 
   // Removes the credential at the given key (the one currently displayed in
   // the picker). If it was also active, byok flips to absent; otherwise
   // active is preserved. Mirrors the vault-level semantics so UI and storage
   // stay in lockstep.
-  const handleForgetByok = useCallback((key: CredentialKey): void => {
-    abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
-    setByokState((current) => {
-      const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
-      if (!(key in baseVault.credentials)) {
-        return current
+  const handleForgetByok = useCallback(
+    (key: CredentialKey): void => {
+      if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'forget', key } })) {
+        abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
-      const remaining = { ...baseVault.credentials }
-      delete remaining[key]
-      const nextActiveKey = baseVault.active === key ? null : baseVault.active
-      const nextActive: ByokConfig | null = nextActiveKey === null ? null : (remaining[nextActiveKey] ?? null)
-      const nextVault: Vault = { ...baseVault, active: nextActiveKey, credentials: remaining }
-      return nextActive === null
-        ? { kind: 'absent', vault: nextVault }
-        : { kind: 'present', active: nextActive, vault: nextVault }
-    })
-    void removeCredential(key)
-  }, [])
+      setByokState((current) => {
+        const baseVault = current.kind === 'loading' ? EMPTY_VAULT : current.vault
+        if (!(key in baseVault.credentials)) {
+          return current
+        }
+        const remaining = { ...baseVault.credentials }
+        delete remaining[key]
+        const nextActiveKey = baseVault.active === key ? null : baseVault.active
+        const nextActive: ByokConfig | null =
+          nextActiveKey === null ? null : (remaining[nextActiveKey] ?? null)
+        const nextVault: Vault = { ...baseVault, active: nextActiveKey, credentials: remaining }
+        return nextActive === null
+          ? { kind: 'absent', vault: nextVault }
+          : { kind: 'present', active: nextActive, vault: nextVault }
+      })
+      void removeCredential(key)
+    },
+    [turns],
+  )
 
   // STT BYOK lives in its own vault slot; saving/forgetting it never touches
   // the Chat credential. The durable write goes through the serialized vault
@@ -807,60 +789,22 @@ export const ChatPane = ({
     })
   }, [navigate])
 
-  const transport = useMemo(() => {
-    // Typed against the server schema so a rename of `language_label`
-    // breaks compile here. `messages` is omitted because DefaultChatTransport
-    // injects it itself; bodyFn supplies the rest of the request envelope.
-    const bodyFn = (): Omit<ChatRequest, 'messages'> => {
-      const languageEntry = getLanguageByCode(languageRef.current)
-      return {
-        language_label: languageEntry !== null ? languageEntry.label : 'English',
-        form: turns.current()?.form ?? formRef.current,
-      }
-    }
-    // Single stable transport. Every request goes to the live turn's destination
-    // (fetchForLiveTurn), fixed when the visitor sent the message.
-    return new DefaultChatTransport({
-      api: '/api/chat',
-      body: bodyFn,
-      // Build previews leave the browser only for a provider that reads images,
-      // only the latest one, and on the demo route only within its size cap.
-      prepareSendMessagesRequest: ({ id, messages, body, trigger, messageId }) => {
-        const toBody = (requestMessages: UIMessage[]) => ({
-          ...body,
-          id,
-          messages: requestMessages,
-          trigger,
-          messageId,
-        })
-        const destination = turns.current()?.destination ?? null
-        const provider = resolveChatProvider({ destination, demoGate: demoGateRef.current })
-        if (provider === null || !readsToolResultImages(provider)) {
-          return { body: toBody(dropBuildPreviews(messages)) }
-        }
-        const latest = keepLatestBuildPreview(messages)
-        const requestBody = toBody(latest.messages)
-        if (destination?.kind === 'byok' || !latest.keptPreview) {
-          return { body: requestBody }
-        }
-        const requestBytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength
-        if (requestBytes <= CHAT_REQUEST_MAX_BYTES) {
-          return { body: requestBody }
-        }
-        monitoring.warn('chat.preview_dropped_for_cap', { request_bytes: requestBytes })
-        return { body: toBody(dropBuildPreviews(messages)) }
-      },
-      // The hosted route's demo entitlement is config-gated server-side (no
-      // `?share=` token rides on the request).
-      fetch: fetchForLiveTurn({ turns, fetchHosted: (input, init) => window.fetch(input, init) }),
-    })
-  }, [turns])
+  const transport = useMemo(
+    () =>
+      createChatTransport({
+        turns,
+        getLanguageLabel: () => getLanguageByCode(languageRef.current)?.label ?? 'English',
+        getForm: () => formRef.current,
+        getDemoGate: () => demoGateRef.current,
+        fetchHosted: (input, init) => window.fetch(input, init),
+      }),
+    [turns],
+  )
 
-  const cacheKey = buildCacheKey(form, language)
-  // One SDK chat per editor and conversation: a switch gives the new pair a
-  // fresh chat restored from the store, so late output of the previous one can
-  // never land in it. A restored history holds no live call.
-  const sessionKey = `${resetKey}|${cacheKey}`
+  // One SDK chat per conversation key (see chatHistoryStore): a switch gives the
+  // new conversation a fresh chat restored from the store, with no live call, so
+  // late output of the previous chat can never land in it.
+  const conversationKey = `${resetKey}|${language}`
 
   const enqueueToolExecution = useCallback((task: () => Promise<void>): Promise<void> => {
     const nextTask = toolExecutionQueueRef.current.catch(() => undefined).then(task)
@@ -927,99 +871,80 @@ export const ChatPane = ({
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
   }, [tools, handleDownloadRequested, turns])
 
-  const { messages, status, error, sendMessage, stop, addToolOutput, setMessages } = useChat({
-    id: sessionKey,
-    transport,
-    messages: settleAbandonedToolCalls(readPersistedMessages(cacheKey), { reason: SWITCHED_EDITOR_REASON }),
-    sendAutomaticallyWhen: continueWithinLiveTurn(turns),
-    onError: (err) => {
-      monitoring.error('chat.error', { detail: normalizeError(err) })
-    },
-    onToolCall: ({ toolCall }) => {
-      if (toolCall.dynamic) {
+  // Runs a call of the live turn through the editor and reports its result; the
+  // turn wiring (who may run, who may report) lives in createSessionChat.
+  const executeToolCall: ExecuteToolCall = ({ toolName, input, mode, isStillLive, report }) => {
+    void enqueueToolExecution(async () => {
+      if (!isStillLive()) {
         return
       }
-      // A call belongs to the live turn: once the visitor stops it, moves to
-      // another editor or changes provider, it neither runs nor reports back
-      // (the abandoned conversation gets an error result instead).
-      const turn = turns.current()
-      if (turn === null) {
+      if (!isCopilotToolName(toolName, { mode })) {
+        await report({ kind: 'error', errorText: `Unknown tool: ${toolName}` })
         return
       }
-      turn.toolCallIds.add(toolCall.toolCallId)
-      const isStillLive = (): boolean => turns.current() === turn
-      void enqueueToolExecution(async () => {
-        if (!isStillLive()) {
-          return
+      const startedAt = performance.now()
+      const callInput = toToolInput(input)
+      monitoring.info('chat.tool_call', { tool_name: toolName, input: callInput })
+      const result = await (async (): Promise<BridgeResult<unknown>> => {
+        try {
+          return await runToolCall({ toolName, input: callInput })
+        } catch (error) {
+          return toUnexpectedToolResult(error)
         }
-        const toolName = toolCall.toolName
-        if (!isCopilotToolName(toolName, { mode: getChatMode(turn.form) })) {
-          await Promise.resolve(
-            addToolOutput({
-              tool: toolName,
-              toolCallId: toolCall.toolCallId,
-              state: 'output-error',
-              errorText: `Unknown tool: ${toolName}`,
-            }),
-          )
-          return
-        }
-        const startedAt = performance.now()
-        const callInput = toToolInput(toolCall.input)
-        monitoring.info('chat.tool_call', { tool_name: toolName, input: callInput })
-        const result = await (async (): Promise<BridgeResult<unknown>> => {
-          try {
-            return await runToolCall({ toolName, input: callInput })
-          } catch (error) {
-            return toUnexpectedToolResult(error)
-          }
-        })()
-        const elapsedMs = Math.round(performance.now() - startedAt)
-        if (!isStillLive()) {
-          monitoring.info('chat.tool_result_discarded', { tool_name: toolName, elapsed_ms: elapsedMs })
-          return
-        }
-        if (result.success) {
-          monitoring.info('chat.tool_done', { tool_name: toolName, elapsed_ms: elapsedMs, data: result.data })
-        } else {
-          monitoring.warn('chat.tool_failed', {
-            tool_name: toolName,
-            elapsed_ms: elapsedMs,
-            input: callInput,
-            error: result.error,
-          })
-        }
-        if (result.success) {
-          await Promise.resolve(
-            addToolOutput({
-              tool: toolName,
-              toolCallId: toolCall.toolCallId,
-              output: wrapToolData(result.data),
-            }),
-          )
-        } else {
-          // Bridge-level failures (iframe returned success: false, or we hit a
-          // timeout / bridge-disposed / bad_input) surface as real tool errors,
-          // not as a success envelope carrying an error payload. This lights
-          // up the red state on the tool-invocation card and lets the LLM's
-          // tool-error recovery rules fire instead of it treating the failure
-          // as a normal data response.
-          await Promise.resolve(
-            addToolOutput({
-              tool: toolName,
-              toolCallId: toolCall.toolCallId,
-              state: 'output-error',
-              errorText: toToolErrorText(result.error),
-            }),
-          )
-        }
-      }).catch((toolExecutionError: unknown) => {
-        monitoring.error('chat.queued_tool_execution_failed', {
-          detail: normalizeError(toolExecutionError),
-        })
+      })()
+      const elapsedMs = Math.round(performance.now() - startedAt)
+      if (!isStillLive()) {
+        monitoring.info('chat.tool_result_discarded', { tool_name: toolName, elapsed_ms: elapsedMs })
+        return
+      }
+      if (result.success) {
+        monitoring.info('chat.tool_done', { tool_name: toolName, elapsed_ms: elapsedMs, data: result.data })
+        await report({ kind: 'output', output: wrapToolData(result.data) })
+        return
+      }
+      monitoring.warn('chat.tool_failed', {
+        tool_name: toolName,
+        elapsed_ms: elapsedMs,
+        input: callInput,
+        error: result.error,
       })
-    },
-  })
+      // Bridge-level failures (iframe returned success: false, or we hit a
+      // timeout / bridge-disposed / bad_input) surface as real tool errors,
+      // not as a success envelope carrying an error payload. This lights
+      // up the red state on the tool-invocation card and lets the LLM's
+      // tool-error recovery rules fire instead of it treating the failure
+      // as a normal data response.
+      await report({ kind: 'error', errorText: toToolErrorText(result.error) })
+    }).catch((toolExecutionError: unknown) => {
+      monitoring.error('chat.queued_tool_execution_failed', {
+        detail: normalizeError(toolExecutionError),
+      })
+    })
+  }
+  // Read by the chats' callbacks, which outlive the render that created them.
+  const executeToolCallRef = useRef(executeToolCall)
+  executeToolCallRef.current = executeToolCall
+
+  const sessionChatRef = useRef<{ key: string; chat: Chat<UIMessage> } | null>(null)
+  if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
+    sessionChatRef.current = {
+      key: conversationKey,
+      chat: createSessionChat({
+        chatKey: conversationKey,
+        messages: settleAbandonedToolCalls(readPersistedMessages(conversationKey), {
+          reason: SWITCHED_EDITOR_REASON,
+        }),
+        transport,
+        turns,
+        executeToolCall: (call) => executeToolCallRef.current(call),
+        onError: (err) => {
+          monitoring.error('chat.error', { detail: normalizeError(err) })
+        },
+      }),
+    }
+  }
+  const sessionChat = sessionChatRef.current.chat
+  const { messages, status, error, sendMessage, stop, setMessages } = useChat({ chat: sessionChat })
 
   const turnStartAtRef = useRef<number | null>(null)
   const firstTokenLoggedRef = useRef(false)
@@ -1070,8 +995,26 @@ export const ChatPane = ({
     if (placementTools.length === 0) {
       return
     }
+    const route = routeFieldHint({
+      turn: turns.current(),
+      chatKey: conversationKey,
+      hasHistory: sessionChat.messages.length > 0,
+    })
+    switch (route) {
+      case 'ride_live_turn':
+        break
+      case 'start_turn':
+        startTurn()
+        break
+      case 'drop':
+        monitoring.info('chat.field_hint_dropped', {})
+        return
+      default:
+        route satisfies never
+        return
+    }
     const payload = buildNewFieldMessage({ tools: placementTools })
-    sendUserMessage({ text: payload.text, metadata: payload.metadata })
+    void sendMessage({ text: payload.text, metadata: payload.metadata })
   }
 
   // Access is blocked only until the visitor brings their own key. BYOK runs
@@ -1170,12 +1113,11 @@ export const ChatPane = ({
     textarea.style.height = `${next}px`
   }, [draft])
 
-  // `messages` always belongs to the chat of the current sessionKey (useChat
-  // switches chats on the render the key changes), so it is written under the
-  // current cacheKey only.
+  // `messages` always belongs to the chat of the current conversation key, the
+  // same key it is written under.
   useEffect(() => {
-    writePersistedMessages(cacheKey, messages)
-  }, [cacheKey, messages])
+    writePersistedMessages(conversationKey, messages)
+  }, [conversationKey, messages])
 
   // Ends the live turn: nothing it started runs, reports or sends again. The
   // visible conversation keeps a valid shape: a call still streaming its
@@ -1191,32 +1133,33 @@ export const ChatPane = ({
   )
   abandonLiveTurnRef.current = abandonLiveTurn
 
-  // A new editor or conversation (form, locale or ?url= switch) ends the live
-  // turn and stops the previous chat; the new chat was restored from the store
-  // with its pending calls settled.
-  const liveSessionRef = useRef({ sessionKey, stop })
-  useEffect(() => {
-    const previous = liveSessionRef.current
-    liveSessionRef.current = { sessionKey, stop }
-    if (previous.sessionKey === sessionKey) {
-      return
-    }
-    turns.end()
-    void previous.stop()
-  }, [sessionKey, stop, turns])
+  // Leaving a chat (a form, locale or ?url= switch, or unmount) ends the live
+  // turn and stops that chat; the next chat was restored from the store with its
+  // pending calls settled.
+  useEffect(
+    () => () => {
+      turns.end()
+      void sessionChat.stop()
+    },
+    [sessionChat, turns],
+  )
 
   const handleStop = useCallback((): void => abandonLiveTurn(STOPPED_REASON), [abandonLiveTurn])
 
-  // Every visitor-initiated message starts a turn bound to the current
-  // destination and form; its automatic steps stay there.
+  // Every message the visitor sends starts a turn bound to the current
+  // destination, form and chat; its automatic steps stay there.
+  const startTurn = useCallback((): void => {
+    const destination: ChatDestination =
+      byokConfigRef.current === null ? { kind: 'hosted' } : { kind: 'byok', config: byokConfigRef.current }
+    turns.start({ destination, form: formRef.current, chatKey: conversationKey })
+  }, [turns, conversationKey])
+
   const sendUserMessage = useCallback(
-    (message: { text: string; metadata?: NewFieldHintMetadata }): void => {
-      const destination: ChatDestination =
-        byokConfigRef.current === null ? { kind: 'hosted' } : { kind: 'byok', config: byokConfigRef.current }
-      turns.start({ destination, form: formRef.current })
+    (message: { text: string }): void => {
+      startTurn()
       void sendMessage(message)
     },
-    [turns, sendMessage],
+    [startTurn, sendMessage],
   )
 
   const handleSend = useCallback(

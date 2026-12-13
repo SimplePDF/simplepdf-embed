@@ -25,6 +25,22 @@ const toolCallPhase = (part: ToolCallPart): ToolCallPhase => {
   }
 }
 
+// What each phase means for the chat: a call waiting for its result holds the
+// chat busy; any call not settled yet is left unfinished by an abandonment.
+const phaseTraits = (phase: ToolCallPhase): { holdsChat: boolean; unsettled: boolean } => {
+  switch (phase) {
+    case 'streaming':
+      return { holdsChat: false, unsettled: true }
+    case 'awaiting_result':
+      return { holdsChat: true, unsettled: true }
+    case 'settled':
+      return { holdsChat: false, unsettled: false }
+    default:
+      phase satisfies never
+      return { holdsChat: false, unsettled: true }
+  }
+}
+
 // The result a tool call reported, when it succeeded.
 export const readToolOutput = (part: ToolCallPart): { output: unknown } | null => {
   switch (part.state) {
@@ -64,7 +80,7 @@ export const replaceToolOutput = (part: ToolCallPart, output: unknown): ToolCall
 // Until every call of the last turn has its result, the conversation cannot take
 // another turn: the next request would carry a tool call without a result.
 export const hasOutstandingToolCalls = (messages: UIMessage[]): boolean =>
-  messages.at(-1)?.parts.some((part) => isToolUIPart(part) && toolCallPhase(part) === 'awaiting_result') ??
+  messages.at(-1)?.parts.some((part) => isToolUIPart(part) && phaseTraits(toolCallPhase(part)).holdsChat) ??
   false
 
 const toErrorResult = (part: ToolCallPart, errorText: string): ToolCallPart => {
@@ -76,7 +92,8 @@ const toErrorResult = (part: ToolCallPart, errorText: string): ToolCallPart => {
   return { type, toolCallId, state: 'output-error', input, errorText }
 }
 
-const isUnsettled = (part: MessagePart): boolean => isToolUIPart(part) && toolCallPhase(part) !== 'settled'
+const isUnsettled = (part: MessagePart): boolean =>
+  isToolUIPart(part) && phaseTraits(toolCallPhase(part)).unsettled
 
 // A conversation abandoned mid-turn (stopped, or left for another editor) stays
 // valid to continue: a call still streaming its arguments is dropped, a complete
