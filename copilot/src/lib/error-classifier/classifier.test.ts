@@ -127,6 +127,12 @@ describe(classifyError.name, () => {
     expect(classifyError(buildAnthropic401Error())).toBe('authentication')
   })
 
+  it('recognises the SDK reply error even when the stream loses the HTTP status', () => {
+    const error = new Error('Failed to process successful response')
+    expect(classifyError(error)).toBe('unreadable_reply')
+    expect(classifyError(Object.assign(error, { statusCode: 200 }))).toBe('unreadable_reply')
+  })
+
   it.each([
     formatStreamError,
     serializeStreamError,

@@ -64,13 +64,27 @@ const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
 
 export type BuildStatus = ReturnType<typeof buildStatus> | 'limit' | 'replyTimeout' | 'reviewing' | 'draft'
 
-export const isBuildFailure = (status: BuildStatus) =>
-  status !== 'succeeded' &&
-  status !== 'running' &&
-  status !== 'unknown' &&
-  status !== 'draft' &&
-  status !== 'reviewing' &&
-  status !== 'stopped'
+export const isBuildFailure = (status: BuildStatus): boolean => {
+  switch (status) {
+    case 'layout':
+    case 'timeout':
+    case 'load':
+    case 'conflict':
+    case 'failed':
+    case 'limit':
+    case 'replyTimeout':
+      return true
+    case 'succeeded':
+    case 'running':
+    case 'unknown':
+    case 'draft':
+    case 'reviewing':
+    case 'stopped':
+      return false
+    default:
+      return status satisfies never
+  }
+}
 
 // Keep text in order. Build attempts share one outcome and adjacent
 // non-build tools share a collapsible action card.

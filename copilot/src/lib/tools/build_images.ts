@@ -22,26 +22,31 @@ export const pastedImages = (text: string) => {
   const urls = new Set<string>()
   // Keep the pasted order. A Markdown destination can contain balanced
   // parentheses, a title or a signed query beside another image.
-  const hasImageExtension = (url: string) =>
-    /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic)$/i.test(url.split(/[?#]/, 1)[0])
+  const looksLikeImage = (url: string) =>
+    /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic)$/i.test(url.split(/[?#]/, 1)[0]) ||
+    /[?&](?:auto=format|(?:fm|format)=(?:png|jpe?g|gif|webp|avif))(?:[&#]|$)/i.test(url)
+  // Plain links inside sentences can be text destined for the PDF.
+  const standalone = new Set(text.split('\n').map((line) => line.trim()))
   const plainText = (part: string) =>
     part.replace(
-      /https?:\/\/[^\s|<>"`]+?(?=[,;、，；](?:https?:\/\/)|[\s|<>"`]|$)/gi,
+      /https?:\/\/[^\s|<>"`、，。；！？]+?(?=[,;][(['"]?https?:\/\/|[\s|<>"`、，。；！？]|$)/gi,
       (raw: string, start: number) => {
         // A pasted query may be signed. Only drop its closing delimiter
         // when the matching opening delimiter is outside the URL.
         const opening = part[start - 1]
+        const unpunctuated = raw.replace(/[.,!?;:。，！？]+$/, '')
         const wrapped =
-          (opening === '(' && raw.endsWith(')')) ||
-          (opening === '[' && raw.endsWith(']')) ||
-          (opening === "'" && raw.endsWith("'"))
+          (opening === '(' && unpunctuated.endsWith(')')) ||
+          (opening === '[' && unpunctuated.endsWith(']')) ||
+          (opening === "'" && unpunctuated.endsWith("'"))
         const url = wrapped
-          ? raw.slice(0, -1)
+          ? unpunctuated.slice(0, -1)
           : /[?#]/.test(raw)
             ? raw
             : raw
                 .replace(/[.,!?;:'\]}。，！？]+$/, '')
                 .replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
+        if (!standalone.has(raw) && !looksLikeImage(url)) return raw
         urls.add(url)
         return raw.slice(url.length)
       },
@@ -78,29 +83,18 @@ export const pastedImages = (text: string) => {
         images.push(url)
         if (child.type === 'imageReference') referenced.add(child.identifier)
       })
-      if (
-        !images.length &&
-        destination &&
-        /^https?:\/\//i.test(destination) &&
-        (hasImageExtension(destination) || text.slice(start, end) === `<${destination}>`)
-      )
+      if (!images.length && destination && /^https?:\/\//i.test(destination) && looksLikeImage(destination))
         images.push(destination)
-      // A regular Markdown link is prose, not a bare URL to fetch.
-      if (!images.length) label = text.slice(start, end)
-      else if (node.type === 'linkReference') referenced.add(node.identifier)
+      if (!images.length) return
+      if (node.type === 'linkReference') referenced.add(node.identifier)
       spans.push({ start, end, label, images })
       return SKIP
     })
     visit(tree, 'definition', ({ identifier, position }) => {
       const start = position?.start.offset
       const end = position?.end.offset
-      if (start !== undefined && end !== undefined)
-        spans.push({
-          start,
-          end,
-          label: referenced.has(identifier) ? '' : text.slice(start, end),
-          images: [],
-        })
+      if (referenced.has(identifier) && start !== undefined && end !== undefined)
+        spans.push({ start, end, label: '', images: [] })
     })
   }
   let draft = ''
