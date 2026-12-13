@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { runByokStream } from '../../lib/byok/transport'
 import { FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { chatPostHandler } from './chat'
 
@@ -97,6 +98,40 @@ const post = async ({ ip, body }: { ip: string; body: unknown }): Promise<Respon
 }
 
 describe('/api/chat prompt and tools per form', () => {
+  // Only the provider sees the serialized effort. DeepSeek's SDK has no
+  // base URL environment override, so capture its HTTP requests here.
+  it.each(['create', 'w9'])('sends the DeepSeek settings for %s on both chat paths', async (form) => {
+    using provider = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(
+        async () => new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }),
+      )
+    const body = { messages: [userMessage], form }
+    vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
+    try {
+      await post({ ip: '10.1.0.4', body })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    const response = await runByokStream({
+      config: { provider: 'deepseek', model: 'deepseek-chat', apiKey: 'test', customInstructions: null },
+      init: { body: JSON.stringify(body) },
+    })
+    await response.text()
+    expect(provider).toHaveBeenCalledTimes(2)
+    for (const [url, init] of provider.mock.calls) {
+      expect(String(url)).toBe('https://api.deepseek.com/chat/completions')
+      const sent = JSON.parse(String(init?.body))
+      if (form === 'create') {
+        expect(sent).toMatchObject({ model: 'deepseek-flash', reasoning_effort: 'high' })
+      } else {
+        expect(sent.model).toBe('deepseek-chat')
+        expect(sent).not.toHaveProperty('reasoning_effort')
+        expect(sent).not.toHaveProperty('thinking')
+      }
+    }
+  })
+
   it('runs the creation prompt and tools for the Create entry', async () => {
     const response = await post({ ip: '10.1.0.1', body: { messages: [userMessage], form: 'create' } })
     expect(response.status).toBe(200)
