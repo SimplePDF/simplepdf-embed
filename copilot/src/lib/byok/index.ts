@@ -33,10 +33,9 @@ export {
   ByokConfigSchema,
   ByokSttConfigSchema,
   CUSTOM_INSTRUCTIONS_MAX_CHARS,
-  defaultModelFor,
   findProvider,
   PROVIDER_ENTRIES,
-  STT_OPENAI_MODELS,
+  TRANSCRIPTION_MODEL,
 } from './providers'
 export { dispatchSttUnderFreshCredential } from './request_gate'
 export { runByokStream } from './transport'

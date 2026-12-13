@@ -1,15 +1,8 @@
 import { monitoring, normalizeError } from '../monitoring'
+import { blobToDataUrl } from './build_images'
 import { readPreviewImage } from './tool_output'
 
 const PREVIEW_QUALITY = 0.8
-
-const blobToDataUrl = (blob: Blob): Promise<string | null> =>
-  new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
-    reader.onerror = () => resolve(null)
-    reader.readAsDataURL(blob)
-  })
 
 // A browser without an encoder for the type (Safari has no WebP) hands back a
 // PNG: null then, so the caller tries the next format.

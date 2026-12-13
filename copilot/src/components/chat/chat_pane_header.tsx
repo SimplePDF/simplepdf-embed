@@ -40,12 +40,11 @@ export const ChatPaneHeader = ({
   return (
     <div
       id="settings"
-      className="flex items-center justify-between gap-2 bg-white px-4 py-3 lg:border-b lg:border-slate-200 max-lg:flex-col max-lg:items-stretch max-lg:justify-start max-lg:gap-0 max-lg:overflow-y-auto max-lg:p-5"
+      className="flex items-center justify-between gap-2 bg-white px-4 py-3 lg:border-b lg:border-slate-200 max-lg:flex-col max-lg:items-stretch max-lg:justify-start max-lg:gap-0 max-lg:overflow-y-auto max-lg:px-5 max-lg:py-3"
     >
-      <h2 className="text-2xl font-semibold text-slate-900 lg:hidden">{t('mobile.settings')}</h2>
-      <div className="flex items-center gap-3 border-slate-100 max-lg:min-h-20 max-lg:border-b lg:order-last">
+      <div className="flex flex-wrap items-center gap-2 border-slate-100 max-lg:border-b max-lg:pb-3 lg:order-last">
+        <h2 className="mr-auto text-xl font-semibold text-slate-900 lg:hidden">{t('mobile.settings')}</h2>
         <Language className="size-5 text-sky-700 lg:hidden" aria-hidden="true" />
-        <span className="flex-1 text-sm font-medium lg:hidden">{t('languagePicker.label')}</span>
         <LanguagePicker value={language} onChange={onLanguageChange} />
       </div>
       <div className="hidden min-w-0 lg:block">

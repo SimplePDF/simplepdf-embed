@@ -7,7 +7,7 @@ import type { ChatMode } from '../../server/tools'
 import { buildDeepSeekModel } from '../deepseek'
 import type { ByokConfig } from './providers'
 
-// OpenAI reasoning models (gpt-5*, o1*, o3*, o4*) count internal reasoning
+// OpenAI reasoning models (gpt-6*, gpt-5*, o1*, o3*, o4*) count internal reasoning
 // tokens against `max_output_tokens`. Without an effort cap the API defaults
 // to "medium", which eats hundreds of reasoning tokens before any tool call
 // or text, easily truncating the output cap mid-thought. "minimal" is too
@@ -21,6 +21,7 @@ const isOpenAiReasoningModel = (config: ByokConfig): boolean => {
     return false
   }
   return (
+    config.model.startsWith('gpt-6') ||
     config.model.startsWith('gpt-5') ||
     config.model.startsWith('o1') ||
     config.model.startsWith('o3') ||
@@ -34,7 +35,7 @@ type RequestTuning = {
 
 export const getRequestTuning = (config: ByokConfig): RequestTuning => {
   if (isOpenAiReasoningModel(config)) {
-    return { providerOptions: { openai: { reasoningEffort: 'low' } } }
+    return { providerOptions: { openai: { forceReasoning: true, reasoningEffort: 'low' } } }
   }
   return { providerOptions: undefined }
 }
@@ -44,8 +45,7 @@ export const buildBrowserModel = (config: ByokConfig, mode?: ChatMode) => {
     case 'anthropic': {
       const anthropic = createAnthropic({
         apiKey: config.apiKey,
-        // SimplePDF never sees this key. it lives only in tab memory. The
-        // header is Anthropic's opt-in for browser-direct API calls.
+        // Anthropic requires this opt-in for browser-direct API calls.
         headers: { 'anthropic-dangerous-direct-browser-access': 'true' },
       })
       return anthropic(config.model)

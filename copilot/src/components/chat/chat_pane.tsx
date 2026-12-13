@@ -4,8 +4,8 @@ import { OVERLAY_TOOL_TYPES } from '@simplepdf/embed/protocol'
 import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { getRouteApi } from '@tanstack/react-router'
-import { getToolName, isToolUIPart, type UIMessage } from 'ai'
-import { ArrowRight, ArrowUp, FileText, Mic, Square, X } from 'lucide-react'
+import { generateId, getToolName, isToolUIPart, type UIMessage } from 'ai'
+import { ArrowRight, ArrowUp, CircleAlert, FileText, LoaderCircle, Mic, Plus, Square, X } from 'lucide-react'
 import {
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
@@ -29,6 +29,7 @@ import {
   loadVault,
   removeCredential,
   removeSttCredential,
+  STALE_DAYS,
   saveCredential,
   saveSttCredential,
   sttCredentialKey,
@@ -53,6 +54,16 @@ import { classifyError } from '../../lib/error-classifier'
 import { getLanguageByCode } from '../../lib/languages'
 import { IS_DEMO_MODE } from '../../lib/mode'
 import { monitoring, normalizeError } from '../../lib/monitoring'
+import {
+  type Attachment,
+  bindImages,
+  imageReference,
+  type LocalImage,
+  loadImage,
+  MAX_IMAGES,
+  MAX_TOTAL_BYTES,
+  pastedImages,
+} from '../../lib/tools/build_images'
 import { isCopilotToolName, pinCopilotFlags, readsToolResultImages } from '../../lib/tools/definitions'
 import {
   composeMiddleware,
@@ -83,12 +94,14 @@ import { transcribeByokStreaming } from '../../lib/voice/transcribe_byok_streami
 import { transcribeClient } from '../../lib/voice/transcribe_client'
 import { voiceErrorTranslationKey } from '../../lib/voice/voice_error_translation_key'
 import type { DemoGate, ModelTab } from '../../routes/index'
-import { DownloadModal } from '../demo/download_modal'
+import { DocumentModal } from '../demo/document_modal'
 import { ErrorBanner, RateLimitPanel } from '../error_banner'
 import { FormPicker } from '../form_picker'
+import type { ChatNotice } from '../layout'
 import { isMobileLayout } from '../ui/mobile_layout'
 import { ChatLLMMessage } from './chat_llm_message'
 import { ChatPaneHeader } from './chat_pane_header'
+import { replyNotice } from './chat_reply'
 import { ChatUserMessage } from './chat_user_message'
 import { useAudioRecorder } from './hooks/use_audio_recorder'
 import { type FieldAddedEvent, useDetectUserAddedField } from './hooks/use_detect_user_added_field'
@@ -127,6 +140,7 @@ type ChatPaneProps = {
   resetKey: string
   isReady: boolean
   onViewPdf: () => void
+  onNotice: (notice: ChatNotice) => void
   requiresUserUpload: boolean
   language: string
   onLanguageChange: (code: string) => void
@@ -155,18 +169,15 @@ type ChatPaneProps = {
 // chat would reset mid-session on a routine merge. The editor key only changes
 // when the visitor picks another form, locale or document.
 const MAX_TRACKED_ENTRIES = 50
-const chatHistoryStore = new Map<string, UIMessage[]>()
+type ChatHistory = { messages: UIMessage[]; images: (LocalImage & { messageId: string })[] }
+const chatHistoryStore = new Map<string, ChatHistory>()
 
-const readPersistedMessages = (conversationKey: string): UIMessage[] => {
-  return chatHistoryStore.get(conversationKey) ?? []
-}
-
-const writePersistedMessages = (conversationKey: string, messages: UIMessage[]): void => {
+const writeHistory = (conversationKey: string, history: ChatHistory): void => {
   // Map iteration order is insertion order, so delete-then-set moves the key
   // to the end, a poor-man's LRU. Evict the oldest when capacity exceeds the
   // cap.
   chatHistoryStore.delete(conversationKey)
-  chatHistoryStore.set(conversationKey, messages)
+  chatHistoryStore.set(conversationKey, history)
   if (chatHistoryStore.size > MAX_TRACKED_ENTRIES) {
     const oldest = chatHistoryStore.keys().next().value
     if (oldest !== undefined) {
@@ -399,7 +410,7 @@ const hasDocumentContentShape = (data: unknown): data is DocumentContentResult =
 
 // Demo-only: intercept the `download` tool call and route it through the
 // host's download-request handler. The handler owns the counter that decides
-// between firing bridge.download() directly and opening the upsell modal,
+// between firing bridge.download() directly and opening the download confirmation,
 // so LLM-driven and toolbar-driven downloads stay on the same cadence.
 // SimplePDF-customer mode never registers `download` as a tool, so this
 // middleware is wired only when IS_DEMO_MODE is true.
@@ -441,29 +452,9 @@ const toUnexpectedToolResult = (error: unknown): BridgeResult<null> => {
   }
 }
 
-// BYOK lifecycle as a discriminated union. `loading` covers the async vault
-// read so the rest of the UI doesn't briefly render the "no model" CTA on a
-// reload that does have credentials saved. `absent` means the user has not
-// configured BYOK; `present` carries both the active config (currently
-// driving chat) and the full vault (so the modal can pre-fill credentials
-// when the user picks a different provider:model that they have used before).
-type ByokState =
-  | { kind: 'loading' }
-  | { kind: 'absent'; vault: Vault }
-  | { kind: 'present'; active: ByokConfig; vault: Vault }
-
-const vaultOf = (state: ByokState): Vault => {
-  switch (state.kind) {
-    case 'loading':
-      return EMPTY_VAULT
-    case 'absent':
-    case 'present':
-      return state.vault
-    default:
-      state satisfies never
-      return EMPTY_VAULT
-  }
-}
+// A browser that cannot open the vault can still use a validated Chat
+// provider for this tab. Speech requires a fresh, revocable stored credential.
+type ByokState = { kind: 'loading' | 'session' | 'stored'; vault: Vault }
 
 const resolveActiveModelLabel = ({
   byokConfig,
@@ -491,6 +482,7 @@ export const ChatPane = ({
   resetKey,
   isReady,
   onViewPdf,
+  onNotice,
   requiresUserUpload,
   language,
   onLanguageChange,
@@ -510,17 +502,22 @@ export const ChatPane = ({
     // A linked document wins on initial load. An explicit choice replaces it.
     void navigate({ search: ({ url: _url, show: _show, ...rest }) => ({ ...rest, form: next }) })
   }
-  const isDownloadModalOpen = search.show === 'download'
   const [buildPreview, setBuildPreview] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
-  const draftRef = useRef(draft)
-  draftRef.current = draft
+  const chatMode = getChatMode(form)
+  const createDraft = useState('')
+  const fillDraft = useState('')
+  const [draft, setDraft] = chatMode === 'create' ? createDraft : fillDraft
+  const [pictures, setPictures] = useState<{ items: Attachment[]; skipped: boolean }>({
+    items: [],
+    skipped: false,
+  })
+  const attachments = chatMode === 'create' ? pictures.items : []
+  const fileInput = useRef<HTMLInputElement>(null)
   const [toolbarTool, setToolbarTool] = useState<ToolbarTool>(null)
   const languageRef = useRef(language)
   languageRef.current = language
   const formRef = useRef(form)
   formRef.current = form
-  const chatMode = getChatMode(form)
   const demoGateRef = useRef(demoGate)
   demoGateRef.current = demoGate
   // Scroll stickiness matches vercel/ai-chatbot: the hook keeps the view
@@ -536,9 +533,8 @@ export const ChatPane = ({
   // recording can't silently change destination and the request gate can detect
   // a mid-recording revoke (P070-02 V4/V5). Set by handleVoiceRecord below.
   const frozenSttRef = useRef<SttResolution | null>(null)
-  // The user's typed text at record-start, so streaming deltas + the final
-  // transcript compose onto it instead of clobbering it.
-  const voiceDraftPrefixRef = useRef('')
+  // History navigation can switch composers while dictation is pending.
+  const voiceDraftRef = useRef({ draft, setDraft })
   const handleVoiceTranscribe = useCallback(
     async ({
       blob,
@@ -570,7 +566,7 @@ export const ChatPane = ({
       }
       const audioBytes = new Uint8Array(await blob.arrayBuffer())
       const dispatch = await dispatchSttUnderFreshCredential({
-        frozenKey: frozen.key,
+        frozen: frozen.config,
         signal,
         run: (config) =>
           transcribeByokStreaming({ audioBytes, mimeType: blob.type, signal, config, onDelta }),
@@ -590,16 +586,18 @@ export const ChatPane = ({
     },
     [],
   )
-  const handleVoiceTranscriptDelta = useCallback((textSoFar: string) => {
-    setDraft(joinVoiceDraft(voiceDraftPrefixRef.current, textSoFar))
+  const handleVoiceTranscriptDelta = useCallback((text: string) => {
+    const origin = voiceDraftRef.current
+    origin.setDraft(joinVoiceDraft(origin.draft, text))
   }, [])
-  const handleVoiceTranscript = useCallback((text: string) => {
-    setDraft(joinVoiceDraft(voiceDraftPrefixRef.current, text))
-    // The textarea only re-mounts once status returns to idle, so focus must
-    // wait for the commit — focusing synchronously here would no-op (the
-    // composer is still showing the voice bar).
-    requestAnimationFrame(() => inputRef.current?.focus())
-  }, [])
+  const handleVoiceTranscript = useCallback(
+    (text: string) => {
+      handleVoiceTranscriptDelta(text)
+      // The input remounts when the recorder returns to idle.
+      if (voiceDraftRef.current.setDraft === setDraft) requestAnimationFrame(() => inputRef.current?.focus())
+    },
+    [handleVoiceTranscriptDelta, setDraft],
+  )
   const voice = useAudioRecorder({
     transcribe: handleVoiceTranscribe,
     onTranscript: handleVoiceTranscript,
@@ -619,9 +617,10 @@ export const ChatPane = ({
   // fixes the destination for every request it leads to). The mid-render
   // assignment cannot move into a useEffect: any event handler firing between
   // render commit and effect-flush would read a stale ref.
-  const [byokState, setByokState] = useState<ByokState>({ kind: 'loading' })
-  const byokConfig: ByokConfig | null = byokState.kind === 'present' ? byokState.active : null
-  const byokVault = vaultOf(byokState)
+  const [byokState, setByokState] = useState<ByokState>({ kind: 'loading', vault: EMPTY_VAULT })
+  const byokVault = byokState.vault
+  const sessionOnly = byokState.kind === 'session'
+  const byokConfig = byokVault.active === null ? null : (byokVault.credentials[byokVault.active] ?? null)
   const isVaultLoading = byokState.kind === 'loading'
   const chatDestination = resolveChatDestination({ isVaultLoading, byokConfig, demoGate })
   const chatDestinationRef = useRef<ChatDestination | null>(chatDestination)
@@ -641,40 +640,32 @@ export const ChatPane = ({
   useEffect(() => {
     void (async () => {
       const result = await loadVault()
-      if (result.kind !== 'loaded') {
-        // empty / stale / unavailable / error all collapse to "no BYOK active";
-        // load_failed already logged inside the vault layer.
-        setByokState({ kind: 'absent', vault: EMPTY_VAULT })
-        return
-      }
-      const activeKey = result.vault.active
-      const active = activeKey === null ? null : (result.vault.credentials[activeKey] ?? null)
-      setByokState(
-        active === null
-          ? { kind: 'absent', vault: result.vault }
-          : { kind: 'present', active, vault: result.vault },
-      )
+      setByokState({
+        kind: result.kind === 'unavailable' || result.kind === 'error' ? 'session' : 'stored',
+        vault: result.kind === 'loaded' ? result.vault : EMPTY_VAULT,
+      })
     })()
   }, [])
 
   const handleApplyByok = useCallback(
-    (next: ByokConfig): void => {
+    async (next: ByokConfig): Promise<boolean> => {
+      if (!sessionOnly && (await saveCredential(next)).kind !== 'saved') return false
       if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'apply', config: next } })) {
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
       const key = credentialKey(next)
       setByokState((current) => {
-        const baseVault = vaultOf(current)
+        const baseVault = current.vault
         const vault: Vault = {
           ...baseVault,
           active: key,
           credentials: { ...baseVault.credentials, [key]: next },
         }
-        return { kind: 'present', active: next, vault }
+        return { ...current, vault }
       })
-      void saveCredential(next)
+      return true
     },
-    [turns],
+    [turns, sessionOnly],
   )
 
   // Removes the credential at the given key (the one currently displayed in
@@ -682,36 +673,30 @@ export const ChatPane = ({
   // active is preserved. Mirrors the vault-level semantics so UI and storage
   // stay in lockstep.
   const handleForgetByok = useCallback(
-    (key: CredentialKey): void => {
+    async (key: CredentialKey): Promise<boolean> => {
+      if (!sessionOnly && (await removeCredential(key)).kind !== 'removed') return false
       if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'forget', key } })) {
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
       setByokState((current) => {
-        const baseVault = vaultOf(current)
+        const baseVault = current.vault
         if (!(key in baseVault.credentials)) {
           return current
         }
         const remaining = { ...baseVault.credentials }
         delete remaining[key]
         const nextActiveKey = baseVault.active === key ? null : baseVault.active
-        const nextActive: ByokConfig | null =
-          nextActiveKey === null ? null : (remaining[nextActiveKey] ?? null)
-        const nextVault: Vault = { ...baseVault, active: nextActiveKey, credentials: remaining }
-        return nextActive === null
-          ? { kind: 'absent', vault: nextVault }
-          : { kind: 'present', active: nextActive, vault: nextVault }
+        return { ...current, vault: { ...baseVault, active: nextActiveKey, credentials: remaining } }
       })
-      void removeCredential(key)
+      return true
     },
-    [turns],
+    [turns, sessionOnly],
   )
 
-  // STT BYOK lives in its own vault slot; saving/forgetting it never touches
-  // the Chat credential. The durable write goes through the serialized vault
-  // mutation (same as Chat's saveCredential/removeCredential); the local
-  // byokState is updated optimistically so the picker reflects it immediately.
-  const handleApplyStt = useCallback((config: ByokSttConfig): void => {
+  // Speech and Chat have separate vault slots. Update each only after the write commits.
+  const handleApplyStt = useCallback(async (config: ByokSttConfig): Promise<boolean> => {
     const key = sttCredentialKey(config)
+    if ((await saveSttCredential(config)).kind !== 'saved') return false
     setByokState((current) => {
       if (current.kind === 'loading') {
         return current
@@ -725,24 +710,28 @@ export const ChatPane = ({
         },
       }
     })
-    void saveSttCredential(config)
+    return true
   }, [])
 
-  const handleForgetStt = useCallback((): void => {
-    const key = byokVault.sttActive
-    if (key === null) {
-      return
-    }
+  const handleForgetStt = useCallback(async (key: CredentialKey): Promise<boolean> => {
+    if ((await removeSttCredential(key)).kind !== 'removed') return false
     setByokState((current) => {
       if (current.kind === 'loading') {
         return current
       }
       const remaining = { ...current.vault.sttCredentials }
       delete remaining[key]
-      return { ...current, vault: { ...current.vault, sttActive: null, sttCredentials: remaining } }
+      return {
+        ...current,
+        vault: {
+          ...current.vault,
+          sttActive: current.vault.sttActive === key ? null : current.vault.sttActive,
+          sttCredentials: remaining,
+        },
+      }
     })
-    void removeSttCredential(key)
-  }, [byokVault.sttActive])
+    return true
+  }, [])
 
   const sttActive: ByokSttConfig | null =
     byokVault.sttActive !== null ? (byokVault.sttCredentials[byokVault.sttActive] ?? null) : null
@@ -754,10 +743,6 @@ export const ChatPane = ({
     [navigate],
   )
 
-  // Plain function: identity-stability does not matter for the picker (no
-  // dependency-array consumer), and the body is a one-liner. Per the global
-  // CLAUDE.md "useCallback only when consumer relies on identity" rule.
-  const lookupSavedCredential = (key: CredentialKey): ByokConfig | null => byokVault.credentials[key] ?? null
   // useChat keeps the last turn's error latched until a new turn starts. We
   // need a local dismissed marker so the "You're now using X / Resume" CTA
   // can clear a stale banner without sending a message. We track by error
@@ -772,7 +757,7 @@ export const ChatPane = ({
     })
   }, [navigate])
 
-  const closeModelPicker = useCallback((): void => {
+  const closeModal = useCallback((): void => {
     void navigate({
       search: ({ show: _omit, ...rest }) => rest,
     })
@@ -784,16 +769,7 @@ export const ChatPane = ({
     })
   }, [navigate])
 
-  const closeDownloadModal = useCallback((): void => {
-    void navigate({
-      search: ({ show: _omit, ...rest }) => rest,
-    })
-  }, [navigate])
-
-  // Counts every completed download request (toolbar click or LLM tool call).
-  // The modal opens on the first download and on every third one after that,
-  // enough surface area to land the Pro upsell without annoying repeat users.
-  // In-memory per tab: a reload resets it.
+  // Keep the existing download disclosure cadence for both clicks and tool calls.
   const downloadCountRef = useRef(0)
 
   const fireDownload = useCallback((): void => {
@@ -818,10 +794,6 @@ export const ChatPane = ({
     fireDownload()
   }, [fireDownload, openDownloadModal])
 
-  // SimplePDF-customer finalisation: fire the SimplePDF SUBMIT iframe event
-  // directly. No upsell modal (the upsell exists for the demo to nudge
-  // visitors toward SimplePDF Pro; a customer deployment is already past
-  // that point).
   const handleFinalisationRequested = useMemo(
     () => (IS_DEMO_MODE ? handleDownloadRequested : fireSubmit),
     [handleDownloadRequested, fireSubmit],
@@ -849,6 +821,43 @@ export const ChatPane = ({
   // new conversation a fresh chat restored from the store, with no live call, so
   // late output of the previous chat can never land in it.
   const conversationKey = `${resetKey}|${language}`
+
+  const images = useMemo(() => chatHistoryStore.get(conversationKey)?.images ?? [], [conversationKey])
+  const readyImages = attachments.flatMap((item) => ('image' in item ? [item.image] : []))
+  const totalBytes =
+    images.reduce((sum, image) => sum + image.bytes, 0) +
+    readyImages.reduce((sum, image) => sum + image.bytes, 0)
+  // A language switch keeps the Create draft but changes the sent images that
+  // count toward the conversation's budget.
+  const overLimit = images.length + attachments.length > MAX_IMAGES || totalBytes > MAX_TOTAL_BYTES
+  const attachmentsReady = !overLimit && attachments.length === readyImages.length
+  const addImages = (sources: (File | string)[]) => {
+    const items = sources.slice(0, MAX_IMAGES).map((source) => ({ id: generateId(), source }))
+    setPictures((current) => {
+      const room = Math.max(0, MAX_IMAGES - images.length - current.items.length)
+      return { items: [...current.items, ...items.slice(0, room)], skipped: sources.length > room }
+    })
+  }
+  const removeImage = (item: Attachment) => {
+    setPictures((current) => ({ items: current.items.filter((a) => a !== item), skipped: false }))
+  }
+  const nextImage = attachments.find((item) => 'source' in item)
+  useEffect(() => {
+    if (!nextImage) return
+    const controller = new AbortController()
+    const { id, source } = nextImage
+    void loadImage(source, controller.signal).then((image) => {
+      if (controller.signal.aborted) return
+      setPictures((current) => {
+        if (image && totalBytes + image.bytes > MAX_TOTAL_BYTES) {
+          return { items: current.items.filter((item) => item !== nextImage), skipped: true }
+        }
+        const result = image ? { id, image } : { id, failedUrl: typeof source === 'string' ? source : null }
+        return { ...current, items: current.items.map((item) => (item === nextImage ? result : item)) }
+      })
+    })
+    return () => controller.abort()
+  }, [nextImage, totalBytes])
 
   const enqueueToolExecution = useCallback((task: () => Promise<void>): Promise<void> => {
     const nextTask = toolExecutionQueueRef.current.catch(() => undefined).then(task)
@@ -886,7 +895,7 @@ export const ChatPane = ({
 
   // The tool executor: copilot middleware wrapped around the agentic tools bound to
   // the live editor by useEmbed. The tools read the current editor through a stable
-  // ref, so this composes once and stays valid across editor remounts.
+  // ref. The local image bindings belong to this conversation only.
   const runToolCall = useMemo((): ((context: MiddlewareContext) => Promise<BridgeResult<unknown>>) => {
     const executor = (toolName: SimplePDFToolName, input: ToolInput): Promise<BridgeResult<unknown>> => {
       const tool = tools[toolName]
@@ -896,7 +905,9 @@ export const ChatPane = ({
           error: { code: 'bad_request:invalid_input', message: `Unknown tool: ${toolName}` },
         })
       }
-      return tool.execute(pinCopilotFlags(toolName, input))
+      return tool.execute(
+        toolName === BUILD_PDF_TOOL_NAME ? bindImages(input, images) : pinCopilotFlags(toolName, input),
+      )
     }
     const sharedMiddleware: ToolMiddleware[] = [
       createToolbarSyncMiddleware({ onChange: setToolbarTool }),
@@ -914,7 +925,7 @@ export const ChatPane = ({
       ? [createDemoDownloadMiddleware({ onRequestDownload: handleDownloadRequested }), ...sharedMiddleware]
       : sharedMiddleware
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
-  }, [tools, handleDownloadRequested, turns])
+  }, [tools, handleDownloadRequested, turns, images])
 
   // Runs a call of the live turn through the editor and reports its result; the
   // turn wiring (who may run, who may report) lives in createSessionChat.
@@ -983,7 +994,7 @@ export const ChatPane = ({
       key: conversationKey,
       chat: createSessionChat({
         chatKey: conversationKey,
-        messages: settleAbandonedToolCalls(readPersistedMessages(conversationKey), {
+        messages: settleAbandonedToolCalls(chatHistoryStore.get(conversationKey)?.messages ?? [], {
           reason: SWITCHED_EDITOR_REASON,
         }),
         transport,
@@ -1027,12 +1038,6 @@ export const ChatPane = ({
     },
     [actions],
   )
-
-  // Download button styling is driven by message count: quiet (white) until
-  // the conversation has at least 5 messages, then brand-blue to signal
-  // "now's a good time to download". The button is always clickable either
-  // way.
-  const downloadPrimary = messages.length >= 5
 
   const isStreaming = status === 'streaming' || status === 'submitted'
   // The AI SDK reports `ready` while a browser-side tool (a build, a fill) still
@@ -1121,10 +1126,10 @@ export const ChatPane = ({
       return
     }
     frozenSttRef.current = stt
-    voiceDraftPrefixRef.current = draftRef.current
+    voiceDraftRef.current = { draft, setDraft }
     setVoiceDestination(sttDestination(stt))
     void voice.record()
-  }, [byokVault, demoGate, navigate, voice.record])
+  }, [byokVault, demoGate, navigate, voice.record, draft, setDraft])
   const hasUserMessage = messages.some((message) => message.role === 'user')
   const chatStatusMessage = useMemo((): string => {
     if (!hasActiveModel) {
@@ -1174,8 +1179,20 @@ export const ChatPane = ({
   // `messages` always belongs to the chat of the current conversation key, the
   // same key it is written under.
   useEffect(() => {
-    writePersistedMessages(conversationKey, messages)
-  }, [conversationKey, messages])
+    writeHistory(conversationKey, { messages, images })
+  }, [conversationKey, messages, images])
+
+  // Synchronize the SDK's latest reply with the mobile navigation. A tab
+  // switch alone never re-announces a reply the visitor has already read.
+  const latest = messages.at(-1)
+  const attachmentFailed =
+    chatMode === 'create' &&
+    (pictures.skipped || overLimit || attachments.some((item) => 'failedUrl' in item))
+  useEffect(() => {
+    const failed = attachmentFailed || voice.lastError !== null || (error && error !== dismissedError)
+    const settled = !isBusy && latest?.role === 'assistant'
+    onNotice(failed ? 'error' : settled ? replyNotice(latest) : null)
+  }, [latest, isBusy, error, dismissedError, voice.lastError, attachmentFailed, onNotice])
 
   // Ends the live turn: nothing it started runs, reports or sends again. The
   // visible conversation keeps a valid shape: a call still streaming its
@@ -1207,37 +1224,42 @@ export const ChatPane = ({
   // Every message the visitor sends starts a turn bound to the current
   // destination, form and chat; its automatic steps stay there.
   const sendUserMessage = useCallback(
-    (message: { text: string }): void => {
+    (text: string, id = generateId()): void => {
       const destination = chatDestinationRef.current
       if (destination === null) {
         monitoring.info('chat.send_without_destination_dropped', {})
         return
       }
       turns.start({ destination, form: formRef.current, chatKey: conversationKey })
-      void sendMessage(message)
+      void sendMessage({ id, parts: [{ type: 'text', text }] })
     },
     [turns, conversationKey, sendMessage],
   )
 
-  const handleSend = useCallback(
-    (prompt: string): void => {
-      const trimmed = prompt.trim()
-      if (trimmed === '' || isBusyRef.current) {
-        return
-      }
-      sendUserMessage({ text: trimmed })
-      // Moving forward clears any stale voice error (incl. the rate-limit
-      // panel) so it doesn't linger after the user resumes typing.
-      voice.dismissError()
-      // Genuine activity: refresh the vault's lastUsed so the 30-day idle
-      // expiry only fires for users who actually stop coming back.
-      if (chatDestinationRef.current?.kind === 'byok') {
-        void touchLastUsed()
-      }
-      setDraft('')
-    },
-    [sendUserMessage, voice.dismissError],
-  )
+  const canSubmit = (prompt: string) =>
+    canSend && attachmentsReady && (prompt.trim() !== '' || readyImages.length > 0)
+  const handleSend = (prompt: string) => {
+    if (!canSubmit(prompt) || isBusyRef.current) return
+    const messageId = generateId()
+    const references = readyImages.map((image) => {
+      // Name the image in submission order, including after a chat remount.
+      const path = `image-${images.length + 1}.${image.dataUrl.startsWith('data:image/jpeg;') ? 'jpg' : 'png'}`
+      const asset = { ...image, path, messageId }
+      images.push(asset)
+      return imageReference(asset)
+    })
+    sendUserMessage([prompt.trim(), ...references].join('\n').trim(), messageId)
+    // Moving forward clears any stale voice error (incl. the rate-limit
+    // panel) so it doesn't linger after the user resumes typing.
+    voice.dismissError()
+    // Genuine activity: refresh the vault's lastUsed so the 30-day idle
+    // expiry only fires for users who actually stop coming back.
+    if (!sessionOnly && chatDestinationRef.current?.kind === 'byok') {
+      void touchLastUsed()
+    }
+    setDraft('')
+    if (chatMode === 'create') setPictures({ items: [], skipped: false })
+  }
 
   // Make the whole composer act as one big input target: a mousedown landing
   // on padding / empty space (anything that isn't the textarea or a control)
@@ -1248,7 +1270,7 @@ export const ChatPane = ({
       if (!isComposerInteractive) {
         return
       }
-      if (!(event.target instanceof HTMLElement)) {
+      if (!(event.target instanceof Element)) {
         return
       }
       if (event.target.closest('button, textarea') !== null) {
@@ -1282,15 +1304,17 @@ export const ChatPane = ({
       >
         {isModelPickerOpen ? (
           <ModelPicker
-            onClose={closeModelPicker}
+            onClose={closeModal}
             activeConfig={byokConfig}
+            sessionOnly={sessionOnly}
             demoGate={demoGate}
             onApply={handleApplyByok}
             onForget={handleForgetByok}
-            lookupSavedCredential={lookupSavedCredential}
+            credentials={byokVault.credentials}
             tab={modelTab}
             onTabChange={handleModelTabChange}
             sttActive={sttActive}
+            sttCredentials={byokVault.sttCredentials}
             onApplyStt={handleApplyStt}
             onForgetStt={handleForgetStt}
             chatMode={chatMode}
@@ -1306,7 +1330,8 @@ export const ChatPane = ({
         onSelect={handleToolbarSelect}
         disabled={!isReady}
         building={building && isReady}
-        finalisationPrimary={downloadPrimary}
+        finalisationPrimary={messages.length >= 5}
+        onShare={() => void navigate({ search: (prev) => ({ ...prev, show: 'share' }) })}
         onFinalisation={handleFinalisationRequested}
       />
       <PiiWarningBanner visible={hasUserMessage && byokConfig === null} />
@@ -1348,7 +1373,7 @@ export const ChatPane = ({
                         language={language}
                         onSwitch={switchForm}
                         onSelect={handleSend}
-                        disabled={!canSend}
+                        disabled={!canSend || draft !== '' || attachments.length > 0}
                       />
                     )}
                   </fieldset>
@@ -1365,7 +1390,13 @@ export const ChatPane = ({
                   }
                   switch (message.role) {
                     case 'user':
-                      return <ChatUserMessage key={message.id} message={message} />
+                      return (
+                        <ChatUserMessage
+                          key={message.id}
+                          message={message}
+                          images={images.filter((image) => image.messageId === message.id)}
+                        />
+                      )
                     case 'assistant':
                       return (
                         <ChatLLMMessage
@@ -1422,7 +1453,7 @@ export const ChatPane = ({
                       // turn finishes. no need to force focus here on a
                       // disabled input.
                       setDismissedError(error)
-                      sendUserMessage({ text: t('chat.errorByokActivatedResumeMessage') })
+                      sendUserMessage(t('chat.errorByokActivatedResumeMessage'))
                     }}
                   />
                 ) : null}
@@ -1459,18 +1490,100 @@ export const ChatPane = ({
           onMouseDown={handleComposerMouseDown}
           className={`flex items-end gap-2 ${serverLocked && voice.status === 'idle' ? 'max-lg:hidden' : ''} ${isComposerInteractive ? 'cursor-text' : ''}`}
         >
-          {/* The mobile composer fits on one row until the recording disclosure
-              needs its own line. Inline `borderWidth` survives the embed reset. */}
+          {/* Create keeps the image picker below the text. Inline borderWidth
+              survives the embed reset. */}
           <div
-            className="flex min-w-0 flex-1 flex-col gap-1 rounded-xl max-lg:rounded-3xl max-lg:p-2 max-lg:has-[textarea]:flex-row max-lg:has-[textarea]:items-end border border-solid border-slate-200 bg-white p-3 transition-colors focus-within:border-sky-600"
+            className={`flex min-w-0 flex-1 flex-col gap-1 rounded-xl max-lg:rounded-3xl max-lg:p-2 ${chatMode === 'fill' ? 'max-lg:has-[textarea]:flex-row max-lg:has-[textarea]:items-end' : ''} border border-solid border-slate-200 bg-white p-3 transition-colors focus-within:border-sky-600`}
             style={{ borderWidth: '1px' }}
           >
             {voice.status === 'idle' ? (
               <>
+                {chatMode === 'create' && (pictures.skipped || overLimit) ? (
+                  <p role="alert" className="px-2 text-xs text-rose-700">
+                    {t('chat.imageLimit', {
+                      countLimit: MAX_IMAGES,
+                      sizeLimit: MAX_TOTAL_BYTES / 1024 / 1024,
+                    })}
+                  </p>
+                ) : null}
+                {attachments.length ? (
+                  <div className="flex gap-3 overflow-x-auto px-2 pt-2 pb-1" aria-live="polite">
+                    {attachments.map((item) => (
+                      <div key={item.id} className="relative shrink-0">
+                        {'image' in item ? (
+                          <img
+                            src={item.image.dataUrl}
+                            alt={t('toolbar.picture')}
+                            className="size-16 rounded-xl border border-slate-200 bg-slate-50 object-contain"
+                          />
+                        ) : 'failedUrl' in item ? (
+                          <div
+                            role="alert"
+                            className="flex min-h-16 w-48 items-center gap-2 rounded-xl bg-rose-50 px-3 text-xs text-rose-700"
+                          >
+                            <CircleAlert size={16} aria-hidden className="shrink-0" />
+                            <div>
+                              {t('chat.imageFailed')}
+                              {item.failedUrl ? (
+                                <button
+                                  type="button"
+                                  className="block font-medium underline"
+                                  onClick={() => {
+                                    setDraft((text) => [text, item.failedUrl].filter(Boolean).join('\n'))
+                                    removeImage(item)
+                                  }}
+                                >
+                                  {t('chat.imageAsText')}
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            role="status"
+                            className="grid size-16 place-items-center rounded-xl bg-blue-50 text-sky-600"
+                          >
+                            <LoaderCircle size={18} className="animate-spin" aria-hidden />
+                            <span className="sr-only">{t('chat.checkImage')}</span>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-slate-800 text-white ring-2 ring-white after:absolute after:size-10"
+                          aria-label={t('chat.removeImage')}
+                          onClick={() => removeImage(item)}
+                        >
+                          <X size={14} aria-hidden />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
                 <textarea
                   ref={inputRef}
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
+                  onPaste={
+                    chatMode === 'create'
+                      ? (event) => {
+                          const files = Array.from(event.clipboardData.files).filter((file) =>
+                            file.type.startsWith('image/'),
+                          )
+                          if (files.length) {
+                            event.preventDefault()
+                            addImages(files)
+                            return
+                          }
+                          const pasted = pastedImages(event.clipboardData.getData('text/plain'))
+                          if (!pasted.urls.length) return
+                          event.preventDefault()
+                          const input = event.currentTarget
+                          input.setRangeText(pasted.draft, input.selectionStart, input.selectionEnd, 'end')
+                          setDraft(input.value)
+                          addImages(pasted.urls)
+                        }
+                      : undefined
+                  }
                   onKeyDown={(event) => {
                     // Enter sends; Shift+Enter inserts a newline. Mirrors the
                     // pattern users already know from Slack / iMessage / vercel
@@ -1490,11 +1603,36 @@ export const ChatPane = ({
                   style={{ transition: 'height 120ms ease-out' }}
                 />
                 <div className="flex items-center justify-end gap-1">
+                  {chatMode === 'create' ? (
+                    <>
+                      <input
+                        type="file"
+                        hidden
+                        ref={fileInput}
+                        accept="image/*"
+                        multiple
+                        onChange={(event) => {
+                          addImages(Array.from(event.target.files ?? []))
+                          event.target.value = ''
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={!canSend}
+                        aria-label={t('chat.addImage')}
+                        title={t('chat.addImage')}
+                        onClick={() => fileInput.current?.click()}
+                        className="mr-auto grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:text-slate-300 lg:size-9"
+                      >
+                        <Plus size={22} aria-hidden />
+                      </button>
+                    </>
+                  ) : null}
                   {micVisible ? (
                     <button
                       type="button"
                       onClick={handleMicClick}
-                      disabled={!canSend}
+                      disabled={!canSend || !attachmentsReady}
                       aria-label={t('voice.micLabel')}
                       className="flex size-11 lg:size-9 flex-none items-center justify-center rounded-full lg:rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
                     >
@@ -1504,7 +1642,7 @@ export const ChatPane = ({
                   <button
                     type={isBusy ? 'button' : 'submit'}
                     onClick={isBusy ? handleStop : undefined}
-                    disabled={!isBusy && (!canSend || draft.trim() === '')}
+                    disabled={!isBusy && !canSubmit(draft)}
                     aria-label={t(isBusy ? 'chat.stop' : 'chat.send')}
                     className="flex size-11 lg:size-9 flex-none items-center justify-center rounded-full lg:rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                   >
@@ -1529,12 +1667,9 @@ export const ChatPane = ({
           </div>
         </form>
       </div>
-      <DownloadModal
-        open={isDownloadModalOpen}
-        onClose={closeDownloadModal}
-        onConfirm={fireDownload}
-        locale={language}
-      />
+      {IS_DEMO_MODE && (search.show === 'download' || search.show === 'share') ? (
+        <DocumentModal action={search.show} onClose={closeModal} onConfirm={fireDownload} locale={language} />
+      ) : null}
     </div>
   )
 }
@@ -1592,8 +1727,7 @@ const WelcomeBanner = ({ onSwitchModel, onOpenInfo }: WelcomeBannerProps) => {
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center max-lg:py-4">
       <div className="max-w-sm text-base font-semibold text-slate-900">{t('chat.welcomeTitle')}</div>
       <p className="max-w-sm text-sm leading-relaxed text-slate-600">
-        <span className="hidden lg:inline">{t('chat.welcomeBody')}</span>
-        <span className="lg:hidden">{t('chat.modelPicker.byokSecurityBody')}</span>
+        {t('chat.modelPicker.byokSecurityBody', { days: STALE_DAYS })}
       </p>
       <div className="flex flex-col items-center gap-2">
         <button

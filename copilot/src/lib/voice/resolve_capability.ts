@@ -9,10 +9,7 @@ import type { ByokConfig, ByokSttConfig, Vault } from '../byok'
 
 export type ChatResolution = { kind: 'byok'; config: ByokConfig } | { kind: 'demo' } | { kind: 'none' }
 
-export type SttResolution =
-  | { kind: 'byok'; key: string; config: ByokSttConfig }
-  | { kind: 'demo' }
-  | { kind: 'none' }
+export type SttResolution = { kind: 'byok'; config: ByokSttConfig } | { kind: 'demo' } | { kind: 'none' }
 
 // What the disclosure names as the audio recipient, frozen before getUserMedia.
 export type TranscriptionDestination =
@@ -35,7 +32,7 @@ export const resolveStt = ({ vault, demoGate }: { vault: Vault; demoGate: DemoGa
   const key = vault.sttActive
   const active = key !== null ? (vault.sttCredentials[key] ?? null) : null
   if (key !== null && active !== null) {
-    return { kind: 'byok', key, config: active }
+    return { kind: 'byok', config: active }
   }
   if (demoGate.kind === 'demo') {
     return { kind: 'demo' }

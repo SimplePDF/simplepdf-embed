@@ -6,7 +6,6 @@ type UnsupportedProviderId = 'azure' | 'bedrock'
 export type ByokModel = {
   id: string
   label: string
-  description: string
   recommended: boolean
 }
 
@@ -58,12 +57,6 @@ export const ByokConfigSchema: z.ZodType<ByokConfig> = z.discriminatedUnion('pro
 ])
 
 // --- Speech-to-Text (P070-02) -------------------------------------------------
-// STT is a separate capability with its own narrow catalog: only OpenAI (two
-// transcription models) and a custom OpenAI-compatible endpoint expose
-// `.transcription()` in the installed AI SDK. No customInstructions. The schema
-// accepts an empty key for both; the OpenAI key requirement is enforced at
-// save-time validation (validate_stt_config.ts), not in the schema.
-
 export type SttProviderId = 'custom' | 'openai'
 
 export type ByokSttConfig =
@@ -80,22 +73,7 @@ export const ByokSttConfigSchema: z.ZodType<ByokSttConfig> = z.discriminatedUnio
   }),
 ])
 
-// gpt-4o-mini-transcribe is the recommended lower-cost default; gpt-4o-transcribe
-// is the higher-accuracy option (P070-02 V3 #5 / V1 #8).
-export const STT_OPENAI_MODELS: readonly ByokModel[] = [
-  {
-    id: 'gpt-4o-mini-transcribe',
-    label: 'GPT-4o mini Transcribe',
-    description: 'Recommended — lower cost',
-    recommended: true,
-  },
-  {
-    id: 'gpt-4o-transcribe',
-    label: 'GPT-4o Transcribe',
-    description: 'Higher accuracy',
-    recommended: false,
-  },
-]
+export const TRANSCRIPTION_MODEL = { id: 'gpt-transcribe', label: 'GPT-Transcribe' } as const
 
 type CatalogProviderSpec = {
   id: Exclude<ByokProviderId, 'custom'>
@@ -125,6 +103,18 @@ type UnsupportedProviderSpec = {
 export type ProviderEntry = CatalogProviderSpec | CustomProviderSpec | UnsupportedProviderSpec
 export type SupportedProviderSpec = CatalogProviderSpec | CustomProviderSpec
 
+export const DEEPSEEK_FLASH = {
+  id: 'deepseek-flash',
+  label: 'DeepSeek V4.1 Flash',
+  recommended: true,
+} as const
+
+export const CLAUDE_HAIKU_5_5 = {
+  id: 'claude-haiku-5-5',
+  label: 'Claude Haiku 5.5',
+  recommended: true,
+} as const
+
 export const PROVIDER_ENTRIES: ProviderEntry[] = [
   {
     id: 'openai',
@@ -132,18 +122,8 @@ export const PROVIDER_ENTRIES: ProviderEntry[] = [
     labelKey: 'chat.modelPicker.providerOpenai',
     supported: true,
     models: [
-      {
-        id: 'gpt-5-mini',
-        label: 'GPT-5 mini',
-        description: 'Fast and inexpensive. Fine for most form-filling.',
-        recommended: true,
-      },
-      {
-        id: 'gpt-5',
-        label: 'GPT-5',
-        description: 'Higher reasoning for tricky forms',
-        recommended: false,
-      },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', recommended: true },
+      { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', recommended: false },
     ],
   },
   {
@@ -152,18 +132,9 @@ export const PROVIDER_ENTRIES: ProviderEntry[] = [
     labelKey: 'chat.modelPicker.providerAnthropic',
     supported: true,
     models: [
-      {
-        id: 'claude-haiku-4-5-20251001',
-        label: 'Claude Haiku 4.5',
-        description: 'Fast and inexpensive.',
-        recommended: true,
-      },
-      {
-        id: 'claude-sonnet-4-6-20251008',
-        label: 'Claude Sonnet 4.6',
-        description: 'Higher reasoning for tricky forms',
-        recommended: false,
-      },
+      CLAUDE_HAIKU_5_5,
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', recommended: false },
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', recommended: false },
     ],
   },
   {
@@ -171,20 +142,7 @@ export const PROVIDER_ENTRIES: ProviderEntry[] = [
     kind: 'catalog',
     labelKey: 'chat.modelPicker.providerDeepseek',
     supported: true,
-    models: [
-      {
-        id: 'deepseek-chat',
-        label: 'DeepSeek V4 Flash',
-        description: 'Fast and inexpensive. Same model running the demo.',
-        recommended: true,
-      },
-      {
-        id: 'deepseek-reasoner',
-        label: 'DeepSeek V4 Pro',
-        description: 'Chain-of-thought mode for tricky forms',
-        recommended: false,
-      },
-    ],
+    models: [DEEPSEEK_FLASH, { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro', recommended: false }],
   },
   {
     id: 'google',
@@ -192,18 +150,9 @@ export const PROVIDER_ENTRIES: ProviderEntry[] = [
     labelKey: 'chat.modelPicker.providerGoogle',
     supported: true,
     models: [
-      {
-        id: 'gemini-2.5-flash',
-        label: 'Gemini 2.5 Flash',
-        description: 'Fast and inexpensive. Fine for most form-filling.',
-        recommended: true,
-      },
-      {
-        id: 'gemini-2.5-pro',
-        label: 'Gemini 2.5 Pro',
-        description: 'Higher reasoning for tricky forms',
-        recommended: false,
-      },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', recommended: true },
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon', recommended: false },
+      { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', recommended: false },
     ],
   },
   {
@@ -212,18 +161,8 @@ export const PROVIDER_ENTRIES: ProviderEntry[] = [
     labelKey: 'chat.modelPicker.providerMistral',
     supported: true,
     models: [
-      {
-        id: 'mistral-small-latest',
-        label: 'Mistral Small',
-        description: 'Fast and inexpensive. Fine for most form-filling.',
-        recommended: true,
-      },
-      {
-        id: 'mistral-large-latest',
-        label: 'Mistral Large',
-        description: 'Higher reasoning for tricky forms',
-        recommended: false,
-      },
+      { id: 'mistral-small-latest', label: 'Mistral Small 4', recommended: true },
+      { id: 'mistral-large-4', label: 'Mistral Large 4', recommended: false },
     ],
   },
   {
@@ -248,12 +187,4 @@ export const findProvider = (id: ByokProviderId): SupportedProviderSpec => {
     throw new Error(`Unknown BYOK provider: ${id}`)
   }
   return entry
-}
-
-export const defaultModelFor = (providerId: Exclude<ByokProviderId, 'custom'>): ByokModel => {
-  const provider = findProvider(providerId)
-  if (provider.kind !== 'catalog') {
-    throw new Error(`defaultModelFor called on non-catalog provider: ${providerId}`)
-  }
-  return provider.models.find((model) => model.recommended) ?? provider.models[0]
 }

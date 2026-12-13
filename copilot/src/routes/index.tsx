@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { ChatPane } from '../components/chat/chat_pane'
 import { WelcomeModal } from '../components/demo/welcome_modal'
-import { Layout, type MobileTab } from '../components/layout'
+import { type ChatNotice, Layout, type MobileTab } from '../components/layout'
 import {
   DEFAULT_FORM_ID,
   type FormId,
@@ -75,7 +75,7 @@ const EDITOR_ORIGIN = `${EDITOR_PROTOCOL}://${COMPANY_IDENTIFIER}.${BASE_DOMAIN}
 // Tuple-derived union so adding / removing a value updates the type, the
 // runtime check, and the URL contract in lockstep. No `as` casts needed at
 // the membership check (the predicate uses `.some` over the typed tuple).
-const SHOW_PARAMS = ['info', 'model', 'download', 'cerfa_dor'] as const
+const SHOW_PARAMS = ['info', 'model', 'download', 'share', 'cerfa_dor'] as const
 export type ShowParam = (typeof SHOW_PARAMS)[number]
 
 const isShowParam = (value: unknown): value is ShowParam =>
@@ -264,6 +264,9 @@ function Home() {
   if (editor.key !== editorResetKey) {
     setEditor(requiresUserUpload ? { ...initialEditor, tab: 'pdf' } : initialEditor)
   }
+  const tab = show === 'model' ? 'settings' : editor.tab
+  const [notice, setNotice] = useState<ChatNotice>(null)
+  if (notice && (tab === 'chat' || editor.key !== editorResetKey)) setNotice(null)
   const handleDocumentLoaded = useCallback(() => {
     setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
   }, [editorResetKey])
@@ -357,7 +360,8 @@ function Home() {
     <>
       <Layout
         locale={lang}
-        tab={show === 'model' ? 'settings' : editor.tab}
+        tab={tab}
+        notice={notice}
         onTabChange={showTab}
         editor={
           <div
@@ -399,6 +403,7 @@ function Home() {
             actions={actions}
             resetKey={editorResetKey}
             isReady={editor.documentLoaded}
+            onNotice={setNotice}
             onViewPdf={() => showTab('pdf')}
             requiresUserUpload={requiresUserUpload}
             language={lang}

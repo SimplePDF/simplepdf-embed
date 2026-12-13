@@ -1,7 +1,10 @@
 
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
 
 @theme {
+  --default-font-family: "Geist Variable", var(--font-sans);
+
   /* SimplePDF brand palette */
   --color-sky-600: #3665e1;
   --color-sky-700: #2a52ba;
@@ -120,6 +123,7 @@ button:not(:disabled),
   .pdf-tools {
     inset: auto auto 12px 50%;
     transform: translateX(-50%);
+    width: max-content;
     max-width: calc(100% - 24px);
     padding: 0;
     border: 0;

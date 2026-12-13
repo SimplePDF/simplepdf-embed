@@ -4,6 +4,7 @@ import type { ChatMode } from '../server/tools'
 import { createChatTransport } from './chat_transport'
 import { createSessionChat, createTurnController } from './chat_turn'
 import { type FormId, getChatMode } from './demo/forms'
+import { wrapToolData } from './tools/tool_output'
 
 // A single-form fork sets TEST_FORM to its own form id; the rejected call below
 // is a tool of the other mode.
@@ -25,7 +26,7 @@ const sendHosted = async ({
     turns,
     getLanguageLabel: () => 'English',
     getForm: () => TEST_FORM,
-    getDemoGate: () => ({ kind: 'demo', model: 'anthropic_haiku_4_5' }),
+    getDemoGate: () => ({ kind: 'demo', model: 'anthropic_haiku_5_5' }),
     fetchHosted: (_input, init) => {
       bodies.push(typeof init?.body === 'string' ? init.body : '')
       return Promise.resolve(new Response('{}', { status: 500 }))
@@ -54,6 +55,38 @@ describe('hosted chat request body', () => {
     // messageId is undefined on a new message, so JSON leaves it out.
     expect(Object.keys(body ?? {}).sort()).toEqual(['form', 'language_label', 'messages', 'trigger'])
     expect(JSON.stringify(body)).not.toContain('link=private')
+  })
+
+  // The rendered PDF cannot reveal whether the request replays signed
+  // reasoning against a preview that is no longer in the conversation.
+  it('omits stale Claude signatures after a second build replaces the first preview', async () => {
+    const builds = ['PAGES', 'LAYOUT'].map(
+      (step): UIMessage => ({
+        id: step,
+        role: 'assistant',
+        parts: [
+          {
+            type: 'reasoning',
+            text: 'check',
+            providerMetadata: { anthropic: { signature: 'signed-' + step } },
+          },
+          {
+            type: 'tool-buildPdf',
+            toolCallId: step,
+            state: 'output-available',
+            input: { action: 'build', code: step },
+            output: wrapToolData({
+              status: 'succeeded',
+              preview: { success: true, data: { imageDataUrl: `data:image/png;base64,${step}` } },
+            }),
+          },
+        ],
+      }),
+    )
+    const sent = JSON.stringify(await sendHosted({ chatKey: TEST_FORM, messages: builds }))
+    expect(sent).toContain('base64,LAYOUT')
+    expect(sent).not.toContain('base64,PAGES')
+    expect(sent).not.toContain('signed-')
   })
 
   // A model calling a tool of the other mode leaves a rejected call that the

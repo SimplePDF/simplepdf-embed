@@ -1,5 +1,5 @@
 import type { OverlayToolType } from '@simplepdf/react-embed-pdf'
-import { Check, Download, ImageIcon, MousePointer, PenTool, Send, Type } from 'lucide-react'
+import { Check, Download, ImageIcon, MousePointer, PenTool, Send, Share2, Type } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IS_DEMO_MODE } from '../../lib/mode'
@@ -18,6 +18,7 @@ type ToolbarProps = {
   // visual nudge, not a gate.
   finalisationPrimary: boolean
   onFinalisation: () => void
+  onShare: () => void
 }
 
 const CombTextIcon = ({ size = 14 }: { size?: number; strokeWidth?: number }) => (
@@ -59,13 +60,16 @@ export const Toolbar = ({
   disabled,
   finalisationPrimary,
   onFinalisation,
+  onShare,
 }: ToolbarProps) => {
   const { t } = useTranslation()
   const finalisationLabel = IS_DEMO_MODE ? t('toolbar.download') : t('toolbar.submit')
   const FinalisationIcon = IS_DEMO_MODE ? Download : Send
-  const finalisationClass = finalisationPrimary
-    ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700 hover:border-sky-700'
-    : 'border-slate-200 bg-white text-slate-600 hover:border-sky-600 hover:text-sky-600'
+  const actionClass = `inline-flex min-w-0 items-center justify-center gap-1.5 rounded border px-2.5 h-7 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 max-lg:h-12 max-lg:gap-2 max-lg:rounded-full ${IS_DEMO_MODE ? 'max-lg:px-5 max-[360px]:px-3' : 'max-lg:px-6'} max-lg:text-sm max-lg:shadow-lg max-lg:shadow-blue-900/20 max-lg:disabled:hidden`
+  const finalisationClass =
+    !IS_DEMO_MODE && finalisationPrimary
+      ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700 hover:border-sky-700'
+      : 'border-slate-200 bg-white text-slate-600 hover:border-sky-600 hover:text-sky-600'
   return (
     <div className="pdf-tools flex max-lg:flex-col items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2">
       {building ? (
@@ -96,17 +100,36 @@ export const Toolbar = ({
           </button>
         )
       })}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onFinalisation}
-        aria-label={finalisationLabel}
-        title={finalisationLabel}
-        className={`lg:ml-auto inline-flex h-7 max-lg:h-12 max-lg:max-w-full max-lg:justify-center max-lg:gap-2 max-lg:rounded-full max-lg:border-none max-lg:bg-sky-600 max-lg:px-6 max-lg:text-sm max-lg:text-white max-lg:shadow-lg max-lg:shadow-blue-900/20 max-lg:disabled:hidden items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 ${finalisationClass}`}
-      >
-        <FinalisationIcon className="max-lg:size-5" size={12} strokeWidth={2.2} />
-        <span className="truncate">{finalisationLabel}</span>
-      </button>
+      <div className="flex min-w-0 max-w-full items-center gap-2 lg:ml-auto">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onFinalisation}
+          aria-label={finalisationLabel}
+          title={finalisationLabel}
+          className={`${actionClass} ${finalisationClass} ${IS_DEMO_MODE ? 'lg:shrink-0' : 'max-lg:bg-sky-600 max-lg:text-white max-lg:border-none'}`}
+        >
+          <FinalisationIcon
+            className="shrink-0 max-lg:size-5"
+            size={IS_DEMO_MODE ? 14 : 12}
+            strokeWidth={2.2}
+          />
+          <span className={IS_DEMO_MODE ? 'truncate lg:sr-only' : 'truncate'}>{finalisationLabel}</span>
+        </button>
+        {IS_DEMO_MODE ? (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onShare}
+            aria-haspopup="dialog"
+            title={t('toolbar.share')}
+            className={`${actionClass} border-sky-600 bg-sky-600 text-white hover:bg-sky-700`}
+          >
+            <Share2 className="shrink-0 max-lg:size-5" size={14} aria-hidden />
+            <span className="truncate">{t('toolbar.share')}</span>
+          </button>
+        ) : null}
+      </div>
     </div>
   )
 }

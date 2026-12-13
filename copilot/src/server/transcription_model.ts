@@ -8,13 +8,6 @@
 // in the user's tab and never reach the server. Voice transcription is a
 // SimplePDF-paid OpenAI call gated behind config-driven demo mode.
 
-// Fixed model, no fallback. The whisper-1 auto-fallback was removed per the
-// repo fallback policy: a silent model swap would change cost / accuracy /
-// language behaviour without a product decision. `gpt-4o-transcribe` also
-// supports `stream: true`, which the relay (transcribe_stream.ts) requires
-// (whisper-1 does not stream).
-export const TRANSCRIPTION_MODEL_ID = 'gpt-4o-transcribe'
-
 type ReadTranscriptionKeyResult =
   | { success: true; data: string }
   | { success: false; error: { code: 'missing_key'; message: string } }

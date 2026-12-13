@@ -132,7 +132,7 @@ Use `AskUserQuestion`:
 - **Question:** Which AI provider should SimplePDF Copilot use server-side?
 - **Header:** `Provider`
 - **Options:**
-  - `Anthropic Claude` (Recommended): _"Ships wired in the demo registry (`anthropic_haiku_4_5`). Mature tool-calling, broad ecosystem support, predictable pricing."_
+  - `Anthropic Claude` (Recommended): _"Ships wired in the demo registry (`anthropic_haiku_5_5`). Mature tool-calling, broad ecosystem support, predictable pricing."_
   - `OpenAI`: _"GPT-4 / GPT-5 family. Solid alternative — needs a small wiring change (Step 5) before demo mode can use it."_
   - `DeepSeek`: _"In our testing, on par with Anthropic Claude Haiku 4.5 for the form-filling task, at a meaningfully lower cost per turn. Ships wired (`deepseek_v4_flash`)."_
   - `BYOK / custom OpenAI-compatible endpoint`: _"No server-side provider: visitors paste their own key in the in-app Model Picker. Also covers local/self-hosted OpenAI-compatible endpoints (Ollama, LM Studio, vLLM) via the browser-direct BYOK path — your server isn't in the loop. Lowest ops surface."_
@@ -155,11 +155,11 @@ Use `AskUserQuestion`:
 - **Header:** `Customize`
 - **Options:**
   - `Keep everything` (Recommended): _"BYOK Model Picker, sample forms, welcome splash, info modal, all of it. Easiest to start; trim later once you know what you want."_
-  - `Strip the demo`: _"Delete the demo trees (welcome modal, info modal, download modal upsell, social-share, sample forms, demo gating, misbehavior detector). Three folder deletes + one file swap, then small edits in the nine retained files that imported them. You keep the chat surface, BYOK Model Picker, model registry, iframe bridge, locale system."_
+  - `Strip the demo`: _"Delete the demo trees (welcome modal, info modal, download confirmation and Share upsell, social-share, sample forms, demo gating, misbehavior detector). Three folder deletes + one file swap, then small edits in the nine retained files that imported them. You keep the chat surface, BYOK Model Picker, model registry, iframe bridge, locale system."_
   - `Custom: walk me through each`: _"We'll go through each demo feature one at a time."_
 
 Demo code is grouped under `demo/` directories specifically so the strip is mechanical:
-- `src/components/demo/` — welcome modal, info modal, download modal, social share
+- `src/components/demo/` — welcome modal, info modal, download confirmation and Share upsell, social share
 - `src/components/easter-eggs/` — Cerfa d'Or French easter egg
 - `src/lib/demo/` — sample-form catalogue, demo model registry
 - `src/server/demo/` — preflight gate, demo-config resolution, misbehavior detector, loader server fns
@@ -212,7 +212,7 @@ cp .env.example .env
 Then edit `.env`:
 
 - Set `VITE_SIMPLEPDF_COMPANY_IDENTIFIER=<their value from Q3>`. If they're `Just exploring`, leave it as `spdf-copilot`. Heads-up: any identifier other than `spdf-copilot` switches the app to customer mode (`MODE = 'simplepdf_customer'`), which among other things swaps the toolbar's **Download** button for **Submit** (submissions flow to their SimplePDF account). This is separate from the env-driven shared-key demo chat (the `DEMO_*` vars from Q5), which works in either mode.
-- If they answered `Yes, enable demo mode` in Q5, set all four demo vars per `.env.example`: `DEMO_CHAT_API_KEY`, `DEMO_CHAT_MODEL` (`anthropic_haiku_4_5` or `deepseek_v4_flash`), `DEMO_RATE_LIMIT_TURNS` (per-IP turn cap), and `DEMO_STT_OPENAI_API_KEY`. Demo mode turns on only when all four are present.
+- If they answered `Yes, enable demo mode` in Q5, set all four demo vars per `.env.example`: `DEMO_CHAT_API_KEY`, `DEMO_CHAT_MODEL` (`anthropic_haiku_5_5`, `anthropic_haiku_4_5` or `deepseek_v4_flash`), `DEMO_RATE_LIMIT_TURNS` (per-IP turn cap), and `DEMO_STT_OPENAI_API_KEY`. Demo mode turns on only when all four are present.
 - For multi-container hosted deploys (DO App Platform with auto-scaling), recommend setting `REDIS_URL` (any Redis-compatible URL: DO Managed Caching for Valkey works) and `IP_HASH_SALT` (generate with `openssl rand -hex 32`). Required pair when `REDIS_URL` is set; the server refuses to boot otherwise.
 
 Wait for confirmation that `.env` is filled in.
@@ -241,8 +241,8 @@ Wait for them to confirm the editor renders.
 
 Open `src/server/language_model.ts`. The current dispatch handles Anthropic and DeepSeek by name. Per their Q4 choice:
 
-- **Anthropic Claude:** for demo mode set `DEMO_CHAT_API_KEY` (Anthropic key) + `DEMO_CHAT_MODEL=anthropic_haiku_4_5` in `.env`. No code change needed.
-- **OpenAI:** for demo mode set `DEMO_CHAT_API_KEY` (OpenAI key). Then wire the provider in `src/lib/demo/demo_model.ts`: add the new key to the `DemoModel` union AND the `DemoModelSchema` enum (the env value is validated against it — an unknown key silently drops the deployment to BYOK-only), plus its `DEMO_MODELS` entry. Add an `openai` case to `src/server/language_model.ts` (`@ai-sdk/openai` is already installed; the `satisfies never` guard fails the build until the case exists). Finally set `DEMO_CHAT_MODEL` to the new key.
+- **Anthropic Claude:** for demo mode set `DEMO_CHAT_API_KEY` (Anthropic key) + `DEMO_CHAT_MODEL=anthropic_haiku_5_5` in `.env`. No code change needed.
+- **OpenAI:** for demo mode set `DEMO_CHAT_API_KEY` (OpenAI key). Then wire the provider in `src/lib/demo/demo_model.ts`: add the new key to the `DemoModelSchema` enum (which defines `DemoModel`) (the env value is validated against it — an unknown key silently drops the deployment to BYOK-only), plus its `DEMO_MODELS` entry. Add an `openai` case to `src/server/language_model.ts` (`@ai-sdk/openai` is already installed; the `satisfies never` guard fails the build until the case exists). Finally set `DEMO_CHAT_MODEL` to the new key.
 - **DeepSeek:** for demo mode set `DEMO_CHAT_API_KEY` (DeepSeek key) + `DEMO_CHAT_MODEL=deepseek_v4_flash`. Already wired.
 - **Custom OpenAI-compatible:** the browser-direct BYOK path in `src/lib/byok/` already supports any OpenAI-compatible endpoint. Defaults are in `src/lib/byok/providers.ts` (Ollama URL + a default model name). Update if you want different defaults.
 - **BYOK only:** nothing to wire on the server. Leave the `DEMO_CHAT_*` + `DEMO_STT_OPENAI_API_KEY` vars unset in `.env` so the deployment stays out of demo mode. Visitors will see the Model Picker on first load.
@@ -264,11 +264,11 @@ rm -rf src/components/demo src/components/easter-eggs src/server/demo
 rm src/lib/demo/forms.ts
 ```
 
-That removes: welcome modal, info modal, download modal (with the Pro upsell), social-share component, Cerfa d'Or easter egg, sample-form catalogue, demo-config resolver, misbehavior detector, preflight gate, demo-only loader server fns.
+That removes: welcome modal, info modal, download confirmation and Share upsell, social-share component, Cerfa d'Or easter egg, sample-form catalogue, demo-config resolver, misbehavior detector, preflight gate, demo-only loader server fns.
 
-**Keep `src/lib/demo/demo_model.ts`** — despite the folder name it is the model registry, not demo-only: the retained chat path imports it (`chat_pane.tsx`, `model_picker_modal.tsx`, `api/chat.ts`, `server/language_model.ts`).
+**Keep `src/lib/demo/demo_model.ts`** — despite the folder name it is the model registry, not demo-only: the retained chat path imports it (`chat_pane.tsx`, `model_picker.tsx`, `api/chat.ts`, `server/language_model.ts`).
 
-The deletes leave compile errors at these retained files; steps 6b-6g clear them one by one: `routes/index.tsx` (WelcomeModal, forms, loader helpers), `routes/api/chat.ts` / `api/summarize.ts` / `api/transcribe.ts` (preflight gate), `routes/api/transcribe.test.ts` (misbehavior import — delete that test file or its import), `components/layout.tsx` (InfoModal, CerfaDorModal), `components/error_banner.tsx` (SocialShare), `components/chat/chat_pane.tsx` (DownloadModal), plus the forms catalogue consumers (`form_picker.tsx`, `chat_pane.tsx`).
+The deletes leave compile errors at these retained files; steps 6b-6g clear them one by one: `routes/index.tsx` (WelcomeModal, forms, loader helpers), `routes/api/chat.ts` / `api/summarize.ts` / `api/transcribe.ts` (preflight gate), `routes/api/transcribe.test.ts` (misbehavior import — delete that test file or its import), `components/layout.tsx` (InfoModal, CerfaDorModal), `components/error_banner.tsx` (SocialShare), `components/chat/chat_pane.tsx` (DocumentModal), plus the forms catalogue consumers (`form_picker.tsx`, `chat_pane.tsx`).
 
 **6b — Replace the sample-form catalogue**
 
@@ -364,7 +364,7 @@ The file imports `DemoGate`, `readDemoGate`, `readWelcomeDismissed`, and `writeW
 ```ts
 import type { DemoModel } from '../lib/demo/demo_model'
 
-// Keep the full union: retained code (chat_pane, model_picker_modal, voice
+// Keep the full union: retained code (chat_pane, model_picker, voice
 // capability resolution) branches on both members with exhaustive switches.
 export type DemoGate = { kind: 'byok' } | { kind: 'demo'; model: DemoModel }
 
@@ -385,11 +385,11 @@ Layout currently imports the (deleted) `InfoModal` from `./demo/info_modal` and 
 
 With `?show=info` gone, the WelcomeBanner's info link in `chat_pane.tsx` points at nothing — delete that anchor (the `chat.welcomeInfoLink` line) too.
 
-**6f — Drop the social share from the error banner, and the download modal from the chat pane**
+**6f — Drop the social share from the error banner, and the demo document actions from the chat pane**
 
 `src/components/error_banner.tsx` references `SocialShare` from `./demo/social_share` (deleted). Delete the import and the whole share block (the `SocialShare` JSX plus the surrounding `chat.shareHero` copy). **Keep `RateLimitPanel`** — the retained `chat_pane.tsx` renders it on the voice rate-limit path.
 
-`src/components/chat/chat_pane.tsx` imports `DownloadModal` from `../demo/download_modal` (deleted). Delete the import and its JSX/trigger.
+In `src/components/chat/chat_pane.tsx`, remove the `DocumentModal` import from `../demo/document_modal`, its JSX, and the download confirmation and Share triggers. Remove `onShare` and the Share button from `toolbar.tsx`. Keep the customer's Submit action. Remove the download and share entries from `SHOW_PARAMS` in `routes/index.tsx`.
 
 **6g — Strip demo-flavoured locale keys**
 
@@ -406,7 +406,7 @@ cerfaDor.* (whole tree — exists only in fr.json)
 forms.* (whole tree — then add the two keys 6b's template references, forms.labels.default and forms.useCases.default, to each locale you keep, or hardcode the labels instead; keep forms.labels.create and forms.useCases.create if you kept a create entry)
 ```
 
-Keep `chat.welcomeTitle` / `chat.welcomeBody` / `chat.welcomeCta` and the `chat.errorRateLimited*` keys — the retained chat pane's BYOK empty state (`WelcomeBanner`) and rate-limit panel still render them.
+Keep `chat.welcomeTitle` / `chat.modelPicker.byokSecurityBody` / `chat.welcomeCta` and the `chat.errorRateLimited*` keys — the retained chat pane's BYOK empty state (`WelcomeBanner`) and rate-limit panel still render them.
 
 Sweep the locale files with a tiny `python -c "import json, sys; ..."` one-liner per file.
 

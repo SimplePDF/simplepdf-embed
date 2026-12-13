@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useEffect } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -19,6 +19,14 @@ const SIZE_CLASSES: Record<NonNullable<ModalProps['size']>, string> = {
   lg: 'max-w-[936px]',
 }
 
+// Native modality keeps focus inside the topmost dialog, including nested
+// prompt previews, and returns it to the opener on close.
+const showDialog = (dialog: HTMLDialogElement | null) => {
+  if (!dialog) return
+  dialog.showModal()
+  return () => dialog.close()
+}
+
 export const Modal = ({
   open,
   onClose,
@@ -27,21 +35,6 @@ export const Modal = ({
   containerClassName,
   children,
 }: ModalProps): ReactElement | null => {
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    const handleKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', handleKey)
-    return () => {
-      window.removeEventListener('keydown', handleKey)
-    }
-  }, [open, onClose])
-
   if (!open || typeof document === 'undefined') {
     return null
   }
@@ -52,18 +45,21 @@ export const Modal = ({
     `flex max-h-[92vh] w-full ${sizeClass} flex-col overflow-hidden rounded-lg bg-white shadow-2xl ring-1 ring-slate-900/5`
 
   return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={showDialog}
+      onCancel={(event) => {
+        event.stopPropagation()
+        event.preventDefault()
+        onClose()
+      }}
       aria-labelledby={labelledBy}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
-      onClick={onClose}
+      className="fixed inset-0 m-0 flex h-full max-h-none w-full max-w-none items-center backdrop:bg-transparent justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
     >
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: inner panel stops backdrop-close propagation, not interactive on its own. */}
-      <div className={panelClass} onClick={(event) => event.stopPropagation()}>
-        {children}
-      </div>
-    </div>,
+      <div className={panelClass}>{children}</div>
+    </dialog>,
     document.body,
   )
 }
@@ -125,11 +121,6 @@ export const ModalHeader = ({
   )
 }
 
-// Shared footer shell used by info_modal (centered variant) and
-// download_modal (split variant with left + right action slots).
-// Centralises the border / background / padding / text sizing so every
-// modal's footer bar reads the same. Discriminated union keeps the two
-// shapes mutually exclusive at the type level.
 type ModalFooterCenteredProps = {
   variant: 'centered'
   children: ReactNode

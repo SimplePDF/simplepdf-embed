@@ -1,4 +1,5 @@
 import type { ServerErrorBody } from '../lib/api_envelope'
+import { TRANSCRIPTION_MODEL } from '../lib/byok/providers'
 import { monitoring, normalizeError } from '../lib/monitoring'
 import { recordingUploadFor } from '../lib/voice/recording_format'
 import {
@@ -7,7 +8,6 @@ import {
   TRANSCRIPT_DELTA_EVENT,
   TRANSCRIPT_DONE_EVENT,
 } from '../lib/voice/transcript_sse'
-import { TRANSCRIPTION_MODEL_ID } from './transcription_model'
 
 // Server-side streaming relay for the demo (SimplePDF-paid) transcription path
 // (P070-02 Phase 5). The AI SDK's experimental_transcribe returns a complete
@@ -195,7 +195,7 @@ export const streamTranscription = async ({
   const combined = AbortSignal.any([requestSignal, AbortSignal.timeout(timeoutMs)])
   const upload = recordingUploadFor(mimeType)
   const form = new FormData()
-  form.append('model', TRANSCRIPTION_MODEL_ID)
+  form.append('model', TRANSCRIPTION_MODEL.id)
   form.append('file', new Blob([bytes], { type: upload.type }), upload.fileName)
   form.append('stream', 'true')
 

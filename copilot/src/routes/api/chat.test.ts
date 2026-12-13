@@ -113,7 +113,7 @@ describe('/api/chat prompt and tools per form', () => {
     } finally {
       vi.unstubAllEnvs()
     }
-    const byokModel = 'deepseek-reasoner'
+    const byokModel = 'deepseek-v4-pro'
     const response = await runByokStream({
       config: { provider: 'deepseek', model: byokModel, apiKey: 'test', customInstructions: null },
       init: { body: JSON.stringify(body) },
@@ -125,14 +125,19 @@ describe('/api/chat prompt and tools per form', () => {
     })
     if (form === 'create') {
       const flash = { model: 'deepseek-flash', reasoning_effort: 'high' }
-      expect(requests).toMatchObject([{ ...flash, max_tokens: 20_000 }, flash])
+      expect(requests).toMatchObject([
+        { ...flash, max_tokens: 20_000 },
+        { model: byokModel, reasoning_effort: 'high' },
+      ])
       expect(requests[1]).not.toHaveProperty('max_tokens')
     } else {
-      expect(requests).toMatchObject([{ model: 'deepseek-chat' }, { model: byokModel }])
+      expect(requests).toMatchObject([
+        { model: 'deepseek-flash', thinking: { type: 'disabled' } },
+        { model: byokModel },
+      ])
       for (const request of requests) {
         expect(request.max_tokens).toBe(4096)
         expect(request).not.toHaveProperty('reasoning_effort')
-        expect(request).not.toHaveProperty('thinking')
       }
     }
   })

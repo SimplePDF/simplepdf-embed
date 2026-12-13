@@ -1,4 +1,4 @@
-import { isVaultAvailable, readVaultStateUnlocked, VAULT_LOCK_NAME } from './key_vault'
+import { isVaultAvailable, readVaultStateUnlocked, sttCredentialKey, VAULT_LOCK_NAME } from './key_vault'
 import type { ByokSttConfig } from './providers'
 
 // The authoritative revocation boundary for BYOK provider dispatch (P070-02 V4
@@ -21,15 +21,15 @@ type SttDispatchResult<TResult> =
   | { kind: 'cancelled' } // the caller aborted before/at dispatch
 
 // Runs `run` with the CURRENT active STT credential, but only if it still
-// matches `frozenKey` (the selection captured before recording). `signal`
+// matches the provider and endpoint disclosed before recording. `signal`
 // cancels a pending lock acquisition too (V5 #2), so a cancelled recording
 // leaves no queued provider call.
 export const dispatchSttUnderFreshCredential = async <TResult>({
-  frozenKey,
+  frozen,
   signal,
   run,
 }: {
-  frozenKey: string
+  frozen: ByokSttConfig
   signal: AbortSignal
   run: (config: ByokSttConfig) => Promise<TResult>
 }): Promise<SttDispatchResult<TResult>> => {
@@ -43,9 +43,15 @@ export const dispatchSttUnderFreshCredential = async <TResult>({
       async (): Promise<SttDispatchResult<TResult>> => {
         const load = await readVaultStateUnlocked()
         const vault = load.kind === 'loaded' ? load.vault : null
+        const frozenKey = sttCredentialKey(frozen)
         const fresh =
           vault !== null && vault.sttActive === frozenKey ? (vault.sttCredentials[frozenKey] ?? null) : null
-        if (fresh === null) {
+        if (
+          fresh === null ||
+          fresh.provider !== frozen.provider ||
+          fresh.model !== frozen.model ||
+          (frozen.provider === 'custom' && fresh.provider === 'custom' && fresh.baseUrl !== frozen.baseUrl)
+        ) {
           return { kind: 'revoked' }
         }
         return { kind: 'ran', result: await run(fresh) }
