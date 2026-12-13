@@ -141,9 +141,10 @@ test('pasting several pictures keeps each address private to its host', async ({
   urls.push(`${origin}/photo-1695189624637?q=80&w=1374&auto=format&fit=crop&sig=only%3D`)
   urls.push(`${origin}/one.png?sig=one`, `${origin}/two.png?sig=two`)
   urls.push(`${origin}/plain?sig=plain`, `${origin}/unused.png?sig=private`)
+  urls.push(`${origin}/content?sig=signed%3D&auto=format`, `${origin}/footer`)
   const requests: string[] = []
   page.on('request', (request) => {
-    if (request.url().includes('sig=')) requests.push(request.url())
+    if (request.url().includes('sig=') || request.url().endsWith('/footer')) requests.push(request.url())
   })
   const clipboard = `![A](${urls[0]})![B](${urls[1]}) ![C](<${urls[2]}>) ![D](${urls[3]} "Title") ${urls[4]},${urls[5]}
 |${urls[6]}|${urls[7]}|
@@ -161,7 +162,11 @@ Print ${origin}/terms on the footer.
 [badge-link]: ${urls[10]}
 [brand]: ${urls[8]}
 [more]: ${origin}/read
-[unused]: ${urls[16]}`
+[unused]: ${urls[16]}
+
+Use ${urls[17]}, then add a title.
+Put ${urls[18]} in the footer.
+${urls[18]}`
   await page.evaluate((text) => navigator.clipboard.writeText(text), clipboard)
   await draft.press('ControlOrMeta+v')
   await expect.poll(() => requests).toEqual(urls)
@@ -170,6 +175,8 @@ Print ${origin}/terms on the footer.
   await expect(draft).toHaveValue(/Use this for the cover \(\)\. Put these inside/)
   await expect(draft).toHaveValue(/text=link/)
   await expect(draft).toHaveValue(/terms on the footer/)
+  await expect(draft).toHaveValue(/Use , then add a title/)
+  await expect(draft).toHaveValue(/footer in the footer/)
   await expect(draft).toHaveValue(/logo.*badge/)
   await expect(draft).toHaveValue(/Click here/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)

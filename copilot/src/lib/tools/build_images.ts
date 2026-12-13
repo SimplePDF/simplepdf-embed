@@ -23,34 +23,43 @@ export const pastedImages = (text: string) => {
   // Keep the pasted order. A Markdown destination can contain balanced
   // parentheses, a title or a signed query beside another image.
   const looksLikeImage = (url: string) =>
+    /^https?:\/\/images\.unsplash\.com\/photo-/i.test(url) ||
     /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic)$/i.test(url.split(/[?#]/, 1)[0]) ||
     /[?&](?:auto=format|(?:fm|format)=(?:png|jpe?g|gif|webp|avif))(?:[&#]|$)/i.test(url)
   // Plain links inside sentences can be text destined for the PDF.
-  const standalone = new Set(text.split('\n').map((line) => line.trim()))
   const plainText = (part: string) =>
-    part.replace(
-      /https?:\/\/[^\s|<>"`、，。；！？]+?(?=[,;][(['"]?https?:\/\/|[\s|<>"`、，。；！？]|$)/gi,
-      (raw: string, start: number) => {
-        // A pasted query may be signed. Only drop its closing delimiter
-        // when the matching opening delimiter is outside the URL.
-        const opening = part[start - 1]
-        const unpunctuated = raw.replace(/[.,!?;:。，！？]+$/, '')
-        const wrapped =
-          (opening === '(' && unpunctuated.endsWith(')')) ||
-          (opening === '[' && unpunctuated.endsWith(']')) ||
-          (opening === "'" && unpunctuated.endsWith("'"))
-        const url = wrapped
-          ? unpunctuated.slice(0, -1)
-          : /[?#]/.test(raw)
-            ? raw
-            : raw
-                .replace(/[.,!?;:'\]}。，！？]+$/, '')
-                .replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
-        if (!standalone.has(raw) && !looksLikeImage(url)) return raw
-        urls.add(url)
-        return raw.slice(url.length)
-      },
-    )
+    part
+      .split('\n')
+      .map((line) => {
+        const trimmed = line.trim()
+        return line.replace(
+          /https?:\/\/[^\s|<>"`、，。；！？]+?(?=[,;][(['"]?https?:\/\/|[\s|<>"`、，。；！？]|$)/gi,
+          (raw: string, start: number) => {
+            // A standalone address may be signed. Keep its exact bytes.
+            if (trimmed === raw) {
+              urls.add(raw)
+              return ''
+            }
+            const opening = line[start - 1]
+            const unpunctuated = raw.replace(/[.,!?;:。，！？]+$/, '')
+            const wrapped =
+              (opening === '(' && unpunctuated.endsWith(')')) ||
+              (opening === '[' && unpunctuated.endsWith(']')) ||
+              (opening === "'" && unpunctuated.endsWith("'"))
+            const url = wrapped
+              ? unpunctuated.slice(0, -1)
+              : /[?#]/.test(raw)
+                ? raw.replace(/[.,;:]+$/, '')
+                : raw
+                    .replace(/[.,!?;:'\]}。，！？]+$/, '')
+                    .replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
+            if (!looksLikeImage(url)) return raw
+            urls.add(url)
+            return raw.slice(url.length)
+          },
+        )
+      })
+      .join('\n')
   const spans: { start: number; end: number; label: string; images: string[] }[] = []
   if (text.includes('[') && /https?:\/\//i.test(text)) {
     const tree = fromMarkdown(text)
