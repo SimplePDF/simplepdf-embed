@@ -69,7 +69,7 @@ const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
   }
 }
 
-type BuildStatus = ReturnType<typeof buildStatus> | 'limit'
+type BuildStatus = ReturnType<typeof buildStatus> | 'limit' | 'replyTimeout'
 
 const BuildNotice = ({ status }: { status: BuildStatus }) => {
   const { t } = useTranslation()
@@ -129,7 +129,7 @@ const toBlocks = (message: UIMessage): RenderBlock[] => {
     }
   })
   if (message.metadata === REPLY_CUT_OFF || message.metadata === REPLY_TIMEOUT) {
-    const status = message.metadata === REPLY_TIMEOUT ? 'timeout' : 'limit'
+    const status = message.metadata === REPLY_TIMEOUT ? 'replyTimeout' : 'limit'
     const last = blocks.at(-1)
     if (last?.kind === 'build' && last.status !== 'succeeded') {
       last.status = status

@@ -333,14 +333,22 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
 })
 
 describe('a reply cut off before completion', () => {
-  it('surfaces a hosted timeout during reasoning even when the SDK reports a clean stream end', async () => {
+  it.each(['abort', 'error'])('handles a hosted %s before the reply completes', async (end) => {
     const turns = createTurnController()
-    const chunks = [
-      { type: 'start' },
-      { type: 'reasoning-start', id: 'r' },
-      { type: 'reasoning-delta', id: 'r', delta: 'private' },
-      { type: 'abort' },
-    ]
+    const chunks =
+      end === 'abort'
+        ? [
+            { type: 'start' },
+            { type: 'reasoning-start', id: 'r' },
+            { type: 'reasoning-delta', id: 'r', delta: 'private' },
+            { type: 'abort' },
+          ]
+        : [
+            { type: 'start' },
+            { type: 'tool-input-start', toolCallId: 'call', toolName: CALLS.toolName },
+            { type: 'tool-input-delta', toolCallId: 'call', inputTextDelta: CALLS.truncated },
+            { type: 'error', errorText: 'Connection lost' },
+          ]
     const chat = createSessionChat({
       chatKey: TEST_CHAT_KEY,
       turns,
@@ -351,13 +359,17 @@ describe('a reply cut off before completion', () => {
       executeToolCall: () => {
         throw new Error('Unexpected tool call')
       },
-      onError: (error) => {
-        throw error
-      },
+      onError: () => {},
     })
     turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey: TEST_CHAT_KEY })
     await chat.sendMessage({ text: 'Create a calendar' })
-    expect(chat.messages.at(-1)?.metadata).toBe(REPLY_TIMEOUT)
+    if (end === 'abort') {
+      expect(chat.messages.at(-1)?.metadata).toBe(REPLY_TIMEOUT)
+    } else {
+      expect(chat.error?.message).toContain('Connection lost')
+      expect(chat.messages.at(-1)?.metadata).toBeUndefined()
+      expect(chat.messages.at(-1)?.parts.find(isToolUIPart)).toMatchObject({ state: 'output-error' })
+    }
     expect(turns.current()).toBeNull()
   })
 

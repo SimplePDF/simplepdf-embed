@@ -208,6 +208,7 @@
       "stopped": "Vytváření PDF zastaveno.",
       "limit": "Model dosáhl limitu délky odpovědi. Požádejte o méně stránek nebo jednodušší návrh.",
       "layout": "Rozvržení se nezdařilo. Zkuste jednodušší návrh.",
+      "replyTimeout": "Copilot neodpověděl včas. Zkuste to znovu.",
       "timeout": "Čas vypršel. Zkuste méně stránek.",
       "load": "PDF se nepodařilo otevřít. Zkuste to znovu.",
       "conflict": "Otevřené PDF nelze nahradit.",

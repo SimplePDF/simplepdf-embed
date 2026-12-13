@@ -203,6 +203,7 @@
       "stopped": "已停止生成 PDF。",
       "limit": "模型已达到回复长度上限。请减少页数或简化设计。",
       "layout": "无法完成排版。请尝试更简单的设计。",
+      "replyTimeout": "Copilot 回复超时。请重试。",
       "timeout": "生成超时。请减少页数。",
       "load": "无法打开 PDF。请重试。",
       "conflict": "无法替换已打开的 PDF。",

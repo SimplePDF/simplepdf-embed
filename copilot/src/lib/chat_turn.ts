@@ -218,9 +218,11 @@ export const createSessionChat = ({
         turn?.destination.kind === 'hosted' &&
         getChatMode(turn.form) === 'create'
       const settled = settleTruncatedToolCalls(finishedMessages, {
-        reason: timedOut
-          ? 'Not run: the reply timed out before the call was complete.'
-          : TRUNCATED_CALL_REASON,
+        reason: isError
+          ? 'Not run: the stream failed before the call was complete.'
+          : timedOut
+            ? 'Not run: the reply timed out before the call was complete.'
+            : TRUNCATED_CALL_REASON,
       })
       const wasCutOff = timedOut || reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
       if (!wasCutOff) {
@@ -232,7 +234,7 @@ export const createSessionChat = ({
         // A thinking model can exhaust its entire reply on reasoning, with
         // no tool error or visible text. Keep this out of the model's text.
         const last = settled.messages.at(-1)
-        if (getChatMode(turn.form) === 'create') {
+        if (!isError && getChatMode(turn.form) === 'create') {
           // The SDK omits empty replies from history but still supplies the response here.
           const metadata = timedOut ? REPLY_TIMEOUT : REPLY_CUT_OFF
           chat.messages =

@@ -205,6 +205,7 @@
       "stopped": "PDF oluşturma durduruldu.",
       "limit": "Model yanıt sınırına ulaştı. Daha az sayfa veya daha sade bir tasarım isteyin.",
       "layout": "Düzen oluşturulamadı. Daha sade bir tasarım deneyin.",
+      "replyTimeout": "Copilot zamanında yanıt vermedi. Tekrar deneyin.",
       "timeout": "Süre doldu. Daha az sayfa deneyin.",
       "load": "PDF açılamadı. Tekrar deneyin.",
       "conflict": "Açık PDF değiştirilemiyor.",

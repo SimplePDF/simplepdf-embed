@@ -1,6 +1,7 @@
 import type { UIMessage } from 'ai'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
+import { REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { i18n, i18nReady } from '../../lib/i18n'
 import { wrapToolData } from '../../lib/tools/tool_output'
 import { ChatLLMMessage } from './chat_llm_message'
@@ -35,4 +36,11 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
   const retry = render()
   expect(retry).toContain(i18n.t('toolInvocation.build.succeeded'))
   expect(retry.match(/role="status"/g)).toHaveLength(1)
+
+  // A later review reply can time out even after the PDF opened.
+  message.metadata = REPLY_TIMEOUT
+  const reviewed = render()
+  expect(reviewed).toContain(i18n.t('toolInvocation.build.succeeded'))
+  expect(reviewed).toContain(i18n.t('toolInvocation.build.replyTimeout'))
+  expect(reviewed).not.toContain(i18n.t('toolInvocation.build.timeout'))
 })

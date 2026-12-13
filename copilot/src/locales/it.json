@@ -205,6 +205,7 @@
       "stopped": "Creazione del PDF interrotta.",
       "limit": "Il modello ha raggiunto il limite di risposta. Chiedi meno pagine o un design più semplice.",
       "layout": "Impaginazione non riuscita. Prova un layout più semplice.",
+      "replyTimeout": "Copilot non ha risposto in tempo. Riprova.",
       "timeout": "Tempo scaduto. Prova con meno pagine.",
       "load": "Impossibile aprire il PDF. Riprova.",
       "conflict": "Impossibile sostituire il PDF aperto.",

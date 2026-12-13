@@ -211,6 +211,7 @@
       "stopped": "Tworzenie PDF zatrzymane.",
       "limit": "Model osiągnął limit długości odpowiedzi. Poproś o mniej stron lub prostszy projekt.",
       "layout": "Nie udało się utworzyć układu. Wypróbuj prostszy projekt.",
+      "replyTimeout": "Copilot nie odpowiedział na czas. Spróbuj ponownie.",
       "timeout": "Minął limit czasu. Spróbuj z mniejszą liczbą stron.",
       "load": "Nie udało się otworzyć PDF. Spróbuj ponownie.",
       "conflict": "Nie można zastąpić otwartego PDF.",

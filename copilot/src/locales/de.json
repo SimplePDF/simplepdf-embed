@@ -205,6 +205,7 @@
       "stopped": "PDF-Erstellung gestoppt.",
       "limit": "Die Antwort war zu lang. Bitte um weniger Seiten oder ein einfacheres Design.",
       "layout": "Das Layout konnte nicht erstellt werden. Versuche ein einfacheres Design.",
+      "replyTimeout": "Copilot konnte nicht rechtzeitig antworten. Versuche es erneut.",
       "timeout": "Zeitlimit erreicht. Versuche es mit weniger Seiten.",
       "load": "Das PDF ließ sich nicht öffnen. Versuche es erneut.",
       "conflict": "Das offene PDF kann nicht ersetzt werden.",

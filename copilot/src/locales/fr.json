@@ -205,6 +205,7 @@
       "stopped": "Création du PDF arrêtée.",
       "limit": "Le modèle a atteint sa limite de réponse. Demandez moins de pages ou une mise en page plus simple.",
       "layout": "Échec de la mise en page. Essayez une version plus simple.",
+      "replyTimeout": "Copilot n’a pas pu répondre à temps. Réessayez.",
       "timeout": "Délai dépassé. Essayez avec moins de pages.",
       "load": "Impossible d’ouvrir le PDF. Réessayez.",
       "conflict": "Impossible de remplacer le PDF ouvert.",

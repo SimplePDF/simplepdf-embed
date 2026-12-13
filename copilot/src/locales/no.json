@@ -205,6 +205,7 @@
       "stopped": "Opprettingen av PDF-en er stoppet.",
       "limit": "Svaret ble for langt. Be om færre sider eller en enklere utforming.",
       "layout": "Oppsettet fungerte ikke. Prøv et enklere oppsett.",
+      "replyTimeout": "Copilot svarte ikke i tide. Prøv igjen.",
       "timeout": "Tiden er ute. Prøv med færre sider.",
       "load": "Kunne ikke åpne PDF-en. Prøv igjen.",
       "conflict": "Den åpne PDF-en kan ikke erstattes.",

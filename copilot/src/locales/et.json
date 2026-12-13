@@ -205,6 +205,7 @@
       "stopped": "PDF-i loomine peatati.",
       "limit": "Vastuse pikkuse piir sai täis. Küsi vähem lehti või lihtsamat kujundust.",
       "layout": "Paigutus ei õnnestunud. Proovi lihtsamat kujundust.",
+      "replyTimeout": "Copilot ei vastanud õigel ajal. Proovi uuesti.",
       "timeout": "Aeg sai otsa. Proovi vähemate lehtedega.",
       "load": "PDF-i ei saanud avada. Proovi uuesti.",
       "conflict": "Avatud PDF-i ei saa asendada.",
