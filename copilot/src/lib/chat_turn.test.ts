@@ -1,6 +1,11 @@
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { Chat } from '@ai-sdk/react'
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from 'ai'
+import {
+  DefaultChatTransport,
+  isToolUIPart,
+  lastAssistantMessageIsCompleteWithToolCalls,
+  type UIMessage,
+} from 'ai'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DemoGate } from '../server/demo/loader_helpers'
 import { type ByokConfig, credentialKey } from './byok'
@@ -28,6 +33,7 @@ type ProviderReply =
   | 'build_call'
   | 'invalid_build_call'
   | 'fill_tool_call'
+  | 'truncated_build_call'
   | 'valid_and_invalid_calls'
   | 'slow_text'
   | 'streaming_arguments'
@@ -56,6 +62,11 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'invalid_build_call':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bad', '{"action":"explode"}')] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'truncated_build_call':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_cut', '{"action":"build","code":"= Inv')] })}${chunk({}, 'length')}data: [DONE]\n\n`,
       )
       return
     case 'fill_tool_call':
@@ -276,6 +287,24 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
     harness.startTurn('create:en|en')
     void chat.sendMessage({ text: 'Create an invoice' })
     await vi.waitFor(() => expect(providerRequests).toHaveLength(2))
+  })
+})
+
+describe('a reply cut off by the output limit', () => {
+  it('settles the unfinished call with an error, ends the turn, and gives the model the reason on the next message', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: 'create:en|en', holdBuilds: true })
+    replies.push('truncated_build_call', 'slow_text')
+    harness.startTurn('create:en|en')
+    await chat.sendMessage({ text: 'Create an invoice' })
+    const cutCall = chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))
+    expect(cutCall).toMatchObject({ state: 'output-error', input: {} })
+    expect(harness.pendingReports).toEqual([])
+    expect(harness.turns.current()).toBeNull()
+    expect(providerRequests).toHaveLength(1)
+    harness.startTurn('create:en|en')
+    await chat.sendMessage({ text: 'Try again' })
+    expect(providerRequests[1]).toContain('reached its output limit')
   })
 })
 

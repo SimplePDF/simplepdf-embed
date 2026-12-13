@@ -8,7 +8,9 @@ import { credentialKey } from './byok'
 import { runByokStream } from './byok/transport'
 import { DEMO_MODELS } from './demo/demo_model'
 import { type FormId, getChatMode } from './demo/forms'
+import { monitoring } from './monitoring'
 import { withoutRejectedCallsOfOtherMode } from './tools/definitions'
+import { hasOutstandingToolCalls, settleTruncatedToolCalls } from './tools/tool_call_state'
 
 // Where a turn's requests go: the provider the visitor configured in this browser,
 // or the hosted Copilot server (/api/chat).
@@ -152,6 +154,9 @@ export type ExecuteToolCall = (call: {
 // The SDK chat of one conversation, wired to the turn controller: a tool call
 // runs only for the live turn of this chat and reports back only while that turn
 // lives, and automatic continuation follows continueWithinLiveTurn.
+const TRUNCATED_CALL_REASON =
+  'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
+
 export const createSessionChat = ({
   chatKey,
   messages,
@@ -173,6 +178,23 @@ export const createSessionChat = ({
     transport,
     sendAutomaticallyWhen: continueWithinLiveTurn({ turns, chatKey }),
     onError,
+    // Runs before the SDK decides whether to continue: a truncated reply ends
+    // the turn unless the editor still runs a complete call of it.
+    onFinish: ({ messages: finishedMessages, isAbort }) => {
+      if (isAbort) {
+        return
+      }
+      const settled = settleTruncatedToolCalls(finishedMessages, { reason: TRUNCATED_CALL_REASON })
+      if (settled.truncatedToolNames.length === 0) {
+        return
+      }
+      monitoring.warn('chat.tool_call_truncated', { tool_names: settled.truncatedToolNames })
+      chat.messages = settled.messages
+      const isThisChatsTurn = turns.current()?.chatKey === chatKey
+      if (isThisChatsTurn && !hasOutstandingToolCalls(settled.messages)) {
+        turns.end()
+      }
+    },
     onToolCall: ({ toolCall }) => {
       if (toolCall.dynamic) {
         return
