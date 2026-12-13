@@ -115,15 +115,18 @@ test('pasting several pictures keeps each address private to its host', async ({
   const urls = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'].map(
     (name) => `${origin}/${name}.png?sig=${name}!`,
   )
-  urls.push(`${origin}/content?sig=private`)
+  urls.push(`${origin}/content?sig=private`, `${origin}/logo.png?sig=token`, `${origin}/badge.png?sig=secret`)
   const requests: string[] = []
   page.on('request', (request) => {
     if (request.url().includes('sig=')) requests.push(request.url())
   })
   const clipboard = `![A](${urls[0]})![B](${urls[1]}) ![C](<${urls[2]}>) ![D](${urls[3]} "Title") ${urls[4]},${urls[5]}
 |${urls[6]}|${urls[7]}|
-![Logo][brand]
+[![Logo][brand]](${urls[8]})
+[logo](${urls[9]})[badge](${urls[10]})
+[![Badge](${urls[10]})][badge-link]
 
+[badge-link]: ${urls[10]}
 [brand]: ${urls[8]}
 [more]: ${origin}/read`
   await page.evaluate((text) => navigator.clipboard.writeText(text), clipboard)
@@ -131,5 +134,6 @@ test('pasting several pictures keeps each address private to its host', async ({
   await expect.poll(() => requests).toEqual(urls)
   await expect(draft).not.toHaveValue(/sig=|!\[Logo\]/)
   await expect(draft).toHaveValue(/\[more\]/)
+  await expect(draft).toHaveValue(/logo.*badge/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)
 })

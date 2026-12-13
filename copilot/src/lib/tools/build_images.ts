@@ -22,44 +22,64 @@ export const pastedImages = (text: string) => {
   const urls = new Set<string>()
   // Keep the pasted order. A Markdown destination can contain balanced
   // parentheses, a title or a signed query beside another image.
+  const hasImageExtension = (url: string) =>
+    /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic)$/i.test(url.split(/[?#]/, 1)[0])
   const plainText = (part: string) =>
     part.replace(/https?:\/\/[^\s|<>"`]+?(?=[,;](?:https?:\/\/)|[\s|<>"`]|$)/gi, (raw) => {
       const url = /[?#]/.test(raw)
         ? raw
         : raw.replace(/[.,!?;:'\]}。，！？]+$/, '').replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
-      if (
-        text.trim() !== raw &&
-        !/\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic)$/i.test(url.split(/[?#]/, 1)[0])
-      )
-        return raw
+      if (text.trim() !== raw && !hasImageExtension(url)) return raw
       urls.add(url)
       return raw.slice(url.length)
     })
   let draft = ''
   let offset = 0
-  if (text.includes('![')) {
+  if (text.includes('[') && /https?:\/\//i.test(text)) {
     const tree = fromMarkdown(text)
     const referenced = new Set<string>()
     const definitions = new Map<string, string>()
-    visit(tree, (node) => {
-      if (node.type === 'imageReference') referenced.add(node.identifier)
+    visit(tree, (node, _, parent) => {
       if (node.type === 'definition' && !definitions.has(node.identifier))
         definitions.set(node.identifier, node.url)
+      if (node.type === 'imageReference') referenced.add(node.identifier)
+      if ((node.type === 'image' || node.type === 'imageReference') && parent?.type === 'linkReference')
+        referenced.add(parent.identifier)
     })
     visit(tree, (node) => {
-      if (node.type !== 'image' && node.type !== 'imageReference' && node.type !== 'definition') return
-      if (node.type === 'definition' && !referenced.has(node.identifier)) return
-      const url = node.type === 'imageReference' ? definitions.get(node.identifier) : node.url
-      const { position } = node
       if (
-        !url ||
-        !/^https?:\/\//i.test(url) ||
-        position?.start.offset === undefined ||
-        position.end.offset === undefined
+        node.type !== 'image' &&
+        node.type !== 'imageReference' &&
+        node.type !== 'link' &&
+        node.type !== 'linkReference' &&
+        node.type !== 'definition'
       )
         return
+      const { position } = node
+      if (
+        position?.start.offset === undefined ||
+        position.end.offset === undefined ||
+        position.start.offset < offset
+      )
+        return
+      const link = node.type === 'link' || node.type === 'linkReference'
+      // The whole clickable thumbnail is one attachment. Its enclosing URL
+      // can contain the same signature, so never leave an empty link behind.
+      const child = link && node.children.length === 1 ? node.children[0] : null
+      const thumbnail = child?.type === 'image' || child?.type === 'imageReference'
+      const target = thumbnail ? child : node
+      const url = 'url' in target ? target.url : definitions.get(target.identifier)
+      if (!url || !/^https?:\/\//i.test(url)) return
+      const definition = node.type === 'definition'
+      if (definition && !referenced.has(node.identifier) && !hasImageExtension(url)) return
+      if (link && !thumbnail && !hasImageExtension(url)) return
       draft += plainText(text.slice(offset, position.start.offset))
-      if (node.type !== 'definition') urls.add(url)
+      if (link && !thumbnail) {
+        for (const label of node.children) {
+          if (label.type === 'text' && label.value !== url) draft += label.value
+        }
+      }
+      if (!definition || !referenced.has(node.identifier)) urls.add(url)
       offset = position.end.offset
     })
   }
