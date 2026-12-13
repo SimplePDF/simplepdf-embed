@@ -6,7 +6,7 @@ import { describeDestination, fetchForLiveTurn, type TurnController } from './ch
 import { type FormId, getChatMode } from './demo/forms'
 import { monitoring } from './monitoring'
 import { readsToolResultImages, withoutRejectedCallsOfOtherMode } from './tools/definitions'
-import { dropBuildPreviews, keepLatestBuildPreview } from './tools/tool_output'
+import { dropBuildPreviews, jsonBytes, keepLatestBuildPreview } from './tools/tool_output'
 
 // The request envelope: exactly what ChatRequestSchema reads plus the SDK's
 // trigger and messageId. The chat id stays local: it names the editor (a ?url=
@@ -23,17 +23,17 @@ const prepareMessages = ({
   form: FormId
   turns: TurnController
   demoGate: DemoGate
-}): { messages: UIMessage[]; enforceRequestCap: boolean } => {
+}): { messages: UIMessage[]; hosted: boolean; keptPreview: boolean } => {
   const ownModeMessages = withoutRejectedCallsOfOtherMode(messages, { mode: getChatMode(form) })
   const destination = turns.current()?.destination ?? null
   if (destination === null) {
-    return { messages: dropBuildPreviews(ownModeMessages), enforceRequestCap: false }
+    return { messages: dropBuildPreviews(ownModeMessages), hosted: false, keptPreview: false }
   }
   const { provider, browserDirect } = describeDestination({ destination, demoGate })
   // Build previews leave the browser only for a provider that reads images, only
   // the latest one, and on the hosted route only within its size cap.
   if (provider === null || !readsToolResultImages(provider)) {
-    return { messages: dropBuildPreviews(ownModeMessages), enforceRequestCap: false }
+    return { messages: dropBuildPreviews(ownModeMessages), hosted: !browserDirect, keptPreview: false }
   }
   // Claude signs thinking against the exact preceding messages. Replacing
   // a page preview invalidates those signatures. Leave the local trace intact.
@@ -45,7 +45,7 @@ const prepareMessages = ({
         }))
       : ownModeMessages
   const latest = keepLatestBuildPreview(history)
-  return { messages: latest.messages, enforceRequestCap: !browserDirect && latest.keptPreview }
+  return { ...latest, hosted: !browserDirect }
 }
 
 export const createChatTransport = ({
@@ -73,16 +73,18 @@ export const createChatTransport = ({
         messageId,
       })
       const prepared = prepareMessages({ messages, form, turns, demoGate: getDemoGate() })
-      const requestBody = toBody(prepared.messages)
-      if (!prepared.enforceRequestCap) {
-        return { body: requestBody }
+      const body = toBody(prepared.messages)
+      if (!prepared.hosted || getChatMode(form) !== 'create') return { body }
+      let requestBytes = jsonBytes(body)
+      if (prepared.keptPreview && requestBytes > CHAT_REQUEST_MAX_BYTES) {
+        monitoring.warn('chat.preview_dropped_for_cap', { request_bytes: requestBytes })
+        body.messages = dropBuildPreviews(body.messages)
+        requestBytes = jsonBytes(body)
       }
-      const requestBytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength
-      if (requestBytes <= CHAT_REQUEST_MAX_BYTES) {
-        return { body: requestBody }
+      if (requestBytes > CHAT_REQUEST_MAX_BYTES) {
+        body.messages = dropBuildPreviews(body.messages, requestBytes - CHAT_REQUEST_MAX_BYTES)
       }
-      monitoring.warn('chat.preview_dropped_for_cap', { request_bytes: requestBytes })
-      return { body: toBody(dropBuildPreviews(prepared.messages)) }
+      return { body }
     },
     // The hosted route's demo entitlement is config-gated server-side (no
     // `?share=` token rides on the request).

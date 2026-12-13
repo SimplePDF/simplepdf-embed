@@ -159,7 +159,6 @@ export type BuildPdfOutput = {
         findings: Array<{
             page: number;
             hint: string;
-            occurrences?: number;
             rule: "widget_overlap" | "text_overlap" | "text_field_overlap";
             severity: "error";
             first: {
@@ -187,7 +186,6 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            occurrences?: number;
             rule: "text_clipped";
             severity: "error";
             first: {
@@ -204,7 +202,6 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            occurrences?: number;
             rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "low_contrast" | "orphan_heading" | "page_overflow";
             severity: "warning";
             first: {
@@ -221,7 +218,6 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            occurrences?: number;
             rule: "blank_page";
             severity: "warning";
         }>;
@@ -231,7 +227,6 @@ export type BuildPdfOutput = {
         findings: Array<{
             page: number;
             hint: string;
-            occurrences?: number;
             rule: "widget_overlap" | "text_overlap" | "text_field_overlap";
             severity: "error";
             first: {
@@ -259,7 +254,6 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            occurrences?: number;
             rule: "text_clipped";
             severity: "error";
             first: {
@@ -276,7 +270,6 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            occurrences?: number;
             rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "low_contrast" | "orphan_heading" | "page_overflow";
             severity: "warning";
             first: {
@@ -293,7 +286,6 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            occurrences?: number;
             rule: "blank_page";
             severity: "warning";
         }>;

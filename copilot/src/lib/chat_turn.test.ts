@@ -12,6 +12,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { ChatLLMMessage } from '../components/chat/chat_llm_message'
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
+import { CHAT_REQUEST_MAX_BYTES } from './api_envelope'
 import { type ByokConfig, credentialKey } from './byok'
 import { runByokStream } from './byok/transport'
 import { createChatTransport } from './chat_transport'
@@ -32,6 +33,7 @@ import {
 import { type FormId, getChatMode } from './demo/forms'
 import { i18n, i18nReady } from './i18n'
 import { settleAbandonedToolCalls } from './tools/tool_call_state'
+import { wrapToolData } from './tools/tool_output'
 
 // The production chat wiring (createSessionChat, createChatTransport) on the real
 // AI SDK against a local OpenAI-compatible provider: which requests leave the
@@ -227,6 +229,43 @@ const changeCredential = ({ turns, change }: { turns: TurnController; change: Cr
     turns.end()
   }
 }
+
+it('forwards the full layout report to the BYOK provider even above the hosted cap', async () => {
+  const { createChat, startTurn } = createHarness()
+  const findings = Array.from({ length: 2000 }, (_, i) => ({
+    page: 1 + Math.floor(i / 100),
+    rule: 'text_clipped',
+    severity: 'error',
+    first: { x: 5, y: i % 100, width: 70, height: 12 },
+    hint: 'Check the clip and move the text inside.',
+  }))
+  const lint = { coverage: 'complete', findings }
+  expect(JSON.stringify(lint).length).toBeGreaterThan(CHAT_REQUEST_MAX_BYTES)
+  const chat = createChat({
+    chatKey: TEST_CHAT_KEY,
+    messages: [
+      {
+        id: 'build',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-buildPdf',
+            toolCallId: 'build',
+            state: 'output-available',
+            input: { action: 'build', code: 'Calendar' },
+            output: wrapToolData({ status: 'succeeded', lint }),
+          },
+        ],
+      },
+    ],
+  })
+  startTurn(TEST_CHAT_KEY)
+  await chat.sendMessage({ text: 'Fix the layout' })
+  const response = JSON.parse(providerRequests[0] ?? '{}').messages.find(
+    (m: { role: string }) => m.role === 'tool',
+  )
+  expect(JSON.parse(response.content).data.lint).toEqual(lint)
+})
 
 describe('a stopped turn never sends again', () => {
   // The SDK evaluates sendAutomaticallyWhen after an aborted BYOK stream that

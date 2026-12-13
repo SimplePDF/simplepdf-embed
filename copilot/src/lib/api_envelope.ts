@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 // /api/chat answers payload_too_large above this; the client drops build
-// previews from a request that would exceed it.
+// previews first, then shortens the latest layout report if needed.
 export const CHAT_REQUEST_MAX_BYTES = 256 * 1024
 
 // Shared shape of the JSON body the server returns for every non-2xx

@@ -1,6 +1,7 @@
 import type { BridgeError, BuildPdfOutput } from '@simplepdf/embed'
 import type { SimplePDFToolName } from '@simplepdf/embed/ai-sdk'
 import { getToolName, isToolUIPart, type ToolResultPart, type UIMessage } from 'ai'
+import { monitoring } from '../monitoring'
 import { readToolOutput, replaceToolOutput } from './tool_call_state'
 
 // What the model reads back from a tool call. Iframe-sourced data (potentially
@@ -170,9 +171,32 @@ const buildOutput = (part: UIMessage['parts'][number]) => {
   return { part, output, job: output.data }
 }
 
+const encoder = new TextEncoder()
+export const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength
+
+// The hosted request has already lost its preview. Preserve the longest ordered
+// prefix that fits, including the updated omission count. Never edit local history.
+const fitLint = (lint: unknown, excessBytes: number) => {
+  if (!isRecord(lint) || !Array.isArray(lint.findings)) return undefined
+  const { findings } = lint
+  const total = findings.length + (typeof lint.omitted === 'number' ? lint.omitted : 0)
+  const budget = jsonBytes(lint) - excessBytes
+  const empty = { ...lint, findings: [], omitted: total }
+  const emptyBytes = jsonBytes(empty)
+  if (total === 0 || emptyBytes > budget) return undefined
+  let used = emptyBytes - String(total).length
+  let count = 0
+  for (const finding of findings) {
+    used += jsonBytes(finding) + (count ? 1 : 0)
+    if (used + String(total - count - 1).length > budget) break
+    count++
+  }
+  return { ...lint, findings: findings.slice(0, count), omitted: total - count }
+}
+
 // A late status for an old job can follow a newer build. Keep detailed feedback
 // once, on the most recent success in build order, even for text-only providers.
-const prepareBuildHistory = (messages: UIMessage[], withImage: boolean) => {
+const prepareBuildHistory = (messages: UIMessage[], withImage: boolean, excessBytes = 0) => {
   const starts = new Map<string, number>()
   let latestOrder = -1
   let latest: UIMessage['parts'][number] | undefined
@@ -207,9 +231,17 @@ const prepareBuildHistory = (messages: UIMessage[], withImage: boolean) => {
       const keep = part === latest
       if (keep && withImage && preview !== null) keptPreview = true
       const data = preview !== null && !(keep && withImage) ? preview.withMarker('omitted') : job
-      if (data === job && (keep || !('lint' in data))) return part
+      const trim = keep && excessBytes > 0 && 'lint' in data
+      if (data === job && !trim && (keep || !('lint' in data))) return part
       modified = true
       const { lint, ...rest } = data
+      if (trim) {
+        monitoring.warn('chat.lint_shortened_for_cap', { excess_bytes: excessBytes })
+        return replaceToolOutput(build.part, {
+          ...output,
+          data: { ...rest, lint: fitLint(lint, excessBytes) },
+        })
+      }
       return replaceToolOutput(build.part, { ...output, data: keep ? data : rest })
     })
     if (!modified) return message
@@ -221,5 +253,5 @@ const prepareBuildHistory = (messages: UIMessage[], withImage: boolean) => {
 
 export const keepLatestBuildPreview = (messages: UIMessage[]) => prepareBuildHistory(messages, true)
 
-export const dropBuildPreviews = (messages: UIMessage[]): UIMessage[] =>
-  prepareBuildHistory(messages, false).messages
+export const dropBuildPreviews = (messages: UIMessage[], excessBytes = 0): UIMessage[] =>
+  prepareBuildHistory(messages, false, excessBytes).messages

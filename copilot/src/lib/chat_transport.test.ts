@@ -1,8 +1,10 @@
 import type { UIMessage } from 'ai'
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatMode } from '../server/tools'
+import { CHAT_REQUEST_MAX_BYTES } from './api_envelope'
 import { createChatTransport } from './chat_transport'
 import { createSessionChat, createTurnController } from './chat_turn'
+import type { DemoModel } from './demo/demo_model'
 import { type FormId, getChatMode } from './demo/forms'
 import { wrapToolData } from './tools/tool_output'
 
@@ -15,9 +17,11 @@ const otherModeToolType: `tool-${string}` = `tool-${OTHER_MODE_TOOL[getChatMode(
 // What the hosted route receives, captured at the browser's fetch.
 const sendHosted = async ({
   chatKey,
+  model = 'anthropic_haiku_5_5',
   messages,
 }: {
   chatKey: string
+  model?: DemoModel
   messages: UIMessage[]
 }): Promise<unknown> => {
   const turns = createTurnController()
@@ -26,7 +30,7 @@ const sendHosted = async ({
     turns,
     getLanguageLabel: () => 'English',
     getForm: () => TEST_FORM,
-    getDemoGate: () => ({ kind: 'demo', model: 'anthropic_haiku_5_5' }),
+    getDemoGate: () => ({ kind: 'demo', model }),
     fetchHosted: (_input, init) => {
       bodies.push(typeof init?.body === 'string' ? init.body : '')
       return Promise.resolve(new Response('{}', { status: 500 }))
@@ -118,6 +122,79 @@ describe('hosted chat request body', () => {
         ]),
       })
     }
+    expect(JSON.stringify(messages)).toBe(original)
+  })
+
+  // The route sees serialized UTF-8 bytes after the SDK adds its message envelope.
+  it.each([
+    'deepseek_v4_flash',
+    'anthropic_haiku_5_5',
+  ] as const)('fits whole findings into the hosted request for %s', async (model) => {
+    const findings = Array.from({ length: 2400 }, (_, i) => ({
+      rule: 'field_too_small',
+      page: 1 + Math.floor(i / 100),
+      severity: 'warning',
+      first: { x: 10, y: i % 100, width: 40, height: 8 },
+      hint: 'Field is 8 pt high. Allow at least 12 pt for its font.',
+    }))
+    const lint = {
+      coverage: 'partial',
+      skipped: [{ rule: 'text_overlap', reason: 'work_limit', pages: [2] }],
+      findings,
+      omitted: 7,
+    }
+    const messages: UIMessage[] = [
+      {
+        id: 'build',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-buildPdf',
+            toolCallId: 'build',
+            state: 'output-available',
+            input: { action: 'build', code: '月'.repeat(5000) },
+            output: wrapToolData({
+              status: 'succeeded',
+              lint,
+              preview: { success: true, data: { imageDataUrl: 'data:image/png;base64,AAAA' } },
+            }),
+          },
+        ],
+      },
+    ]
+    const original = JSON.stringify(messages)
+    const body = JSON.stringify(await sendHosted({ chatKey: TEST_FORM, model, messages }))
+    const bytes = new TextEncoder().encode(body).byteLength
+    expect(bytes).toBeLessThanOrEqual(CHAT_REQUEST_MAX_BYTES)
+    expect(body).not.toContain('base64')
+    const sent = JSON.parse(body).messages[0].parts[0].output.data.lint
+    const n = sent.findings.length
+    expect(n).toBeGreaterThan(0)
+    expect(n).toBeLessThan(findings.length)
+    expect(bytes + JSON.stringify(findings[n]).length + 1).toBeGreaterThan(CHAT_REQUEST_MAX_BYTES)
+    expect(sent).toEqual({
+      ...lint,
+      findings: findings.slice(0, n),
+      omitted: lint.omitted + findings.length - n,
+    })
+    // Exercise both boundary cases with the same request envelope. Account
+    // for the SDK's generated message id using the measured body above.
+    const empty = { ...lint, findings: [], omitted: lint.omitted + findings.length }
+    const room = CHAT_REQUEST_MAX_BYTES - bytes + JSON.stringify(sent).length - JSON.stringify(empty).length
+    const padded = (extra: number): UIMessage[] => [
+      { id: 'pad', role: 'user', parts: [{ type: 'text', text: 'a'.repeat(extra) }] },
+      ...messages,
+    ]
+    const paddingBytes = JSON.stringify(padded(0)[0]).length + 1
+    const sendPadded = async (delta: number) => {
+      const result = JSON.stringify(
+        await sendHosted({ chatKey: TEST_FORM, model, messages: padded(room - paddingBytes + delta) }),
+      )
+      expect(new TextEncoder().encode(result).byteLength).toBeLessThanOrEqual(CHAT_REQUEST_MAX_BYTES)
+      return JSON.parse(result).messages[1].parts[0].output.data
+    }
+    expect((await sendPadded(0)).lint).toEqual(empty)
+    expect(await sendPadded(1)).not.toHaveProperty('lint')
     expect(JSON.stringify(messages)).toBe(original)
   })
 
