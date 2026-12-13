@@ -54,12 +54,11 @@ export const Modal = ({
       }}
       aria-labelledby={labelledBy}
       className="fixed inset-0 m-0 flex h-full max-h-none w-full max-w-none items-center backdrop:bg-transparent justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
-      onClick={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
     >
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: inner panel stops backdrop-close propagation, not interactive on its own. */}
-      <div className={panelClass} onClick={(event) => event.stopPropagation()}>
-        {children}
-      </div>
+      <div className={panelClass}>{children}</div>
     </dialog>,
     document.body,
   )
@@ -122,11 +121,6 @@ export const ModalHeader = ({
   )
 }
 
-// Shared footer shell used by info_modal (centered variant) and
-// download_modal (split variant with left + right action slots).
-// Centralises the border / background / padding / text sizing so every
-// modal's footer bar reads the same. Discriminated union keeps the two
-// shapes mutually exclusive at the type level.
 type ModalFooterCenteredProps = {
   variant: 'centered'
   children: ReactNode

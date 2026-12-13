@@ -63,6 +63,7 @@ export const useSttProviderPanel = ({
     setCustomModel(saved?.provider === 'custom' ? saved.model : '')
   }
   const handleBaseUrlChange = useCallback((value: string) => {
+    setApiKey('')
     setBaseUrl(value)
     setUrlError(null)
   }, [])

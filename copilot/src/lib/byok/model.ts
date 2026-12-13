@@ -45,8 +45,7 @@ export const buildBrowserModel = (config: ByokConfig, mode?: ChatMode) => {
     case 'anthropic': {
       const anthropic = createAnthropic({
         apiKey: config.apiKey,
-        // SimplePDF never sees this key. it lives only in tab memory. The
-        // header is Anthropic's opt-in for browser-direct API calls.
+        // Anthropic requires this opt-in for browser-direct API calls.
         headers: { 'anthropic-dangerous-direct-browser-access': 'true' },
       })
       return anthropic(config.model)

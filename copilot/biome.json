@@ -9,6 +9,7 @@
     "ignoreUnknown": false,
     "includes": [
       "**/src/**/*",
+      "**/e2e/**/*.ts",
       "**/.vscode/**/*",
       "**/index.html",
       "**/vite.config.ts",

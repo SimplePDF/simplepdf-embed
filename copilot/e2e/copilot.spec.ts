@@ -1,0 +1,103 @@
+import { expect, test } from '@playwright/test'
+
+const origin = 'http://localhost:3001'
+test.use({
+  viewport: { width: 390, height: 844 },
+  launchOptions: { executablePath: process.env.CHROMIUM_PATH },
+  permissions: ['clipboard-read', 'clipboard-write'],
+})
+
+test.beforeEach(async ({ page }) => {
+  await page.goto(`${origin}/?form=create&lang=en`, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('button', { name: 'Add images' })).toBeEnabled()
+})
+
+test('pasting before a word keeps a failed link out of the draft until explicitly restored', async ({
+  page,
+}) => {
+  const draft = page.getByRole('textbox')
+  const url = `${origin}/?form=create&lang=en`
+  await draft.fill('Design a poster')
+  await draft.press('Home')
+  await page.evaluate((link) => navigator.clipboard.writeText(link), url)
+  await draft.press('ControlOrMeta+v')
+  const send = page.getByRole('button', { name: 'Send', exact: true })
+  const keep = page.getByRole('button', { name: 'Keep link as text' })
+  await expect(keep).toBeVisible()
+  await expect(draft).toHaveValue('Design a poster')
+  await draft.press('End')
+  await draft.press('!')
+  await expect(send).toBeDisabled()
+  await keep.click()
+  await expect(draft).toHaveValue(`Design a poster!\n${url}`)
+  await expect(send).toBeEnabled()
+})
+
+test('a Create draft survives language changes and stays out of Fill', async ({ page }) => {
+  const draft = page.locator('#chat textarea')
+  await draft.fill('Design a poster')
+  const picture = await page.getByRole('button', { name: 'Add images' }).screenshot()
+  const choice = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Add images' }).click()
+  await (await choice).setFiles({ name: 'icon.jpg', mimeType: 'image/jpeg', buffer: picture })
+  const thumbnail = page.locator('form img')
+  await expect(thumbnail).toBeVisible()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Fill').click()
+  await expect(draft).toHaveValue('')
+  await expect(thumbnail).toHaveCount(0)
+  await button('Create').click()
+  await expect(draft).toHaveValue('Design a poster')
+  await expect(thumbnail).toHaveAttribute('src', /^data:image\/png;/)
+  await button('Settings').click()
+  await page.getByText('English', { exact: true }).click()
+  await page.getByText('French').click()
+  await expect(page).toHaveURL(/lang=fr/)
+  await expect(draft).toHaveValue('Design a poster')
+  await expect(thumbnail).toBeVisible()
+})
+
+test('one excess file gives one visible warning and leaves valid pictures sendable', async ({ page }) => {
+  const picker = page.getByRole('button', { name: 'Add images' })
+  const picture = { name: 'icon.png', mimeType: 'image/png', buffer: await picker.screenshot() }
+  const choice = page.waitForEvent('filechooser')
+  await picker.click()
+  await (await choice).setFiles(Array(21).fill(picture))
+  await expect(page.locator('form img')).toHaveCount(20)
+  await expect(page.locator('form [role="alert"]')).toContainText('Image limit')
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+})
+
+test('editing a custom destination clears the previous Chat and Speech keys', async ({ page }) => {
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  await settings.click()
+  const select = page.getByRole('combobox', { name: 'Model' })
+  await select.selectOption('custom')
+  const key = page.locator('input[type=password]')
+  await key.fill('temporary')
+  await page.locator('#custom-base-url').fill('http://localhost:8001/v1')
+  await expect(key).toHaveValue('')
+  await page.getByRole('tab', { name: 'Speech-to-Text' }).click()
+  await select.selectOption('custom')
+  await page.locator('#stt-base-url').fill('http://localhost:8000/v1')
+  await page.locator('#stt-model').fill('local')
+  await key.fill('temporary')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await settings.click()
+  await page.getByRole('tab', { name: 'Speech-to-Text' }).click()
+  await expect(key).toHaveValue('temporary')
+  await page.locator('#stt-base-url').fill('http://localhost:8001/v1')
+  await expect(key).toHaveValue('')
+})
+
+test('desktop model selection focuses the first input after a committed choice', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const select = page.getByRole('combobox', { name: 'Model' })
+  await expect(page.getByRole('dialog', { name: 'Use your own AI' })).toBeVisible()
+  await select.focus()
+  await select.press('ArrowDown')
+  await expect(select).toBeFocused()
+  await select.selectOption('custom')
+  await expect(page.locator('#custom-base-url')).toBeFocused()
+})

@@ -65,8 +65,7 @@ export const Toolbar = ({
   const { t } = useTranslation()
   const finalisationLabel = IS_DEMO_MODE ? t('toolbar.download') : t('toolbar.submit')
   const FinalisationIcon = IS_DEMO_MODE ? Download : Send
-  const actionClass =
-    'inline-flex min-w-0 items-center justify-center gap-1.5 rounded border px-2.5 h-7 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 max-lg:h-12 max-lg:gap-2 max-lg:rounded-full max-lg:px-5 max-[360px]:px-3 max-lg:text-sm max-lg:shadow-lg max-lg:shadow-blue-900/20 max-lg:disabled:hidden'
+  const actionClass = `inline-flex min-w-0 items-center justify-center gap-1.5 rounded border px-2.5 h-7 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 max-lg:h-12 max-lg:gap-2 max-lg:rounded-full ${IS_DEMO_MODE ? 'max-lg:px-5 max-[360px]:px-3' : 'max-lg:px-6'} max-lg:text-sm max-lg:shadow-lg max-lg:shadow-blue-900/20 max-lg:disabled:hidden`
   const finalisationClass =
     !IS_DEMO_MODE && finalisationPrimary
       ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700 hover:border-sky-700'
@@ -108,9 +107,13 @@ export const Toolbar = ({
           onClick={onFinalisation}
           aria-label={finalisationLabel}
           title={finalisationLabel}
-          className={`${actionClass} ${finalisationClass} ${IS_DEMO_MODE ? 'lg:shrink-0' : 'max-lg:bg-sky-600 max-lg:text-white'}`}
+          className={`${actionClass} ${finalisationClass} ${IS_DEMO_MODE ? 'lg:shrink-0' : 'max-lg:bg-sky-600 max-lg:text-white max-lg:border-none'}`}
         >
-          <FinalisationIcon className="shrink-0 max-lg:size-5" size={14} strokeWidth={2.2} />
+          <FinalisationIcon
+            className="shrink-0 max-lg:size-5"
+            size={IS_DEMO_MODE ? 14 : 12}
+            strokeWidth={2.2}
+          />
           <span className={IS_DEMO_MODE ? 'truncate lg:sr-only' : 'truncate'}>{finalisationLabel}</span>
         </button>
         {IS_DEMO_MODE ? (

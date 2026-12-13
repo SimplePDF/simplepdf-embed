@@ -18,13 +18,21 @@ export const buildDeepSeekModel = ({
   // vault entries usable without moving their credentials to another slot.
   const flash = DEEPSEEK_FLASH.id
   const model = deepseek(modelId === 'deepseek-chat' || modelId === 'deepseek-reasoner' ? flash : modelId)
-  // Flash now thinks by default. Keep the fast non-thinking Fill path.
-  const options: DeepSeekLanguageModelOptions =
-    mode === 'create'
-      ? { reasoningEffort: 'high' }
-      : model.modelId === flash && modelId !== 'deepseek-reasoner'
-        ? { thinking: { type: 'disabled' } }
-        : {}
+  let options: DeepSeekLanguageModelOptions
+  switch (mode) {
+    case 'create':
+      options = { reasoningEffort: 'high' }
+      break
+    case 'fill':
+    case undefined:
+      // Flash thinks by default. Keep fast Fill and the saved reasoner preference.
+      if (model.modelId !== flash || modelId === 'deepseek-reasoner') return model
+      options = { thinking: { type: 'disabled' } }
+      break
+    default:
+      mode satisfies never
+      throw new Error('Unsupported DeepSeek chat mode')
+  }
   return wrapLanguageModel({
     model,
     middleware: defaultSettingsMiddleware({ settings: { providerOptions: { deepseek: options } } }),

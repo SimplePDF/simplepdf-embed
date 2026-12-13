@@ -16,11 +16,24 @@ describe('dispatchSttUnderFreshCredential', () => {
   it('runs with the fresh credential when it still matches the frozen key', async () => {
     await saveSttCredential(stt)
     const result = await dispatchSttUnderFreshCredential({
-      frozenKey: KEY,
+      frozen: stt,
       signal: freshSignal(),
       run: async (config) => config.apiKey,
     })
     expect(result).toEqual({ kind: 'ran', result: 'sk-stt' })
+  })
+
+  // A second tab can replace the single custom slot while recording. Check
+  // the dispatch decision without opening a microphone or sending audio.
+  it('revokes a recording if the saved endpoint changed before dispatch', async () => {
+    const frozen = { ...stt, provider: 'custom', baseUrl: 'http://localhost:8000/v1' } as const
+    await saveSttCredential({ ...frozen, baseUrl: 'http://localhost:8001/v1' })
+    const result = await dispatchSttUnderFreshCredential({
+      frozen,
+      signal: freshSignal(),
+      run: async () => 'unexpected',
+    })
+    expect(result.kind).toBe('revoked')
   })
 
   it('returns revoked when the credential was forgotten before dispatch (never runs)', async () => {
@@ -28,7 +41,7 @@ describe('dispatchSttUnderFreshCredential', () => {
     await removeSttCredential(KEY)
     let ran = false
     const result = await dispatchSttUnderFreshCredential({
-      frozenKey: KEY,
+      frozen: stt,
       signal: freshSignal(),
       run: async () => {
         ran = true
@@ -44,7 +57,7 @@ describe('dispatchSttUnderFreshCredential', () => {
     const controller = new AbortController()
     controller.abort()
     const result = await dispatchSttUnderFreshCredential({
-      frozenKey: KEY,
+      frozen: stt,
       signal: controller.signal,
       run: async () => 'x',
     })
@@ -59,7 +72,7 @@ describe('dispatchSttUnderFreshCredential', () => {
     })
     // Dispatch acquires the SHARED lock and holds it across `run`.
     const dispatch = dispatchSttUnderFreshCredential({
-      frozenKey: KEY,
+      frozen: stt,
       signal: freshSignal(),
       run: async () => {
         await held
@@ -82,7 +95,7 @@ describe('dispatchSttUnderFreshCredential', () => {
 
     // A dispatch requested after the forget sees the credential gone.
     const after = await dispatchSttUnderFreshCredential({
-      frozenKey: KEY,
+      frozen: stt,
       signal: freshSignal(),
       run: async () => 'nope',
     })

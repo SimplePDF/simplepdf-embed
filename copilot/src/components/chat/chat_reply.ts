@@ -1,0 +1,151 @@
+import {
+  type DynamicToolUIPart,
+  getToolName,
+  isTextUIPart,
+  isToolUIPart,
+  type ToolUIPart,
+  type UIMessage,
+} from 'ai'
+import { REPLY_CUT_OFF, REPLY_TIMEOUT } from '../../lib/chat_turn'
+import { ABANDONED_REPLY } from '../../lib/tools/tool_call_state'
+import { BUILD_PDF_TOOL_NAME, readBuildStatus } from '../../lib/tools/tool_output'
+import type { ToolInvocationPart } from './tool_invocation_card'
+
+// The AI SDK's tool-part state union is wider than what
+// ToolInvocationGroup renders today: the SDK adds approval-requested /
+// approval-responded / output-denied for tools that go through the
+// approval flow. SimplePDF Copilot doesn't use approvals, so those states
+// never arrive at runtime, but the type system needs us to handle them
+// to compile. Mapping: in-flight approvals fold into "input-available"
+// (still running, waiting for human input), denials fold into
+// "output-error" (the tool didn't produce output for the LLM to consume).
+const toRenderableState = (
+  state: ToolUIPart['state'] | DynamicToolUIPart['state'],
+): ToolInvocationPart['state'] => {
+  switch (state) {
+    case 'input-streaming':
+    case 'input-available':
+    case 'output-available':
+    case 'output-error':
+      return state
+    case 'approval-requested':
+    case 'approval-responded':
+      return 'input-available'
+    case 'output-denied':
+      return 'output-error'
+    default:
+      state satisfies never
+      return 'input-streaming'
+  }
+}
+
+const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
+  switch (part.state) {
+    case 'output-available':
+      return readBuildStatus(part.output)
+    case 'output-error':
+      if (part.errorText.startsWith('Cancelled:')) return 'stopped'
+      if (part.errorText.startsWith('conflict:')) return 'conflict'
+      if (part.errorText.startsWith('unexpected:timeout:')) return 'timeout'
+      return 'failed'
+    case 'output-denied':
+      return 'stopped'
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+      return 'running'
+    default:
+      part satisfies never
+      return 'unknown'
+  }
+}
+
+export type BuildStatus =
+  | ReturnType<typeof buildStatus>
+  | 'limit'
+  | 'replyTimeout'
+  | 'reviewing'
+  | 'progress'
+  | 'draft'
+
+// Keep text in order. Build attempts share one outcome and adjacent
+// non-build tools share a collapsible action card.
+type RenderBlock =
+  | { kind: 'build'; key: string; status: BuildStatus }
+  | { kind: 'text'; key: string; text: string }
+  | { kind: 'tool-group'; key: string; parts: ToolInvocationPart[] }
+
+export const toBlocks = (message: UIMessage): RenderBlock[] => {
+  const blocks: RenderBlock[] = []
+  let buildIndex = -1
+  message.parts.forEach((part, index) => {
+    const key = `${message.id}_${index}`
+    if (isTextUIPart(part)) {
+      if (part.text.trim()) blocks.push({ kind: 'text', key, text: part.text })
+      return
+    }
+    if (isToolUIPart(part)) {
+      const toolName = getToolName(part)
+      const last = blocks.at(-1)
+      // A build, its status polls and retries are one operation to the reader.
+      if (toolName === BUILD_PDF_TOOL_NAME) {
+        // A truncated retry never ran. Preserve the last real editor outcome
+        // and show the reply interruption once below.
+        if (
+          part.state === 'output-error' &&
+          (part.errorText === message.metadata ||
+            (message.metadata === REPLY_CUT_OFF && part.input === undefined))
+        )
+          return
+        // A retry can follow a documentation lookup or explanatory text.
+        if (buildIndex !== -1) blocks.splice(buildIndex, 1)
+        buildIndex = blocks.length
+        blocks.push({ kind: 'build', key, status: buildStatus(part) })
+        return
+      }
+      const entry: ToolInvocationPart = { key, toolName, state: toRenderableState(part.state) }
+      if (last !== undefined && last.kind === 'tool-group') {
+        last.parts.push(entry)
+        return
+      }
+      blocks.push({ kind: 'tool-group', key, parts: [entry] })
+    }
+  })
+  if (message.metadata === REPLY_CUT_OFF || message.metadata === REPLY_TIMEOUT) {
+    const status = message.metadata === REPLY_TIMEOUT ? 'replyTimeout' : 'limit'
+    const last = blocks.at(-1)
+    if (last?.kind === 'build' && last.status === 'running') {
+      last.status = status
+    } else {
+      blocks.push({ kind: 'build', key: message.id, status })
+    }
+  }
+  return blocks
+}
+
+// Only the last attempt at a tool matters when an earlier call was retried.
+export const replyNotice = (message: UIMessage) => {
+  if (message.metadata === ABANDONED_REPLY) return null
+  const blocks = toBlocks(message)
+  const seen = new Set<string>()
+  for (const block of blocks.reverse()) {
+    switch (block.kind) {
+      case 'build':
+        if (block.status === 'stopped') return null
+        if (block.status !== 'succeeded') return 'error'
+        break
+      case 'tool-group':
+        for (const part of block.parts.reverse()) {
+          if (!seen.has(part.toolName) && part.state === 'output-error') return 'error'
+          seen.add(part.toolName)
+        }
+        break
+      case 'text':
+        break
+      default:
+        block satisfies never
+    }
+  }
+  return blocks.some((block) => block.kind === 'text' || block.kind === 'build') ? 'info' : null
+}

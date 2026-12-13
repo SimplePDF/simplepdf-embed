@@ -16,16 +16,14 @@ export const ChatUserMessage = ({ message, images }: ChatUserMessageProps): Reac
     .map((part) => part.text)
     .join('\n\n')
   if (!text) return null
-  const attached = images.filter((image) => text.includes(imageReference(image)))
-  const suffix = attached.map(imageReference).join('\n')
-  const showImages = attached.length > 0 && text.endsWith(suffix)
-  const prompt = showImages ? text.slice(0, -suffix.length).trimEnd() : text
+  const suffix = images.map(imageReference).join('\n')
+  const prompt = images.length ? text.slice(0, -suffix.length).trimEnd() : text
   return (
     <div className="flex justify-end">
       <div className="max-w-[85%] rounded-xl bg-sky-600 px-3 py-2 text-sm leading-relaxed text-white">
-        {showImages ? (
+        {images.length ? (
           <div className="flex flex-wrap gap-2 py-1">
-            {attached.map((image) => (
+            {images.map((image) => (
               <img
                 key={image.path}
                 src={image.dataUrl}
@@ -38,6 +36,7 @@ export const ChatUserMessage = ({ message, images }: ChatUserMessageProps): Reac
         <div className="prose prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-li:my-0">
           <ReactMarkdown
             components={{
+              img: ({ alt, src }) => alt || src,
               strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
             }}
           >

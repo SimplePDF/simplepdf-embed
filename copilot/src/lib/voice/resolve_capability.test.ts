@@ -50,7 +50,6 @@ describe('resolveStt', () => {
     })
     expect(resolveStt({ vault: v, demoGate: demo })).toEqual({
       kind: 'byok',
-      key: 'openai:gpt-4o-mini-transcribe',
       config: sttOpenai,
     })
   })
@@ -86,14 +85,12 @@ describe('sttDestination (recipient for the disclosure)', () => {
     expect(sttDestination({ kind: 'demo' })).toEqual({ kind: 'demo' })
   })
   it('maps OpenAI BYOK → openai-byok', () => {
-    expect(sttDestination({ kind: 'byok', key: 'openai:gpt-4o-mini-transcribe', config: sttOpenai })).toEqual(
-      {
-        kind: 'openai-byok',
-      },
-    )
+    expect(sttDestination({ kind: 'byok', config: sttOpenai })).toEqual({
+      kind: 'openai-byok',
+    })
   })
   it('maps custom BYOK → custom-byok with the normalized host only (no full URL)', () => {
-    expect(sttDestination({ kind: 'byok', key: 'custom', config: sttCustom })).toEqual({
+    expect(sttDestination({ kind: 'byok', config: sttCustom })).toEqual({
       kind: 'custom-byok',
       host: 'localhost:11434',
     })

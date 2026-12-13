@@ -347,6 +347,7 @@ export const ModelPicker = ({
 
   const handleBaseUrlChange = (value: string): void => {
     cancelPendingValidation()
+    setApiKeyDraft('')
     setBaseUrlDraft(value)
     setValidation({ kind: 'idle' })
   }
