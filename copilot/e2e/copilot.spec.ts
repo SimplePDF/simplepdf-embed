@@ -116,6 +116,7 @@ test('pasting several pictures keeps each address private to its host', async ({
     (name) => `${origin}/${name}.png?sig=${name}!`,
   )
   urls.push(`${origin}/content?sig=private`, `${origin}/logo.png?sig=token`, `${origin}/badge.png?sig=secret`)
+  urls.push(`${origin}/one-more?sig=last`)
   const requests: string[] = []
   page.on('request', (request) => {
     if (request.url().includes('sig=')) requests.push(request.url())
@@ -125,6 +126,8 @@ test('pasting several pictures keeps each address private to its host', async ({
 [![Logo][brand]](${urls[8]})
 [logo](${urls[9]})[badge](${urls[10]})
 [![Badge](${urls[10]})][badge-link]
+[![Logo](${urls[8]}) Click here](${urls[8]})
+[![A](${urls[0]}) **![B](${urls[11]})**](${origin}/wrapper.png)
 
 [badge-link]: ${urls[10]}
 [brand]: ${urls[8]}
@@ -135,5 +138,6 @@ test('pasting several pictures keeps each address private to its host', async ({
   await expect(draft).not.toHaveValue(/sig=|!\[Logo\]/)
   await expect(draft).toHaveValue(/\[more\]/)
   await expect(draft).toHaveValue(/logo.*badge/)
+  await expect(draft).toHaveValue(/Click here/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)
 })

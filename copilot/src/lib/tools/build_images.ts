@@ -1,6 +1,6 @@
 import type { BuildPdfInput } from '@simplepdf/embed'
 import { fromMarkdown } from 'mdast-util-from-markdown'
-import { visit } from 'unist-util-visit'
+import { SKIP, visit } from 'unist-util-visit'
 import type { ToolInput } from './middleware'
 
 type Asset = NonNullable<Extract<BuildPdfInput, { action: 'build' }>['assets']>[number]
@@ -33,55 +33,63 @@ export const pastedImages = (text: string) => {
       urls.add(url)
       return raw.slice(url.length)
     })
-  let draft = ''
-  let offset = 0
+  const spans: { start: number; end: number; label: string; images: string[] }[] = []
   if (text.includes('[') && /https?:\/\//i.test(text)) {
     const tree = fromMarkdown(text)
     const referenced = new Set<string>()
     const definitions = new Map<string, string>()
-    visit(tree, (node, _, parent) => {
-      if (node.type === 'definition' && !definitions.has(node.identifier))
-        definitions.set(node.identifier, node.url)
-      if (node.type === 'imageReference') referenced.add(node.identifier)
-      if ((node.type === 'image' || node.type === 'imageReference') && parent?.type === 'linkReference')
-        referenced.add(parent.identifier)
+    visit(tree, 'definition', ({ identifier, url }) => {
+      if (!definitions.has(identifier)) definitions.set(identifier, url)
     })
     visit(tree, (node) => {
       if (
-        node.type !== 'image' &&
-        node.type !== 'imageReference' &&
         node.type !== 'link' &&
         node.type !== 'linkReference' &&
-        node.type !== 'definition'
+        node.type !== 'image' &&
+        node.type !== 'imageReference'
       )
         return
-      const { position } = node
+      const start = node.position?.start.offset
+      const end = node.position?.end.offset
+      if (start === undefined || end === undefined) return
+      // A linked group of pictures and captions is a single Markdown span.
+      // Keep its text, collect all pictures, and leave the wrapper URL out.
+      const images: string[] = []
+      const destination = 'url' in node ? node.url : definitions.get(node.identifier)
+      let label = ''
+      visit(node, (child) => {
+        if (child.type === 'text' && child.value !== destination) label += child.value
+        if (child.type !== 'image' && child.type !== 'imageReference') return
+        const url = child.type === 'image' ? child.url : definitions.get(child.identifier)
+        if (!url || !/^https?:\/\//i.test(url)) return
+        images.push(url)
+        if (child.type === 'imageReference') referenced.add(child.identifier)
+      })
       if (
-        position?.start.offset === undefined ||
-        position.end.offset === undefined ||
-        position.start.offset < offset
+        !images.length &&
+        destination &&
+        /^https?:\/\//i.test(destination) &&
+        hasImageExtension(destination)
       )
-        return
-      const link = node.type === 'link' || node.type === 'linkReference'
-      // The whole clickable thumbnail is one attachment. Its enclosing URL
-      // can contain the same signature, so never leave an empty link behind.
-      const child = link && node.children.length === 1 ? node.children[0] : null
-      const thumbnail = child?.type === 'image' || child?.type === 'imageReference'
-      const target = thumbnail ? child : node
-      const url = 'url' in target ? target.url : definitions.get(target.identifier)
-      if (!url || !/^https?:\/\//i.test(url)) return
-      const definition = node.type === 'definition'
-      if (definition && !referenced.has(node.identifier) && !hasImageExtension(url)) return
-      if (link && !thumbnail && !hasImageExtension(url)) return
-      draft += plainText(text.slice(offset, position.start.offset))
-      if (link && !thumbnail) {
-        for (const label of node.children) {
-          if (label.type === 'text' && label.value !== url) draft += label.value
-        }
-      }
-      if (!definition || !referenced.has(node.identifier)) urls.add(url)
-      offset = position.end.offset
+        images.push(destination)
+      if (!images.length) return
+      if (node.type === 'linkReference') referenced.add(node.identifier)
+      spans.push({ start, end, label, images })
+      return SKIP
     })
+    visit(tree, 'definition', ({ identifier, position }) => {
+      const start = position?.start.offset
+      const end = position?.end.offset
+      if (referenced.has(identifier) && start !== undefined && end !== undefined)
+        spans.push({ start, end, label: '', images: [] })
+    })
+  }
+  let draft = ''
+  let offset = 0
+  for (const span of spans.sort((a, b) => a.start - b.start)) {
+    draft += plainText(text.slice(offset, span.start)) + span.label
+    for (const url of span.images) urls.add(url)
+    offset = span.end
   }
   draft += plainText(text.slice(offset))
   return { draft, urls: [...urls] }
