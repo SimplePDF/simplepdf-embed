@@ -105,6 +105,7 @@ describe(pinCopilotFlags.name, () => {
 // A successful build through the real AI SDK message conversion: no model call
 // reveals what the provider receives, so the converted tool result is the observable.
 describe('build preview in the model view', () => {
+  // The published SDK predates lint. Check that the entire additive payload survives conversion.
   const lint = {
     coverage: 'partial',
     skipped: [
@@ -124,6 +125,18 @@ describe('build preview in the model view', () => {
         second: { x: 48, y: 237, width: 220, height: 28 },
         hint: 'Overlapping fields. Increase vertical separation by at least 3 pt.',
       },
+      {
+        rule: 'low_contrast',
+        severity: 'warning',
+        page: 2,
+        first: { x: 25.138, y: 20.066, width: 32.582, height: 7.315 },
+        foreground: '#FFFFFF',
+        background: '#0099FF',
+        ratio: 2.9998,
+        minimum: 4.5,
+        suggestion: { background: '#007ACC', ratio: 4.5106 },
+        hint: 'Use the suggested background for at least 4.5:1 contrast. Check other uses before changing a shared color.',
+      },
     ],
   }
   const buildMessages = (imageDataUrl: string): UIMessage[] => [
@@ -141,7 +154,7 @@ describe('build preview in the model view', () => {
             jobId: 'job_1',
             lint,
             status: 'succeeded',
-            pageCount: 1,
+            pageCount: 2,
             warnings: [],
             preview: {
               success: true,

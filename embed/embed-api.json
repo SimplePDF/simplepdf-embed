@@ -463,7 +463,6 @@
                                     "field_misalignment",
                                     "uneven_spacing",
                                     "field_too_small",
-                                    "low_contrast",
                                     "orphan_heading",
                                     "page_overflow"
                                   ]
@@ -518,6 +517,120 @@
                                 "rule",
                                 "severity",
                                 "first"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "low_contrast"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "foreground": {
+                                  "type": "string"
+                                },
+                                "background": {
+                                  "type": "string"
+                                },
+                                "ratio": {
+                                  "type": "number"
+                                },
+                                "minimum": {
+                                  "type": "number",
+                                  "enum": [4.5, 3]
+                                },
+                                "suggestion": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "foreground": {
+                                          "type": "string"
+                                        },
+                                        "ratio": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": ["foreground", "ratio"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "background": {
+                                          "type": "string"
+                                        },
+                                        "ratio": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": ["background", "ratio"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "first",
+                                "foreground",
+                                "background",
+                                "ratio",
+                                "minimum",
+                                "suggestion"
                               ],
                               "additionalProperties": false
                             },
@@ -754,7 +867,6 @@
                                     "field_misalignment",
                                     "uneven_spacing",
                                     "field_too_small",
-                                    "low_contrast",
                                     "orphan_heading",
                                     "page_overflow"
                                   ]
@@ -823,6 +935,120 @@
                                 },
                                 "rule": {
                                   "type": "string",
+                                  "const": "low_contrast"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "source": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "foreground": {
+                                  "type": "string"
+                                },
+                                "background": {
+                                  "type": "string"
+                                },
+                                "ratio": {
+                                  "type": "number"
+                                },
+                                "minimum": {
+                                  "type": "number",
+                                  "enum": [4.5, 3]
+                                },
+                                "suggestion": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "foreground": {
+                                          "type": "string"
+                                        },
+                                        "ratio": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": ["foreground", "ratio"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "background": {
+                                          "type": "string"
+                                        },
+                                        "ratio": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": ["background", "ratio"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "first",
+                                "foreground",
+                                "background",
+                                "ratio",
+                                "minimum",
+                                "suggestion"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
                                   "const": "blank_page"
                                 },
                                 "severity": {
@@ -854,9 +1080,9 @@
                                 "field_misalignment",
                                 "uneven_spacing",
                                 "field_too_small",
-                                "low_contrast",
                                 "orphan_heading",
                                 "page_overflow",
+                                "low_contrast",
                                 "blank_page"
                               ]
                             },

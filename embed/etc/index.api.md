@@ -202,7 +202,7 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "low_contrast" | "orphan_heading" | "page_overflow";
+            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow";
             severity: "warning";
             first: {
                 x: number;
@@ -214,6 +214,33 @@ export type BuildPdfOutput = {
                     column: number;
                     instance: number;
                 };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "low_contrast";
+            severity: "warning";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            foreground: string;
+            background: string;
+            ratio: number;
+            minimum: 4.5 | 3;
+            suggestion: {
+                foreground: string;
+                ratio: number;
+            } | {
+                background: string;
+                ratio: number;
             };
         } | {
             page: number;
@@ -270,7 +297,7 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "low_contrast" | "orphan_heading" | "page_overflow";
+            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow";
             severity: "warning";
             first: {
                 x: number;
@@ -286,12 +313,39 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
+            rule: "low_contrast";
+            severity: "warning";
+            first: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                source?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            foreground: string;
+            background: string;
+            ratio: number;
+            minimum: 4.5 | 3;
+            suggestion: {
+                foreground: string;
+                ratio: number;
+            } | {
+                background: string;
+                ratio: number;
+            };
+        } | {
+            page: number;
+            hint: string;
             rule: "blank_page";
             severity: "warning";
         }>;
         omitted?: number;
         skipped: Array<{
-            rule: "widget_overlap" | "text_overlap" | "text_field_overlap" | "text_clipped" | "field_misalignment" | "uneven_spacing" | "field_too_small" | "low_contrast" | "orphan_heading" | "page_overflow" | "blank_page";
+            rule: "widget_overlap" | "text_overlap" | "text_field_overlap" | "text_clipped" | "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow" | "low_contrast" | "blank_page";
             reason: "work_limit" | "unsupported_layout";
             pages: number[];
             example?: {
