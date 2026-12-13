@@ -46,7 +46,7 @@ export const isUpstreamHtmlError = (message: string): boolean => {
 
 export type StreamErrorEnvelope = { statusCode: number; message: string }
 
-const getDirectStatusCode = (value: unknown): number | null => {
+export const getUpstreamStatus = (value: unknown): number | null => {
   if (typeof value !== 'object' || value === null) {
     return null
   }
@@ -57,7 +57,7 @@ const getDirectStatusCode = (value: unknown): number | null => {
     return value.status
   }
   if ('cause' in value) {
-    return getDirectStatusCode(value.cause)
+    return getUpstreamStatus(value.cause)
   }
   return null
 }
@@ -129,7 +129,7 @@ export const classifyError = (error: Error): KnownErrorKind | null => {
   // the user's own provider is throttling their key, not that the demo is
   // capped -- let it drop to the generic panel so the raw provider message
   // is shown. We never blame the demo for a BYOK user's rate limit.
-  const status = getDirectStatusCode(error)
+  const status = getUpstreamStatus(error)
   if (status === null) {
     return null
   }
@@ -146,7 +146,7 @@ export const classifyError = (error: Error): KnownErrorKind | null => {
 // with its upstream HTTP status so the client can still recover the status
 // after the AI SDK rebuilds the error as a plain Error.
 export const formatStreamError = (error: unknown): string => {
-  const status = getDirectStatusCode(error)
+  const status = getUpstreamStatus(error)
   const message = error instanceof Error ? error.message : String(error)
   if (status !== null) {
     return JSON.stringify({ statusCode: status, message })

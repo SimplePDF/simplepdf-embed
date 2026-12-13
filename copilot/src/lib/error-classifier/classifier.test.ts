@@ -133,6 +133,8 @@ describe(classifyError.name, () => {
   ])('distinguishes an unreadable provider reply from an HTTP failure via %s', (serialize) => {
     const error = Object.assign(new Error('Failed to process successful response'), { statusCode: 200 })
     expect(classifyError(new Error(serialize(error)))).toBe('unreadable_reply')
+    const wrapped = new Error('Stream failed', { cause: error })
+    expect(classifyError(new Error(serialize(wrapped)))).toBe('unreadable_reply')
   })
 
   it('classifies a 401 envelope as "authentication"', () => {
