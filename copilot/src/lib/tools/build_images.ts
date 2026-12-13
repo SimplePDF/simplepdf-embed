@@ -25,13 +25,27 @@ export const pastedImages = (text: string) => {
   const hasImageExtension = (url: string) =>
     /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|heic)$/i.test(url.split(/[?#]/, 1)[0])
   const plainText = (part: string) =>
-    part.replace(/https?:\/\/[^\s|<>"`]+?(?=[,;](?:https?:\/\/)|[\s|<>"`]|$)/gi, (raw) => {
-      const url = /[?#]/.test(raw)
-        ? raw
-        : raw.replace(/[.,!?;:'\]}。，！？]+$/, '').replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
-      urls.add(url)
-      return raw.slice(url.length)
-    })
+    part.replace(
+      /https?:\/\/[^\s|<>"`]+?(?=[,;、，；](?:https?:\/\/)|[\s|<>"`]|$)/gi,
+      (raw: string, start: number) => {
+        // A pasted query may be signed. Only drop its closing delimiter
+        // when the matching opening delimiter is outside the URL.
+        const opening = part[start - 1]
+        const wrapped =
+          (opening === '(' && raw.endsWith(')')) ||
+          (opening === '[' && raw.endsWith(']')) ||
+          (opening === "'" && raw.endsWith("'"))
+        const url = wrapped
+          ? raw.slice(0, -1)
+          : /[?#]/.test(raw)
+            ? raw
+            : raw
+                .replace(/[.,!?;:'\]}。，！？]+$/, '')
+                .replace(/\)$/, (end) => (raw.includes('(') ? end : ''))
+        urls.add(url)
+        return raw.slice(url.length)
+      },
+    )
   const spans: { start: number; end: number; label: string; images: string[] }[] = []
   if (text.includes('[') && /https?:\/\//i.test(text)) {
     const tree = fromMarkdown(text)

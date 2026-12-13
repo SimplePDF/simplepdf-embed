@@ -45,10 +45,23 @@ test('a Create draft survives language changes and stays out of Fill', async ({ 
   await expect(thumbnail).toBeVisible()
   await expect(page.getByRole('button', { name: 'Patient intake form' })).toBeDisabled()
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  await button('Fill').click()
+  await button('Settings').click()
+  const settings = page.locator('#settings')
+  await expect(settings.getByRole('button', { name: 'Create', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await settings.getByRole('button', { name: 'Fill', exact: true }).click()
+  await expect(button('Chat')).toHaveAttribute('aria-pressed', 'true')
   await expect(draft).toHaveValue('')
   await expect(thumbnail).toHaveCount(0)
-  await button('Create').click()
+  await button('Settings').click()
+  await expect(settings.getByRole('button', { name: 'Fill', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await settings.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(button('Chat')).toHaveAttribute('aria-pressed', 'true')
   await expect(draft).toHaveValue('Design a poster')
   await expect(thumbnail).toHaveAttribute('src', /^data:image\/png;/)
   await button('Settings').click()
@@ -126,6 +139,7 @@ test('pasting several pictures keeps each address private to its host', async ({
   urls.push(`${origin}/content?sig=private`, `${origin}/logo.png?sig=token`, `${origin}/badge.png?sig=secret`)
   urls.push(`${origin}/one-more?sig=last`)
   urls.push(`${origin}/photo-1695189624637?q=80&w=1374&auto=format&fit=crop&sig=only%3D`)
+  urls.push(`${origin}/one?sig=one`, `${origin}/two?sig=two`)
   const requests: string[] = []
   page.on('request', (request) => {
     if (request.url().includes('sig=')) requests.push(request.url())
@@ -138,7 +152,7 @@ test('pasting several pictures keeps each address private to its host', async ({
 [![Logo](${urls[8]}) Click here](${urls[8]})
 [![A](${urls[0]}) **![B](${urls[11]})**](${origin}/wrapper.png)
 
-Use this for the cover: ${urls[12]}
+Use this for the cover (${urls[12]}) and these inside: ${urls[13]}、${urls[14]}
 [Read more](${origin}/info?text=link)
 
 [badge-link]: ${urls[10]}
@@ -149,7 +163,7 @@ Use this for the cover: ${urls[12]}
   await expect.poll(() => requests).toEqual(urls)
   await expect(draft).not.toHaveValue(/sig=|!\[Logo\]/)
   await expect(draft).toHaveValue(/\[more\]/)
-  await expect(draft).toHaveValue(/Use this for the cover:/)
+  await expect(draft).toHaveValue(/Use this for the cover \(\) and these inside/)
   await expect(draft).toHaveValue(/text=link/)
   await expect(draft).toHaveValue(/logo.*badge/)
   await expect(draft).toHaveValue(/Click here/)

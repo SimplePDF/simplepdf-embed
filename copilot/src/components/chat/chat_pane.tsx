@@ -5,18 +5,7 @@ import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { getRouteApi } from '@tanstack/react-router'
 import { generateId, getToolName, isToolUIPart, type UIMessage } from 'ai'
-import {
-  ArrowRight,
-  ArrowUp,
-  ChevronLeft,
-  CircleAlert,
-  FileText,
-  LoaderCircle,
-  Mic,
-  Plus,
-  Square,
-  X,
-} from 'lucide-react'
+import { ArrowRight, ArrowUp, CircleAlert, FileText, LoaderCircle, Mic, Plus, Square, X } from 'lucide-react'
 import {
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
@@ -118,7 +107,7 @@ import { useAudioRecorder } from './hooks/use_audio_recorder'
 import { type FieldAddedEvent, useDetectUserAddedField } from './hooks/use_detect_user_added_field'
 import { useVoiceInputSupport } from './hooks/use_voice_input_support'
 import { ModelPicker } from './model_picker'
-import { ChatExamples, SuggestedPrompts } from './suggested_prompts'
+import { ChatExamples, ModeCards, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
 import { TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
 import { VoiceInputBar } from './voice_input_bar'
@@ -501,7 +490,7 @@ export const ChatPane = ({
   demoGate,
   isCursorOverEditor,
 }: ChatPaneProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = homeRoute.useNavigate()
   const search = homeRoute.useSearch()
   const ownDocument = search.url !== undefined || (requiresUserUpload && isReady)
@@ -1322,7 +1311,21 @@ export const ChatPane = ({
             onApplyStt={handleApplyStt}
             onForgetStt={handleForgetStt}
             chatMode={chatMode}
-          />
+          >
+            <fieldset
+              disabled={isBusy || voice.status !== 'idle'}
+              className="mb-4 min-w-0 disabled:opacity-60"
+              dir={i18n.dir()}
+            >
+              <ModeCards
+                form={form}
+                language={language}
+                onSwitch={(next) => {
+                  if (next !== form) switchForm(next)
+                }}
+              />
+            </fieldset>
+          </ModelPicker>
         ) : null}
       </ChatPaneHeader>
       <Toolbar
@@ -1389,17 +1392,6 @@ export const ChatPane = ({
             }
             return (
               <div className="space-y-4 p-4">
-                {chatMode === 'create' ? (
-                  <button
-                    type="button"
-                    className="flex items-center gap-1 text-sm text-sky-600 hover:text-sky-700 disabled:text-slate-400 relative after:absolute after:inset-x-0 after:h-11"
-                    disabled={isBusy || voice.status !== 'idle'}
-                    onClick={() => switchForm(getFormsForLocale(language).samples[0])}
-                  >
-                    <ChevronLeft size={16} aria-hidden="true" className="rtl:rotate-180" />
-                    {t('mobile.fill')}
-                  </button>
-                ) : null}
                 {messages.map((message) => {
                   const hintMetadata = readFieldHintMetadata(message)
                   if (hintMetadata !== null) {
