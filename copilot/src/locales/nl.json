@@ -175,7 +175,8 @@
     "errorByokActivatedButton": "Gesprek hervatten",
     "errorByokActivatedResumeMessage": "Laten we doorgaan",
     "errorUnreadableReply": "Copilot kon het antwoord van de AI niet lezen. Probeer het opnieuw.",
-    "errorGenericTitle": "Volledige fout",
+    "errorNoDetails": "Er zijn geen verdere details beschikbaar.",
+    "errorServerTitle": "Er is iets misgegaan",
     "welcomeTitle": "Probeer SimplePDF Copilot met uw eigen AI",
     "welcomeCta": "Breng uw eigen AI mee",
     "welcomeInfoLink": "Hoe SimplePDF Copilot werkt",
@@ -232,7 +233,6 @@
     "groupSummary_one": "{{count}} actie",
     "groupSummary_other": "{{count}} acties",
     "build": {
-      "progress": "Bezig",
       "draft": "Concept · voltooiing onbevestigd",
       "succeeded": "PDF gemaakt.",
       "stopped": "Het maken van de PDF is gestopt.",

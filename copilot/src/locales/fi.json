@@ -175,7 +175,8 @@
     "errorByokActivatedButton": "Jatka keskustelua",
     "errorByokActivatedResumeMessage": "Jatketaan",
     "errorUnreadableReply": "Copilot ei voinut lukea tekoälyn vastausta. Yritä uudelleen.",
-    "errorGenericTitle": "Koko virhe",
+    "errorNoDetails": "Lisätietoja ei ole saatavilla.",
+    "errorServerTitle": "Jokin meni pieleen",
     "welcomeTitle": "Kokeile SimplePDF Copilotia omalla tekoälylläsi",
     "welcomeCta": "Tuo oma tekoäly",
     "welcomeInfoLink": "Näin SimplePDF Copilot toimii",
@@ -232,7 +233,6 @@
     "groupSummary_one": "{{count}} toiminto",
     "groupSummary_other": "{{count}} toimintoa",
     "build": {
-      "progress": "Työn alla",
       "draft": "Luonnos · valmistumista ei vahvistettu",
       "succeeded": "PDF luotu.",
       "stopped": "PDF:n luonti keskeytetty.",

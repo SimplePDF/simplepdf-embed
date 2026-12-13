@@ -1,4 +1,5 @@
-import { type ReactElement, useState } from 'react'
+import { ChevronDown, Info } from 'lucide-react'
+import type { ReactElement } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { classifyError, getErrorDisplayMessage, type KnownErrorKind } from '../lib/error-classifier'
 import { SocialShare } from './demo/social_share'
@@ -40,21 +41,29 @@ export const ErrorBanner = ({
         return <ResumePanel modelLabel={resumeModelLabel} onResume={onResume} />
       }
       return <RateLimitPanel onSwitchModel={onSwitchModel} />
-    case 'unreadable_reply':
-      return (
-        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          {t('chat.errorUnreadableReply')}
-        </p>
-      )
-    case 'server':
-      return <ServerPanel message={getErrorDisplayMessage(error)} />
     case 'service_unavailable':
       return <ServiceUnavailablePanel onSwitchModel={onSwitchModel} />
+    case 'unreadable_reply':
+    case 'server':
     case null:
-      return <GenericPanel message={getErrorDisplayMessage(error)} />
+      return (
+        <div role="alert">
+          <details className="group text-sm text-rose-700">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+              <Info size={16} className="shrink-0" aria-hidden="true" />
+              {t('chat.errorServerTitle')}
+              <ChevronDown size={16} className="shrink-0 group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <p className="max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-100 px-3 py-2 leading-relaxed wrap-anywhere text-slate-900">
+              {kind === 'unreadable_reply'
+                ? t('chat.errorUnreadableReply')
+                : getErrorDisplayMessage(error) || t('chat.errorNoDetails')}
+            </p>
+          </details>
+        </div>
+      )
     default:
-      kind satisfies never
-      return <GenericPanel message={getErrorDisplayMessage(error)} />
+      return kind satisfies never
   }
 }
 
@@ -160,59 +169,6 @@ export const RateLimitPanel = ({ onSwitchModel }: SwitchModelProps): ReactElemen
           <SocialShare />
         </div>
       </div>
-    </div>
-  )
-}
-
-type MessagePanelProps = { message: string }
-
-const ServerPanel = ({ message }: MessagePanelProps): ReactElement => {
-  const { t } = useTranslation()
-  return (
-    <div className="rounded border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-      <div className="font-medium">{t('chat.errorServerTitle')}</div>
-      <pre className="mt-2 max-h-48 overflow-auto rounded border border-rose-200 bg-white p-2 text-[11px] leading-relaxed text-slate-700">
-        <code>{message}</code>
-      </pre>
-    </div>
-  )
-}
-
-const GenericPanel = ({ message }: MessagePanelProps): ReactElement => {
-  const { t } = useTranslation()
-  const [isExpanded, setIsExpanded] = useState(false)
-  return (
-    <div className="rounded border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-      <div className="font-medium">{t('chat.errorServerTitle')}</div>
-      <button
-        type="button"
-        onClick={() => setIsExpanded((value) => !value)}
-        aria-expanded={isExpanded}
-        className="mt-2 flex w-full items-center justify-between gap-2 text-left text-[11px] font-medium"
-      >
-        <span>{t('chat.errorGenericTitle')}</span>
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-          className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-        >
-          <path
-            d="M6 9l6 6 6-6"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-      {isExpanded ? (
-        <pre className="mt-2 max-h-48 overflow-auto rounded border border-rose-200 bg-white p-2 text-[11px] leading-relaxed text-slate-700">
-          <code>{message}</code>
-        </pre>
-      ) : null}
     </div>
   )
 }

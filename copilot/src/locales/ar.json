@@ -183,7 +183,8 @@
     "errorByokActivatedButton": "استئناف المحادثة",
     "errorByokActivatedResumeMessage": "هيّا نكمل",
     "errorUnreadableReply": "تعذّرت على Copilot قراءة رد الذكاء الاصطناعي. حاول مرة أخرى.",
-    "errorGenericTitle": "الخطأ الكامل",
+    "errorNoDetails": "لا تتوفر تفاصيل إضافية.",
+    "errorServerTitle": "حدث خطأ ما",
     "welcomeTitle": "جرّب SimplePDF Copilot بالذكاء الاصطناعي الخاص بك",
     "welcomeCta": "أحضر الذكاء الاصطناعي الخاص بك",
     "welcomeInfoLink": "كيف يعمل SimplePDF Copilot",
@@ -244,7 +245,6 @@
     "groupSummary_many": "{{count}} إجراءًا",
     "groupSummary_other": "{{count}} إجراء",
     "build": {
-      "progress": "جارٍ العمل",
       "draft": "مسودة لم يُؤكّد اكتمالها",
       "succeeded": "تم إنشاء ملف PDF.",
       "stopped": "توقف إنشاء ملف PDF.",

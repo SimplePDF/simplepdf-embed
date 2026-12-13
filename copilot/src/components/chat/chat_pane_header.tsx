@@ -42,7 +42,7 @@ export const ChatPaneHeader = ({
       id="settings"
       className="flex items-center justify-between gap-2 bg-white px-4 py-3 lg:border-b lg:border-slate-200 max-lg:flex-col max-lg:items-stretch max-lg:justify-start max-lg:gap-0 max-lg:overflow-y-auto max-lg:px-5 max-lg:py-3"
     >
-      <div className="flex flex-wrap items-center gap-2 border-slate-100 max-lg:border-b max-lg:pb-3 lg:order-last">
+      <div className="flex flex-wrap items-center gap-2 border-slate-100 max-lg:border-b max-lg:pb-3 lg:order-last [&>div>button]:border-transparent [&>div>button]:hover:bg-slate-50">
         <h2 className="mr-auto text-xl font-semibold text-slate-900 lg:hidden">{t('mobile.settings')}</h2>
         <Language className="size-5 text-sky-700 lg:hidden" aria-hidden="true" />
         <LanguagePicker value={language} onChange={onLanguageChange} />

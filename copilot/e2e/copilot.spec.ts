@@ -45,10 +45,23 @@ test('a Create draft survives language changes and stays out of Fill', async ({ 
   await expect(thumbnail).toBeVisible()
   await expect(page.getByRole('button', { name: 'Patient intake form' })).toBeDisabled()
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  await button('Fill').click()
+  await button('Settings').click()
+  const settings = page.locator('#settings')
+  await expect(settings.getByRole('button', { name: 'Create', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await settings.getByRole('button', { name: 'Fill', exact: true }).click()
+  await expect(button('Chat')).toHaveAttribute('aria-pressed', 'true')
   await expect(draft).toHaveValue('')
   await expect(thumbnail).toHaveCount(0)
-  await button('Create').click()
+  await button('Settings').click()
+  await expect(settings.getByRole('button', { name: 'Fill', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await settings.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(button('Chat')).toHaveAttribute('aria-pressed', 'true')
   await expect(draft).toHaveValue('Design a poster')
   await expect(thumbnail).toHaveAttribute('src', /^data:image\/png;/)
   await button('Settings').click()
@@ -90,7 +103,15 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
   await expect(key).toHaveValue('temporary')
   await page.locator('#stt-base-url').fill('http://localhost:8001/v1')
   await expect(key).toHaveValue('')
-  await page.getByRole('button', { name: 'Forget configuration' }).click()
+  const forget = page.getByRole('button', { name: 'Forget configuration' })
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  const size = (button: typeof save) =>
+    button.evaluate((element) => {
+      const { width, height } = element.getBoundingClientRect()
+      return [width, height]
+    })
+  expect(await size(forget)).toEqual(await size(save))
+  await forget.click()
   await expect(page.getByRole('button', { name: 'Add images' })).toBeVisible()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await settings.click()
@@ -117,9 +138,14 @@ test('pasting several pictures keeps each address private to its host', async ({
   )
   urls.push(`${origin}/content?sig=private`, `${origin}/logo.png?sig=token`, `${origin}/badge.png?sig=secret`)
   urls.push(`${origin}/one-more?sig=last`)
+  urls.push(`${origin}/photo-1695189624637?q=80&w=1374&auto=format&fit=crop&sig=only%3D`)
+  urls.push(`${origin}/one.png?sig=one`, `${origin}/two.png?sig=two`)
+  urls.push(`${origin}/plain?sig=plain`, `${origin}/unused.png?sig=private`)
+  urls.push(`${origin}/content?sig=signed%3D&auto=format`, `${origin}/footer`)
+  urls.push(`${origin}/content?sig=another%3D&auto=format`)
   const requests: string[] = []
   page.on('request', (request) => {
-    if (request.url().includes('sig=')) requests.push(request.url())
+    if (request.url().includes('sig=') || request.url().endsWith('/footer')) requests.push(request.url())
   })
   const clipboard = `![A](${urls[0]})![B](${urls[1]}) ![C](<${urls[2]}>) ![D](${urls[3]} "Title") ${urls[4]},${urls[5]}
 |${urls[6]}|${urls[7]}|
@@ -129,14 +155,33 @@ test('pasting several pictures keeps each address private to its host', async ({
 [![Logo](${urls[8]}) Click here](${urls[8]})
 [![A](${urls[0]}) **![B](${urls[11]})**](${origin}/wrapper.png)
 
+Use this for the cover (${urls[12]}). Put these inside: (${urls[13]}),(${urls[14]})
+${urls[15]}
+Print ${origin}/terms on the footer.
+[Read more](${origin}/info?text=link)
+
 [badge-link]: ${urls[10]}
 [brand]: ${urls[8]}
-[more]: ${origin}/read`
+[more]: ${origin}/read
+[unused]: ${urls[16]}
+
+Use ${urls[17]}, then add a title.
+Put ${urls[18]} in the footer.
+${urls[18]}
+${origin}/ordinary ![Image](${urls[0]})
+Can you use ${urls[19]}?`
   await page.evaluate((text) => navigator.clipboard.writeText(text), clipboard)
   await draft.press('ControlOrMeta+v')
   await expect.poll(() => requests).toEqual(urls)
   await expect(draft).not.toHaveValue(/sig=|!\[Logo\]/)
   await expect(draft).toHaveValue(/\[more\]/)
+  await expect(draft).toHaveValue(/Use this for the cover \(\)\. Put these inside/)
+  await expect(draft).toHaveValue(/text=link/)
+  await expect(draft).toHaveValue(/terms on the footer/)
+  await expect(draft).toHaveValue(/Use , then add a title/)
+  await expect(draft).toHaveValue(/footer in the footer/)
+  await expect(draft).toHaveValue(/ordinary /)
+  await expect(draft).toHaveValue(/Can you use \?/)
   await expect(draft).toHaveValue(/logo.*badge/)
   await expect(draft).toHaveValue(/Click here/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)

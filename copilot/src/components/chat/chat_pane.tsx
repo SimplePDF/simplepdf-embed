@@ -107,7 +107,7 @@ import { useAudioRecorder } from './hooks/use_audio_recorder'
 import { type FieldAddedEvent, useDetectUserAddedField } from './hooks/use_detect_user_added_field'
 import { useVoiceInputSupport } from './hooks/use_voice_input_support'
 import { ModelPicker } from './model_picker'
-import { ChatExamples, SuggestedPrompts } from './suggested_prompts'
+import { ChatExamples, ModeCards, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
 import { TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
 import { VoiceInputBar } from './voice_input_bar'
@@ -490,7 +490,7 @@ export const ChatPane = ({
   demoGate,
   isCursorOverEditor,
 }: ChatPaneProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = homeRoute.useNavigate()
   const search = homeRoute.useSearch()
   const ownDocument = search.url !== undefined || (requiresUserUpload && isReady)
@@ -1191,8 +1191,10 @@ export const ChatPane = ({
   useEffect(() => {
     const failed = attachmentFailed || voice.lastError !== null || (error && error !== dismissedError)
     const settled = !isBusy && latest?.role === 'assistant'
-    onNotice(failed ? 'error' : settled ? replyNotice(latest) : null)
-  }, [latest, isBusy, error, dismissedError, voice.lastError, attachmentFailed, onNotice])
+    onNotice(
+      failed ? 'error' : isBusy && chatMode === 'create' ? 'building' : settled ? replyNotice(latest) : null,
+    )
+  }, [latest, isBusy, chatMode, error, dismissedError, voice.lastError, attachmentFailed, onNotice])
 
   // Ends the live turn: nothing it started runs, reports or sends again. The
   // visible conversation keeps a valid shape: a call still streaming its
@@ -1282,15 +1284,6 @@ export const ChatPane = ({
     [isComposerInteractive],
   )
 
-  const formPicker =
-    serverLocked || messages.length > 0 || ownDocument ? (
-      <FormPicker
-        value={search.url ? 'custom' : form}
-        options={getFormsForLocale(language)}
-        onChange={switchForm}
-        disabled={isBusy || voice.status !== 'idle'}
-      />
-    ) : null
   return (
     <div className="flex h-full flex-col" data-recording={voice.status === 'recording'}>
       <ChatPaneHeader
@@ -1319,9 +1312,19 @@ export const ChatPane = ({
             onForgetStt={handleForgetStt}
             chatMode={chatMode}
           >
-            {chatMode === 'create' && formPicker ? (
-              <div className="mb-4 flex justify-end">{formPicker}</div>
-            ) : null}
+            <fieldset
+              disabled={isBusy || voice.status !== 'idle'}
+              className="mb-4 min-w-0 disabled:opacity-60"
+              dir={i18n.dir()}
+            >
+              <ModeCards
+                form={form}
+                language={language}
+                onSwitch={(next) => {
+                  if (next !== form) switchForm(next)
+                }}
+              />
+            </fieldset>
           </ModelPicker>
         ) : null}
       </ChatPaneHeader>
@@ -1329,7 +1332,6 @@ export const ChatPane = ({
         selected={toolbarTool}
         onSelect={handleToolbarSelect}
         disabled={!isReady}
-        building={building && isReady}
         finalisationPrimary={messages.length >= 5}
         onShare={() => void navigate({ search: (prev) => ({ ...prev, show: 'share' }) })}
         onFinalisation={handleFinalisationRequested}
@@ -1337,8 +1339,15 @@ export const ChatPane = ({
       <PiiWarningBanner visible={hasUserMessage && byokConfig === null} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto">
         <div ref={contentRef} className="flex min-h-full flex-col">
-          {chatMode === 'fill' && formPicker ? (
-            <div className="flex justify-center px-4 pt-3 lg:justify-end">{formPicker}</div>
+          {chatMode === 'fill' && (serverLocked || messages.length > 0 || ownDocument) ? (
+            <div className="flex justify-center px-4 pt-3 lg:justify-end">
+              <FormPicker
+                value={search.url ? 'custom' : form}
+                options={getFormsForLocale(language)}
+                onChange={switchForm}
+                disabled={isBusy || voice.status !== 'idle'}
+              />
+            </div>
           ) : null}
           {((): ReactElement => {
             // A voice rate-limit is the shared demo cap (transcribe charges the
@@ -1381,58 +1390,70 @@ export const ChatPane = ({
                 </>
               )
             }
+            // Leave the old preview above the incoming turn as it fades out.
+            let previewIndex = messages.length
+            const rows = messages.map((message, index) => {
+              const hintMetadata = readFieldHintMetadata(message)
+              if (hintMetadata !== null) {
+                return <FieldAddedHint key={message.id} tools={hintMetadata.tools} />
+              }
+              switch (message.role) {
+                case 'user':
+                  if (isBusy) previewIndex = index
+                  return (
+                    <ChatUserMessage
+                      key={message.id}
+                      message={message}
+                      images={images.filter((image) => image.messageId === message.id)}
+                    />
+                  )
+                case 'assistant':
+                  return (
+                    <ChatLLMMessage
+                      key={message.id}
+                      message={message}
+                      active={isBusy && message === messages.at(-1)}
+                    />
+                  )
+                case 'system':
+                  // System messages aren't rendered in the chat surface;
+                  // they're applied by the SDK at request time.
+                  return null
+                default:
+                  message.role satisfies never
+                  return null
+              }
+            })
+            if (isReady && modeBehaviour.startsWithoutDocument) {
+              rows.splice(
+                previewIndex,
+                0,
+                <div key="pdf-preview" inert={isBusy} className="pdf-preview lg:hidden">
+                  <div className="min-h-0">
+                    <button
+                      type="button"
+                      onClick={onViewPdf}
+                      disabled={voice.status === 'recording'}
+                      className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-sky-700 shadow-sm"
+                    >
+                      {buildPreview !== null ? (
+                        <span className="block h-[min(22dvh,12rem)] overflow-hidden">
+                          <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white" />
+                        </span>
+                      ) : null}
+                      <span className="flex items-center gap-2 p-3">
+                        <FileText size={18} aria-hidden="true" />
+                        {t('mobile.viewPdf')}
+                        <ArrowRight className="ml-auto" size={18} aria-hidden="true" />
+                      </span>
+                    </button>
+                  </div>
+                </div>,
+              )
+            }
             return (
               <div className="space-y-4 p-4">
-                {messages.map((message) => {
-                  const hintMetadata = readFieldHintMetadata(message)
-                  if (hintMetadata !== null) {
-                    return <FieldAddedHint key={message.id} tools={hintMetadata.tools} />
-                  }
-                  switch (message.role) {
-                    case 'user':
-                      return (
-                        <ChatUserMessage
-                          key={message.id}
-                          message={message}
-                          images={images.filter((image) => image.messageId === message.id)}
-                        />
-                      )
-                    case 'assistant':
-                      return (
-                        <ChatLLMMessage
-                          key={message.id}
-                          message={message}
-                          active={isBusy && message === messages.at(-1)}
-                        />
-                      )
-                    case 'system':
-                      // System messages aren't rendered in the chat surface;
-                      // they're applied by the SDK at request time.
-                      return null
-                    default:
-                      message.role satisfies never
-                      return null
-                  }
-                })}
-                {isReady && modeBehaviour.startsWithoutDocument ? (
-                  <button
-                    type="button"
-                    onClick={onViewPdf}
-                    disabled={voice.status === 'recording'}
-                    className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-sky-700 shadow-sm lg:hidden"
-                  >
-                    {buildPreview !== null ? (
-                      <span className="block h-[min(22dvh,12rem)] overflow-hidden">
-                        <img src={buildPreview} loading="lazy" alt="" className="w-full bg-white" />
-                      </span>
-                    ) : null}
-                    <span className="flex items-center gap-2 p-3">
-                      <FileText size={18} aria-hidden="true" />
-                      {t('mobile.viewPdf')}
-                      <ArrowRight className="ml-auto" size={18} aria-hidden="true" />
-                    </span>
-                  </button>
-                ) : null}
+                {rows}
                 {isStreaming && !building ? <ThinkingIndicator /> : null}
                 {error !== undefined && error !== dismissedError ? (
                   <ErrorBanner
@@ -1574,7 +1595,10 @@ export const ChatPane = ({
                             addImages(files)
                             return
                           }
-                          const pasted = pastedImages(event.clipboardData.getData('text/plain'))
+                          const pasted = pastedImages(
+                            event.clipboardData.getData('text/plain') ||
+                              event.clipboardData.getData('text/uri-list'),
+                          )
                           if (!pasted.urls.length) return
                           event.preventDefault()
                           const input = event.currentTarget

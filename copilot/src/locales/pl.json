@@ -179,7 +179,8 @@
     "errorByokActivatedButton": "Wznów rozmowę",
     "errorByokActivatedResumeMessage": "Kontynuujmy",
     "errorUnreadableReply": "Copilot nie mógł odczytać odpowiedzi AI. Spróbuj ponownie.",
-    "errorGenericTitle": "Pełny błąd",
+    "errorNoDetails": "Brak dalszych szczegółów.",
+    "errorServerTitle": "Coś poszło nie tak",
     "welcomeTitle": "Wypróbuj SimplePDF Copilot z własną AI",
     "welcomeCta": "Przynieś własną AI",
     "welcomeInfoLink": "Jak działa SimplePDF Copilot",
@@ -238,7 +239,6 @@
     "groupSummary_many": "{{count}} akcji",
     "groupSummary_other": "{{count}} akcji",
     "build": {
-      "progress": "W trakcie tworzenia",
       "draft": "Szkic · brak potwierdzenia ukończenia",
       "succeeded": "Utworzono PDF.",
       "stopped": "Tworzenie PDF zatrzymane.",

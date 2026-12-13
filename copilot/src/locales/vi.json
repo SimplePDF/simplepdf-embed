@@ -173,7 +173,8 @@
     "errorByokActivatedButton": "Tiếp tục trò chuyện",
     "errorByokActivatedResumeMessage": "Tiếp tục nào",
     "errorUnreadableReply": "Copilot không đọc được phản hồi của AI. Vui lòng thử lại.",
-    "errorGenericTitle": "Lỗi đầy đủ",
+    "errorNoDetails": "Không có thêm thông tin.",
+    "errorServerTitle": "Đã xảy ra lỗi",
     "welcomeTitle": "Thử SimplePDF Copilot với AI của riêng bạn",
     "welcomeCta": "Mang AI của riêng bạn",
     "welcomeInfoLink": "Cách SimplePDF Copilot hoạt động",
@@ -230,7 +231,6 @@
     "groupSummary_one": "{{count}} hành động",
     "groupSummary_other": "{{count}} hành động",
     "build": {
-      "progress": "Đang thực hiện",
       "draft": "Bản nháp · chưa xác nhận hoàn tất",
       "succeeded": "Đã tạo PDF.",
       "stopped": "Đã dừng tạo PDF.",

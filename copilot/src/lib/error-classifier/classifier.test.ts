@@ -113,6 +113,12 @@ describe(getErrorDisplayMessage.name, () => {
     expect(getErrorDisplayMessage(error)).toBe('invalid x-api-key')
   })
 
+  it('reports the HTTP status when the demo rejects a request without a message', () => {
+    const error = new Error(JSON.stringify({ error: 'forbidden_origin' }))
+    expect(classifyError(error)).toBeNull()
+    expect(getErrorDisplayMessage(error)).toBe('HTTP 403')
+  })
+
   it('falls back to the raw error message when it is not an envelope', () => {
     expect(getErrorDisplayMessage(new Error('boom'))).toBe('boom')
   })
@@ -125,6 +131,12 @@ describe(getErrorDisplayMessage.name, () => {
 describe(classifyError.name, () => {
   it('classifies the real Anthropic 401 payload as "authentication"', () => {
     expect(classifyError(buildAnthropic401Error())).toBe('authentication')
+  })
+
+  it('recognises the SDK reply error even when the stream loses the HTTP status', () => {
+    const error = new Error('Failed to process successful response')
+    expect(classifyError(error)).toBe('unreadable_reply')
+    expect(classifyError(Object.assign(error, { statusCode: 200 }))).toBe('unreadable_reply')
   })
 
   it.each([

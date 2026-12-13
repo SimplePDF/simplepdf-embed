@@ -177,7 +177,8 @@
     "errorByokActivatedButton": "חידוש השיחה",
     "errorByokActivatedResumeMessage": "בואו נמשיך",
     "errorUnreadableReply": "Copilot לא הצליח לקרוא את תשובת הבינה המלאכותית. נא לנסות שוב.",
-    "errorGenericTitle": "שגיאה מלאה",
+    "errorNoDetails": "אין פרטים נוספים.",
+    "errorServerTitle": "משהו השתבש",
     "welcomeTitle": "נסו את SimplePDF Copilot עם הבינה המלאכותית שלכם",
     "welcomeCta": "הביאו את הבינה המלאכותית שלכם",
     "welcomeInfoLink": "איך SimplePDF Copilot עובד",
@@ -235,7 +236,6 @@
     "groupSummary_two": "שתי פעולות",
     "groupSummary_other": "{{count}} פעולות",
     "build": {
-      "progress": "בעבודה",
       "draft": "טיוטה · ההשלמה טרם אושרה",
       "succeeded": "קובץ ה־PDF נוצר.",
       "stopped": "יצירת ה־PDF הופסקה.",

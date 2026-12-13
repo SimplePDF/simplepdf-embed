@@ -177,7 +177,8 @@
     "errorByokActivatedButton": "Pokračovat v konverzaci",
     "errorByokActivatedResumeMessage": "Pokračujme",
     "errorUnreadableReply": "Copilot nemohl přečíst odpověď AI. Zkuste to znovu.",
-    "errorGenericTitle": "Úplná chyba",
+    "errorNoDetails": "Další podrobnosti nejsou k dispozici.",
+    "errorServerTitle": "Něco se pokazilo",
     "welcomeTitle": "Vyzkoušejte SimplePDF Copilot s vlastní AI",
     "welcomeCta": "Přineste si vlastní AI",
     "welcomeInfoLink": "Jak SimplePDF Copilot funguje",
@@ -235,7 +236,6 @@
     "groupSummary_few": "{{count}} akce",
     "groupSummary_other": "{{count}} akcí",
     "build": {
-      "progress": "Probíhá tvorba",
       "draft": "Koncept · dokončení nepotvrzeno",
       "succeeded": "PDF vytvořeno.",
       "stopped": "Vytváření PDF zastaveno.",

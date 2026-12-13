@@ -179,7 +179,8 @@
     "errorByokActivatedButton": "Відновити розмову",
     "errorByokActivatedResumeMessage": "Продовжуймо",
     "errorUnreadableReply": "Copilot не вдалося прочитати відповідь ШІ. Спробуйте ще раз.",
-    "errorGenericTitle": "Повна помилка",
+    "errorNoDetails": "Додаткових відомостей немає.",
+    "errorServerTitle": "Щось пішло не так",
     "welcomeTitle": "Спробуйте SimplePDF Copilot з власним ШІ",
     "welcomeCta": "Принесіть власний ШІ",
     "welcomeInfoLink": "Як працює SimplePDF Copilot",
@@ -238,7 +239,6 @@
     "groupSummary_many": "{{count}} дій",
     "groupSummary_other": "{{count}} дій",
     "build": {
-      "progress": "Триває робота",
       "draft": "Чернетка · завершення не підтверджено",
       "succeeded": "PDF створено.",
       "stopped": "Створення PDF зупинено.",

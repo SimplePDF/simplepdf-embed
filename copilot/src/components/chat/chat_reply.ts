@@ -62,13 +62,29 @@ const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
   }
 }
 
-export type BuildStatus =
-  | ReturnType<typeof buildStatus>
-  | 'limit'
-  | 'replyTimeout'
-  | 'reviewing'
-  | 'progress'
-  | 'draft'
+export type BuildStatus = ReturnType<typeof buildStatus> | 'limit' | 'replyTimeout' | 'reviewing' | 'draft'
+
+export const isBuildFailure = (status: BuildStatus): boolean => {
+  switch (status) {
+    case 'layout':
+    case 'timeout':
+    case 'load':
+    case 'conflict':
+    case 'failed':
+    case 'limit':
+    case 'replyTimeout':
+      return true
+    case 'succeeded':
+    case 'running':
+    case 'unknown':
+    case 'draft':
+    case 'reviewing':
+    case 'stopped':
+      return false
+    default:
+      return status satisfies never
+  }
+}
 
 // Keep text in order. Build attempts share one outcome and adjacent
 // non-build tools share a collapsible action card.
@@ -149,7 +165,7 @@ export const replyNotice = (message: UIMessage) => {
     switch (block.kind) {
       case 'build':
         if (block.status === 'stopped') return null
-        if (block.status !== 'succeeded') return 'error'
+        if (isBuildFailure(block.status)) return 'error'
         break
       case 'tool-group':
         for (const part of block.parts) {

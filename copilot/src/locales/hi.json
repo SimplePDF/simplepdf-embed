@@ -175,7 +175,8 @@
     "errorByokActivatedButton": "बातचीत फिर से शुरू करें",
     "errorByokActivatedResumeMessage": "चलिए जारी रखें",
     "errorUnreadableReply": "Copilot एआई का जवाब नहीं पढ़ सका। कृपया फिर से कोशिश करें।",
-    "errorGenericTitle": "पूरी त्रुटि",
+    "errorNoDetails": "कोई और जानकारी उपलब्ध नहीं है।",
+    "errorServerTitle": "कुछ गलत हो गया",
     "welcomeTitle": "अपने खुद के AI के साथ SimplePDF Copilot आज़माएँ",
     "welcomeCta": "अपना खुद का AI लाएँ",
     "welcomeInfoLink": "SimplePDF Copilot कैसे काम करता है",
@@ -232,7 +233,6 @@
     "groupSummary_one": "{{count}} क्रिया",
     "groupSummary_other": "{{count}} क्रियाएँ",
     "build": {
-      "progress": "काम जारी है",
       "draft": "मसौदा · पूरा होने की पुष्टि बाकी है",
       "succeeded": "PDF बन गई है।",
       "stopped": "PDF बनाना रोक दिया गया है।",

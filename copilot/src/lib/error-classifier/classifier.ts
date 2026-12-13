@@ -92,7 +92,8 @@ export const parseStreamErrorMessage = (message: string): StreamErrorEnvelope | 
 
 export const getErrorDisplayMessage = (error: Error): string => {
   const envelope = parseStreamErrorMessage(error.message)
-  return envelope?.message ?? error.message
+  if (envelope) return envelope.message.trim() || `HTTP ${envelope.statusCode}`
+  return error.message.trim()
 }
 
 export const isUnreadableReplyStatus = (status: number): boolean => status >= 200 && status < 300
@@ -131,8 +132,10 @@ export const classifyError = (error: Error): KnownErrorKind | null => {
   // is shown. We never blame the demo for a BYOK user's rate limit.
   const status = getUpstreamStatus(error)
   if (status === null) {
-    return null
+    // The AI SDK may forward only the provider-utils message through the stream.
+    return error.message === 'Failed to process successful response' ? 'unreadable_reply' : null
   }
+  if (isUnreadableReplyStatus(status)) return 'unreadable_reply'
   if (status === 401) {
     return 'authentication'
   }

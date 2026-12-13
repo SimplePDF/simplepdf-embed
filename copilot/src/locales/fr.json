@@ -175,7 +175,8 @@
     "errorByokActivatedButton": "Reprendre la conversation",
     "errorByokActivatedResumeMessage": "Continuons",
     "errorUnreadableReply": "Copilot n’a pas pu lire la réponse de l’IA. Réessayez.",
-    "errorGenericTitle": "Erreur complète",
+    "errorNoDetails": "Aucun autre détail n’est disponible.",
+    "errorServerTitle": "Une erreur est survenue",
     "welcomeTitle": "Essayez SimplePDF Copilot avec votre propre IA",
     "welcomeCta": "Utiliser votre propre IA",
     "welcomeInfoLink": "Comment fonctionne SimplePDF Copilot",
@@ -232,7 +233,6 @@
     "groupSummary_one": "{{count}} action",
     "groupSummary_other": "{{count}} actions",
     "build": {
-      "progress": "En cours",
       "draft": "Brouillon · fin non confirmée",
       "succeeded": "PDF créé.",
       "stopped": "Création du PDF arrêtée.",

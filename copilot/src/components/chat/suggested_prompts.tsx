@@ -66,11 +66,41 @@ type ChatExamplesProps = SuggestedPromptsProps & {
   onSwitch: (form: FormId) => void
 }
 
+export const ModeCards = ({
+  form,
+  language,
+  onSwitch,
+}: Pick<ChatExamplesProps, 'form' | 'language' | 'onSwitch'>) => {
+  const { t } = useTranslation()
+  const creating = getChatMode(form) === 'create'
+  const { samples } = getFormsForLocale(language)
+  return (
+    <div className="flex flex-wrap gap-3">
+      {(
+        [
+          { id: samples[0], label: t('mobile.fill'), Icon: PageEdit, selected: !creating },
+          { id: 'create', label: t('mobile.create'), Icon: PagePlus, selected: creating },
+        ] as const
+      ).map(({ id, label, Icon, selected }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={selected}
+          onClick={() => onSwitch(selected ? form : id)}
+          className="flex min-h-20 flex-1 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-2 py-3 text-xl font-normal tracking-tight text-slate-700 aria-pressed:shadow-sm hover:border-blue-300 aria-pressed:border-sky-600 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 aria-pressed:ring-1 aria-pressed:ring-sky-600"
+        >
+          <Icon className="size-10 shrink-0" aria-hidden="true" />
+          <span className="whitespace-nowrap">{label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: ChatExamplesProps) => {
   const { t, i18n } = useTranslation()
   const [picked, setPicked] = useState<FormId | null>(null)
-  const { forms, order } = getFormsForLocale(language)
-  const samples = order.filter((id) => forms[id].pdfUrl !== '')
+  const { forms, samples } = getFormsForLocale(language)
   const creating = getChatMode(form) === 'create'
   const featured = forms[form].pdfUrl ? form : samples[0]
   const choiceClass =
@@ -100,28 +130,14 @@ export const ChatExamples = ({ form, language, onSwitch, onSelect, disabled }: C
   ))
   return (
     <div dir={i18n.dir()} className="mx-auto w-full max-w-md p-5 pt-6 text-center">
-      <div className="flex flex-wrap gap-3">
-        {(
-          [
-            { id: featured, label: t('mobile.fill'), Icon: PageEdit, selected: !creating },
-            { id: 'create', label: t('mobile.create'), Icon: PagePlus, selected: creating },
-          ] as const
-        ).map(({ id, label, Icon, selected }) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => {
-              setPicked(null)
-              if (!selected) onSwitch(id)
-            }}
-            className="flex min-h-20 flex-1 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-2 py-3 text-xl font-normal tracking-tight text-slate-700 aria-pressed:shadow-sm hover:border-blue-300 aria-pressed:border-sky-600 aria-pressed:bg-blue-50 aria-pressed:text-sky-700 aria-pressed:ring-1 aria-pressed:ring-sky-600"
-          >
-            <Icon className="size-10 shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">{label}</span>
-          </button>
-        ))}
-      </div>
+      <ModeCards
+        form={form}
+        language={language}
+        onSwitch={(id) => {
+          setPicked(null)
+          if (id !== form) onSwitch(id)
+        }}
+      />
       <div key={form} className="mt-6">
         {picked === form ? (
           <>

@@ -175,7 +175,8 @@
     "errorByokActivatedButton": "Genoptag samtalen",
     "errorByokActivatedResumeMessage": "Vi fortsætter",
     "errorUnreadableReply": "Copilot kunne ikke læse svaret fra AI’en. Prøv igen.",
-    "errorGenericTitle": "Fuld fejl",
+    "errorNoDetails": "Der er ingen yderligere oplysninger.",
+    "errorServerTitle": "Der gik noget galt",
     "welcomeTitle": "Prøv SimplePDF Copilot med din egen AI",
     "welcomeCta": "Medbring din egen AI",
     "welcomeInfoLink": "Sådan fungerer SimplePDF Copilot",
@@ -232,7 +233,6 @@
     "groupSummary_one": "{{count}} handling",
     "groupSummary_other": "{{count}} handlinger",
     "build": {
-      "progress": "Under udarbejdelse",
       "draft": "Udkast · ikke bekræftet færdigt",
       "succeeded": "PDF oprettet.",
       "stopped": "Oprettelsen af PDF’en er stoppet.",

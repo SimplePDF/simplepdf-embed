@@ -173,7 +173,8 @@
     "errorByokActivatedButton": "恢复对话",
     "errorByokActivatedResumeMessage": "继续吧",
     "errorUnreadableReply": "Copilot 无法读取 AI 的回复。请重试。",
-    "errorGenericTitle": "完整错误",
+    "errorNoDetails": "没有更多详细信息。",
+    "errorServerTitle": "出错了",
     "welcomeTitle": "使用您自己的 AI 试用 SimplePDF Copilot",
     "welcomeCta": "自带 AI",
     "welcomeInfoLink": "SimplePDF Copilot 如何运作",
@@ -230,7 +231,6 @@
     "groupSummary_one": "{{count}} 项操作",
     "groupSummary_other": "{{count}} 项操作",
     "build": {
-      "progress": "制作中",
       "draft": "草稿 · 尚未确认完成",
       "succeeded": "PDF 已创建。",
       "stopped": "已停止生成 PDF。",

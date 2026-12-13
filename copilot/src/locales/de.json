@@ -175,7 +175,8 @@
     "errorByokActivatedButton": "Unterhaltung fortsetzen",
     "errorByokActivatedResumeMessage": "Weiter geht’s",
     "errorUnreadableReply": "Copilot konnte die KI-Antwort nicht lesen. Bitte versuche es erneut.",
-    "errorGenericTitle": "Fehlerdetails",
+    "errorNoDetails": "Es liegen keine weiteren Details vor.",
+    "errorServerTitle": "Etwas ist schiefgelaufen",
     "welcomeTitle": "Testen Sie SimplePDF Copilot mit Ihrer eigenen KI",
     "welcomeCta": "Eigene KI mitbringen",
     "welcomeInfoLink": "So funktioniert SimplePDF Copilot",
@@ -232,7 +233,6 @@
     "groupSummary_one": "{{count}} Aktion",
     "groupSummary_other": "{{count}} Aktionen",
     "build": {
-      "progress": "In Arbeit",
       "draft": "Entwurf · Abschluss unbestätigt",
       "succeeded": "PDF erstellt.",
       "stopped": "PDF-Erstellung gestoppt.",

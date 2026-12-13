@@ -177,7 +177,8 @@
     "errorByokActivatedButton": "Reia conversația",
     "errorByokActivatedResumeMessage": "Hai să continuăm",
     "errorUnreadableReply": "Copilot nu a putut citi răspunsul AI. Încearcă din nou.",
-    "errorGenericTitle": "Eroare completă",
+    "errorNoDetails": "Nu sunt disponibile alte detalii.",
+    "errorServerTitle": "Ceva nu a mers bine",
     "welcomeTitle": "Încearcă SimplePDF Copilot cu propriul tău AI",
     "welcomeCta": "Adu-ți propriul AI",
     "welcomeInfoLink": "Cum funcționează SimplePDF Copilot",
@@ -235,7 +236,6 @@
     "groupSummary_few": "{{count}} acțiuni",
     "groupSummary_other": "{{count}} de acțiuni",
     "build": {
-      "progress": "În lucru",
       "draft": "Schiță · finalizare neconfirmată",
       "succeeded": "PDF creat.",
       "stopped": "Crearea PDF-ului a fost oprită.",
