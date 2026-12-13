@@ -37,13 +37,13 @@
     "useCasesFooter": "Select a workflow above to load a different form.",
     "architectureTitle": "Architecture",
     "architectureSubtext": "From chat to submission, the architecture is designed to keep documents and sensitive data under your control, not ours.",
-    "architectureDemoSubtext": "The PDF file never leaves your browser. Your chat messages, the field values and text Copilot reads from the document, and the source and previews of a PDF it creates go to the LLM you selected.",
+    "architectureDemoSubtext": "The PDF file never leaves your browser. Your chat messages, the field values and text Copilot reads from the document, and the source of a PDF it creates and, when the model can read images, its previews go to the LLM you selected.",
     "architectureTabs": {
       "demo": "For this demo",
       "production": "In production"
     },
     "architectureDemoDescription": "This demo runs on a shared SimplePDF account. The browser hosts both SimplePDF Copilot and the SimplePDF editor (loaded in an iframe), which talk through postMessage client-side tool calls; the PDF file never leaves the browser. What the model works with (your chat messages, the field values and text Copilot reads from the document, and for a PDF Copilot creates its source and, when the model can read images, page previews) goes to a hosted AI provider through the SimplePDF Copilot server, or straight from your browser when you bring your own API key. The SimplePDF editor server is separate: it records only telemetry and metadata and never receives the document.",
-    "architectureDescription": "The browser runs SimplePDF Copilot and the SimplePDF editor inside an iframe; they talk through postMessage client-side tool calls, and the PDF file never leaves the browser. What the model works with (chat messages, the field values and text Copilot reads from the document, and for a created PDF its source and, when supported, page previews) is proxied through your server to your AI stack (provider, keys, RAG, internal data). The SimplePDF server only receives telemetry and metadata and never sees the document itself. The completed document is uploaded directly from the editor to your storage (S3, Azure Blob, or SharePoint), bypassing the SimplePDF server. When a submission completes, an optional webhook can notify your server. The webhook carries metadata only, never the document content.",
+    "architectureDescription": "The browser runs SimplePDF Copilot and the SimplePDF editor inside an iframe; they talk through postMessage client-side tool calls, and the PDF stays in the browser while it is edited. What the model works with (chat messages, the field values and text Copilot reads from the document, and for a created PDF its source and, when supported, page previews) is proxied through your server to your AI stack (provider, keys, RAG, internal data). The SimplePDF server only receives telemetry and metadata and never sees the document itself. The completed document is uploaded directly from the editor to your storage (S3, Azure Blob, or SharePoint), bypassing the SimplePDF server. When a submission completes, an optional webhook can notify your server. The webhook carries metadata only, never the document content.",
     "tryThisForm": "Try this form →",
     "useCases": {
       "tax": {
@@ -197,7 +197,7 @@
   },
   "download": {
     "title": "Download your filled PDF",
-    "intro": "Your PDF file is generated in this browser tab and saved to your device: SimplePDF's servers never receive it. Your chat messages, the field values and text Copilot reads from the document, and the source and previews of a PDF it creates go to the AI model you selected.",
+    "intro": "Your PDF file is generated in this browser tab and saved to your device: SimplePDF's servers never receive it. Your chat messages, the field values and text Copilot reads from the document, and the source of a PDF it creates and, when the model can read images, its previews go to the AI model you selected.",
     "cta": "Download",
     "upsellHeading": "Taking SimplePDF Copilot further",
     "upsellStorage": "On paid SimplePDF plans, this Download becomes a <b>Submit</b> flow. Filled PDFs land automatically in your own storage (S3, Azure Blob Storage, or SharePoint), and your systems get notified via webhook or email. Download stays optional.",

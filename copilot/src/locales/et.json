@@ -37,13 +37,13 @@
     "useCasesFooter": "Vali üleval töövoog, et laadida teine vorm.",
     "architectureTitle": "Arhitektuur",
     "architectureSubtext": "Vestlusest kuni esitamiseni on arhitektuur loodud hoidma dokumente ja tundlikke andmeid teie kontrolli all, mitte meie.",
-    "architectureDemoSubtext": "PDF-fail ei lahku kunagi teie brauserist. Teie vestlussõnumid, väljade väärtused ja tekst, mida Copilot dokumendist loeb, ning tema loodud PDF-i lähtekood ja eelvaated lähevad teie valitud LLM-i.",
+    "architectureDemoSubtext": "PDF-fail ei lahku kunagi teie brauserist. Teie vestlussõnumid, väljade väärtused ja tekst, mida Copilot dokumendist loeb, ning tema loodud PDF-i lähtekood ja, kui mudel oskab pilte lugeda, eelvaated lähevad teie valitud LLM-i.",
     "architectureTabs": {
       "demo": "Selle demo jaoks",
       "production": "Tootmises"
     },
     "architectureDemoDescription": "See demo töötab jagatud SimplePDF-i kontol. Brauser majutab nii SimplePDF Copiloti kui ka SimplePDF-i redaktorit (laaditud iframe'i), mis suhtlevad kliendipoolsete postMessage-tööriistakutsete kaudu; PDF-fail ei lahku kunagi brauserist. See, millega mudel töötab (teie vestlussõnumid, väljade väärtused ja tekst, mida Copilot dokumendist loeb, ning Copiloti loodud PDF-i lähtekood ja, kui mudel oskab pilte lugeda, lehtede eelvaated), läheb SimplePDF Copiloti serveri kaudu majutatud tehisintellekti teenusepakkujale või otse teie brauserist, kui kasutate oma API-võtit. SimplePDF-i redaktori server on eraldi: see salvestab ainult telemeetriat ja metaandmeid ega saa kunagi dokumenti.",
-    "architectureDescription": "Brauser käitab SimplePDF Copilotit ja SimplePDF-i redaktorit iframe'is; need suhtlevad kliendipoolsete postMessage-tööriistakutsete kaudu ja PDF-fail ei lahku kunagi brauserist. See, millega mudel töötab (vestlussõnumid, väljade väärtused ja tekst, mida Copilot dokumendist loeb, ning loodud PDF-i lähtekood ja, kui see on toetatud, lehtede eelvaated), suunatakse teie serveri kaudu teie tehisintellekti virna (teenusepakkuja, võtmed, RAG, sisemised andmed). SimplePDF server saab ainult telemeetriat ja metaandmeid ega näe kunagi dokumenti ennast. Valminud dokument laaditakse otse redaktorist teie salvestusruumi (S3, Azure Blob Storage või SharePoint), mööda SimplePDF serverit. Kui esitamine on valmis, saab valikuline webhook teie serverile teada anda. Webhook sisaldab ainult metaandmeid, mitte kunagi dokumendi sisu.",
+    "architectureDescription": "Brauser käitab SimplePDF Copilotit ja SimplePDF-i redaktorit iframe'is; need suhtlevad kliendipoolsete postMessage-tööriistakutsete kaudu ja PDF-fail jääb redigeerimise ajaks brauserisse. See, millega mudel töötab (vestlussõnumid, väljade väärtused ja tekst, mida Copilot dokumendist loeb, ning loodud PDF-i lähtekood ja, kui see on toetatud, lehtede eelvaated), suunatakse teie serveri kaudu teie tehisintellekti virna (teenusepakkuja, võtmed, RAG, sisemised andmed). SimplePDF server saab ainult telemeetriat ja metaandmeid ega näe kunagi dokumenti ennast. Valminud dokument laaditakse otse redaktorist teie salvestusruumi (S3, Azure Blob Storage või SharePoint), mööda SimplePDF serverit. Kui esitamine on valmis, saab valikuline webhook teie serverile teada anda. Webhook sisaldab ainult metaandmeid, mitte kunagi dokumendi sisu.",
     "tryThisForm": "Proovi seda vormi →",
     "useCases": {
       "healthcare": {
@@ -180,7 +180,7 @@
   },
   "download": {
     "title": "Laadi täidetud PDF alla",
-    "intro": "Sinu PDF genereeritakse selles brauseri vahelehel ja salvestatakse sinu seadmesse: SimplePDF-i serverid ei saa seda kunagi. Sinu vestlussõnumid, väljade väärtused ja tekst, mida Copilot dokumendist loeb, ning tema loodud PDF-i lähtekood ja eelvaated lähevad sinu valitud tehisintellekti mudelile.",
+    "intro": "Sinu PDF genereeritakse selles brauseri vahelehel ja salvestatakse sinu seadmesse: SimplePDF-i serverid ei saa seda kunagi. Sinu vestlussõnumid, väljade väärtused ja tekst, mida Copilot dokumendist loeb, ning tema loodud PDF-i lähtekood ja, kui mudel oskab pilte lugeda, eelvaated lähevad sinu valitud tehisintellekti mudelile.",
     "cta": "Laadi alla",
     "upsellHeading": "SimplePDF Copiloti kaugemale viimine",
     "upsellStorage": "SimplePDF-i tasulistes pakettides muutub see Allalaadimine <b>Esita</b>-vooks. Täidetud PDF-id jõuavad automaatselt sinu enda salvestusruumi (S3, Azure Blob Storage või SharePoint) ja sinu süsteemid saavad teate webhookiga või e-postiga. Allalaadimine jääb valikuliseks.",

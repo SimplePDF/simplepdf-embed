@@ -37,13 +37,13 @@
     "useCasesFooter": "Wybierz powyżej przepływ pracy, aby załadować inny formularz.",
     "architectureTitle": "Architektura",
     "architectureSubtext": "Od czatu do przesłania, architektura została zaprojektowana tak, aby dokumenty i wrażliwe dane pozostawały pod Twoją, a nie naszą kontrolą.",
-    "architectureDemoSubtext": "Plik PDF nigdy nie opuszcza Twojej przeglądarki. Twoje wiadomości na czacie, wartości pól i tekst, które Copilot odczytuje z dokumentu, oraz kod źródłowy i podglądy tworzonego przez niego PDF trafiają do wybranego przez Ciebie LLM.",
+    "architectureDemoSubtext": "Plik PDF nigdy nie opuszcza Twojej przeglądarki. Twoje wiadomości na czacie, wartości pól i tekst, które Copilot odczytuje z dokumentu, oraz kod źródłowy tworzonego przez niego PDF i, gdy model potrafi czytać obrazy, jego podglądy trafiają do wybranego przez Ciebie LLM.",
     "architectureTabs": {
       "demo": "Dla tego demo",
       "production": "W środowisku produkcyjnym"
     },
     "architectureDemoDescription": "To demo działa na współdzielonym koncie SimplePDF. Przeglądarka hostuje zarówno SimplePDF Copilot, jak i edytor SimplePDF (załadowany w iframe), które komunikują się przez wywołania narzędzi postMessage po stronie klienta; plik PDF nigdy nie opuszcza przeglądarki. To, na czym pracuje model (Twoje wiadomości na czacie, wartości pól i tekst, które Copilot odczytuje z dokumentu, a dla PDF tworzonego przez Copilot jego kod źródłowy i, gdy model potrafi czytać obrazy, podglądy stron), trafia do hostowanego dostawcy AI przez serwer SimplePDF Copilot lub bezpośrednio z Twojej przeglądarki, gdy używasz własnego klucza API. Serwer edytora SimplePDF jest oddzielny: rejestruje tylko telemetrię i metadane i nigdy nie otrzymuje dokumentu.",
-    "architectureDescription": "Przeglądarka uruchamia SimplePDF Copilot i edytor SimplePDF w iframe; komunikują się przez wywołania narzędzi postMessage po stronie klienta, a plik PDF nigdy nie opuszcza przeglądarki. To, na czym pracuje model (wiadomości na czacie, wartości pól i tekst, które Copilot odczytuje z dokumentu, a dla utworzonego PDF jego kod źródłowy i, jeśli to obsługiwane, podglądy stron), jest przekazywane przez Twój serwer do Twojego stosu AI (dostawca, klucze, RAG, dane wewnętrzne). Serwer SimplePDF otrzymuje tylko telemetrię i metadane i nigdy nie widzi samego dokumentu. Ukończony dokument jest przesyłany bezpośrednio z edytora do Twojej pamięci masowej (S3, Azure Blob Storage lub SharePoint), z pominięciem serwera SimplePDF. Gdy przesyłanie się zakończy, opcjonalny webhook może powiadomić Twój serwer. Webhook przenosi jedynie metadane, nigdy zawartość dokumentu.",
+    "architectureDescription": "Przeglądarka uruchamia SimplePDF Copilot i edytor SimplePDF w iframe; komunikują się przez wywołania narzędzi postMessage po stronie klienta, a plik PDF pozostaje w przeglądarce podczas edycji. To, na czym pracuje model (wiadomości na czacie, wartości pól i tekst, które Copilot odczytuje z dokumentu, a dla utworzonego PDF jego kod źródłowy i, jeśli to obsługiwane, podglądy stron), jest przekazywane przez Twój serwer do Twojego stosu AI (dostawca, klucze, RAG, dane wewnętrzne). Serwer SimplePDF otrzymuje tylko telemetrię i metadane i nigdy nie widzi samego dokumentu. Ukończony dokument jest przesyłany bezpośrednio z edytora do Twojej pamięci masowej (S3, Azure Blob Storage lub SharePoint), z pominięciem serwera SimplePDF. Gdy przesyłanie się zakończy, opcjonalny webhook może powiadomić Twój serwer. Webhook przenosi jedynie metadane, nigdy zawartość dokumentu.",
     "tryThisForm": "Wypróbuj ten formularz →",
     "useCases": {
       "healthcare": {
@@ -184,7 +184,7 @@
   },
   "download": {
     "title": "Pobierz wypełniony PDF",
-    "intro": "Twój PDF jest generowany w tej karcie przeglądarki i zapisywany na twoim urządzeniu: serwery SimplePDF nigdy go nie otrzymują. Twoje wiadomości na czacie, wartości pól i tekst, które Copilot odczytuje z dokumentu, oraz kod źródłowy i podglądy tworzonego przez niego PDF trafiają do wybranego przez ciebie modelu AI.",
+    "intro": "Twój PDF jest generowany w tej karcie przeglądarki i zapisywany na twoim urządzeniu: serwery SimplePDF nigdy go nie otrzymują. Twoje wiadomości na czacie, wartości pól i tekst, które Copilot odczytuje z dokumentu, oraz kod źródłowy tworzonego przez niego PDF i, gdy model potrafi czytać obrazy, jego podglądy trafiają do wybranego przez ciebie modelu AI.",
     "cta": "Pobierz",
     "upsellHeading": "Rozwiń SimplePDF Copilot dalej",
     "upsellStorage": "W płatnych planach SimplePDF to Pobieranie staje się przepływem <b>Wyślij</b>. Wypełnione pliki PDF trafiają automatycznie do twojego własnego magazynu (S3, Azure Blob Storage lub SharePoint), a twoje systemy otrzymują powiadomienia przez webhook lub e-mail. Pobieranie pozostaje opcjonalne.",

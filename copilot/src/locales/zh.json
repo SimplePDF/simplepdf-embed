@@ -37,13 +37,13 @@
     "useCasesFooter": "在上方选择一个工作流以加载不同的表单。",
     "architectureTitle": "架构",
     "architectureSubtext": "从聊天到提交，架构设计旨在让文档和敏感数据始终由您控制，而非我们。",
-    "architectureDemoSubtext": "PDF 文件永远不会离开您的浏览器。您的聊天消息、Copilot 从文档中读取的字段值和文本，以及它创建的 PDF 的源代码和预览，会发送到您所选择的 LLM。",
+    "architectureDemoSubtext": "PDF 文件永远不会离开您的浏览器。您的聊天消息、Copilot 从文档中读取的字段值和文本，以及它创建的 PDF 的源代码和（当模型能读取图像时）预览，会发送到您所选择的 LLM。",
     "architectureTabs": {
       "demo": "适用于此演示",
       "production": "在生产环境中"
     },
     "architectureDemoDescription": "此演示运行在共享的 SimplePDF 账户上。浏览器同时承载 SimplePDF Copilot 和 SimplePDF 编辑器（在 iframe 中加载），两者通过 postMessage 客户端工具调用通信；PDF 文件永远不会离开浏览器。模型所处理的内容（您的聊天消息、Copilot 从文档中读取的字段值和文本，以及 Copilot 创建的 PDF 的源代码和在模型能读取图像时的页面预览）经由 SimplePDF Copilot 服务器发送到托管的 AI 提供商，或在您自带 API 密钥时由浏览器直接发送。SimplePDF 编辑器服务器是独立的：它仅记录遥测数据和元数据，从不接收文档。",
-    "architectureDescription": "浏览器在 iframe 内运行 SimplePDF Copilot 和 SimplePDF 编辑器；两者通过 postMessage 客户端工具调用通信，PDF 文件永远不会离开浏览器。模型所处理的内容（聊天消息、Copilot 从文档中读取的字段值和文本，以及所创建 PDF 的源代码和在支持时的页面预览）通过您的服务器代理到您的 AI 栈（提供商、密钥、RAG、内部数据）。SimplePDF 服务器仅接收遥测数据和元数据，从不接触文档本身。完成的文档从编辑器直接上传到您的存储（S3、Azure Blob Storage 或 SharePoint），绕过 SimplePDF 服务器。当提交完成时，可选的 webhook 可通知您的服务器。webhook 仅携带元数据，从不携带文档内容。",
+    "architectureDescription": "浏览器在 iframe 内运行 SimplePDF Copilot 和 SimplePDF 编辑器；两者通过 postMessage 客户端工具调用通信，PDF 文件在编辑期间始终保留在浏览器中。模型所处理的内容（聊天消息、Copilot 从文档中读取的字段值和文本，以及所创建 PDF 的源代码和在支持时的页面预览）通过您的服务器代理到您的 AI 栈（提供商、密钥、RAG、内部数据）。SimplePDF 服务器仅接收遥测数据和元数据，从不接触文档本身。完成的文档从编辑器直接上传到您的存储（S3、Azure Blob Storage 或 SharePoint），绕过 SimplePDF 服务器。当提交完成时，可选的 webhook 可通知您的服务器。webhook 仅携带元数据，从不携带文档内容。",
     "tryThisForm": "试试这个表单 →",
     "useCases": {
       "healthcare": {
@@ -178,7 +178,7 @@
   },
   "download": {
     "title": "下载已填写的 PDF",
-    "intro": "您的 PDF 在此浏览器标签页中生成并保存到您的设备：SimplePDF 的服务器从不接收该文件。您的聊天消息、Copilot 从文档中读取的字段值和文本，以及它创建的 PDF 的源代码和预览，会发送到您所选择的 AI 模型。",
+    "intro": "您的 PDF 在此浏览器标签页中生成并保存到您的设备：SimplePDF 的服务器从不接收该文件。您的聊天消息、Copilot 从文档中读取的字段值和文本，以及它创建的 PDF 的源代码和（当模型能读取图像时）预览，会发送到您所选择的 AI 模型。",
     "cta": "下载",
     "upsellHeading": "让 SimplePDF Copilot 更进一步",
     "upsellStorage": "在 SimplePDF 的付费套餐中，此下载将变为 <b>提交</b> 流程。已填写的 PDF 会自动进入您自己的存储（S3、Azure Blob Storage 或 SharePoint），您的系统也会通过 webhook 或邮件收到通知。下载仍然是可选项。",
