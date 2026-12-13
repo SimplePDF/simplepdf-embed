@@ -6,6 +6,7 @@ import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { createChatTransport } from '../../lib/chat_transport'
 import { createSessionChat, createTurnController } from '../../lib/chat_turn'
+import { DEFAULT_FORM_ID } from '../../lib/demo/forms'
 import { ChatPaneHeader } from './chat_pane_header'
 import { LanguagePicker } from './language_picker'
 
@@ -13,6 +14,7 @@ import { LanguagePicker } from './language_picker'
 // writes each chunk separately and ChatPane re-renders the header for every one,
 // more than React's 50 nested updates.
 const BURST_WORDS = 200
+const CHAT_KEY = `${DEFAULT_FORM_ID}|en`
 
 const event = (chunk: unknown): string => `data: ${JSON.stringify(chunk)}\n\n`
 
@@ -63,12 +65,12 @@ describe('the chat header under a streamed reply', () => {
     const turns = createTurnController()
     const chatErrors: string[] = []
     const chat = createSessionChat({
-      chatKey: 'w9|en',
+      chatKey: CHAT_KEY,
       messages: [],
       transport: createChatTransport({
         turns,
         getLanguageLabel: () => 'English',
-        getForm: () => 'w9',
+        getForm: () => DEFAULT_FORM_ID,
         getDemoGate: () => ({ kind: 'demo', model: 'anthropic_haiku_4_5' }),
         fetchHosted: () => Promise.resolve(burstReply()),
       }),
@@ -77,7 +79,7 @@ describe('the chat header under a streamed reply', () => {
       onError: (error) => chatErrors.push(error.message),
     })
     const view = render(<ChatWithHeader chat={chat} />)
-    turns.start({ destination: { kind: 'hosted' }, form: 'w9', chatKey: 'w9|en' })
+    turns.start({ destination: { kind: 'hosted' }, form: DEFAULT_FORM_ID, chatKey: CHAT_KEY })
     await chat.sendMessage({ text: 'Hello' })
     expect(chatErrors).toEqual([])
     await waitFor(() => expect(view.getByTestId('reply').textContent).toContain(`w${BURST_WORDS - 1}`))

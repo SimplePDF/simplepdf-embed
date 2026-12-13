@@ -1,6 +1,6 @@
 import { Chat } from '@ai-sdk/react'
 import { type ChatTransport, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from 'ai'
-import type { DemoGate } from '../server/demo/loader_helpers'
+import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import type { ServerErrorBody } from './api_envelope'
 import type { ByokConfig, ByokProviderId, CredentialKey } from './byok'
