@@ -64,6 +64,25 @@ describe('runByokStream prompt per form', () => {
     expect(systemPrompt).toContain('fills a PDF form')
   })
 
+  it('refuses a build history under a fill form, before anything reaches the provider', async () => {
+    const buildResult = {
+      id: 'a1',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-buildPdf',
+          toolCallId: 'call_1',
+          state: 'output-available',
+          input: { action: 'build', code: '= Invoice' },
+          output: { preview: { success: true, data: { imageDataUrl: 'data:image/png;base64,iVBORw0KGgo' } } },
+        },
+      ],
+    }
+    const { status, systemPrompt } = await sendChat({ messages: [userMessage, buildResult], form: 'w9' })
+    expect(status).toBe(400)
+    expect(systemPrompt).toBeNull()
+  })
+
   it('refuses a request whose form is not a known form id', async () => {
     const { status, systemPrompt } = await sendChat({ messages: [userMessage], form: 'anything' })
     expect(status).toBe(400)

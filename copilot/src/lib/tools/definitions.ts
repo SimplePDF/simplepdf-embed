@@ -61,6 +61,25 @@ const toolNamesFor = (mode: ChatMode): readonly SimplePDFToolName[] => {
   }
 }
 
+const otherMode = (mode: ChatMode): ChatMode => {
+  switch (mode) {
+    case 'create':
+      return 'fill'
+    case 'fill':
+      return 'create'
+    default:
+      mode satisfies never
+      return mode
+  }
+}
+
+// A tool only the other mode exposes, e.g. buildPdf under a fill form: such a
+// result never belongs in this mode's history, and without this mode's model
+// output conversion it would reach the model as raw JSON (a preview included).
+export const belongsToOtherMode = (toolName: string, { mode }: { mode: ChatMode }): boolean =>
+  !toolNamesFor(mode).some((name) => name === toolName) &&
+  toolNamesFor(otherMode(mode)).some((name) => name === toolName)
+
 // The other providers' AI SDK adapters serialize a tool-result image into the
 // prompt as base64 text: they get the build result without its preview.
 export const readsToolResultImages = (provider: ByokProviderId): boolean => {

@@ -1,8 +1,9 @@
-import type { UIMessage } from 'ai'
+import { getToolOrDynamicToolName, isToolOrDynamicToolUIPart, type UIMessage } from 'ai'
 import { z } from 'zod'
 import type { CustomInstructions } from '../lib/byok'
-import { type FormId, isFormId } from '../lib/demo/forms'
+import { type FormId, getChatMode, isFormId } from '../lib/demo/forms'
 import { LANGUAGES } from '../lib/languages'
+import { belongsToOtherMode } from '../lib/tools/definitions'
 
 // Iframe tool Zod schemas + the agentic tool-name set live in the
 // @simplepdf/embed package (generated from embed-api.json). This file keeps the
@@ -40,11 +41,33 @@ const ChatMessageSchema = z.custom<UIMessage>((value) => {
 // free text in the request.
 const FormIdSchema = z.custom<FormId>(isFormId)
 
-export const ChatRequestSchema = z.object({
-  messages: z.array(ChatMessageSchema),
-  language_label: LanguageLabelSchema.optional(),
-  form: FormIdSchema,
-})
+const carriesToolOfOtherMode = ({ messages, form }: { messages: UIMessage[]; form: FormId }): boolean => {
+  const mode = getChatMode(form)
+  return messages.some(
+    (message) =>
+      Array.isArray(message.parts) &&
+      message.parts.some(
+        (part) =>
+          typeof part === 'object' &&
+          part !== null &&
+          isToolOrDynamicToolUIPart(part) &&
+          belongsToOtherMode(getToolOrDynamicToolName(part), { mode }),
+      ),
+  )
+}
+
+// The form id picks the prompt and tools; a history carrying another mode's tool
+// results (a build under a fill form) is refused, on the hosted route and BYOK.
+export const ChatRequestSchema = z
+  .object({
+    messages: z.array(ChatMessageSchema),
+    language_label: LanguageLabelSchema.optional(),
+    form: FormIdSchema,
+  })
+  .refine((body) => !carriesToolOfOtherMode(body), {
+    message: "messages carry tool calls of another chat mode than the form's",
+    path: ['messages'],
+  })
 export type ChatRequest = z.infer<typeof ChatRequestSchema>
 
 export const SummarizePageSchema = z.object({
