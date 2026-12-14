@@ -141,7 +141,7 @@ describe('hosted chat request body', () => {
         coverage: 'partial',
         skipped: [{ rule: 'text_overlap', reason: 'work_limit', pages: [2] }],
         findings,
-        omitted: 7,
+        omittedFindingCount: 7,
       }
       const messages: UIMessage[] = [
         {
@@ -175,11 +175,11 @@ describe('hosted chat request body', () => {
       expect(sent).toEqual({
         ...lint,
         findings: findings.slice(0, n),
-        omitted: lint.omitted + findings.length - n,
+        omittedFindingCount: lint.omittedFindingCount + findings.length - n,
       })
       // Exercise both boundary cases with the same request envelope. Account
       // for the SDK's generated message id using the measured body above.
-      const empty = { ...lint, findings: [], omitted: lint.omitted + findings.length }
+      const empty = { ...lint, findings: [], omittedFindingCount: lint.omittedFindingCount + findings.length }
       const room = CHAT_REQUEST_MAX_BYTES - bytes + JSON.stringify(sent).length - JSON.stringify(empty).length
       const padded = (extra: number): UIMessage[] => [
         { id: 'pad', role: 'user', parts: [{ type: 'text', text: 'a'.repeat(extra) }] },

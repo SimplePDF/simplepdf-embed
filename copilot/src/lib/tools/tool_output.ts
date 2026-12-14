@@ -180,9 +180,10 @@ const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).byte
 const fitLint = (lint: unknown, excessBytes: number) => {
   if (!isRecord(lint) || !Array.isArray(lint.findings)) return undefined
   const { findings } = lint
-  const total = findings.length + (typeof lint.omitted === 'number' ? lint.omitted : 0)
+  const total =
+    findings.length + (typeof lint.omittedFindingCount === 'number' ? lint.omittedFindingCount : 0)
   const budget = jsonBytes(lint) - excessBytes
-  const empty = { ...lint, findings: [], omitted: total }
+  const empty = { ...lint, findings: [], omittedFindingCount: total }
   const emptyBytes = jsonBytes(empty)
   if (total === 0 || emptyBytes > budget) return undefined
   let used = emptyBytes - String(total).length
@@ -192,7 +193,7 @@ const fitLint = (lint: unknown, excessBytes: number) => {
     if (used + String(total - count - 1).length > budget) break
     count++
   }
-  return { ...lint, findings: findings.slice(0, count), omitted: total - count }
+  return { ...lint, findings: findings.slice(0, count), omittedFindingCount: total - count }
 }
 
 // A late status for an old job can follow a newer build. Keep detailed feedback
