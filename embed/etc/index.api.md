@@ -159,25 +159,79 @@ export type BuildPdfOutput = {
         findings: Array<{
             page: number;
             hint: string;
-            rule: "widget_overlap" | "text_overlap" | "text_field_overlap";
+            rule: "widget_overlap";
             severity: "error";
-            first: {
+            fieldBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
                 };
             };
-            second: {
+            otherFieldBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "text_overlap";
+            severity: "error";
+            textBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            otherTextBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "text_field_overlap";
+            severity: "error";
+            textBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            fieldBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
@@ -188,12 +242,34 @@ export type BuildPdfOutput = {
             hint: string;
             rule: "text_clipped";
             severity: "error";
-            first: {
+            textBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            overflowPt: {
+                left?: number;
+                top?: number;
+                right?: number;
+                bottom?: number;
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "field_misalignment" | "uneven_spacing" | "field_too_small";
+            severity: "warning";
+            fieldBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
@@ -202,14 +278,14 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow";
+            rule: "orphan_heading" | "page_overflow";
             severity: "warning";
-            first: {
+            textBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
@@ -220,12 +296,12 @@ export type BuildPdfOutput = {
             hint: string;
             rule: "low_contrast";
             severity: "warning";
-            first: {
+            textBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
@@ -254,25 +330,79 @@ export type BuildPdfOutput = {
         findings: Array<{
             page: number;
             hint: string;
-            rule: "widget_overlap" | "text_overlap" | "text_field_overlap";
+            rule: "widget_overlap";
             severity: "error";
-            first: {
+            fieldBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
                 };
             };
-            second: {
+            otherFieldBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "text_overlap";
+            severity: "error";
+            textBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            otherTextBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "text_field_overlap";
+            severity: "error";
+            textBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            fieldBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
@@ -283,12 +413,34 @@ export type BuildPdfOutput = {
             hint: string;
             rule: "text_clipped";
             severity: "error";
-            first: {
+            textBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
+                    line: number;
+                    column: number;
+                    instance: number;
+                };
+            };
+            overflowPt: {
+                left?: number;
+                top?: number;
+                right?: number;
+                bottom?: number;
+            };
+        } | {
+            page: number;
+            hint: string;
+            rule: "field_misalignment" | "uneven_spacing" | "field_too_small";
+            severity: "warning";
+            fieldBox: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
@@ -297,14 +449,14 @@ export type BuildPdfOutput = {
         } | {
             page: number;
             hint: string;
-            rule: "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow";
+            rule: "orphan_heading" | "page_overflow";
             severity: "warning";
-            first: {
+            textBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
@@ -315,12 +467,12 @@ export type BuildPdfOutput = {
             hint: string;
             rule: "low_contrast";
             severity: "warning";
-            first: {
+            textBox: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
@@ -348,12 +500,16 @@ export type BuildPdfOutput = {
             rule: "widget_overlap" | "text_overlap" | "text_field_overlap" | "text_clipped" | "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow" | "low_contrast" | "blank_page";
             reason: "work_limit" | "unsupported_layout";
             pages: number[];
+        } | {
+            rule: "low_contrast";
+            reason: "unknown_color";
+            pages: number[];
             example?: {
                 x: number;
                 y: number;
                 width: number;
                 height: number;
-                source?: {
+                regionMarker?: {
                     line: number;
                     column: number;
                     instance: number;
