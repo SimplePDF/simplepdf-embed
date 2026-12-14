@@ -134,7 +134,7 @@ describe('hosted chat request body', () => {
         rule: 'field_too_small',
         page: 1 + Math.floor(i / 100),
         severity: 'warning',
-        first: { x: 10, y: i % 100, width: 40, height: 8 },
+        fieldBox: { x: 10, y: i % 100, width: 40, height: 8 },
         hint: 'Field is 8 pt high. Allow at least 12 pt for its font.',
       }))
       const lint = {

@@ -238,7 +238,8 @@ it.runIf(creating)('forwards the full report to BYOK above the hosted cap', asyn
     page: 1 + Math.floor(i / 100),
     rule: 'text_clipped',
     severity: 'error',
-    first: { x: 5, y: i % 100, width: 70, height: 12 },
+    textBox: { x: 5, y: i % 100, width: 70, height: 12 },
+    overflowPt: { right: 3.121 },
     hint: 'Check the clip and move the text inside.',
   }))
   const lint = { coverage: 'complete', findings }
