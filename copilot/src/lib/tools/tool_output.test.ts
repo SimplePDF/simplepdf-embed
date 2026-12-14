@@ -1,13 +1,7 @@
 import type { BridgeError } from '@simplepdf/embed'
 import type { UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
-import {
-  dropBuildPreviews,
-  keepLatestBuildPreview,
-  toBuildPdfModelOutput,
-  toToolErrorText,
-  wrapToolData,
-} from './tool_output'
+import { prepareBuildHistory, toBuildPdfModelOutput, toToolErrorText, wrapToolData } from './tool_output'
 
 describe(toToolErrorText.name, () => {
   it('reads as code and message when the error carries no details', () => {
@@ -101,16 +95,16 @@ const buildMessage = ({
 
 // Each request resends the whole conversation; without this a demo request outgrows
 // the server's body cap after a few revisions.
-describe(keepLatestBuildPreview.name, () => {
+describe(prepareBuildHistory.name, () => {
   it('keeps only the latest build preview image in the request, by position', () => {
     const messages = [
       buildMessage({ toolCallId: 'reused', imageDataUrl: 'data:image/png;base64,FIRSTPNG' }),
       { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'Make the title blue' }] } satisfies UIMessage,
       buildMessage({ toolCallId: 'reused', imageDataUrl: 'data:image/png;base64,SECONDPNG' }),
     ]
-    const latest = keepLatestBuildPreview(messages)
-    const sent = JSON.stringify(latest.messages)
-    expect(latest.keptPreview).toBe(true)
+    const sent = JSON.stringify(
+      prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: true }),
+    )
     expect(sent).not.toContain('FIRSTPNG')
     expect(sent).toContain('SECONDPNG')
     expect(sent.match(/"image":"omitted"/g)).toHaveLength(1)
@@ -120,19 +114,18 @@ describe(keepLatestBuildPreview.name, () => {
     const messages: UIMessage[] = [
       { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Fill my form' }] },
     ]
-    expect(keepLatestBuildPreview(messages)).toEqual({ messages, keptPreview: false })
+    expect(prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: true })).toEqual(messages)
   })
-})
 
-// A request that would outgrow the demo route's body cap, or goes to a provider
-// that cannot read images, carries no preview at all.
-describe(dropBuildPreviews.name, () => {
   it('removes every build preview image whatever its format, keeping the rest of each result', () => {
     const sent = JSON.stringify(
-      dropBuildPreviews([
-        buildMessage({ toolCallId: 'png', imageDataUrl: 'data:image/png;base64,ONLYPNG' }),
-        buildMessage({ toolCallId: 'gif', imageDataUrl: 'data:image/gif;base64,R0lGODlh' }),
-      ]),
+      prepareBuildHistory(
+        [
+          buildMessage({ toolCallId: 'png', imageDataUrl: 'data:image/png;base64,ONLYPNG' }),
+          buildMessage({ toolCallId: 'gif', imageDataUrl: 'data:image/gif;base64,R0lGODlh' }),
+        ],
+        { withPreviewImage: false, replayReasoning: true },
+      ),
     )
     expect(sent).not.toContain('ONLYPNG')
     expect(sent).not.toContain('R0lGODlh')

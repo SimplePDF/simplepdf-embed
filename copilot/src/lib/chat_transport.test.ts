@@ -61,7 +61,8 @@ describe('hosted chat request body', () => {
     expect(JSON.stringify(body)).not.toContain('link=private')
   })
 
-  it('retains the current lint once across revisions, omitted images, failed previews and stale polls', async () => {
+  const createTest = it.runIf(getChatMode(TEST_FORM) === 'create')
+  createTest('retains one current report across revisions and stale polls', async () => {
     const lint = { coverage: 'complete', findings: [] }
     const warnings = (jobId: string) => [{ severity: 'warning', code: 'typst', message: jobId + ' warning' }]
     const call = (jobId: string, action: 'build' | 'status', status: 'running' | 'succeeded'): UIMessage => ({
@@ -126,81 +127,81 @@ describe('hosted chat request body', () => {
   })
 
   // The route sees serialized UTF-8 bytes after the SDK adds its message envelope.
-  it.each([
-    'deepseek_v4_flash',
-    'anthropic_haiku_5_5',
-  ] as const)('fits whole findings into the hosted request for %s', async (model) => {
-    const findings = Array.from({ length: 2400 }, (_, i) => ({
-      rule: 'field_too_small',
-      page: 1 + Math.floor(i / 100),
-      severity: 'warning',
-      first: { x: 10, y: i % 100, width: 40, height: 8 },
-      hint: 'Field is 8 pt high. Allow at least 12 pt for its font.',
-    }))
-    const lint = {
-      coverage: 'partial',
-      skipped: [{ rule: 'text_overlap', reason: 'work_limit', pages: [2] }],
-      findings,
-      omitted: 7,
-    }
-    const messages: UIMessage[] = [
-      {
-        id: 'build',
-        role: 'assistant',
-        parts: [
-          {
-            type: 'tool-buildPdf',
-            toolCallId: 'build',
-            state: 'output-available',
-            input: { action: 'build', code: '月'.repeat(5000) },
-            output: wrapToolData({
-              status: 'succeeded',
-              lint,
-              preview: { success: true, data: { imageDataUrl: 'data:image/png;base64,AAAA' } },
-            }),
-          },
-        ],
-      },
-    ]
-    const original = JSON.stringify(messages)
-    const body = JSON.stringify(await sendHosted({ chatKey: TEST_FORM, model, messages }))
-    const bytes = new TextEncoder().encode(body).byteLength
-    expect(bytes).toBeLessThanOrEqual(CHAT_REQUEST_MAX_BYTES)
-    expect(body).not.toContain('base64')
-    const sent = JSON.parse(body).messages[0].parts[0].output.data.lint
-    const n = sent.findings.length
-    expect(n).toBeGreaterThan(0)
-    expect(n).toBeLessThan(findings.length)
-    expect(bytes + JSON.stringify(findings[n]).length + 1).toBeGreaterThan(CHAT_REQUEST_MAX_BYTES)
-    expect(sent).toEqual({
-      ...lint,
-      findings: findings.slice(0, n),
-      omitted: lint.omitted + findings.length - n,
-    })
-    // Exercise both boundary cases with the same request envelope. Account
-    // for the SDK's generated message id using the measured body above.
-    const empty = { ...lint, findings: [], omitted: lint.omitted + findings.length }
-    const room = CHAT_REQUEST_MAX_BYTES - bytes + JSON.stringify(sent).length - JSON.stringify(empty).length
-    const padded = (extra: number): UIMessage[] => [
-      { id: 'pad', role: 'user', parts: [{ type: 'text', text: 'a'.repeat(extra) }] },
-      ...messages,
-    ]
-    const paddingBytes = JSON.stringify(padded(0)[0]).length + 1
-    const sendPadded = async (delta: number) => {
-      const result = JSON.stringify(
-        await sendHosted({ chatKey: TEST_FORM, model, messages: padded(room - paddingBytes + delta) }),
-      )
-      expect(new TextEncoder().encode(result).byteLength).toBeLessThanOrEqual(CHAT_REQUEST_MAX_BYTES)
-      return JSON.parse(result).messages[1].parts[0].output.data
-    }
-    expect((await sendPadded(0)).lint).toEqual(empty)
-    expect(await sendPadded(1)).not.toHaveProperty('lint')
-    expect(JSON.stringify(messages)).toBe(original)
-  })
+  createTest.each(['deepseek_v4_flash', 'anthropic_haiku_5_5'] as const)(
+    'fits whole findings into the hosted request for %s',
+    async (model) => {
+      const findings = Array.from({ length: 2400 }, (_, i) => ({
+        rule: 'field_too_small',
+        page: 1 + Math.floor(i / 100),
+        severity: 'warning',
+        first: { x: 10, y: i % 100, width: 40, height: 8 },
+        hint: 'Field is 8 pt high. Allow at least 12 pt for its font.',
+      }))
+      const lint = {
+        coverage: 'partial',
+        skipped: [{ rule: 'text_overlap', reason: 'work_limit', pages: [2] }],
+        findings,
+        omitted: 7,
+      }
+      const messages: UIMessage[] = [
+        {
+          id: 'build',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'tool-buildPdf',
+              toolCallId: 'build',
+              state: 'output-available',
+              input: { action: 'build', code: '月'.repeat(5000) },
+              output: wrapToolData({
+                status: 'succeeded',
+                lint,
+                preview: { success: true, data: { imageDataUrl: 'data:image/png;base64,AAAA' } },
+              }),
+            },
+          ],
+        },
+      ]
+      const original = JSON.stringify(messages)
+      const body = JSON.stringify(await sendHosted({ chatKey: TEST_FORM, model, messages }))
+      const bytes = new TextEncoder().encode(body).byteLength
+      expect(bytes).toBeLessThanOrEqual(CHAT_REQUEST_MAX_BYTES)
+      expect(body).not.toContain('base64')
+      const sent = JSON.parse(body).messages[0].parts[0].output.data.lint
+      const n = sent.findings.length
+      expect(n).toBeGreaterThan(0)
+      expect(n).toBeLessThan(findings.length)
+      expect(bytes + JSON.stringify(findings[n]).length + 1).toBeGreaterThan(CHAT_REQUEST_MAX_BYTES)
+      expect(sent).toEqual({
+        ...lint,
+        findings: findings.slice(0, n),
+        omitted: lint.omitted + findings.length - n,
+      })
+      // Exercise both boundary cases with the same request envelope. Account
+      // for the SDK's generated message id using the measured body above.
+      const empty = { ...lint, findings: [], omitted: lint.omitted + findings.length }
+      const room = CHAT_REQUEST_MAX_BYTES - bytes + JSON.stringify(sent).length - JSON.stringify(empty).length
+      const padded = (extra: number): UIMessage[] => [
+        { id: 'pad', role: 'user', parts: [{ type: 'text', text: 'a'.repeat(extra) }] },
+        ...messages,
+      ]
+      const paddingBytes = JSON.stringify(padded(0)[0]).length + 1
+      const sendPadded = async (delta: number) => {
+        const result = JSON.stringify(
+          await sendHosted({ chatKey: TEST_FORM, model, messages: padded(room - paddingBytes + delta) }),
+        )
+        expect(new TextEncoder().encode(result).byteLength).toBeLessThanOrEqual(CHAT_REQUEST_MAX_BYTES)
+        return JSON.parse(result).messages[1].parts[0].output.data
+      }
+      expect((await sendPadded(0)).lint).toEqual(empty)
+      expect(await sendPadded(1)).not.toHaveProperty('lint')
+      expect(JSON.stringify(messages)).toBe(original)
+    },
+  )
 
   // The rendered PDF cannot reveal whether the request replays signed
   // reasoning against a preview that is no longer in the conversation.
-  it('omits stale Claude signatures after a second build replaces the first preview', async () => {
+  createTest('omits stale Claude signatures after a preview changes', async () => {
     const builds = ['PAGES', 'LAYOUT'].map(
       (step): UIMessage => ({
         id: step,

@@ -1,6 +1,7 @@
 import type { BridgeError, BuildPdfOutput } from '@simplepdf/embed'
 import type { SimplePDFToolName } from '@simplepdf/embed/ai-sdk'
 import { getToolName, isToolUIPart, type ToolResultPart, type UIMessage } from 'ai'
+import { CHAT_REQUEST_MAX_BYTES, type ChatRequestBody } from '../api_envelope'
 import { monitoring } from '../monitoring'
 import { readToolOutput, replaceToolOutput } from './tool_call_state'
 
@@ -172,7 +173,7 @@ const buildOutput = (part: UIMessage['parts'][number]) => {
 }
 
 const encoder = new TextEncoder()
-export const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength
+const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength
 
 // The hosted request has already lost its preview. Preserve the longest ordered
 // prefix that fits, including the updated omission count. Never edit local history.
@@ -196,15 +197,29 @@ const fitLint = (lint: unknown, excessBytes: number) => {
 
 // A late status for an old job can follow a newer build. Keep detailed feedback
 // once, on the most recent success in build order, even for text-only providers.
-const prepareBuildHistory = (messages: UIMessage[], withImage: boolean, excessBytes = 0) => {
+export const prepareBuildHistory = (
+  messages: UIMessage[],
+  {
+    withPreviewImage,
+    replayReasoning,
+    hostedEnvelope,
+  }: {
+    withPreviewImage: boolean
+    replayReasoning: boolean
+    hostedEnvelope?: Omit<ChatRequestBody, 'messages'>
+  },
+): UIMessage[] => {
   const starts = new Map<string, number>()
   let latestOrder = -1
-  let latest: UIMessage['parts'][number] | undefined
+  let latest: ReturnType<typeof buildOutput> = null
   let order = 0
+  let hasBuild = false
   for (const message of messages) {
     for (const part of message.parts) {
       const build = buildOutput(part)
-      if (!build || !isRecord(build.part.input)) continue
+      if (!build) continue
+      hasBuild = true
+      if (!isRecord(build.part.input)) continue
       const { job } = build
       const isStart = build.part.input.action === 'build'
       const id = typeof job.jobId === 'string' ? job.jobId : undefined
@@ -215,43 +230,47 @@ const prepareBuildHistory = (messages: UIMessage[], withImage: boolean, excessBy
       const started = isStart ? order : id === undefined ? undefined : starts.get(id)
       if (job.status === 'succeeded' && started !== undefined && started >= latestOrder) {
         latestOrder = started
-        latest = part
+        latest = build
       }
     }
   }
-  let keptPreview = false
-  let changed = false
+  if (!hasBuild && replayReasoning) return messages
+  // The selected job is a private copy for this request. Trim only that copy
+  // after measuring the full UTF-8 envelope, leaving the local chat intact.
+  const current = latest && { ...latest.job }
   const prepared = messages.map((message) => {
-    let modified = false
-    const parts = message.parts.map((part) => {
-      const build = buildOutput(part)
-      if (!build) return part
-      const { job, output } = build
-      const preview = readPreviewImage(job)
-      const keep = part === latest
-      if (keep && withImage && preview !== null) keptPreview = true
-      const data = preview !== null && !(keep && withImage) ? preview.withMarker('omitted') : job
-      const trim = keep && excessBytes > 0 && 'lint' in data
-      if (data === job && !trim && (keep || !('lint' in data))) return part
-      modified = true
-      const { lint, ...rest } = data
-      if (trim) {
-        monitoring.warn('chat.lint_shortened_for_cap', { excess_bytes: excessBytes })
-        return replaceToolOutput(build.part, {
-          ...output,
-          data: { ...rest, lint: fitLint(lint, excessBytes) },
-        })
-      }
-      return replaceToolOutput(build.part, { ...output, data: keep ? data : rest })
-    })
-    if (!modified) return message
-    changed = true
-    return { ...message, parts }
+    const parts = replayReasoning ? message.parts : message.parts.filter((part) => part.type !== 'reasoning')
+    return {
+      ...message,
+      parts: parts.map((part) => {
+        if (part === latest?.part) {
+          return replaceToolOutput(latest.part, { ...latest.output, data: current })
+        }
+        const build = buildOutput(part)
+        if (!build) return part
+        const { job, output } = build
+        const preview = readPreviewImage(job)
+        if (!preview && !('lint' in job)) return part
+        const { lint: _lint, ...data } = preview?.withMarker('omitted') ?? job
+        return replaceToolOutput(build.part, { ...output, data })
+      }),
+    }
   })
-  return { messages: changed ? prepared : messages, keptPreview }
+  if (!current) return prepared
+  const preview = readPreviewImage(current)
+  if (preview && !withPreviewImage) current.preview = preview.withMarker('omitted').preview
+  if (!hostedEnvelope) return prepared
+  let bytes = jsonBytes({ ...hostedEnvelope, messages: prepared })
+  if (bytes > CHAT_REQUEST_MAX_BYTES && preview && withPreviewImage) {
+    monitoring.warn('chat.preview_dropped_for_cap', { request_bytes: bytes })
+    const omitted = preview.withMarker('omitted').preview
+    bytes -= jsonBytes(current.preview) - jsonBytes(omitted)
+    current.preview = omitted
+  }
+  if (bytes > CHAT_REQUEST_MAX_BYTES && 'lint' in current) {
+    const excess = bytes - CHAT_REQUEST_MAX_BYTES
+    monitoring.warn('chat.lint_shortened_for_cap', { excess_bytes: excess })
+    current.lint = fitLint(current.lint, excess)
+  }
+  return prepared
 }
-
-export const keepLatestBuildPreview = (messages: UIMessage[]) => prepareBuildHistory(messages, true)
-
-export const dropBuildPreviews = (messages: UIMessage[], excessBytes = 0): UIMessage[] =>
-  prepareBuildHistory(messages, false, excessBytes).messages

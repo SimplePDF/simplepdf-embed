@@ -97,19 +97,21 @@ export const withoutRejectedCallsOfOtherMode = (
 
 // The other providers' AI SDK adapters serialize a tool-result image into the
 // prompt as base64 text: they get the build result without its preview.
-export const readsToolResultImages = (provider: ByokProviderId): boolean => {
+export const toolResultCapabilities = (provider: ByokProviderId | null) => {
   switch (provider) {
     case 'anthropic':
+      // Claude signs reasoning against the exact history. A replaced preview invalidates the signature.
+      return { withPreviewImage: true, replayReasoning: false }
     case 'google':
     case 'openai':
-      return true
+      return { withPreviewImage: true, replayReasoning: true }
+    case null:
     case 'custom':
     case 'deepseek':
     case 'mistral':
-      return false
+      return { withPreviewImage: false, replayReasoning: true }
     default:
-      provider satisfies never
-      return false
+      return provider satisfies never
   }
 }
 
@@ -156,7 +158,7 @@ export const buildCopilotToolDefinitions = ({
   mode: ChatMode
 }): Record<string, ToolDefinition> => {
   const all = simplePDFToolDefinitions()
-  const withPreviewImage = readsToolResultImages(provider)
+  const { withPreviewImage } = toolResultCapabilities(provider)
   return Object.fromEntries(
     toolNamesFor(mode).map((name): [string, ToolDefinition] => [
       name,

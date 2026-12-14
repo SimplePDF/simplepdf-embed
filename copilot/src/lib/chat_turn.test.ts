@@ -230,7 +230,9 @@ const changeCredential = ({ turns, change }: { turns: TurnController; change: Cr
   }
 }
 
-it('forwards the full layout report to the BYOK provider even above the hosted cap', async () => {
+const creating = getChatMode(TEST_FORM) === 'create'
+
+it.runIf(creating)('forwards the full report to BYOK above the hosted cap', async () => {
   const { createChat, startTurn } = createHarness()
   const findings = Array.from({ length: 2000 }, (_, i) => ({
     page: 1 + Math.floor(i / 100),
@@ -376,7 +378,10 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
 })
 
 describe('a reply cut off before completion', () => {
-  it.each(['abort', 'error'])('handles a hosted %s before the reply completes', async (end) => {
+  // Only Create uses the hosted abort chunk as a timeout signal.
+  it.each(
+    creating ? ['abort', 'error'] : ['error'],
+  )('handles a hosted %s before the reply completes', async (end) => {
     const turns = createTurnController()
     const chunks =
       end === 'abort'
@@ -416,7 +421,7 @@ describe('a reply cut off before completion', () => {
     expect(turns.current()).toBeNull()
   })
 
-  it('marks a turn that spent the entire budget before producing any visible text or tool call', async () => {
+  it.runIf(creating)('marks a reply cut off before any text or tool call', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     replies.push('empty_at_output_limit')
@@ -431,7 +436,7 @@ describe('a reply cut off before completion', () => {
     replies.push('truncated_build_call', 'slow_text')
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
-    expect(chat.messages.at(-1)?.metadata).toBe(REPLY_CUT_OFF)
+    expect(chat.messages.at(-1)?.metadata).toBe(creating ? REPLY_CUT_OFF : undefined)
     const cutCall = chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))
     expect(cutCall).toMatchObject({ state: 'output-error', input: {} })
     expect(harness.pendingReports).toEqual([])
@@ -443,7 +448,7 @@ describe('a reply cut off before completion', () => {
   })
   // Some providers close the cut-off call themselves, and the SDK then rejects
   // its arguments: the turn ends there too instead of sending the error back.
-  it('ends the turn when the provider closed the cut-off call and the SDK rejected it', async () => {
+  it.runIf(creating)('ends a turn on a rejected, truncated build', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     replies.push('rejected_call_at_output_limit', 'slow_text')
