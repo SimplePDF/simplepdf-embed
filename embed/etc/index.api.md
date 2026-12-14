@@ -324,7 +324,7 @@ export type BuildPdfOutput = {
             rule: "blank_page";
             severity: "warning";
         }>;
-        omitted?: number;
+        omittedFindingCount?: number;
     } | {
         coverage: "partial";
         findings: Array<{
@@ -495,7 +495,7 @@ export type BuildPdfOutput = {
             rule: "blank_page";
             severity: "warning";
         }>;
-        omitted?: number;
+        omittedFindingCount?: number;
         skipped: Array<{
             rule: "widget_overlap" | "text_overlap" | "text_field_overlap" | "text_clipped" | "field_misalignment" | "uneven_spacing" | "field_too_small" | "orphan_heading" | "page_overflow" | "low_contrast" | "blank_page";
             reason: "work_limit" | "unsupported_layout";

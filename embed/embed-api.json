@@ -77,7 +77,7 @@
   "operations": [
     {
       "request_type": "BUILD_PDF",
-      "description": "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete checks can omit findings. Read omitted and skipped. Missing lint means unchecked. Edits block rebuilds. No sharing.",
+      "description": "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete scans can omit findings. No pagination or higher limit. Fix visible issues and rebuild. Check skipped areas. Missing lint means unchecked. Edits block rebuilds. No sharing.",
       "input_schema": {
         "anyOf": [
           {
@@ -198,7 +198,7 @@
             "additionalProperties": false
           }
         ],
-        "description": "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete checks can omit findings. Read omitted and skipped. Missing lint means unchecked. Edits block rebuilds. No sharing."
+        "description": "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete scans can omit findings. No pagination or higher limit. Fix visible issues and rebuild. Check skipped areas. Missing lint means unchecked. Edits block rebuilds. No sharing."
       },
       "output_schema": {
         "anyOf": [
@@ -949,7 +949,7 @@
                           ]
                         }
                       },
-                      "omitted": {
+                      "omitted_finding_count": {
                         "type": "integer"
                       }
                     },
@@ -1644,7 +1644,7 @@
                           ]
                         }
                       },
-                      "omitted": {
+                      "omitted_finding_count": {
                         "type": "integer"
                       },
                       "skipped": {
@@ -1783,7 +1783,7 @@
                     "additionalProperties": false
                   }
                 ],
-                "description": "Advisory layout checks on the published source. Pages start at 1. Boxes use points from the top left. Boxes locate text or fields. A region marker points to a containing label. Complete means supported checks ran. Check omitted for additional findings and skipped for unchecked content. Missing lint means unchecked. See build_pdf.troubleshooting."
+                "description": "Advisory layout checks on the published source. Pages start at 1. Boxes use points from the top left. Boxes locate text or fields. A region marker points to a containing label. Complete means supported checks ran. The omitted finding count includes detected issues left out of the report. Check skipped for unchecked content. Missing lint means unchecked. See build_pdf.troubleshooting."
               },
               "preview": {
                 "anyOf": [
@@ -2040,7 +2040,7 @@
       ],
       "tool": {
         "name": "simplepdf_embed_build_pdf",
-        "description": "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete checks can omit findings. Read omitted and skipped. Missing lint means unchecked. Edits block rebuilds. No sharing.",
+        "description": "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete scans can omit findings. No pagination or higher limit. Fix visible issues and rebuild. Check skipped areas. Missing lint means unchecked. Edits block rebuilds. No sharing.",
         "input_schema": {
           "anyOf": [
             {

@@ -18,7 +18,7 @@ export const routeToolCall: (actions: IframeActions, toolName: SimplePDFToolName
 // @public (undocumented)
 export const SIMPLEPDF_TOOLS: {
     readonly buildPdf: {
-        readonly description: "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete checks can omit findings. Read omitted and skipped. Missing lint means unchecked. Edits block rebuilds. No sharing.";
+        readonly description: "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete scans can omit findings. No pagination or higher limit. Fix visible issues and rebuild. Check skipped areas. Missing lint means unchecked. Edits block rebuilds. No sharing.";
         readonly inputSchema: z.ZodObject<{
             action: z.ZodUnion<readonly [z.ZodLiteral<"build">, z.ZodLiteral<"status">, z.ZodLiteral<"cancel">]>;
             code: z.ZodOptional<z.ZodString>;

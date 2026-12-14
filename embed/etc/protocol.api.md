@@ -30,7 +30,7 @@ export const OPERATIONS: readonly [{
     readonly request_type: "BUILD_PDF";
     readonly wire_type: "BUILD_PDF";
     readonly method: "buildPdf";
-    readonly description: "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete checks can omit findings. Read omitted and skipped. Missing lint means unchecked. Edits block rebuilds. No sharing.";
+    readonly description: "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete scans can omit findings. No pagination or higher limit. Fix visible issues and rebuild. Check skipped areas. Missing lint means unchecked. Edits block rebuilds. No sharing.";
     readonly error_codes: readonly ["conflict:editor_modified", "conflict:unmanaged_document", "not_found:job", "not_found:job_expired", "resource:session_limit", "bad_request:invalid_value", "forbidden:editing_not_allowed"];
     readonly is_agentic_tool: true;
     readonly has_output: true;
