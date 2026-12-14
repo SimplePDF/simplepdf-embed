@@ -27,10 +27,16 @@ export const createChatTransport = ({
       const mode = getChatMode(form)
       const history = withoutRejectedCallsOfOtherMode(messages, { mode })
       const envelope = { language_label: getLanguageLabel(), form, trigger, messageId }
-      const target =
-        mode === 'create' && turn
-          ? describeDestination({ destination: turn.destination, demoGate: getDemoGate() })
-          : null
+      const target = (() => {
+        switch (mode) {
+          case 'fill':
+            return null
+          case 'create':
+            return turn && describeDestination({ destination: turn.destination, demoGate: getDemoGate() })
+          default:
+            return mode satisfies never
+        }
+      })()
       const body: ChatRequestBody = {
         ...envelope,
         messages: prepareBuildHistory(history, {
