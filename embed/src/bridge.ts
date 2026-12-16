@@ -38,7 +38,7 @@ export type AttachEmbedArgs = {
 // calls should be awaited rather than fired concurrently.
 const REQUEST_TIMEOUT_MS = 60_000
 const EDITOR_READY_PROBE_INTERVAL_MS = 500
-const EDITOR_READY_HARD_FALLBACK_MS = 30_000
+const EDITOR_READY_PROBE_WINDOW_MS = 30_000
 
 // Compile-time drift guards: the outbound-event literals the bridge matches must
 // remain members of the generated vocabulary, or `tsc` fails (an editor rename
@@ -292,11 +292,13 @@ export const attachEmbed = ({
   }
 
   // Requests made while the editor boots are posted at its first answer (an editor
-  // event, the readiness probe or the fallback): posted earlier, they reach an iframe
-  // with no listener yet.
-  const heldRequests: Array<PreparedRequest & { heldAtMs: number }> = []
+  // event or a readiness-probe reply), never before: posted earlier, they reach an
+  // iframe with no listener yet. One the editor never answers times out unposted.
+  const heldRequests = new Map<string, PreparedRequest & { heldAtMs: number }>()
   const releaseHeldRequests = (): void => {
-    for (const { heldAtMs, ...prepared } of heldRequests.splice(0)) {
+    const released = [...heldRequests.values()]
+    heldRequests.clear()
+    for (const { heldAtMs, ...prepared } of released) {
       logger.info('iframe.request_released', {
         request_id: prepared.requestId,
         type: prepared.wireType,
@@ -344,6 +346,7 @@ export const attachEmbed = ({
           request_id: requestId,
           type: wireType,
           elapsed_ms: Date.now() - startedAtMs,
+          held: heldRequests.delete(requestId),
         })
         resolve({
           success: false,
@@ -362,7 +365,8 @@ export const attachEmbed = ({
       const prepared: PreparedRequest = { requestId, wireType, outbound: outbound.data }
       switch (state.kind) {
         case 'booting':
-          heldRequests.push({ ...prepared, heldAtMs: startedAtMs })
+          heldRequests.set(requestId, { ...prepared, heldAtMs: startedAtMs })
+          ensureProbing()
           logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
           return
         case 'editorReady':
@@ -382,9 +386,10 @@ export const attachEmbed = ({
 
   // --- Editor-readiness probing ---------------------------------------------
   // Fire a GET_FIELDS every 500ms until the editor confirms a document is loaded
-  // (success: true) or the hard fallback fires. A success: false with
-  // bad_request:no_document_loaded still proves the postMessage bridge is alive,
-  // so we flip to editor_ready on the first response and keep probing for loaded.
+  // (success: true), or the probe window has ended and no request is held. A
+  // success: false with bad_request:no_document_loaded still proves the postMessage
+  // bridge is alive, so we flip to editor_ready on the first response and keep
+  // probing for loaded.
   const probeRequestIds = new Set<string>()
   let probeInterval: ReturnType<typeof setInterval> | null = null
 
@@ -397,16 +402,22 @@ export const attachEmbed = ({
   }
 
   // `editor_ready_event` = a real EDITOR_READY message (iframe re-mounting for a
-  // fresh document cycle). `probe`/`fallback` only prove liveness and must NEVER
-  // drop a loaded document back to editorReady.
-  type EditorReadySource = 'editor_ready_event' | 'probe' | 'fallback'
+  // fresh document cycle). `probe` only proves liveness and must NEVER drop a loaded
+  // document back to editorReady.
+  type EditorReadySource = 'editor_ready_event' | 'probe'
   const markEditorReady = (source: EditorReadySource): void => {
     switch (state.kind) {
       case 'documentLoaded':
-        if (source === 'editor_ready_event') {
-          transitionTo({ kind: 'editorReady' })
+        switch (source) {
+          case 'editor_ready_event':
+            transitionTo({ kind: 'editorReady' })
+            return
+          case 'probe':
+            return
+          default:
+            source satisfies never
+            return
         }
-        return
       case 'booting':
         transitionTo({ kind: 'editorReady' })
         return
@@ -452,22 +463,38 @@ export const attachEmbed = ({
     }
   }
 
-  // Hard readiness fallback. It only WARNS if we are still booting (the editor
-  // never confirmed readiness), and it stops the 500ms probe loop: by this point
-  // either a document loaded (probing already stopped) or none has, in which case
-  // we rely on the DOCUMENT_LOADED event rather than probing — and accumulating
-  // probe ids — indefinitely.
+  // Probing outlives the window while a request is held: an editor that only becomes
+  // live later announces itself by answering a probe (it pushes EDITOR_READY only in
+  // some modes), and a held request ends at its own deadline either way.
+  const probeTick = (): void => {
+    const probeWindowOpen = readyTimeout !== null
+    if (!probeWindowOpen && heldRequests.size === 0) {
+      stopProbing()
+      return
+    }
+    sendProbe()
+  }
+  const ensureProbing = (): void => {
+    if (probeInterval !== null) {
+      return
+    }
+    sendProbe()
+    probeInterval = setInterval(probeTick, EDITOR_READY_PROBE_INTERVAL_MS)
+  }
+
+  // End of the probe window. It changes no state, so a request held for an editor
+  // that has not answered stays unposted; it only WARNS if still booting.
   readyTimeout = setTimeout(() => {
     readyTimeout = null
     if (state.kind === 'booting') {
-      logger.warn('editor.ready_fallback_timeout', { timeout_ms: EDITOR_READY_HARD_FALLBACK_MS })
+      logger.warn('editor.ready_fallback_timeout', { timeout_ms: EDITOR_READY_PROBE_WINDOW_MS })
     }
-    markEditorReady('fallback')
-    stopProbing()
-  }, EDITOR_READY_HARD_FALLBACK_MS)
+    if (heldRequests.size === 0) {
+      stopProbing()
+    }
+  }, EDITOR_READY_PROBE_WINDOW_MS)
 
-  sendProbe()
-  probeInterval = setInterval(sendProbe, EDITOR_READY_PROBE_INTERVAL_MS)
+  ensureProbing()
 
   const onMessage = (event: MessageEvent<string>): void => {
     if (event.origin !== editorOrigin) {
@@ -653,7 +680,7 @@ export const attachEmbed = ({
       })
     }
     pending.clear()
-    heldRequests.splice(0)
+    heldRequests.clear()
     for (const channel of Object.values(channels)) {
       channel.clear()
     }

@@ -327,14 +327,34 @@ describe(attachEmbed.name, () => {
     expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
   })
 
-  it('posts held requests at the readiness fallback when the editor never answers the probe', () => {
+  it('never posts a held request into an editor that never answers: it times out unposted at 60s', async () => {
     vi.useFakeTimers()
     const harness = makeHarness({ booting: true })
-    void harness.embed.actions.getDocumentation()
-    vi.advanceTimersByTime(29_999)
+    const onSettled = vi.fn()
+    void harness.embed.actions.getDocumentation().then(onSettled)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(onSettled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onSettled).toHaveBeenCalledWith({
+      success: false,
+      error: { code: 'unexpected:timeout', message: "Editor request 'GET_DOCUMENTATION' timed out after 60000ms" },
+    })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
     expect(postedActions(harness)).toEqual([])
-    vi.advanceTimersByTime(1)
-    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
+  })
+
+  // EDITOR_READY is pushed only in some editor modes: a probe answer must release on its own.
+  it('posts a held request when the editor first answers a probe after the probe window, and it succeeds', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const pending = harness.embed.actions.getDocumentation()
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(postedActions(harness)).toEqual([])
+    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
+    const request = postedActions(harness)
+    expect(request).toMatchObject([{ type: 'GET_DOCUMENTATION', data: {} }])
+    replyResult(harness, request[0]?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })
+    expect(await pending).toEqual({ success: true, data: { kind: 'index', topics: [] } })
   })
 
   // The 60s budget is total, so the "timed out after 60000ms" message stays true for a held request.
@@ -343,17 +363,45 @@ describe(attachEmbed.name, () => {
     const harness = makeHarness({ booting: true })
     const onSettled = vi.fn()
     void harness.embed.actions.getDocumentation().then(onSettled)
-    await vi.advanceTimersByTimeAsync(29_999)
-    expect(postedActions(harness)).toEqual([])
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(40_000)
+    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
     expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
-    await vi.advanceTimersByTimeAsync(29_999)
+    await vi.advanceTimersByTimeAsync(19_999)
     expect(onSettled).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(onSettled).toHaveBeenCalledWith({
       success: false,
       error: { code: 'unexpected:timeout', message: "Editor request 'GET_DOCUMENTATION' timed out after 60000ms" },
     })
+  })
+
+  it('keeps probing past the probe window while a request is held, and stops once none is', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    void harness.embed.actions.getDocumentation()
+    await vi.advanceTimersByTimeAsync(30_000)
+    const countAtWindowEnd = probeCount(harness)
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(probeCount(harness)).toBeGreaterThan(countAtWindowEnd)
+    await vi.advanceTimersByTimeAsync(2_000)
+    const countAfterDeadline = probeCount(harness)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(probeCount(harness)).toBe(countAfterDeadline)
+  })
+
+  it('probes again for a request held after the probe window, ignoring replies to earlier probes', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const staleProbe = harness.lastRequestId()
+    await vi.advanceTimersByTimeAsync(31_000)
+    const countBeforeCall = probeCount(harness)
+    void harness.embed.actions.getDocumentation()
+    expect(probeCount(harness)).toBe(countBeforeCall + 1)
+    const freshProbe = harness.lastRequestId()
+    replyResult(harness, staleProbe, NO_DOCUMENT_RESULT)
+    expect(postedActions(harness)).toEqual([])
+    replyResult(harness, freshProbe, NO_DOCUMENT_RESULT)
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
   })
 
   // An emptied deleteFields input means "delete every field in the document".
@@ -422,7 +470,7 @@ describe(attachEmbed.name, () => {
     expect(probeCount(harness)).toBe(1)
   })
 
-  it('clears the readiness fallback once a document is loaded (no late warning)', () => {
+  it('clears the probe window once a document is loaded (no late warning)', () => {
     vi.useFakeTimers()
     const warn = vi.fn()
     const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
@@ -431,16 +479,16 @@ describe(attachEmbed.name, () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('stops the readiness probe loop after the fallback window (bounded probing)', () => {
+  it('stops the readiness probe loop at the end of the probe window when nothing is held (bounded probing)', () => {
     vi.useFakeTimers()
     const harness = makeHarness({ booting: true })
     // The editor never confirms readiness; probes fire every 500ms until the
-    // 30s fallback, then stop.
+    // 30s window ends, then stop.
     vi.advanceTimersByTime(30_000)
-    const countAtFallback = probeCount(harness)
-    expect(countAtFallback).toBeGreaterThan(1)
+    const countAtWindowEnd = probeCount(harness)
+    expect(countAtWindowEnd).toBeGreaterThan(1)
     vi.advanceTimersByTime(30_000)
-    expect(probeCount(harness)).toBe(countAtFallback)
+    expect(probeCount(harness)).toBe(countAtWindowEnd)
   })
 
   it('a throwing logger never affects bridge behavior', async () => {
