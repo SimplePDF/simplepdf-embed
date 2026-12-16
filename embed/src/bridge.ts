@@ -32,8 +32,9 @@ export type AttachEmbedArgs = {
 }
 
 // One uniform request/response timeout, counted from the call: time held while the
-// editor boots is included. Requests are posted only once the editor answers (an
-// event or the readiness probe), so this is a dead-iframe safety net, deliberately
+// editor boots is included (except the mount's own LOAD_DOCUMENT, see
+// `timeoutFromPost`). Requests are posted only once the editor answers (an event or
+// the readiness probe), so this is a dead-iframe safety net, deliberately
 // generous so a request posted behind a slow FIFO op (auto-detection / OCR) is not
 // starved by a per-op budget that starts at enqueue, not at dispatch. Dependent
 // calls should be awaited rather than fired concurrently.
@@ -180,7 +181,6 @@ export const attachEmbed = ({
   const logger = makeSafeLogger(providedLogger)
   const pending = new Map<string, PendingRequest>()
   let state: BridgeState = { kind: 'booting' }
-  let documentId: string | null = null
   let disposed = false
 
   // Per-type channels for the editor's outbound events, forwarded verbatim (the
@@ -296,14 +296,17 @@ export const attachEmbed = ({
     })
   }
 
-  // The single posting boundary. A logger callback can dispose the bridge before it,
-  // and a readiness message can be handled before an overdue timer.
+  // Checked wherever a request ends or is posted, not only by its timer: a message,
+  // an abort or a dispose can be handled before an overdue timer runs.
+  const isOverdue = (entry: PendingRequest): boolean => Date.now() >= entry.deadlineMs
+
+  // The single posting boundary: a logger callback can dispose the bridge before it.
   const dispatch = ({ requestId, outbound }: { requestId: string; outbound: string }): void => {
     const entry = pending.get(requestId)
     if (entry === undefined) {
       return
     }
-    if (Date.now() >= entry.deadlineMs) {
+    if (isOverdue(entry)) {
       expire(requestId)
       return
     }
@@ -327,17 +330,19 @@ export const attachEmbed = ({
       logger.warn('iframe.request_not_posted', { request_id: requestId, type: entry.wireType, code: 'unexpected:unknown' })
       return
     }
+    const postedAtMs = Date.now()
+    if (entry.timeoutFromPost) {
+      clearTimeout(entry.timeoutId)
+      pending.set(requestId, {
+        ...entry,
+        heldOutbound: null,
+        deadlineMs: postedAtMs + REQUEST_TIMEOUT_MS,
+        timeoutId: setTimeout(() => expire(requestId), REQUEST_TIMEOUT_MS),
+      })
+    } else if (entry.heldOutbound !== null) {
+      pending.set(requestId, { ...entry, heldOutbound: null })
+    }
     if (entry.heldOutbound !== null) {
-      const postedAtMs = Date.now()
-      if (entry.timeoutFromPost) {
-        clearTimeout(entry.timeoutId)
-      }
-      pending.set(
-        requestId,
-        entry.timeoutFromPost
-          ? { ...entry, heldOutbound: null, deadlineMs: postedAtMs + REQUEST_TIMEOUT_MS, timeoutId: setTimeout(() => expire(requestId), REQUEST_TIMEOUT_MS) }
-          : { ...entry, heldOutbound: null },
-      )
       logger.info('iframe.request_released', { request_id: requestId, type: entry.wireType, held_ms: postedAtMs - entry.startedAtMs })
     }
     logger.debug('iframe.request_posted', { request_id: requestId, type: entry.wireType, char_count: outbound.length })
@@ -401,21 +406,30 @@ export const attachEmbed = ({
       }
 
       switch (state.kind) {
-        case 'booting':
+        case 'booting': {
           registerPending(outbound.data)
           // A WebMCP call the runtime aborts while held is settled at once, never posted.
+          // Once the request has left the held phase, the listener does nothing.
           signal?.addEventListener(
             'abort',
             () => {
-              if (typeof pending.get(requestId)?.heldOutbound === 'string') {
-                settle(requestId, { success: false, error: { code: 'unexpected:unknown', message: `'${wireType}' aborted unposted` } })
+              const entry = pending.get(requestId)
+              if (entry === undefined || entry.heldOutbound === null) {
+                return
               }
+              if (isOverdue(entry)) {
+                expire(requestId)
+                return
+              }
+              settle(requestId, { success: false, error: { code: 'unexpected:unknown', message: `Editor request '${wireType}' was aborted` } })
+              logger.info('iframe.request_aborted', { request_id: requestId, type: wireType })
             },
             { once: true },
           )
           ensureProbing()
-          logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
+          logger.info('iframe.request_held', { request_id: requestId, type: wireType })
           return
+        }
         case 'editorReady':
         case 'documentLoaded':
           // Log identifiers + timing only, never the payload body (it can carry the
@@ -485,17 +499,19 @@ export const attachEmbed = ({
   }
 
   const markDocumentLoaded = (loadedDocumentId: string | null): void => {
-    if (loadedDocumentId !== null) {
-      documentId = loadedDocumentId
-    }
     switch (state.kind) {
       case 'documentLoaded':
+        // A new document re-runs the transition, which retries WebMCP registration for
+        // a model context installed since.
+        if (loadedDocumentId !== null && loadedDocumentId !== state.documentId) {
+          transitionTo({ kind: 'documentLoaded', documentId: loadedDocumentId })
+        }
         return
       case 'booting':
       case 'editorReady':
         clearReadyTimeout()
         stopProbing()
-        transitionTo({ kind: 'documentLoaded', documentId })
+        transitionTo({ kind: 'documentLoaded', documentId: loadedDocumentId })
         return
       default:
         state satisfies never
@@ -733,9 +749,8 @@ export const attachEmbed = ({
     window.removeEventListener('message', onMessage)
     clearReadyTimeout()
     stopProbing()
-    // A request past its deadline whose timer has not run yet times out, as it would have.
     for (const [requestId, entry] of [...pending]) {
-      if (Date.now() >= entry.deadlineMs) {
+      if (isOverdue(entry)) {
         expire(requestId)
       } else {
         settle(requestId, bridgeDisposed())

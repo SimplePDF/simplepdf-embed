@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attachEmbed } from '../src/bridge'
 import { type BridgeLogger, NOOP_LOGGER } from '../src/logger'
-import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput, Embed } from '../src/types'
+import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput, Embed, IframeActions } from '../src/types'
 
 const EDITOR_ORIGIN = 'https://tenant.simplepdf.com'
 
 type Posted = { type: string; request_id: string; data: unknown }
 type Harness = {
   embed: Embed
+  loadDocumentAtMount: IframeActions['loadDocument']
   posted: Posted[]
   reply: (message: unknown) => void
   lastRequestId: () => string
@@ -36,7 +37,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
       posted.push(JSON.parse(message))
     }
   })
-  const { embed } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
+  const { embed, loadDocumentAtMount } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
   const reply = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -49,7 +50,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
     }
     return last.request_id
   }
-  const harness: Harness = { embed, posted, reply, lastRequestId, contentWindow }
+  const harness: Harness = { embed, loadDocumentAtMount, posted, reply, lastRequestId, contentWindow }
   harnesses.push(harness)
   if (options?.booting !== true) {
     replyResult(harness, lastRequestId(), NO_DOCUMENT_RESULT)
@@ -445,6 +446,22 @@ describe(attachEmbed.name, () => {
     })
   })
 
+  it('gives the mount document load its full timeout from the post when the editor already answered', async () => {
+    vi.useFakeTimers()
+    const calledAtMs = Date.now()
+    const slowSendLog = (event: string): void => {
+      if (event === 'iframe.request_sent') {
+        vi.setSystemTime(calledAtMs + 200)
+      }
+    }
+    const harness = makeHarness({ logger: { ...NOOP_LOGGER, info: slowSendLog } })
+    const pending = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    const request = postedActions(harness)[0]
+    await vi.advanceTimersByTimeAsync(59_900)
+    replyResult(harness, request?.request_id ?? '', { success: true })
+    expect(await pending).toEqual({ success: true, data: null })
+  })
+
   it('counts the time spent serializing against the request timeout', async () => {
     vi.useFakeTimers()
     const harness = makeHarness({ booting: true })
@@ -528,7 +545,7 @@ describe(attachEmbed.name, () => {
   // A logger is consumer code: disposing from inside it must settle every request, and
   // nothing may be posted into the disposed bridge afterwards (a release is logged once posted).
   it.each([
-    { event: 'iframe.request_held_until_ready', booting: true, postedBeforeDispose: [] },
+    { event: 'iframe.request_held', booting: true, postedBeforeDispose: [] },
     { event: 'iframe.request_released', booting: true, postedBeforeDispose: ['GET_DOCUMENTATION'] },
     { event: 'iframe.request_sent', booting: false, postedBeforeDispose: [] },
   ])('settles every request and posts nothing more when the logger disposes on $event', async ({ event, booting, postedBeforeDispose }) => {

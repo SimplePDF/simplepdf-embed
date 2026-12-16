@@ -71,7 +71,7 @@ type Harness = {
   reply: (request: Posted, result: unknown) => void
   // The editor's lifecycle announcements.
   markEditorReady: () => void
-  markDocumentLoaded: () => void
+  markDocumentLoaded: (documentId?: string) => void
 }
 
 const harnesses: Harness[] = []
@@ -100,7 +100,7 @@ const makeHarness = (args: Pick<AttachEmbedArgs, 'webMCP' | 'logger'>): Harness 
     posted,
     reply: (request, result) => receive({ type: 'REQUEST_RESULT', data: { request_id: request.request_id, result } }),
     markEditorReady: () => receive({ type: 'EDITOR_READY', data: {} }),
-    markDocumentLoaded: () => receive({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc1' } }),
+    markDocumentLoaded: (documentId) => receive({ type: 'DOCUMENT_LOADED', data: { document_id: documentId ?? 'doc1' } }),
   }
   harnesses.push(harness)
   return harness
@@ -243,6 +243,39 @@ describe('attachEmbed({ webMCP })', () => {
     }
     harness.reply(probe, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
     expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
+  })
+
+  it('times out a held tool call aborted after its deadline, before its timer ran', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    makeHarness({ webMCP: { enabled: true } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const controller = new AbortController()
+    const pendingResult = findTool(modelContext, toolName('submit')).execute({ download_copy: false }, { signal: controller.signal })
+    vi.setSystemTime(Date.now() + 60_000)
+    controller.abort()
+    expect(JSON.stringify(await pendingResult)).toContain('unexpected:timeout')
+  })
+
+  // A model context can be installed after the first lifecycle transition; a new document retries.
+  it.each([
+    { sequence: 'a probe answer reports a document', firstLoad: 'probe' },
+    { sequence: 'a first DOCUMENT_LOADED arrives', firstLoad: 'event' },
+  ])('registers on a later DOCUMENT_LOADED when the model context appears after $sequence', async ({ firstLoad }) => {
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    const probe = harness.posted.find((message) => message.type === 'GET_FIELDS')
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe')
+    }
+    if (firstLoad === 'probe') {
+      harness.reply(probe, { success: true, data: { fields: [] } })
+    } else {
+      harness.markDocumentLoaded('doc1')
+    }
+    const modelContext = installModelContext(document)
+    harness.markDocumentLoaded('doc2')
+    await waitForTools(modelContext, TOOL_COUNT)
   })
 
   it('withholds the excluded operations and registers the rest', async () => {
