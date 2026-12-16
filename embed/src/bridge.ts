@@ -88,7 +88,15 @@ const relabelResult = <TData>(result: BridgeResult<unknown>): BridgeResult<TData
 // shape (snake_case), the one the manifest's tool descriptions promise.
 type PayloadShape = 'sdk' | 'wire'
 
-type PendingRequest = {
+// One outbound request's lifecycle. `held`: serialized at the call (a caller mutating
+// its input afterwards cannot change what is posted), waiting for the editor's first
+// answer. `posted`: waiting for the editor's reply. Settled requests leave `requests`.
+// Every change goes through `advance`.
+type RequestPhase =
+  | { kind: 'held'; outbound: string; signal: AbortSignal | null; detachAbort: () => void }
+  | { kind: 'posted' }
+
+type Request = {
   resolve: (result: BridgeResult<unknown>) => void
   payloadShape: PayloadShape
   wireType: WireType
@@ -99,12 +107,15 @@ type PendingRequest = {
   startedAtMs: number
   deadlineMs: number
   timeoutId: ReturnType<typeof setTimeout>
-  // The payload, serialized at the call, while the request waits for the editor's
-  // first answer (an editor event or a readiness-probe reply); null once posted.
-  heldOutbound: string | null
-  // Removes a held WebMCP call's abort listener once the request is no longer held.
-  detachAbort: (() => void) | null
+  phase: RequestPhase
 }
+
+type RequestEvent =
+  | { kind: 'post'; afterHold: boolean }
+  | { kind: 'reply'; result: BridgeResult<unknown> }
+  | { kind: 'deadline' }
+  | { kind: 'abort' }
+  | { kind: 'dispose' }
 
 // Validates + returns the editor's outbound event payload VERBATIM (snake_case):
 // these are forwarded to onEmbedEvent unchanged, so they keep the wire shape (the
@@ -181,7 +192,7 @@ export const attachEmbed = ({
   webMCP,
 }: AttachEmbedArgs): { embed: Embed; loadDocumentAtMount: IframeActions['loadDocument'] } => {
   const logger = makeSafeLogger(providedLogger)
-  const pending = new Map<string, PendingRequest>()
+  const requests = new Map<string, Request>()
   let state: BridgeState = { kind: 'booting' }
   let disposed = false
 
@@ -270,100 +281,174 @@ export const attachEmbed = ({
   }
 
   const hasHeldRequests = (): boolean => {
-    for (const entry of pending.values()) {
-      if (entry.heldOutbound !== null) {
-        return true
+    for (const request of requests.values()) {
+      switch (request.phase.kind) {
+        case 'held':
+          return true
+        case 'posted':
+          break
+        default:
+          request.phase satisfies never
       }
     }
     return false
   }
 
-  const settle = (requestId: string, result: BridgeResult<unknown>): void => {
-    const entry = pending.get(requestId)
-    if (entry === undefined) {
-      return
+  const settle = (requestId: string, request: Request, result: BridgeResult<unknown>): void => {
+    requests.delete(requestId)
+    clearTimeout(request.timeoutId)
+    switch (request.phase.kind) {
+      case 'held':
+        request.phase.detachAbort()
+        break
+      case 'posted':
+        break
+      default:
+        request.phase satisfies never
     }
-    pending.delete(requestId)
-    clearTimeout(entry.timeoutId)
-    entry.detachAbort?.()
-    entry.resolve(result)
+    request.resolve(result)
   }
 
-  const expire = (requestId: string): void => {
-    const entry = pending.get(requestId)
-    if (entry === undefined) {
-      return
-    }
-    settle(requestId, {
+  const expire = (requestId: string, request: Request): void => {
+    settle(requestId, request, {
       success: false,
-      error: { code: 'unexpected:timeout', message: `Editor request '${entry.wireType}' timed out after ${REQUEST_TIMEOUT_MS}ms` },
+      error: { code: 'unexpected:timeout', message: `Editor request '${request.wireType}' timed out after ${REQUEST_TIMEOUT_MS}ms` },
     })
     logger.error('iframe.request_timed_out', {
       request_id: requestId,
-      type: entry.wireType,
-      elapsed_ms: Date.now() - entry.startedAtMs,
-      held: entry.heldOutbound !== null,
+      type: request.wireType,
+      elapsed_ms: Date.now() - request.startedAtMs,
+      held: request.phase.kind === 'held',
     })
   }
 
-  // Checked wherever a request ends or is posted, not only by its timer: a message,
-  // an abort or a dispose can be handled before an overdue timer runs.
-  const isOverdue = (entry: PendingRequest): boolean => Date.now() >= entry.deadlineMs
-
-  // The single posting boundary: a logger callback can dispose the bridge before it.
-  const dispatch = ({ requestId, outbound }: { requestId: string; outbound: string }): void => {
-    const entry = pending.get(requestId)
-    if (entry === undefined) {
-      return
+  const abort = (requestId: string, request: Request): void => {
+    switch (request.phase.kind) {
+      case 'held':
+        settle(requestId, request, {
+          success: false,
+          error: { code: 'unexpected:unknown', message: `Editor request '${request.wireType}' was aborted before it was posted` },
+        })
+        logger.info('iframe.request_aborted', { request_id: requestId, type: request.wireType, held_ms: Date.now() - request.startedAtMs })
+        return
+      case 'posted':
+        // Already in the editor, which has no cancel frame: it runs and its reply settles it.
+        return
+      default:
+        request.phase satisfies never
     }
-    if (isOverdue(entry)) {
-      expire(requestId)
+  }
+
+  const post = (requestId: string, request: Request, afterHold: boolean): void => {
+    const { phase } = request
+    switch (phase.kind) {
+      case 'held':
+        break
+      case 'posted':
+        return
+      default:
+        phase satisfies never
+        return
+    }
+    if (phase.signal?.aborted === true) {
+      abort(requestId, request)
       return
     }
     const iframe = getIframe()
     if (iframe === null || iframe.contentWindow === null) {
-      settle(requestId, iframeNotMounted())
+      settle(requestId, request, iframeNotMounted())
       return
     }
     // Posting to a dead contentWindow can throw; convert that into a Result rather
     // than rejecting the promise.
     try {
-      iframe.contentWindow.postMessage(outbound, editorOrigin)
+      iframe.contentWindow.postMessage(phase.outbound, editorOrigin)
     } catch (error) {
-      settle(requestId, {
+      settle(requestId, request, {
         success: false,
         error: {
           code: 'unexpected:unknown',
-          message: `Failed to post '${entry.wireType}': ${error instanceof Error ? error.message : String(error)}`,
+          message: `Failed to post '${request.wireType}': ${error instanceof Error ? error.message : String(error)}`,
         },
       })
-      logger.warn('iframe.request_not_posted', { request_id: requestId, type: entry.wireType, code: 'unexpected:unknown' })
+      logger.warn('iframe.request_not_posted', { request_id: requestId, type: request.wireType, code: 'unexpected:unknown' })
       return
     }
+    phase.detachAbort()
     const postedAtMs = Date.now()
-    entry.detachAbort?.()
-    if (entry.timeoutFromPost) {
-      clearTimeout(entry.timeoutId)
-      pending.set(requestId, {
-        ...entry,
-        heldOutbound: null,
-        detachAbort: null,
-        deadlineMs: postedAtMs + REQUEST_TIMEOUT_MS,
-        timeoutId: setTimeout(() => expire(requestId), REQUEST_TIMEOUT_MS),
-      })
-    } else if (entry.heldOutbound !== null) {
-      pending.set(requestId, { ...entry, heldOutbound: null, detachAbort: null })
+    if (request.timeoutFromPost) {
+      clearTimeout(request.timeoutId)
     }
-    if (entry.heldOutbound !== null) {
-      logger.info('iframe.request_released', { request_id: requestId, type: entry.wireType, held_ms: postedAtMs - entry.startedAtMs })
+    requests.set(
+      requestId,
+      request.timeoutFromPost
+        ? {
+            ...request,
+            phase: { kind: 'posted' },
+            deadlineMs: postedAtMs + REQUEST_TIMEOUT_MS,
+            timeoutId: setTimeout(() => advance(requestId, { kind: 'deadline' }), REQUEST_TIMEOUT_MS),
+          }
+        : { ...request, phase: { kind: 'posted' } },
+    )
+    if (afterHold) {
+      logger.info('iframe.request_released', { request_id: requestId, type: request.wireType, held_ms: postedAtMs - request.startedAtMs })
     }
-    logger.debug('iframe.request_posted', { request_id: requestId, type: entry.wireType, char_count: outbound.length })
+    logger.debug('iframe.request_posted', { request_id: requestId, type: request.wireType, char_count: phase.outbound.length })
+  }
+
+  // The single owner of a request's transitions. A settled request ignores every event
+  // (a logger callback can dispose the bridge mid-flow). Posting, an abort and a dispose
+  // check the deadline first, as they can be handled before an overdue timer runs; a
+  // reply does not, since it proves the editor ran the operation.
+  const advance = (requestId: string, event: RequestEvent): void => {
+    const request = requests.get(requestId)
+    if (request === undefined) {
+      return
+    }
+    const overdue = Date.now() >= request.deadlineMs
+    switch (event.kind) {
+      case 'reply':
+        settle(requestId, request, event.result)
+        return
+      case 'deadline':
+        expire(requestId, request)
+        return
+      case 'post':
+        if (overdue) {
+          expire(requestId, request)
+          return
+        }
+        post(requestId, request, event.afterHold)
+        return
+      case 'abort':
+        if (overdue) {
+          expire(requestId, request)
+          return
+        }
+        abort(requestId, request)
+        return
+      case 'dispose':
+        if (overdue) {
+          expire(requestId, request)
+          return
+        }
+        settle(requestId, request, bridgeDisposed())
+        return
+      default:
+        event satisfies never
+    }
   }
 
   const releaseHeldRequests = (): void => {
-    for (const [requestId, entry] of [...pending]) {
-      if (entry.heldOutbound !== null) {
-        dispatch({ requestId, outbound: entry.heldOutbound })
+    for (const [requestId, request] of [...requests]) {
+      switch (request.phase.kind) {
+        case 'held':
+          advance(requestId, { kind: 'post', afterHold: true })
+          break
+        case 'posted':
+          break
+        default:
+          request.phase satisfies never
       }
     }
   }
@@ -387,8 +472,9 @@ export const attachEmbed = ({
         resolve(bridgeDisposed())
         return
       }
-      const iframe = getIframe()
-      if (iframe === null || iframe.contentWindow === null) {
+      // An iframe not in the page yet (no contentWindow) is held like a booting one;
+      // posting checks for a live contentWindow.
+      if (getIframe() === null) {
         resolve(iframeNotMounted())
         return
       }
@@ -402,53 +488,36 @@ export const attachEmbed = ({
         resolve(outbound)
         return
       }
-      const timeoutId = setTimeout(() => expire(requestId), deadlineMs - Date.now())
+      const onAbort = (): void => advance(requestId, { kind: 'abort' })
       // Registered before any logger call, which can dispose the bridge.
-      const registerPending = (heldOutbound: string | null, detachAbort: (() => void) | null): void => {
-        pending.set(requestId, {
-          resolve: (result) => resolve(relabelResult<TData>(result)),
-          payloadShape,
-          wireType,
-          timeoutFromPost,
-          startedAtMs,
-          deadlineMs,
-          timeoutId,
-          heldOutbound,
-          detachAbort,
-        })
-      }
+      requests.set(requestId, {
+        resolve: (result) => resolve(relabelResult<TData>(result)),
+        payloadShape,
+        wireType,
+        timeoutFromPost,
+        startedAtMs,
+        deadlineMs,
+        timeoutId: setTimeout(() => advance(requestId, { kind: 'deadline' }), deadlineMs - Date.now()),
+        phase: {
+          kind: 'held',
+          outbound: outbound.data,
+          signal: signal ?? null,
+          detachAbort: () => signal?.removeEventListener('abort', onAbort),
+        },
+      })
 
       switch (state.kind) {
-        case 'booting': {
-          // A WebMCP call the runtime aborts while held is settled at once, never posted.
-          const onAbort = (): void => {
-            const entry = pending.get(requestId)
-            if (entry === undefined) {
-              return
-            }
-            if (isOverdue(entry)) {
-              expire(requestId)
-              return
-            }
-            settle(requestId, {
-              success: false,
-              error: { code: 'unexpected:unknown', message: `Editor request '${wireType}' was aborted before it was posted` },
-            })
-            logger.info('iframe.request_aborted', { request_id: requestId, type: wireType, held_ms: Date.now() - startedAtMs })
-          }
-          registerPending(outbound.data, signal === undefined ? null : () => signal.removeEventListener('abort', onAbort))
+        case 'booting':
           signal?.addEventListener('abort', onAbort, { once: true })
           ensureProbing()
           logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
           return
-        }
         case 'editorReady':
         case 'documentLoaded':
           // Log identifiers + timing only, never the payload body (it can carry the
           // document data URL, field values, signatures, or other PII).
-          registerPending(null, null)
           logger.info('iframe.request_sent', { request_id: requestId, type: wireType, timeout_ms: REQUEST_TIMEOUT_MS })
-          dispatch({ requestId, outbound: outbound.data })
+          advance(requestId, { kind: 'post', afterHold: false })
           return
         default:
           state satisfies never
@@ -674,7 +743,7 @@ export const attachEmbed = ({
       }
       return
     }
-    const entry = pending.get(requestId)
+    const entry = requests.get(requestId)
     if (entry === undefined) {
       // Not a tracked request: a late/stale reply, or a probe reply received after
       // the probe loop was torn down. Not an error.
@@ -715,7 +784,7 @@ export const attachEmbed = ({
           return rawResult
       }
     })()
-    settle(requestId, result)
+    advance(requestId, { kind: 'reply', result })
     logger.info('iframe.request_received', {
       request_id: requestId,
       type: entry.wireType,
@@ -761,12 +830,8 @@ export const attachEmbed = ({
     window.removeEventListener('message', onMessage)
     clearReadyTimeout()
     stopProbing()
-    for (const [requestId, entry] of [...pending]) {
-      if (isOverdue(entry)) {
-        expire(requestId)
-      } else {
-        settle(requestId, bridgeDisposed())
-      }
+    for (const requestId of [...requests.keys()]) {
+      advance(requestId, { kind: 'dispose' })
     }
     for (const channel of Object.values(channels)) {
       channel.clear()

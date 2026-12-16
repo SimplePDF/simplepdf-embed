@@ -272,21 +272,52 @@ describe('attachEmbed({ webMCP })', () => {
     expect(JSON.stringify(await pendingResult)).toContain('unexpected:timeout')
   })
 
+  it('never posts a tool call aborted by a logger callback just before it is posted', async () => {
+    const modelContext = installModelContext(document)
+    const controller = new AbortController()
+    const abortOnSend = (event: string): void => {
+      if (event === 'iframe.request_sent') {
+        controller.abort()
+      }
+    }
+    const harness = mountReady({ webMCP: { enabled: true }, logger: { ...makeLogger(), info: abortOnSend } })
+    await waitForTools(modelContext, TOOL_COUNT)
+    const result = await findTool(modelContext, toolName('submit')).execute({ download_copy: false }, { signal: controller.signal })
+    expect(result.isError).toBe(true)
+    expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
+  })
+
+  it('never posts a held tool call whose abort event a runtime listener stopped', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const controller = new AbortController()
+    controller.signal.addEventListener('abort', (event) => event.stopImmediatePropagation())
+    const pendingResult = findTool(modelContext, toolName('submit')).execute({ download_copy: false }, { signal: controller.signal })
+    controller.abort()
+    harness.markEditorReady()
+    expect((await pendingResult).isError).toBe(true)
+    expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
+  })
+
   // A model context can be installed after the first lifecycle transition; a new document retries.
   it.each([
-    { sequence: 'a probe answer reports a document', firstLoad: 'probe' },
-    { sequence: 'a first DOCUMENT_LOADED arrives', firstLoad: 'event' },
-  ])('registers on a later DOCUMENT_LOADED when the model context appears after $sequence', async ({ firstLoad }) => {
+    {
+      sequence: 'a probe answer reports a document',
+      loadFirstDocument: (harness: Harness): void => {
+        const probe = harness.posted.find((message) => message.type === 'GET_FIELDS')
+        if (probe === undefined) {
+          throw new Error('expected a readiness probe')
+        }
+        harness.reply(probe, { success: true, data: { fields: [] } })
+      },
+    },
+    { sequence: 'a first DOCUMENT_LOADED arrives', loadFirstDocument: (harness: Harness): void => harness.markDocumentLoaded('doc1') },
+  ])('registers on a later DOCUMENT_LOADED when the model context appears after $sequence', async ({ loadFirstDocument }) => {
     const harness = makeHarness({ webMCP: { enabled: true } })
-    const probe = harness.posted.find((message) => message.type === 'GET_FIELDS')
-    if (probe === undefined) {
-      throw new Error('expected a readiness probe')
-    }
-    if (firstLoad === 'probe') {
-      harness.reply(probe, { success: true, data: { fields: [] } })
-    } else {
-      harness.markDocumentLoaded('doc1')
-    }
+    loadFirstDocument(harness)
     const modelContext = installModelContext(document)
     harness.markDocumentLoaded('doc2')
     await waitForTools(modelContext, TOOL_COUNT)

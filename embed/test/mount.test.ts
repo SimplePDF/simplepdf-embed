@@ -373,6 +373,59 @@ describe(createEmbed.name, () => {
     expect(error).not.toHaveBeenCalled()
   })
 
+  // A host can build the embed off-DOM (a modal, a framework component) and insert it a task later.
+  it.each([
+    {
+      target: 'a container',
+      makeTarget: (): { target: HTMLElement; attach: () => void } => {
+        const container = document.createElement('div')
+        return { target: container, attach: () => document.body.appendChild(container) }
+      },
+    },
+    {
+      target: 'an existing iframe',
+      makeTarget: (): { target: HTMLElement; attach: () => void } => {
+        const iframe = document.createElement('iframe')
+        iframe.src = 'https://acme.simplepdf.com/editor'
+        return { target: iframe, attach: () => document.body.appendChild(iframe) }
+      },
+    },
+  ])('loads the initial document when $target is inserted into the page after createEmbed', async ({ makeTarget }) => {
+    vi.useFakeTimers()
+    const { target, attach } = makeTarget()
+    mount({ target, document: { dataUrl: 'data:application/pdf;base64,AAAA' } })
+    await vi.advanceTimersByTimeAsync(0)
+    attach()
+    const iframe = target instanceof HTMLIFrameElement ? target : target.querySelector('iframe')
+    if (iframe === null || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow once inserted')
+    }
+    const contentWindow = iframe.contentWindow
+    const posted: { type: string; request_id: string }[] = []
+    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+      if (typeof message === 'string') {
+        posted.push(JSON.parse(message))
+      }
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    const probe = posted.find((message) => message.type === 'GET_FIELDS')
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe once inserted')
+    }
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({
+          type: 'REQUEST_RESULT',
+          data: { request_id: probe.request_id, result: { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } } },
+        }),
+        origin: 'https://acme.simplepdf.com',
+        source: contentWindow,
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true)
+  })
+
   it('does not report a failed load when disposed while the initial LOAD_DOCUMENT is held', async () => {
     document.body.innerHTML = '<div id="root"></div>'
     const error = vi.fn()
