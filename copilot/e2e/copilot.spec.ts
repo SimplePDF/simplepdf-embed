@@ -4,7 +4,11 @@ import { MAX_IMAGES } from '../src/lib/tools/build_images'
 const origin = 'http://localhost:3001'
 test.use({
   viewport: { width: 390, height: 844 },
-  launchOptions: { executablePath: process.env.CHROMIUM_PATH },
+  // A fake microphone, so the voice journeys record without hardware or a permission prompt.
+  launchOptions: {
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+  },
   permissions: ['clipboard-read', 'clipboard-write'],
 })
 
@@ -243,4 +247,28 @@ Can you use ${urls[19]}?`
   await expect(draft).toHaveValue(/logo.*badge/)
   await expect(draft).toHaveValue(/Click here/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)
+})
+
+test.describe('voice input at the recording limit', () => {
+  test.use({ permissions: ['microphone'] })
+
+  // copilot/README.md: audio is sent only when the visitor confirms the recording, never automatically.
+  test('stops at the limit and sends nothing until the visitor confirms', async ({ page }) => {
+    await page.clock.install()
+    await page.goto(`${origin}/?form=w9&lang=en`)
+    const transcriptions: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/transcribe')) transcriptions.push(request.url())
+    })
+    await page.getByRole('button', { name: 'Record a voice message' }).click()
+    const confirm = page.getByRole('button', { name: 'Stop recording' })
+    await expect(confirm).toBeEnabled()
+    await page.clock.runFor('02:01')
+    await expect(page.getByText('Recording limit reached', { exact: true }).first()).toBeVisible()
+    await page.clock.runFor('00:10')
+    expect(transcriptions).toEqual([])
+    const sent = page.waitForRequest((request) => request.url().endsWith('/api/transcribe'))
+    await confirm.click()
+    await sent
+  })
 })
