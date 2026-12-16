@@ -29,8 +29,7 @@ export type AttachEmbedArgs = {
   onDispose?: () => void
   // Expose the editor operations as WebMCP tools on the host page (see ./webmcp).
   webMCP?: WebMCPOptions | undefined
-  // createEmbed's hook: a caller's LOAD_DOCUMENT (SDK action or WebMCP tool) supersedes
-  // the initial document, so the mount stops its own load.
+  // createEmbed stops its initial document load when a caller loads one.
   onLoadDocumentRequested?: () => void
 }
 
@@ -64,8 +63,36 @@ const abortedBeforePost = (wireType: WireType): BridgeFailure => ({
   error: { code: 'unexpected:unknown', message: `Editor request '${wireType}' was aborted before it was posted` },
 })
 
-// The one operation a caller can supersede the mount's initial document with.
-const LOAD_DOCUMENT_TYPE: Extract<WireType, 'LOAD_DOCUMENT'> = 'LOAD_DOCUMENT'
+// One arm per operation on purpose: a new operation must decide whether a caller sending
+// it replaces the document createEmbed is loading.
+const supersedesInitialDocument = (wireType: WireType): boolean => {
+  switch (wireType) {
+    case 'LOAD_DOCUMENT':
+      return true
+    case 'BATCH_SET_FIELD_VALUES':
+    case 'BUILD_PDF':
+    case 'CREATE_FIELD':
+    case 'DELETE_FIELDS':
+    case 'DELETE_PAGES':
+    case 'DETECT_FIELDS':
+    case 'DOWNLOAD':
+    case 'FOCUS_FIELD':
+    case 'GET_ANNOTATED_PAGE':
+    case 'GET_DOCUMENTATION':
+    case 'GET_DOCUMENT_CONTENT':
+    case 'GET_FIELDS':
+    case 'GO_TO':
+    case 'MOVE_PAGE':
+    case 'ROTATE_PAGE':
+    case 'SELECT_TOOL':
+    case 'SET_FIELD_VALUE':
+    case 'SUBMIT':
+      return false
+    default:
+      wireType satisfies never
+      return false
+  }
+}
 
 // Compile-time drift guards: the outbound-event literals the bridge matches must
 // remain members of the generated vocabulary, or `tsc` fails (an editor rename
@@ -330,6 +357,15 @@ export const attachEmbed = ({
     return false
   }
 
+  const isMountLoadPosted = (): boolean => {
+    for (const request of requests.values()) {
+      if (request.fromMount && !isHeld(request)) {
+        return true
+      }
+    }
+    return false
+  }
+
   const settle = (requestId: string, request: Request, result: BridgeResult<unknown>): void => {
     requests.delete(requestId)
     clearTimeout(request.timeoutId)
@@ -548,10 +584,6 @@ export const attachEmbed = ({
         resolve(abortedBeforePost(wireType))
         return
       }
-      const supersedesMountLoad = !fromMount && wireType === LOAD_DOCUMENT_TYPE
-      if (supersedesMountLoad) {
-        onLoadDocumentRequested?.()
-      }
       const onAbort = (): void => advance(requestId, { kind: 'abort' })
       // Registered before any logger call, which can dispose the bridge.
       requests.set(requestId, {
@@ -571,6 +603,17 @@ export const attachEmbed = ({
       })
 
       signal?.addEventListener('abort', onAbort, { once: true })
+
+      // A caller's document supersedes the initial one, unless that one already reached
+      // the editor (which then replaces it in order). The hook can run consumer code (an
+      // abort log), so it runs once this request is registered.
+      const supersedesMountLoad = !fromMount && supersedesInitialDocument(wireType) && !isMountLoadPosted()
+      if (supersedesMountLoad) {
+        onLoadDocumentRequested?.()
+        if (!requests.has(requestId)) {
+          return
+        }
+      }
 
       switch (state.kind) {
         case 'booting':
@@ -905,6 +948,6 @@ export const attachEmbed = ({
   }
   return {
     embed,
-    loadDocumentAtMount: ({ input, signal }) => postRequest({ wireType: LOAD_DOCUMENT_TYPE, data: input, payloadShape: 'sdk', signal, fromMount: true }),
+    loadDocumentAtMount: ({ input, signal }) => postRequest({ wireType: 'LOAD_DOCUMENT', data: input, payloadShape: 'sdk', signal, fromMount: true }),
   }
 }

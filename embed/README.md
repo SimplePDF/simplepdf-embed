@@ -157,6 +157,8 @@ createEmbed({ target, companyIdentifier: 'acme', document: { file: pdfFileOrBlob
 - **`file`**: a `File` (e.g. from `<input type="file">`) or any `Blob`. Converted for you, no `FileReader`.
 - **`dataUrl`**: a `data:` URL string.
 
+Calling `loadDocument` yourself (or an agent calling the `simplepdf_embed_load_document` WebMCP tool) before this document reached the editor ends its load, so it never replaces yours.
+
 Misuse fails fast with the fix in the message: a `Blob` in `url` tells you to use `{ file }`, a data URL in `url` tells you to use `{ dataUrl }`, a string in `file` tells you to use `{ url }` / `{ dataUrl }`.
 
 ## Actions

@@ -519,14 +519,49 @@ describe(attachEmbed.name, () => {
     expect(postedActions(harness)).toMatchObject([{ type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } }])
   })
 
-  it('leaves a posted mount load to the editor queue when a caller then loads a document', () => {
+  it('leaves a posted mount load to the editor queue when a caller then loads a document', async () => {
     const harness = makeHarness()
-    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
-    void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
-    expect(postedActions(harness)).toMatchObject([
+    const mountLoad = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    const callerLoad = harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    const [initial, own] = postedActions(harness)
+    expect([initial, own]).toMatchObject([
       { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,AAAA' } },
       { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } },
     ])
+    replyResult(harness, initial?.request_id ?? '', { success: true })
+    replyResult(harness, own?.request_id ?? '', { success: true })
+    expect(await mountLoad).toEqual({ success: true, data: null })
+    expect(await callerLoad).toEqual({ success: true, data: null })
+  })
+
+  // Superseding settles the held mount load, which logs: consumer code then runs mid-call.
+  it('settles the caller load as disposed, and probes no more, when a logger disposes while superseding', async () => {
+    vi.useFakeTimers()
+    const disposeOnAbort = (event: string): void => {
+      if (event === 'iframe.request_aborted') {
+        harness.embed.lifecycle.dispose()
+      }
+    }
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, info: disposeOnAbort } })
+    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    const callerLoad = harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(await callerLoad).toMatchObject({ success: false, error: { code: 'unexpected:bridge_disposed' } })
+    const probesAtDispose = probeCount(harness)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(probeCount(harness)).toBe(probesAtDispose)
+  })
+
+  it('keeps call order when a logger calls an action while a caller load supersedes the mount load', () => {
+    const callOnAbort = (event: string): void => {
+      if (event === 'iframe.request_aborted') {
+        void harness.embed.actions.getDocumentation()
+      }
+    }
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, info: callOnAbort } })
+    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['LOAD_DOCUMENT', 'GET_DOCUMENTATION'])
   })
 
   it('counts the time spent serializing against the request timeout', async () => {
