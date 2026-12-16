@@ -472,6 +472,50 @@ describe(createEmbed.name, () => {
     expect(error).not.toHaveBeenCalled()
   })
 
+  // The host fetch is held open by hand so the caller's loadDocument lands while it is in flight.
+  const deferredFetch = (): { settle: (outcome: { response: Response } | { error: Error }) => void } => {
+    const settlers: Array<(outcome: { response: Response } | { error: Error }) => void> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () =>
+        new Promise<Response>((resolve, reject) => {
+          settlers.push((outcome) => ('response' in outcome ? resolve(outcome.response) : reject(outcome.error)))
+        }),
+    )
+    return { settle: (outcome) => settlers.forEach((settle) => settle(outcome)) }
+  }
+
+  const answerEditorReady = (iframe: HTMLIFrameElement): void => {
+    window.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: iframe.contentWindow }),
+    )
+  }
+
+  it.each([
+    { outcome: 'resolves', hostFetch: { response: new Response(new Blob(['%PDF-1.4']), { headers: { 'content-type': 'application/pdf' } }) } },
+    { outcome: 'fails', hostFetch: { error: new TypeError('Failed to fetch') } },
+  ])('lets a caller loadDocument supersede the initial document whose host fetch then $outcome', async ({ hostFetch }) => {
+    const fetchControl = deferredFetch()
+    document.body.innerHTML = '<div id="root"></div>'
+    const embed = mount({ target: '#root', document: { url: 'https://cdn.example.com/slow.pdf' } })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    const srcAtMount = iframe.src
+    const posted: { type: string; data: unknown }[] = []
+    vi.spyOn(iframe.contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+      if (typeof message === 'string') {
+        posted.push(JSON.parse(message))
+      }
+    })
+    answerEditorReady(iframe)
+    void embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    fetchControl.settle(hostFetch)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(posted.filter((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject([{ data: { data_url: 'data:application/pdf;base64,BBBB' } }])
+    expect(iframe.src).toBe(srcAtMount)
+  })
+
   // jsdom has no cross-origin fetch to fail for real, so the host-fetch failure (CORS) is injected.
   it('falls back to the editor ?open loader, with the URL given at mount, as soon as the host fetch fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))

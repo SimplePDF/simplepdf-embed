@@ -76,7 +76,7 @@ type Harness = {
 
 const harnesses: Harness[] = []
 
-const makeHarness = (args: Pick<AttachEmbedArgs, 'webMCP' | 'logger'>): Harness => {
+const makeHarness = (args: Pick<AttachEmbedArgs, 'webMCP' | 'logger' | 'onLoadDocumentRequested'>): Harness => {
   const iframe = document.createElement('iframe')
   document.body.appendChild(iframe)
   const contentWindow = iframe.contentWindow
@@ -364,6 +364,18 @@ describe('attachEmbed({ webMCP })', () => {
     harness.markEditorReady()
     expect((await pendingResult).isError).toBe(true)
     expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
+  })
+
+  it('tells createEmbed that a load_document tool call supersedes its initial document', async () => {
+    const modelContext = installModelContext(document)
+    const onLoadDocumentRequested = vi.fn()
+    const harness = makeHarness({ webMCP: { enabled: true }, onLoadDocumentRequested })
+    harness.markEditorReady()
+    await waitForTools(modelContext, TOOL_COUNT)
+    void findTool(modelContext, toolName('loadDocument')).execute({ data_url: 'data:application/pdf;base64,BBBB' })
+    expect(onLoadDocumentRequested).toHaveBeenCalledTimes(1)
+    void findTool(modelContext, toolName('getFields')).execute({})
+    expect(onLoadDocumentRequested).toHaveBeenCalledTimes(1)
   })
 
   // A model context can be installed after the first lifecycle transition; a new document retries.

@@ -144,7 +144,7 @@ export const registerWebMCPTools = ({
 }: {
   // Resolves with the editor's wire-shaped Result (snake_case, what the record's
   // description promises), not the SDK's camelCased one.
-  dispatch: (wireType: WireType, data: unknown, signal?: AbortSignal) => Promise<BridgeResult<unknown>>
+  dispatch: (params: { wireType: WireType; data: unknown; signal: AbortSignal | undefined }) => Promise<BridgeResult<unknown>>
   exclude: readonly MethodName[]
   signal: AbortSignal
   logger: BridgeLogger
@@ -170,11 +170,11 @@ export const registerWebMCPTools = ({
       ...record,
       // A call the runtime aborted before it was posted (already, or while the bridge held
       // it) never reaches the editor; one aborted after it was posted still runs there
-      // (the wire has no cancel frame). A nullish input becomes
-      // an empty payload (the no-input operations' wire shape).
+      // (the wire has no cancel frame). A nullish input becomes an empty payload (the
+      // no-input operations' wire shape).
       execute: async (input, options) => {
         options?.signal.throwIfAborted()
-        return toCallToolResult(wireType, await dispatch(wireType, input ?? {}, options?.signal))
+        return toCallToolResult(wireType, await dispatch({ wireType, data: input ?? {}, signal: options?.signal }))
       },
     }
     liveTools.set(tool.name, signal)

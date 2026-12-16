@@ -1,6 +1,6 @@
 import { attachEmbed } from './bridge'
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
-import type { Embed, IframeActions } from './types'
+import type { Embed } from './types'
 import { METHOD_NAMES } from './generated/bridge-vocabulary'
 import type { Locale } from './generated/contract'
 import type { WebMCPOptions } from './webmcp-shared'
@@ -456,7 +456,7 @@ const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
 // iframe we own); the attach path passes none, because it must never touch an iframe
 // the consumer rendered. A load ended by dispose is not a failure: nothing is logged.
 const loadInitialDocument = async (params: {
-  loadDocumentAtMount: IframeActions['loadDocument']
+  loadDocumentAtMount: ReturnType<typeof attachEmbed>['loadDocumentAtMount']
   embedDocument: EmbedDocument
   signal: AbortSignal
   safeLogger: BridgeLogger
@@ -480,7 +480,7 @@ const loadInitialDocument = async (params: {
     })
     return
   }
-  const result = await loadDocumentAtMount({ dataUrl, name, page })
+  const result = await loadDocumentAtMount({ input: { dataUrl, name, page }, signal })
   const failedWhileMounted = !result.success && !signal.aborted
   if (failedWhileMounted) {
     safeLogger.error('load_document_failed', { code: result.error.code, message: result.error.message })
@@ -530,13 +530,14 @@ const attachToIframe = (
   }
   const documentFetchController = new AbortController()
   const safeLogger = makeSafeLogger(logger)
-  // The consumer owns this iframe, so dispose() does NOT remove it; it only
-  // aborts an in-flight document host-fetch.
+  // The consumer owns this iframe, so dispose() does NOT remove it; it only aborts
+  // the initial document load, as does a caller's own loadDocument.
   const { embed, loadDocumentAtMount } = attachEmbed({
     getIframe: () => iframe,
     editorOrigin,
     logger: safeLogger,
     onDispose: () => documentFetchController.abort(),
+    onLoadDocumentRequested: () => documentFetchController.abort(),
     webMCP,
   })
   if (embedDocument !== undefined) {
@@ -619,10 +620,9 @@ const mountIntoContainer = (
         })
   container.appendChild(iframe)
 
-  // Tracks teardown so the async document load below doesn't post / re-navigate
-  // after the consumer has disposed the embed; the controller aborts an in-flight
-  // host-fetch so a disposed mount stops downloading. The controller's signal also
-  // doubles as the disposal indicator the async load checks before it posts.
+  // Ends the initial document load (host fetch, ?open re-navigation, held
+  // LOAD_DOCUMENT) once the embed is disposed or a caller loads a document itself, so
+  // the initial document never lands over theirs.
   const documentFetchController = new AbortController()
   // createEmbed's own logging must be just as throw-isolated as the bridge's.
   const safeLogger = makeSafeLogger(logger)
@@ -634,6 +634,7 @@ const mountIntoContainer = (
       documentFetchController.abort()
       iframe.remove()
     },
+    onLoadDocumentRequested: () => documentFetchController.abort(),
     webMCP,
   })
 

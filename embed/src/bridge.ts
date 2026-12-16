@@ -29,11 +29,14 @@ export type AttachEmbedArgs = {
   onDispose?: () => void
   // Expose the editor operations as WebMCP tools on the host page (see ./webmcp).
   webMCP?: WebMCPOptions | undefined
+  // createEmbed's hook: a caller's LOAD_DOCUMENT (SDK action or WebMCP tool) supersedes
+  // the initial document, so the mount stops its own load.
+  onLoadDocumentRequested?: () => void
 }
 
 // One uniform request/response timeout, counted from the call: time held while the
 // editor boots is included (except the mount's own LOAD_DOCUMENT, see
-// `timeoutFromPost`). Requests are posted only once the editor answers (an event or
+// `fromMount`). Requests are posted only once the editor answers (an event or
 // the readiness probe), so this is a dead-iframe safety net, deliberately
 // generous so a request posted behind a slow FIFO op (auto-detection / OCR) is not
 // starved by a per-op budget that starts at enqueue, not at dispatch. Dependent
@@ -60,6 +63,9 @@ const abortedBeforePost = (wireType: WireType): BridgeFailure => ({
   success: false,
   error: { code: 'unexpected:unknown', message: `Editor request '${wireType}' was aborted before it was posted` },
 })
+
+// The one operation a caller can supersede the mount's initial document with.
+const LOAD_DOCUMENT_TYPE: Extract<WireType, 'LOAD_DOCUMENT'> = 'LOAD_DOCUMENT'
 
 // Compile-time drift guards: the outbound-event literals the bridge matches must
 // remain members of the generated vocabulary, or `tsc` fails (an editor rename
@@ -107,7 +113,7 @@ type Request = {
   // The mount's own LOAD_DOCUMENT gets a fresh 60 s once posted, so a slow boot does
   // not eat its load time; every other request's 60 s run from the call. Either way a
   // request still held at 60 s times out unposted.
-  timeoutFromPost: boolean
+  fromMount: boolean
   startedAtMs: number
   deadlineMs: number
   timeoutId: ReturnType<typeof setTimeout>
@@ -194,7 +200,11 @@ export const attachEmbed = ({
   logger: providedLogger = NOOP_LOGGER,
   onDispose,
   webMCP,
-}: AttachEmbedArgs): { embed: Embed; loadDocumentAtMount: IframeActions['loadDocument'] } => {
+  onLoadDocumentRequested,
+}: AttachEmbedArgs): {
+  embed: Embed
+  loadDocumentAtMount: (params: { input: Parameters<IframeActions['loadDocument']>[0]; signal: AbortSignal }) => ReturnType<IframeActions['loadDocument']>
+} => {
   const logger = makeSafeLogger(providedLogger)
   const requests = new Map<string, Request>()
   let state: BridgeState = { kind: 'booting' }
@@ -284,7 +294,7 @@ export const attachEmbed = ({
     void import('./webmcp')
       .then(({ registerWebMCPTools }) => {
         const registered = registerWebMCPTools({
-          dispatch: (wireType, data, signal) => postRequest({ wireType, data, payloadShape: 'wire', signal, timeoutFromPost: false }),
+          dispatch: ({ wireType, data, signal }) => postRequest({ wireType, data, payloadShape: 'wire', signal, fromMount: false }),
           exclude: webMCPOptions.exclude,
           signal: webMCPController.signal,
           logger,
@@ -403,12 +413,12 @@ export const attachEmbed = ({
     }
     phase.detachAbort()
     const postedAtMs = Date.now()
-    if (request.timeoutFromPost) {
+    if (request.fromMount) {
       clearTimeout(request.timeoutId)
     }
     requests.set(
       requestId,
-      request.timeoutFromPost
+      request.fromMount
         ? {
             ...request,
             phase: { kind: 'posted' },
@@ -505,10 +515,10 @@ export const attachEmbed = ({
     data: unknown
     payloadShape: PayloadShape
     signal?: AbortSignal | undefined
-    timeoutFromPost: boolean
+    fromMount: boolean
   }): Promise<BridgeResult<TData>> =>
     new Promise<BridgeResult<TData>>((resolve) => {
-      const { wireType, data, payloadShape, signal, timeoutFromPost } = params
+      const { wireType, data, payloadShape, signal, fromMount } = params
       if (disposed) {
         resolve(bridgeDisposed())
         return
@@ -538,13 +548,17 @@ export const attachEmbed = ({
         resolve(abortedBeforePost(wireType))
         return
       }
+      const supersedesMountLoad = !fromMount && wireType === LOAD_DOCUMENT_TYPE
+      if (supersedesMountLoad) {
+        onLoadDocumentRequested?.()
+      }
       const onAbort = (): void => advance(requestId, { kind: 'abort' })
       // Registered before any logger call, which can dispose the bridge.
       requests.set(requestId, {
         resolve: (result) => resolve(relabelResult<TData>(result)),
         payloadShape,
         wireType,
-        timeoutFromPost,
+        fromMount,
         startedAtMs,
         deadlineMs,
         timeoutId: setTimeout(() => advance(requestId, { kind: 'deadline' }), deadlineMs - Date.now()),
@@ -576,7 +590,7 @@ export const attachEmbed = ({
     })
 
   const sendRequest = <TData>(wireType: WireType, data: unknown): Promise<BridgeResult<TData>> =>
-    postRequest<TData>({ wireType, data, payloadShape: 'sdk', timeoutFromPost: false })
+    postRequest<TData>({ wireType, data, payloadShape: 'sdk', fromMount: false })
 
   // --- Editor-readiness probing ---------------------------------------------
   // Fire a GET_FIELDS every 500ms until the editor confirms a document is loaded
@@ -891,6 +905,6 @@ export const attachEmbed = ({
   }
   return {
     embed,
-    loadDocumentAtMount: (input) => postRequest({ wireType: 'LOAD_DOCUMENT', data: input, payloadShape: 'sdk', timeoutFromPost: true }),
+    loadDocumentAtMount: ({ input, signal }) => postRequest({ wireType: LOAD_DOCUMENT_TYPE, data: input, payloadShape: 'sdk', signal, fromMount: true }),
   }
 }

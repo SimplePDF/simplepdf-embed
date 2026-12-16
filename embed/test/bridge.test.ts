@@ -37,7 +37,16 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
       posted.push(JSON.parse(message))
     }
   })
-  const { embed, loadDocumentAtMount } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
+  // Wired as createEmbed wires it: a caller's LOAD_DOCUMENT ends the mount's own load.
+  const mountLoad = new AbortController()
+  const attached = attachEmbed({
+    getIframe: () => iframe,
+    editorOrigin: EDITOR_ORIGIN,
+    logger: options?.logger ?? NOOP_LOGGER,
+    onLoadDocumentRequested: () => mountLoad.abort(),
+  })
+  const { embed } = attached
+  const loadDocumentAtMount: IframeActions['loadDocument'] = (input) => attached.loadDocumentAtMount({ input, signal: mountLoad.signal })
   const reply = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -499,6 +508,25 @@ describe(attachEmbed.name, () => {
       success: false,
       error: { code: 'unexpected:timeout', message: "Editor request 'LOAD_DOCUMENT' timed out after 60000ms" },
     })
+  })
+
+  it('settles a held mount load unposted when a caller loads a document, and posts only theirs', async () => {
+    const harness = makeHarness({ booting: true })
+    const mountLoad = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(await mountLoad).toMatchObject({ success: false })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness)).toMatchObject([{ type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } }])
+  })
+
+  it('leaves a posted mount load to the editor queue when a caller then loads a document', () => {
+    const harness = makeHarness()
+    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(postedActions(harness)).toMatchObject([
+      { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,AAAA' } },
+      { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } },
+    ])
   })
 
   it('counts the time spent serializing against the request timeout', async () => {
