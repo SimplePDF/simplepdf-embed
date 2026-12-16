@@ -69,7 +69,7 @@ type Harness = {
   embed: Embed
   posted: Posted[]
   reply: (request: Posted, result: unknown) => void
-  // Registration waits for the editor to be alive; these are the editor's lifecycle announcements.
+  // The editor's lifecycle announcements.
   markEditorReady: () => void
   markDocumentLoaded: () => void
 }
@@ -89,7 +89,7 @@ const makeHarness = (args: Pick<AttachEmbedArgs, 'webMCP' | 'logger'>): Harness 
       posted.push(JSON.parse(message))
     }
   })
-  const embed = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, ...args })
+  const { embed } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, ...args })
   const receive = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -192,7 +192,7 @@ describe('attachEmbed({ webMCP })', () => {
     })
   })
 
-  it('waits for the editor to answer before registering', async () => {
+  it('registers within the probe window only once the editor answers', async () => {
     const modelContext = installModelContext(document)
     const booting = makeHarness({ webMCP: { enabled: true } })
     // Control: a ready embed on the same context proves the lazy path had time to run;
@@ -227,7 +227,7 @@ describe('attachEmbed({ webMCP })', () => {
     expect((await pendingResult).isError).not.toBe(true)
   })
 
-  it('never posts a held tool call the runtime aborted before the editor answered', async () => {
+  it('settles a held tool call as soon as the runtime aborts it, and never posts it', async () => {
     vi.useFakeTimers()
     const modelContext = installModelContext(document)
     const harness = makeHarness({ webMCP: { enabled: true } })
@@ -236,12 +236,12 @@ describe('attachEmbed({ webMCP })', () => {
     const controller = new AbortController()
     const pendingResult = findTool(modelContext, toolName('submit')).execute({ download_copy: false }, { signal: controller.signal })
     controller.abort()
+    expect((await pendingResult).isError).toBe(true)
     const probe = harness.posted.filter((message) => message.type === 'GET_FIELDS').at(-1)
     if (probe === undefined) {
       throw new Error('expected a readiness probe for the held tool call')
     }
     harness.reply(probe, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
-    expect((await pendingResult).isError).toBe(true)
     expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
   })
 

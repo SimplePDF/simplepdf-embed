@@ -6,8 +6,8 @@
 // is the manifest's record, the one the editor registers on its own page: same name,
 // description, snake_case input schema and hints, and the same wire-shaped Result.
 //
-// Loaded lazily by the bridge, once the editor answers (or at the end of its 30 s
-// probe window) and only when `webMCP` is enabled and the page exposes a model
+// Loaded lazily by the bridge, once the editor answers (or at the end of its
+// readiness-probe window) and only when `webMCP` is enabled and the page exposes a model
 // context, so nothing here (nor the record table it reads) is downloaded otherwise.
 // CF: https://webmachinelearning.github.io/webmcp/
 

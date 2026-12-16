@@ -36,7 +36,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
       posted.push(JSON.parse(message))
     }
   })
-  const embed = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
+  const { embed } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
   const reply = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -136,7 +136,7 @@ describe(attachEmbed.name, () => {
   })
 
   it('returns unexpected:iframe_not_mounted when the iframe is gone', async () => {
-    const embed = attachEmbed({ getIframe: () => null, editorOrigin: EDITOR_ORIGIN })
+    const { embed } = attachEmbed({ getIframe: () => null, editorOrigin: EDITOR_ORIGIN })
     const result = await embed.actions.getFields()
     expect(result).toEqual({
       success: false,
@@ -422,6 +422,29 @@ describe(attachEmbed.name, () => {
     expect(info).not.toHaveBeenCalledWith('iframe.request_released', expect.anything())
   })
 
+  it('times out a held request at its deadline when disposed before its timer ran', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const pending = harness.embed.actions.getDocumentation()
+    vi.setSystemTime(Date.now() + 60_000)
+    harness.embed.lifecycle.dispose()
+    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:timeout' } })
+    expect(postedActions(harness)).toEqual([])
+  })
+
+  it('returns a fresh result object to each caller', async () => {
+    const harness = makeHarness()
+    harness.embed.lifecycle.dispose()
+    const first = await harness.embed.actions.getFields()
+    if (!first.success) {
+      first.error.message = 'changed by the first caller'
+    }
+    expect(await harness.embed.actions.getFields()).toEqual({
+      success: false,
+      error: { code: 'unexpected:bridge_disposed', message: 'Editor bridge was disposed' },
+    })
+  })
+
   it('counts the time spent serializing against the request timeout', async () => {
     vi.useFakeTimers()
     const harness = makeHarness({ booting: true })
@@ -602,7 +625,7 @@ describe(attachEmbed.name, () => {
     const iframe = document.createElement('iframe')
     document.body.appendChild(iframe)
     const onDispose = vi.fn()
-    const embed = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, onDispose })
+    const { embed } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, onDispose })
     embed.lifecycle.dispose()
     embed.lifecycle.dispose()
     expect(onDispose).toHaveBeenCalledTimes(1)

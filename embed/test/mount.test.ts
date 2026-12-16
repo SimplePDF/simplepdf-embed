@@ -327,6 +327,52 @@ describe(createEmbed.name, () => {
     expect(posted.find((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject({ data: { name: 'first.pdf' } })
   })
 
+  // The mount's own load gets a fresh 60 s once posted; every other action's 60 s runs from the call.
+  it('gives the initial LOAD_DOCUMENT its full timeout after a slow boot', async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = '<div id="root"></div>'
+    const error = vi.fn()
+    mount({
+      target: '#root',
+      document: { dataUrl: 'data:application/pdf;base64,AAAA' },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error },
+    })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    const contentWindow = iframe.contentWindow
+    const posted: { type: string; request_id: string }[] = []
+    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+      if (typeof message === 'string') {
+        posted.push(JSON.parse(message))
+      }
+    })
+    const reply = (requestId: string, result: unknown): void => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: JSON.stringify({ type: 'REQUEST_RESULT', data: { request_id: requestId, result } }),
+          origin: 'https://acme.simplepdf.com',
+          source: contentWindow,
+        }),
+      )
+    }
+    await vi.advanceTimersByTimeAsync(40_000)
+    const probe = posted.filter((message) => message.type === 'GET_FIELDS').at(-1)
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe')
+    }
+    reply(probe.request_id, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
+    const loadDocument = posted.find((message) => message.type === 'LOAD_DOCUMENT')
+    if (loadDocument === undefined) {
+      throw new Error('expected LOAD_DOCUMENT once the editor answered')
+    }
+    await vi.advanceTimersByTimeAsync(40_000)
+    reply(loadDocument.request_id, { success: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(error).not.toHaveBeenCalled()
+  })
+
   it('does not report a failed load when disposed while the initial LOAD_DOCUMENT is held', async () => {
     document.body.innerHTML = '<div id="root"></div>'
     const error = vi.fn()
@@ -342,10 +388,12 @@ describe(createEmbed.name, () => {
   })
 
   // jsdom has no cross-origin fetch to fail for real, so the host-fetch failure (CORS) is injected.
-  it('falls back to the editor ?open loader as soon as the host fetch fails, before the editor answers', async () => {
+  it('falls back to the editor ?open loader, with the URL given at mount, as soon as the host fetch fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
     document.body.innerHTML = '<div id="root"></div>'
-    mount({ target: '#root', document: { url: 'https://cdn.example.com/form.pdf' } })
+    const embedDocument = { url: 'https://cdn.example.com/form.pdf' }
+    mount({ target: '#root', document: embedDocument })
+    embedDocument.url = 'https://cdn.example.com/other.pdf'
     const iframe = document.querySelector('#root iframe')
     if (!(iframe instanceof HTMLIFrameElement)) {
       throw new Error('expected an iframe')
