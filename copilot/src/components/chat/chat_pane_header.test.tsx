@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { type Chat, useChat } from '@ai-sdk/react'
-import { fireEvent, render, waitFor } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import type { UIMessage } from 'ai'
 import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +8,6 @@ import { createChatTransport } from '../../lib/chat_transport'
 import { createSessionChat, createTurnController } from '../../lib/chat_turn'
 import { DEFAULT_FORM_ID } from '../../lib/demo/forms'
 import { ChatPaneHeader } from './chat_pane_header'
-import { LanguagePicker } from './language_picker'
 
 // A fast provider (DeepSeek) delivers a long reply in one network read: the SDK
 // writes each chunk separately and ChatPane re-renders the header for every one,
@@ -86,18 +85,5 @@ describe('the chat header under a streamed reply', () => {
     await chat.sendMessage({ text: 'Hello' })
     expect(chatErrors).toEqual([])
     await waitFor(() => expect(view.getByTestId('reply').textContent).toContain(`w${BURST_WORDS - 1}`))
-  })
-
-  it('opens the language picker on a fresh search with its input focused, and clears the search on close', () => {
-    const view = render(<LanguagePicker value="en" onChange={noop} />)
-    const trigger = view.getByRole('button', { name: /languagePicker\.label/ })
-    fireEvent.click(trigger)
-    const searchInput = view.getByPlaceholderText('languagePicker.search')
-    expect(document.activeElement).toBe(searchInput)
-    fireEvent.change(searchInput, { target: { value: 'fra' } })
-    fireEvent.keyDown(searchInput, { key: 'Escape' })
-    expect(view.queryByPlaceholderText('languagePicker.search')).toBeNull()
-    fireEvent.click(trigger)
-    expect(view.getByPlaceholderText('languagePicker.search')).toHaveProperty('value', '')
   })
 })

@@ -808,33 +808,6 @@ describe(sendFieldHint.name, () => {
     expect(providerRequests[2]).toContain(hint.text)
   })
 
-  it('keeps sending hints after Stop for the same document and provider', async () => {
-    const harness = createHarness()
-    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
-    replies.push('slow_text')
-    const firstArrival = nextArrival()
-    sendVisitorMessage({
-      turns: harness.turns,
-      chat,
-      chatKey: TEST_CHAT_KEY,
-      document: TEST_CHAT_KEY,
-      form: FIELD_HINT_FORM,
-      destination: { kind: 'byok', config: providerConfig() },
-      message: { text: 'My name is Ada' },
-    })
-    await firstArrival
-    harness.turns.end()
-    await chat.stop()
-    await vi.waitFor(() => expect(chat.status).toBe('ready'))
-    await settle(100)
-    replies.push('slow_text')
-    const arrival = nextArrival()
-    expect(sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, document: TEST_CHAT_KEY })).toBe('sent')
-    await arrival
-    expect(providerRequests).toHaveLength(2)
-    expect(providerRequests[1]).toContain(hint.text)
-  })
-
   it('rides the live turn of the same chat, whatever is configured now', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })

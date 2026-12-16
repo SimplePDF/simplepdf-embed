@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+import type { BridgeResult, FieldRecord } from '@simplepdf/embed'
+import { useEmbed } from '@simplepdf/react-embed-pdf'
+import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import { type ReactElement, useState } from 'react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_FORM_ID, type FormId, isFormId } from '../../lib/demo/forms'
+import { i18n, i18nReady } from '../../lib/i18n'
+import { ChatPane } from './chat_pane'
+
+// ChatPane as the home route mounts it, on the real AI SDK and the production
+// chat wiring. Two stand-ins: the editor is a cross-origin iframe jsdom cannot
+// load (it answers get_fields from a list the test grows), and the hosted chat
+// route answers with a short streamed reply. What leaves the browser is only
+// observable at that route.
+const editorFields: FieldRecord[] = []
+const hostedRequests: string[] = []
+const hosted = { streamsUntilStopped: false }
+
+const unsupported = (): Promise<BridgeResult<never>> =>
+  Promise.resolve({
+    success: false,
+    error: { code: 'bad_request:invalid_input', message: 'Not in this test' },
+  })
+
+const editor = {
+  batchSetFieldValues: unsupported,
+  buildPdf: unsupported,
+  createField: unsupported,
+  deleteFields: unsupported,
+  deletePages: unsupported,
+  detectFields: unsupported,
+  download: unsupported,
+  focusField: unsupported,
+  getAnnotatedPage: unsupported,
+  getDocumentation: unsupported,
+  getDocumentContent: unsupported,
+  getFields: (): Promise<BridgeResult<{ fields: FieldRecord[] }>> =>
+    Promise.resolve({ success: true, data: { fields: [...editorFields] } }),
+  goTo: unsupported,
+  loadDocument: unsupported,
+  movePage: unsupported,
+  rotatePage: unsupported,
+  selectTool: unsupported,
+  setFieldValue: unsupported,
+  submit: unsupported,
+}
+
+const replyStream = (): Response =>
+  new Response(
+    [
+      { type: 'start' },
+      { type: 'start-step' },
+      { type: 'text-start', id: 't' },
+      { type: 'text-delta', id: 't', delta: 'Noted.' },
+      { type: 'text-end', id: 't' },
+      { type: 'finish-step' },
+      { type: 'finish', finishReason: 'stop' },
+    ]
+      .map((part) => `data: ${JSON.stringify(part)}\n\n`)
+      .join('')
+      .concat('data: [DONE]\n\n'),
+    { headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' } },
+  )
+
+// A reply still streaming when the visitor presses Stop.
+const openReplyStream = (signal: AbortSignal | null | undefined): Response =>
+  new Response(
+    new ReadableStream({
+      start: (controller) => {
+        const events = [{ type: 'start' }, { type: 'start-step' }, { type: 'text-start', id: 't' }]
+        controller.enqueue(
+          new TextEncoder().encode(events.map((part) => `data: ${JSON.stringify(part)}\n\n`).join('')),
+        )
+        signal?.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')))
+      },
+    }),
+    { headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' } },
+  )
+
+type HomeSearch = { form: FormId; lang: string; url?: string }
+
+const Home = (): ReactElement => {
+  const { form, lang, url } = homeRoute.useSearch()
+  const { embedRef, actions } = useEmbed()
+  embedRef.current = editor
+  const tools = useEmbedTools(embedRef)
+  const resetKey = url ?? `${form}:${lang}`
+  const [loadedDocument, setLoadedDocument] = useState<string | null>(null)
+  return (
+    <>
+      <button type="button" onClick={() => setLoadedDocument(resetKey)}>
+        load document
+      </button>
+      <ChatPane
+        tools={tools}
+        actions={actions}
+        resetKey={resetKey}
+        isReady={loadedDocument === resetKey}
+        onViewPdf={() => {}}
+        onNotice={() => {}}
+        requiresUserUpload={url === undefined && form === 'custom'}
+        language={lang}
+        onLanguageChange={() => {}}
+        form={form}
+        demoGate={{ kind: 'demo', model: 'anthropic_haiku_4_5' }}
+        isCursorOverEditor
+      />
+    </>
+  )
+}
+
+const rootRoute = createRootRoute({ component: Outlet })
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  validateSearch: (raw: Record<string, unknown>): HomeSearch => ({
+    form: isFormId(raw.form) ? raw.form : DEFAULT_FORM_ID,
+    lang: 'en',
+    ...(typeof raw.url === 'string' ? { url: raw.url } : {}),
+  }),
+  component: Home,
+})
+
+const renderHome = async (form: FormId) => {
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([homeRoute]),
+    history: createMemoryHistory({ initialEntries: [`/?form=${form}&lang=en`] }),
+  })
+  const view = render(<RouterProvider router={router} />)
+  const openForm = async (next: FormId): Promise<void> => {
+    await act(() => router.navigate({ to: '/', search: { form: next, lang: 'en' } }))
+  }
+  const loadDocument = (): void => {
+    fireEvent.click(view.getByRole('button', { name: 'load document' }))
+  }
+  const send = async (text: string): Promise<void> => {
+    const input = await waitFor(() => {
+      const textarea = view.container.querySelector('textarea')
+      expect(textarea?.disabled).toBe(false)
+      return textarea
+    })
+    if (input === null) throw new Error('Missing composer')
+    fireEvent.change(input, { target: { value: text } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+  }
+  const pickTextTool = async (): Promise<void> => {
+    const textTool = await waitFor(() => {
+      const button = view.getByRole('button', { name: i18n.t('toolbar.text') })
+      expect(button).toHaveProperty('disabled', false)
+      return button
+    })
+    fireEvent.click(textTool)
+  }
+  await waitFor(() => expect(view.getByRole('button', { name: 'load document' })).toBeDefined())
+  return { view, openForm, loadDocument, send, pickTextTool }
+}
+
+const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+beforeAll(async () => {
+  await i18nReady
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  )
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+})
+
+beforeEach(() => {
+  editorFields.length = 0
+  hostedRequests.length = 0
+  hosted.streamsUntilStopped = false
+  vi.spyOn(window, 'fetch').mockImplementation((_input, init) => {
+    hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
+    return Promise.resolve(hosted.streamsUntilStopped ? openReplyStream(init?.signal) : replyStream())
+  })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const addField = (fieldId: string): void => {
+  editorFields.push({ fieldId, name: null, type: 'TEXT', page: 1, value: null, options: null })
+}
+
+describe('a field added to a document whose conversation was restored', () => {
+  it("never sends one uploaded document's conversation for the next upload", async () => {
+    const home = await renderHome('custom')
+    home.loadDocument()
+    await home.send('My name is Alice')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+    await home.openForm('create')
+    await home.openForm('custom')
+    home.loadDocument()
+    await home.pickTextTool()
+    await settle(500)
+    addField('upload_b_field')
+    await settle(1000)
+    expect(hostedRequests).toHaveLength(1)
+  })
+
+  it('sends the hint with its history for the same bundled form', async () => {
+    const home = await renderHome('w9')
+    home.loadDocument()
+    await home.send('My name is Ada')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+    await home.openForm('create')
+    await home.openForm('w9')
+    home.loadDocument()
+    await home.pickTextTool()
+    await settle(500)
+    addField('w9_field')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(hostedRequests[1]).toContain('My name is Ada')
+    expect(hostedRequests[1]).toContain('A new TEXT field was just added')
+  })
+})
+
+describe('Stop during a reply', () => {
+  it('never reports a field dropped before Stop, and still sends one dropped after', async () => {
+    const home = await renderHome('w4')
+    home.loadDocument()
+    await home.pickTextTool()
+    await settle(500)
+    hosted.streamsUntilStopped = true
+    await home.send('Help me fill this')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    addField('during_reply')
+    await settle(500)
+    fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.stop') }))
+    await settle(1000)
+    expect(hostedRequests).toHaveLength(1)
+    hosted.streamsUntilStopped = false
+    addField('after_stop')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(hostedRequests[1]).toContain('A new TEXT field was just added')
+  })
+})
