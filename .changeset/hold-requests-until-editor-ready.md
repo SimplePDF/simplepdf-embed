@@ -1,6 +1,12 @@
 ---
-"@simplepdf/embed": patch
-"@simplepdf/react-embed-pdf": patch
+'@simplepdf/embed': patch
+'@simplepdf/react-embed-pdf': patch
 ---
 
-An action called while the editor iframe still boots is held and posted once the editor first answers (an editor event or the bridge's readiness probe), instead of reaching an iframe with no listener and timing out after 60 seconds. An agent's first tool call can now race the iframe's load. Disposing the embed while a request waits resolves it with `unexpected:bridge_disposed`, unposted.
+**An action called right after `createEmbed` no longer times out while the editor loads.**
+- An action called while the editor iframe still boots is held, then posted in call order at the editor's first answer: its `EDITOR_READY` or `DOCUMENT_LOADED` event, or its reply to the bridge's readiness probe. It used to reach an iframe that was not listening yet and fail with `unexpected:timeout` after 60 seconds.
+- If the editor never answers, held actions are posted after 30 seconds anyway. The 60-second timeout counts from the call, time held included.
+- The arguments are read when you call the action: changing the object you passed afterwards does not change what is posted.
+- An answering editor may still have no document: an action that needs one fails with `bad_request:no_document_loaded` until `DOCUMENT_LOADED`.
+- Disposing the embed while an action is held resolves it with `unexpected:bridge_disposed`, without posting it.
+- When the document given to `createEmbed` cannot be fetched from your page, the editor's `?open` loader takes over as soon as the fetch fails, instead of after the editor's first answer.

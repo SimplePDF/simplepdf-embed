@@ -288,7 +288,7 @@ describe(createEmbed.name, () => {
     expect(document.querySelector('#root iframe')).toBeNull()
   })
 
-  it('loads the document once readiness is reached via the probe (gate posts LOAD_DOCUMENT)', async () => {
+  it('holds the initial LOAD_DOCUMENT until the editor answers a readiness probe', async () => {
     vi.useFakeTimers()
     document.body.innerHTML = '<div id="root"></div>'
     mount({ target: '#root', document: { dataUrl: 'data:application/pdf;base64,AAAA' } })
@@ -303,9 +303,9 @@ describe(createEmbed.name, () => {
         posted.push(JSON.parse(message))
       }
     })
-    // Advance to a probe tick: readiness reached with NO EDITOR_READY / DOCUMENT_LOADED
-    // event — only the probe. The readiness gate must still fire the deferred load.
+    // Readiness reached with NO EDITOR_READY / DOCUMENT_LOADED event, only a probe answer.
     await vi.advanceTimersByTimeAsync(500)
+    expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(false)
     const probe = posted.find((message) => message.type === 'GET_FIELDS')
     if (probe === undefined) {
       throw new Error('expected a readiness probe')
@@ -320,11 +320,21 @@ describe(createEmbed.name, () => {
         source: contentWindow,
       }),
     )
-    // Flush the gate's microtask + the async data-URL resolution.
-    await vi.advanceTimersByTimeAsync(0)
     expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true)
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it('falls back to the editor ?open loader as soon as the host fetch fails, before the editor answers', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    document.body.innerHTML = '<div id="root"></div>'
+    mount({ target: '#root', document: { url: 'https://cdn.example.com/form.pdf' } })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement)) {
+      throw new Error('expected an iframe')
+    }
+    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
+    vi.restoreAllMocks()
   })
 
   it('attaches to an existing <iframe> target instead of creating one, and leaves it on dispose', () => {

@@ -224,7 +224,7 @@ embed.events.on('SUBMISSION_SENT', (data) => data) // { document_id, submission_
 
 ## Lifecycle
 
-`embed.lifecycle.dispose()` tears down the bridge (removes the iframe in the container case; clears subscriptions + pending requests). Readiness (`booting → editorReady → documentLoaded`) is observable via the `EDITOR_READY` / `DOCUMENT_LOADED` events above. An action called while the editor still boots is held and posted once the editor first answers (an editor event or the bridge's readiness probe), so it can be called right after `createEmbed`; disposing while it waits resolves it with `unexpected:bridge_disposed`.
+`embed.lifecycle.dispose()` tears down the bridge (removes the iframe in the container case; clears subscriptions + pending requests). Readiness (`booting → editorReady → documentLoaded`) is observable via the `EDITOR_READY` / `DOCUMENT_LOADED` events above. An action can be called right after `createEmbed`: called while the editor still boots, it is held and posted, in call order, at the editor's first answer (its `EDITOR_READY` or `DOCUMENT_LOADED` event, or its reply to the bridge's readiness probe). If the editor never answers, held actions are posted after 30 s anyway. Arguments are captured at the call, and the 60 s request timeout counts from the call, time held included. An answering editor may still have no document: an action that needs one fails with `bad_request:no_document_loaded` until `DOCUMENT_LOADED`. Disposing while an action is held resolves it with `unexpected:bridge_disposed`, unposted.
 
 ## Errors
 

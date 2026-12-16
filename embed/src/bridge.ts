@@ -29,11 +29,6 @@ export type AttachEmbedArgs = {
   onDispose?: () => void
   // Expose the editor operations as WebMCP tools on the host page (see ./webmcp).
   webMCP?: WebMCPOptions | undefined
-  // Internal wiring for createEmbed's "load the document once ready" flow: called on
-  // every lifecycle transition (booting -> editorReady -> documentLoaded), including
-  // readiness reached via the liveness probe (which emits no editor event). NOT a
-  // public event — consumers observe lifecycle via the EDITOR_READY / DOCUMENT_LOADED events.
-  onStateChange?: (state: BridgeState) => void
 }
 
 // One uniform request/response timeout. The editor is proven alive (EDITOR_READY
@@ -84,6 +79,14 @@ type PendingRequest = {
   wireType: WireType
   startedAtMs: number
   timeoutId: ReturnType<typeof setTimeout>
+}
+
+// Serialized at the call, so a caller mutating its input afterwards (`delete options.page`
+// on a deleteFields input would clear every field) cannot change what is posted.
+type PreparedRequest = {
+  requestId: string
+  wireType: WireType
+  outbound: string
 }
 
 // Validates + returns the editor's outbound event payload VERBATIM (snake_case):
@@ -158,7 +161,6 @@ export const attachEmbed = ({
   editorOrigin,
   logger: providedLogger = NOOP_LOGGER,
   onDispose,
-  onStateChange,
   webMCP,
 }: AttachEmbedArgs): Embed => {
   const logger = makeSafeLogger(providedLogger)
@@ -169,8 +171,8 @@ export const attachEmbed = ({
 
   // Per-type channels for the editor's outbound events, forwarded verbatim (the
   // established EmbedEvent contract). A throwing listener can't stop the others or break cleanup.
-  // The lifecycle state machine below is INTERNAL (readiness probing + createEmbed's
-  // load-when-ready gate), not an event: consumers observe readiness via the
+  // The lifecycle state machine below is INTERNAL (readiness probing + holding requests
+  // made while booting), not an event: consumers observe readiness via the
   // EDITOR_READY / DOCUMENT_LOADED events.
   type Channel<T> = {
     subscribe: (listener: (payload: T) => void) => () => void
@@ -212,8 +214,7 @@ export const attachEmbed = ({
     handler: (data: EditorEventMap[TEventType]) => void,
   ): (() => void) => channels[type].subscribe(handler)
 
-  // WebMCP tools are registered once the editor is alive (an agent enumerating tools
-  // at page load must not post into an iframe that has no listener yet), only when the
+  // WebMCP tools are registered at the first transition out of booting, only when the
   // embedder opted in and the page exposes a model context: the module and the schema
   // table it reads load for no one else. Aborting the signal on dispose unregisters
   // every tool.
@@ -252,23 +253,63 @@ export const attachEmbed = ({
       })
   }
 
-  // Requests made while the editor boots wait for its first answer (an editor
-  // event, the readiness probe or the fallback): posted earlier, they reach an
-  // iframe with no listener yet and stay unanswered until the timeout.
-  const heldRequests: Array<() => void> = []
-  const releaseHeldRequests = (): void => {
-    for (const release of heldRequests.splice(0)) {
-      release()
+  const settle = (requestId: string, result: BridgeResult<unknown>): void => {
+    const entry = pending.get(requestId)
+    if (entry === undefined) {
+      return
+    }
+    pending.delete(requestId)
+    clearTimeout(entry.timeoutId)
+    entry.resolve(result)
+  }
+
+  // Only a still-pending request is posted: a logger callback can dispose the bridge
+  // (settling every pending request) between the call and the post.
+  const dispatch = ({ requestId, wireType, outbound }: PreparedRequest): void => {
+    if (!pending.has(requestId)) {
+      return
+    }
+    const iframe = getIframe()
+    if (iframe === null || iframe.contentWindow === null) {
+      settle(requestId, { success: false, error: { code: 'unexpected:iframe_not_mounted', message: 'Editor iframe is not mounted' } })
+      return
+    }
+    // Posting to a dead contentWindow can throw; convert that into a Result rather
+    // than rejecting the promise.
+    try {
+      iframe.contentWindow.postMessage(outbound, editorOrigin)
+      logger.debug('iframe.request_posted', { request_id: requestId, type: wireType, char_count: outbound.length })
+    } catch (error) {
+      logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: 'unexpected:unknown' })
+      settle(requestId, {
+        success: false,
+        error: {
+          code: 'unexpected:unknown',
+          message: `Failed to post '${wireType}': ${error instanceof Error ? error.message : String(error)}`,
+        },
+      })
     }
   }
 
-  const transitionTo = (next: BridgeState): void => {
-    state = next
-    onStateChange?.(next)
-    if (next.kind !== 'booting') {
-      startWebMCP()
-      releaseHeldRequests()
+  // Requests made while the editor boots are posted at its first answer (an editor
+  // event, the readiness probe or the fallback): posted earlier, they reach an iframe
+  // with no listener yet.
+  const heldRequests: Array<PreparedRequest & { heldAtMs: number }> = []
+  const releaseHeldRequests = (): void => {
+    for (const { heldAtMs, ...prepared } of heldRequests.splice(0)) {
+      logger.info('iframe.request_released', {
+        request_id: prepared.requestId,
+        type: prepared.wireType,
+        held_ms: Date.now() - heldAtMs,
+      })
+      dispatch(prepared)
     }
+  }
+
+  const transitionTo = (next: Exclude<BridgeState, { kind: 'booting' }>): void => {
+    state = next
+    startWebMCP()
+    releaseHeldRequests()
   }
 
   const postRequest = <TData>(wireType: WireType, data: unknown, payloadShape: PayloadShape): Promise<BridgeResult<TData>> =>
@@ -288,19 +329,6 @@ export const attachEmbed = ({
         })
         return
       }
-      switch (state.kind) {
-        case 'booting':
-          logger.info('iframe.request_held_until_ready', { type: wireType })
-          heldRequests.push(() => {
-            void postRequest<TData>(wireType, data, payloadShape).then(resolve)
-          })
-          return
-        case 'editorReady':
-        case 'documentLoaded':
-          break
-        default:
-          state satisfies never
-      }
 
       const requestId = generateRequestId()
       const outbound = serializeRequest({ wireType, requestId, data, payloadShape })
@@ -310,9 +338,6 @@ export const attachEmbed = ({
         return
       }
       const startedAtMs = Date.now()
-      // Log identifiers + timing only — never the payload body (it can carry the
-      // document data URL, field values, signatures, or other PII).
-      logger.info('iframe.request_sent', { request_id: requestId, type: wireType, timeout_ms: REQUEST_TIMEOUT_MS })
       const timeoutId = setTimeout(() => {
         pending.delete(requestId)
         logger.error('iframe.request_timed_out', {
@@ -334,22 +359,21 @@ export const attachEmbed = ({
         timeoutId,
       })
 
-      // Posting to a dead contentWindow can throw; convert that into a Result rather
-      // than rejecting the promise.
-      try {
-        iframe.contentWindow.postMessage(outbound.data, editorOrigin)
-        logger.debug('iframe.request_posted', { request_id: requestId, type: wireType, char_count: outbound.data.length })
-      } catch (error) {
-        clearTimeout(timeoutId)
-        pending.delete(requestId)
-        logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: 'unexpected:unknown' })
-        resolve({
-          success: false,
-          error: {
-            code: 'unexpected:unknown',
-            message: `Failed to post '${wireType}': ${error instanceof Error ? error.message : String(error)}`,
-          },
-        })
+      const prepared: PreparedRequest = { requestId, wireType, outbound: outbound.data }
+      switch (state.kind) {
+        case 'booting':
+          heldRequests.push({ ...prepared, heldAtMs: startedAtMs })
+          logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
+          return
+        case 'editorReady':
+        case 'documentLoaded':
+          // Log identifiers + timing only, never the payload body (it can carry the
+          // document data URL, field values, signatures, or other PII).
+          logger.info('iframe.request_sent', { request_id: requestId, type: wireType, timeout_ms: REQUEST_TIMEOUT_MS })
+          dispatch(prepared)
+          return
+        default:
+          state satisfies never
       }
     })
 
@@ -629,8 +653,7 @@ export const attachEmbed = ({
       })
     }
     pending.clear()
-    // Each held request now finds the bridge disposed and resolves as such, unposted.
-    releaseHeldRequests()
+    heldRequests.splice(0)
     for (const channel of Object.values(channels)) {
       channel.clear()
     }
