@@ -52,7 +52,7 @@
     "aboutTitle": "Prywatność zaprojektowana od podstaw",
     "aboutIntro": "SimplePDF jest zbudowany od podstaw z myślą o wrażliwych procesach. Te trzy decyzje architektoniczne wyjaśniają dlaczego.",
     "aboutBullet1Title": "Przetwarzanie dokumentów w przeglądarce.",
-    "aboutBullet1Body": "Pliki PDF są edytowane lokalnie na Twoim urządzeniu. Sam plik PDF nie jest przesyłany na serwery SimplePDF.",
+    "aboutBullet1Body": "Pliki PDF są edytowane lokalnie na Twoim urządzeniu. Podczas edycji sam plik PDF nie jest przesyłany na serwery SimplePDF.",
     "aboutBullet2Title": "Użyj własnej AI.",
     "aboutBullet2Body": "W środowisku produkcyjnym podłącz własnego dostawcę, klucze, potoki RAG i dane wewnętrzne, dzięki czemu ruch pozostaje między Twoim serwerem a Twoim stosem AI.",
     "aboutBullet3Title": "Użyj własnej pamięci masowej.",

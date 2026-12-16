@@ -52,7 +52,7 @@
     "aboutTitle": "Privacy by design",
     "aboutIntro": "SimplePDF è stato progettato dall’inizio per flussi di lavoro sensibili. Queste tre scelte architetturali spiegano perché.",
     "aboutBullet1Title": "Elaborazione dei documenti nel browser.",
-    "aboutBullet1Body": "I PDF vengono modificati localmente sul tuo dispositivo. Il file PDF in sé non viene caricato sui server SimplePDF.",
+    "aboutBullet1Body": "I PDF vengono modificati localmente sul tuo dispositivo. Durante la modifica, il file PDF in sé non viene caricato sui server SimplePDF.",
     "aboutBullet2Title": "Porta la tua IA.",
     "aboutBullet2Body": "In produzione, collega il tuo provider, le tue chiavi, le pipeline RAG e i dati interni, così il traffico resta tra il tuo server e il tuo stack IA.",
     "aboutBullet3Title": "Porta il tuo storage.",

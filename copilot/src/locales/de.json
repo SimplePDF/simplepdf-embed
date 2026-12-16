@@ -52,7 +52,7 @@
     "aboutTitle": "Datenschutz von Anfang an",
     "aboutIntro": "SimplePDF wurde von Grund auf für sensible Workflows entwickelt. Diese drei Architekturentscheidungen erklären warum.",
     "aboutBullet1Title": "Dokumentenverarbeitung im Browser.",
-    "aboutBullet1Body": "PDFs werden lokal auf Ihrem Gerät bearbeitet. Die PDF-Datei selbst wird nicht auf SimplePDF-Server hochgeladen.",
+    "aboutBullet1Body": "PDFs werden lokal auf Ihrem Gerät bearbeitet. Während der Bearbeitung wird die PDF-Datei selbst nicht auf SimplePDF-Server hochgeladen.",
     "aboutBullet2Title": "Nutzen Sie Ihre eigene KI.",
     "aboutBullet2Body": "In der Produktion binden Sie Ihren eigenen Anbieter, Ihre Schlüssel, RAG-Pipelines und internen Daten ein, sodass der Datenverkehr zwischen Ihrem Server und Ihrem KI-Stack bleibt.",
     "aboutBullet3Title": "Nutzen Sie Ihren eigenen Speicher.",

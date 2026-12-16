@@ -13,10 +13,9 @@ import { belongsToOtherMode } from '../lib/tools/definitions'
 
 const KNOWN_LANGUAGE_LABELS: readonly string[] = LANGUAGES.map((language) => language.label)
 
-// Request body schemas — trusted boundary between client and server. Shapes
-// mirror what DefaultChatTransport (ai-sdk) POSTs; we don't try to validate
-// the full UIMessage tree (that's ai-sdk's job), just the envelope fields we
-// use directly.
+// Request body schemas: the trusted boundary between client and server. Shapes
+// mirror what DefaultChatTransport (ai-sdk) POSTs; only the envelope fields read
+// here are validated, not the full UIMessage tree (see ChatMessageSchema).
 const LanguageLabelSchema = z
   .string()
   .trim()
@@ -24,12 +23,12 @@ const LanguageLabelSchema = z
   .catch('English')
 
 // The envelope this schema guarantees: messages is an array of objects with an
-// allowlisted role and parts that are objects with a string `type`; the rest of
-// the UIMessage shape is not validated here (convertToModelMessages converts it,
-// it does not check it). The role
-// check is a SECURITY boundary, not cosmetics: convertToModelMessages promotes a
-// `role:'system'` body message into a system-role model message that Anthropic
-// merges into the system prompt, so an un-allowlisted body could inject
+// allowlisted role and parts that are objects with a string `type`. Nothing else
+// in the UIMessage shape is validated, here or later: convertToModelMessages
+// converts it without checking it. The role check is a SECURITY boundary, not
+// cosmetics: convertToModelMessages promotes a `role:'system'` body message into
+// a system-role model message that Anthropic merges into the system prompt, so
+// an un-allowlisted body could inject
 // instructions at system authority and defeat the prompt-injection guard. The
 // real DefaultChatTransport only ever sends user/assistant, so rejecting
 // anything else (→ 400) costs no legitimate client. Each part must at least be
@@ -97,13 +96,6 @@ export type FinalisationAction = {
   toolName: 'submit' | 'download'
   verb: 'submit' | 'download'
 }
-
-// BYOK users may augment or replace the prompt entirely. `null` keeps the
-// default; `append` concatenates user text under a labelled section so the
-// LLM treats it as additional instructions; `replace` is a clean sheet. The
-// user owns the entire prompt and is responsible for tool-calling semantics.
-// The shape lives in lib/byok/providers.ts (CustomInstructions); we import
-// it as a type here so a rename / field add propagates.
 
 // The "Create a PDF" entry swaps the whole prompt; the form catalogue says which
 // one each form uses (FormConfig.chatMode).
@@ -286,13 +278,15 @@ const buildModePrompt = ({ action, mode }: { action: FinalisationAction; mode: C
   }
 }
 
-// BYOK users can append (recommended) or replace the entire prompt. The
-// demo path always passes customInstructions=null and is unaffected.
 // The reply-language rule both chat paths send next to the system prompt; its
 // only variable is a label LanguageLabelSchema whitelists.
 export const buildLanguageInstruction = (languageLabel: string): string =>
   `Language: reply in ${languageLabel}. If the form itself is in a different language, you may quote its original text verbatim but always explain and converse in ${languageLabel}.`
 
+// BYOK users may augment or replace the prompt entirely (CustomInstructions,
+// lib/byok/providers.ts). `null` keeps the default; `append` adds the user's text
+// under a labelled section as additional instructions; `replace` is a clean sheet
+// whose author owns the tool-calling semantics. The demo path always passes null.
 export const buildSystemPrompt = ({
   action,
   mode,

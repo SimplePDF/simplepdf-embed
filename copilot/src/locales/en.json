@@ -52,7 +52,7 @@
     "aboutTitle": "Privacy by design",
     "aboutIntro": "SimplePDF is built from the ground up for sensitive workflows. These three architectural choices are why.",
     "aboutBullet1Title": "In-browser document processing.",
-    "aboutBullet1Body": "PDFs are edited locally on your device. The PDF file itself is not uploaded to SimplePDF servers.",
+    "aboutBullet1Body": "PDFs are edited locally on your device. While you edit, the PDF file itself is not uploaded to SimplePDF servers.",
     "aboutBullet2Title": "Bring your own AI.",
     "aboutBullet2Body": "In production, plug in your own provider, keys, RAG pipelines, and internal data so traffic stays between your server and your AI stack.",
     "aboutBullet3Title": "Bring your own storage.",

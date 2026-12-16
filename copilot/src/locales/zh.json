@@ -52,7 +52,7 @@
     "aboutTitle": "隐私优先的设计",
     "aboutIntro": "SimplePDF 从一开始就针对敏感工作流设计。以下三项架构选择解释了原因。",
     "aboutBullet1Title": "浏览器内文档处理。",
-    "aboutBullet1Body": "PDF 在您的设备本地进行编辑。PDF 文件本身不会上传到 SimplePDF 服务器。",
+    "aboutBullet1Body": "PDF 在您的设备本地进行编辑。编辑期间，PDF 文件本身不会上传到 SimplePDF 服务器。",
     "aboutBullet2Title": "自带 AI。",
     "aboutBullet2Body": "在生产环境中，您可以接入自己的提供商、密钥、RAG 管道和内部数据，流量仅在您的服务器和 AI 栈之间传输。",
     "aboutBullet3Title": "自带存储。",

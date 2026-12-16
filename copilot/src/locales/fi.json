@@ -52,7 +52,7 @@
     "aboutTitle": "Yksityisyys perustasta",
     "aboutIntro": "SimplePDF on rakennettu alusta asti arkaluonteisille työnkuluille. Nämä kolme arkkitehtuurista valintaa selittävät miksi.",
     "aboutBullet1Title": "Asiakirjojen käsittely selaimessa.",
-    "aboutBullet1Body": "PDF-tiedostoja muokataan paikallisesti laitteellasi. Itse PDF-tiedostoa ei ladata SimplePDF-palvelimille.",
+    "aboutBullet1Body": "PDF-tiedostoja muokataan paikallisesti laitteellasi. Muokkauksen aikana itse PDF-tiedostoa ei ladata SimplePDF-palvelimille.",
     "aboutBullet2Title": "Tuo oma tekoälysi.",
     "aboutBullet2Body": "Tuotannossa kytket oman tarjoajasi, avaimesi, RAG-putket ja sisäiset tietosi, jolloin liikenne pysyy palvelimesi ja tekoälypinosi välillä.",
     "aboutBullet3Title": "Tuo oma tallennustilasi.",

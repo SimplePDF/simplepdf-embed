@@ -52,7 +52,7 @@
     "aboutTitle": "Integritet från grunden",
     "aboutIntro": "SimplePDF är byggd från grunden för känsliga arbetsflöden. Dessa tre arkitektoniska val förklarar varför.",
     "aboutBullet1Title": "Dokumentbehandling i webbläsaren.",
-    "aboutBullet1Body": "PDF-filer redigeras lokalt på din enhet. Själva PDF-filen laddas inte upp till SimplePDF-servrar.",
+    "aboutBullet1Body": "PDF-filer redigeras lokalt på din enhet. Medan du redigerar laddas själva PDF-filen inte upp till SimplePDF-servrar.",
     "aboutBullet2Title": "Ta med din egen AI.",
     "aboutBullet2Body": "I produktion kopplar du in din egen leverantör, nycklar, RAG-pipelines och interna data så att trafiken stannar mellan din server och din AI-stack.",
     "aboutBullet3Title": "Ta med din egen lagring.",

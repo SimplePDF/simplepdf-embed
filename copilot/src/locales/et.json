@@ -52,7 +52,7 @@
     "aboutTitle": "Privaatsus algusest peale",
     "aboutIntro": "SimplePDF on üles ehitatud algusest peale tundlike töövoogude jaoks. Need kolm arhitektuurset valikut selgitavad, miks.",
     "aboutBullet1Title": "Dokumenditoimingud brauseris.",
-    "aboutBullet1Body": "PDF-faile muudetakse teie seadmes kohapeal. PDF-faili ennast SimplePDF serveritesse ei laeta.",
+    "aboutBullet1Body": "PDF-faile muudetakse teie seadmes kohapeal. Muutmise ajal PDF-faili ennast SimplePDF serveritesse ei laeta.",
     "aboutBullet2Title": "Kasuta oma tehisintellekti.",
     "aboutBullet2Body": "Tootmises ühenda oma teenusepakkuja, võtmed, RAG-torud ja sisemised andmed, nii et liiklus jääb teie serveri ja teie AI-virna vahele.",
     "aboutBullet3Title": "Kasuta oma salvestusruumi.",
