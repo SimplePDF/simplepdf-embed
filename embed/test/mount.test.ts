@@ -582,6 +582,53 @@ describe(createEmbed.name, () => {
     },
   )
 
+  it.each([
+    {
+      caller: 'the getFields action',
+      webMCP: false,
+      callOther: async (embed: Embed): Promise<void> => {
+        void embed.actions.getFields()
+      },
+    },
+    {
+      caller: 'the get_documentation WebMCP tool',
+      webMCP: true,
+      callOther: async (): Promise<void> => {
+        const documentationTool = (): FakeTool | undefined => registeredTools.find((tool) => tool.name === WEBMCP_TOOLS.getDocumentation.name)
+        await vi.waitFor(() => expect(documentationTool()).toBeDefined())
+        void documentationTool()?.execute({})
+      },
+    },
+  ])('leaves the initial document loading when $caller is called meanwhile', async ({ webMCP, callOther }) => {
+    const fetchControl = deferredFetch()
+    const readsSettled = fileReadsSettled()
+    if (webMCP) {
+      installFakeModelContext()
+    }
+    try {
+      document.body.innerHTML = '<div id="root"></div>'
+      const embed = mount({ target: '#root', document: { url: 'https://cdn.example.com/slow.pdf' }, webMCP: { enabled: webMCP } })
+      const iframe = document.querySelector('#root iframe')
+      if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+        throw new Error('expected an iframe with a contentWindow')
+      }
+      const posted: { type: string; data: unknown }[] = []
+      vi.spyOn(iframe.contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+        if (typeof message === 'string') {
+          posted.push(JSON.parse(message))
+        }
+      })
+      answerEditorReady(iframe)
+      await callOther(embed)
+      expect(fetchControl.signal()?.aborted).toBe(false)
+      fetchControl.settle({ response: new Response('%PDF-1.4', { headers: { 'content-type': 'application/pdf' } }) })
+      await readsSettled()
+      await vi.waitFor(() => expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true))
+    } finally {
+      Reflect.deleteProperty(document, 'modelContext')
+    }
+  })
+
   it('lets a caller loadDocument supersede the initial document of an existing <iframe> target', async () => {
     const fetchControl = deferredFetch()
     const readsSettled = fileReadsSettled()

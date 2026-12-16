@@ -554,7 +554,7 @@ export const attachEmbed = ({
     signal?: AbortSignal | undefined
     fromMount: boolean
   }): Promise<BridgeResult<TData>> => {
-    const result = new Promise<BridgeResult<TData>>((resolve) => {
+    const pendingRequest = new Promise<BridgeResult<TData>>((resolve) => {
       const { wireType, data, payloadShape, signal, fromMount } = params
       if (disposed) {
         resolve(bridgeDisposed())
@@ -629,7 +629,7 @@ export const attachEmbed = ({
     if (supersedesMountLoad) {
       onInitialDocumentSuperseded?.()
     }
-    return result
+    return pendingRequest
   }
 
   const sendRequest = <TData>(wireType: WireType, data: unknown): Promise<BridgeResult<TData>> =>

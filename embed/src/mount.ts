@@ -482,8 +482,8 @@ const loadInitialDocument = async (params: {
     return
   }
   const result = await loadDocumentAtMount({ input: { dataUrl, name, page }, signal })
-  const failedWhileMounted = !result.success && !signal.aborted
-  if (failedWhileMounted) {
+  const failedOnItsOwn = !result.success && !signal.aborted
+  if (failedOnItsOwn) {
     safeLogger.error('load_document_failed', { code: result.error.code, message: result.error.message })
   }
 }
@@ -529,7 +529,7 @@ const attachToIframe = (
       `the iframe at this target points at ${iframeOrigin}, but the editor origin derived from companyIdentifier is ${editorOrigin}. Point the iframe at ${editorOrigin}, or fix the companyIdentifier.`,
     )
   }
-  const documentFetchController = new AbortController()
+  const initialLoadController = new AbortController()
   const safeLogger = makeSafeLogger(logger)
   // The consumer owns this iframe, so dispose() does NOT remove it; it only aborts
   // the initial document load, as does a caller's own loadDocument.
@@ -537,15 +537,15 @@ const attachToIframe = (
     getIframe: () => iframe,
     editorOrigin,
     logger: safeLogger,
-    onDispose: () => documentFetchController.abort(),
-    onInitialDocumentSuperseded: () => documentFetchController.abort(),
+    onDispose: () => initialLoadController.abort(),
+    onInitialDocumentSuperseded: () => initialLoadController.abort(),
     webMCP,
   })
   if (embedDocument !== undefined) {
     void loadInitialDocument({
       loadDocumentAtMount,
       embedDocument,
-      signal: documentFetchController.signal,
+      signal: initialLoadController.signal,
       safeLogger,
       onHostFetchFail: undefined,
     })
@@ -624,7 +624,7 @@ const mountIntoContainer = (
   // Ends the initial document load (host fetch, ?open re-navigation, held
   // LOAD_DOCUMENT) once the embed is disposed or a caller loads a document itself, so
   // the initial document never lands over theirs.
-  const documentFetchController = new AbortController()
+  const initialLoadController = new AbortController()
   // createEmbed's own logging must be just as throw-isolated as the bridge's.
   const safeLogger = makeSafeLogger(logger)
   const { embed, loadDocumentAtMount } = attachEmbed({
@@ -632,10 +632,10 @@ const mountIntoContainer = (
     editorOrigin,
     logger: safeLogger,
     onDispose: () => {
-      documentFetchController.abort()
+      initialLoadController.abort()
       iframe.remove()
     },
-    onInitialDocumentSuperseded: () => documentFetchController.abort(),
+    onInitialDocumentSuperseded: () => initialLoadController.abort(),
     webMCP,
   })
 
@@ -646,7 +646,7 @@ const mountIntoContainer = (
     void loadInitialDocument({
       loadDocumentAtMount,
       embedDocument: mountDocument,
-      signal: documentFetchController.signal,
+      signal: initialLoadController.signal,
       safeLogger,
       // Host-fetch failed (CORS/size/network): re-navigate the iframe we own
       // through the editor's ?open loader, which fetches the URL (as given at
