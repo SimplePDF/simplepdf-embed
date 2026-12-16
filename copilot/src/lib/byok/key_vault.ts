@@ -57,6 +57,32 @@ export const credentialKey = (config: Pick<ByokConfig, 'provider' | 'model'>): C
 export const sttCredentialKey = (config: Pick<ByokSttConfig, 'provider' | 'model'>): CredentialKey =>
   credentialKeyFor(config)
 
+const endpointOf = (config: ByokConfig): string | null => {
+  switch (config.provider) {
+    case 'custom':
+      return config.baseUrl
+    case 'anthropic':
+    case 'deepseek':
+    case 'google':
+    case 'mistral':
+    case 'openai':
+      return null
+    default:
+      config satisfies never
+      return null
+  }
+}
+
+// Whether two configurations send the same requests the same way: a rotated
+// key, another endpoint or edited instructions make a different credential.
+export const isSameCredential = (first: ByokConfig, second: ByokConfig): boolean =>
+  first.provider === second.provider &&
+  first.model === second.model &&
+  first.apiKey === second.apiKey &&
+  endpointOf(first) === endpointOf(second) &&
+  first.customInstructions?.mode === second.customInstructions?.mode &&
+  first.customInstructions?.text === second.customInstructions?.text
+
 export type Vault = {
   // Chat capability (unchanged wire fields).
   active: CredentialKey | null

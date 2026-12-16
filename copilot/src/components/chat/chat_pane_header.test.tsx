@@ -77,7 +77,12 @@ describe('the chat header under a streamed reply', () => {
       onError: (error) => chatErrors.push(error.message),
     })
     const view = render(<ChatWithHeader chat={chat} />)
-    turns.start({ destination: { kind: 'hosted' }, form: DEFAULT_FORM_ID, chatKey: CHAT_KEY })
+    turns.start({
+      destination: { kind: 'hosted' },
+      form: DEFAULT_FORM_ID,
+      chatKey: CHAT_KEY,
+      document: CHAT_KEY,
+    })
     await chat.sendMessage({ text: 'Hello' })
     expect(chatErrors).toEqual([])
     await waitFor(() => expect(view.getByTestId('reply').textContent).toContain(`w${BURST_WORDS - 1}`))

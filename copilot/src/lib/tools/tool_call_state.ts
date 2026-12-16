@@ -1,4 +1,11 @@
-import { type DynamicToolUIPart, getToolName, isToolUIPart, type ToolUIPart, type UIMessage } from 'ai'
+import {
+  type DynamicToolUIPart,
+  getToolName,
+  isStaticToolUIPart,
+  isToolUIPart,
+  type ToolUIPart,
+  type UIMessage,
+} from 'ai'
 
 type MessagePart = UIMessage['parts'][number]
 type ToolCallPart = ToolUIPart | DynamicToolUIPart
@@ -59,6 +66,24 @@ export const readToolOutput = (part: ToolCallPart): { output: unknown } | null =
   }
 }
 
+// The error a tool call reported, when it failed.
+export const readToolError = (part: ToolCallPart): { errorText: string } | null => {
+  switch (part.state) {
+    case 'output-error':
+      return { errorText: part.errorText }
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+    case 'output-available':
+    case 'output-denied':
+      return null
+    default:
+      part satisfies never
+      return null
+  }
+}
+
 // The same call with another reported result; any other state is left as is.
 export const replaceToolOutput = (part: ToolCallPart, output: unknown): ToolCallPart => {
   switch (part.state) {
@@ -84,12 +109,12 @@ export const hasOutstandingToolCalls = (messages: UIMessage[]): boolean =>
   false
 
 const toErrorResult = (part: ToolCallPart, errorText: string): ToolCallPart => {
-  if (part.type === 'dynamic-tool') {
-    const { type, toolName, toolCallId, input } = part
-    return { type, toolName, toolCallId, state: 'output-error', input, errorText }
+  if (isStaticToolUIPart(part)) {
+    const { type, toolCallId, input } = part
+    return { type, toolCallId, state: 'output-error', input, errorText }
   }
-  const { type, toolCallId, input } = part
-  return { type, toolCallId, state: 'output-error', input, errorText }
+  const { type, toolName, toolCallId, input } = part
+  return { type, toolName, toolCallId, state: 'output-error', input, errorText }
 }
 
 const isUnsettled = (part: MessagePart): boolean =>
@@ -147,31 +172,46 @@ const isStreamingArguments = (part: ToolCallPart): boolean => {
   }
 }
 
-// A reply that ended while a call was still streaming its arguments (the
-// provider's output limit cut it off) leaves a call that can never run: it gets
-// an error result, without its partial arguments, so it stops showing as running
-// and the model learns why. Calls waiting for their editor result are untouched.
+const isJson = (text: string): boolean => {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Arguments the provider closed before they were complete: the SDK rejects the
+// call and keeps the partial text, which the next request would send back.
+const hasPartialArguments = (part: ToolCallPart): boolean => {
+  if (readToolError(part) === null) {
+    return false
+  }
+  const rawArguments = part.input ?? ('rawInput' in part ? part.rawInput : undefined)
+  return typeof rawArguments === 'string' && !isJson(rawArguments)
+}
+
+const isTruncated = (part: ToolCallPart): boolean => isStreamingArguments(part) || hasPartialArguments(part)
+
+// A reply that ended before a call's arguments were complete leaves a call that
+// can never run: it gets an error result, without its partial arguments, so it
+// stops showing as running and the model learns why. Only the reply that just
+// ended can hold one; calls waiting for their editor result are untouched.
 export const settleTruncatedToolCalls = (
   messages: UIMessage[],
   { reason }: { reason: string },
 ): { messages: UIMessage[]; truncatedToolNames: string[] } => {
-  const truncatedToolNames = messages.flatMap((message) =>
-    message.parts.flatMap((part) =>
-      isToolUIPart(part) && isStreamingArguments(part) ? [getToolName(part)] : [],
-    ),
-  )
-  if (truncatedToolNames.length === 0) {
+  const reply = messages.at(-1)
+  const truncatedToolNames =
+    reply?.parts.flatMap((part) => (isToolUIPart(part) && isTruncated(part) ? [getToolName(part)] : [])) ?? []
+  if (reply === undefined || truncatedToolNames.length === 0) {
     return { messages, truncatedToolNames }
   }
-  return {
-    truncatedToolNames,
-    messages: messages.map((message) => ({
-      ...message,
-      parts: message.parts.map((part) =>
-        isToolUIPart(part) && isStreamingArguments(part)
-          ? toErrorResult({ ...part, input: {} }, reason)
-          : part,
-      ),
-    })),
+  const settledReply: UIMessage = {
+    ...reply,
+    parts: reply.parts.map((part) =>
+      isToolUIPart(part) && isTruncated(part) ? toErrorResult({ ...part, input: {} }, reason) : part,
+    ),
   }
+  return { truncatedToolNames, messages: [...messages.slice(0, -1), settledReply] }
 }

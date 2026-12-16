@@ -1,5 +1,5 @@
 import type { EmbedActions, FieldType, OverlayToolType } from '@simplepdf/react-embed-pdf'
-import { type MutableRefObject, useEffect, useRef } from 'react'
+import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 
 // WORKAROUND: the SimplePDF editor does not currently emit an outbound
 // FIELD_ADDED event when the user drops a field via the toolbar. Until it
@@ -23,7 +23,9 @@ import { type MutableRefObject, useEffect, useRef } from 'react'
 //
 // Busy safety: while the assistant is mid-response or a tool call still runs,
 // the poll skips the iframe call entirely and `onFieldAdded` is not called.
-// The first tick after that catches whatever was dropped meanwhile.
+// The first tick after that catches whatever was dropped meanwhile, unless the
+// turn was abandoned (forgetPendingFields): its pending drops are never
+// reported, only the ones made after it.
 //
 // Per-type tracking: the hook diffs by field id, not by count. The fire
 // payload carries the list of tool types of the newly-added fields so
@@ -61,8 +63,10 @@ export const useDetectUserAddedField = ({
   isCursorOverEditor,
   isBusyRef,
   onFieldAddedRef,
-}: UseDetectUserAddedFieldArgs): void => {
+}: UseDetectUserAddedFieldArgs): { forgetPendingFields: () => void } => {
   const seenIdsRef = useRef<Set<string> | null>(null)
+  // Replaced on forgetPendingFields, so a poll that started before can tell.
+  const baselineRef = useRef<object>({})
   const lastResetKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -88,8 +92,9 @@ export const useDetectUserAddedField = ({
         // the seen set.
         return
       }
+      const baseline = baselineRef.current
       const result = await actions.getFields()
-      if (cancelled || !result.success) {
+      if (cancelled || baseline !== baselineRef.current || !result.success) {
         return
       }
       const currentFields = result.data.fields
@@ -132,4 +137,10 @@ export const useDetectUserAddedField = ({
       }
     }
   }, [actions, resetKey, isReady, toolbarTool, isCursorOverEditor, isBusyRef, onFieldAddedRef])
+
+  const forgetPendingFields = useCallback((): void => {
+    seenIdsRef.current = null
+    baselineRef.current = {}
+  }, [])
+  return { forgetPendingFields }
 }

@@ -2,20 +2,22 @@ import { Chat } from '@ai-sdk/react'
 import {
   type ChatTransport,
   type FinishReason,
+  isToolUIPart,
   lastAssistantMessageIsCompleteWithToolCalls,
   type UIMessage,
 } from 'ai'
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import type { ServerErrorBody } from './api_envelope'
-import type { ByokConfig, ByokProviderId, CredentialKey } from './byok'
-import { credentialKey } from './byok'
+import type { ByokConfig, ByokProviderId, CredentialKey, Vault } from './byok'
+import { credentialKey, isSameCredential } from './byok'
 import { runByokStream } from './byok/transport'
 import { DEMO_MODELS } from './demo/demo_model'
 import { type FormId, getChatMode } from './demo/forms'
 import { monitoring } from './monitoring'
 import { withoutRejectedCallsOfOtherMode } from './tools/definitions'
-import { hasOutstandingToolCalls, settleTruncatedToolCalls } from './tools/tool_call_state'
+import { hasOutstandingToolCalls, readToolError, settleTruncatedToolCalls } from './tools/tool_call_state'
+import { resolveChat } from './voice/resolve_capability'
 
 // Where a turn's requests go: the provider the visitor configured in this browser,
 // or the hosted Copilot server (/api/chat).
@@ -23,45 +25,62 @@ export type ChatDestination = { kind: 'byok'; config: ByokConfig } | { kind: 'ho
 
 // The one decision of where a new turn may go, for a visitor message and an
 // automatic field hint alike: nowhere while the credential vault is still
-// loading (its provider is not known yet) or when the deployment serves only
-// visitors who bring their own provider.
+// loading (null: its provider is not known yet) or when resolveChat finds no
+// provider for this deployment.
 export const resolveChatDestination = ({
-  isVaultLoading,
-  byokConfig,
+  vault,
   demoGate,
 }: {
-  isVaultLoading: boolean
-  byokConfig: ByokConfig | null
+  vault: Vault | null
   demoGate: DemoGate
 }): ChatDestination | null => {
-  if (isVaultLoading) {
+  if (vault === null) {
     return null
   }
-  if (byokConfig !== null) {
-    return { kind: 'byok', config: byokConfig }
-  }
-  switch (demoGate.kind) {
+  const chat = resolveChat({ vault, demoGate })
+  switch (chat.kind) {
+    case 'byok':
+      return { kind: 'byok', config: chat.config }
     case 'demo':
       return { kind: 'hosted' }
-    case 'byok':
+    case 'none':
       return null
     default:
-      demoGate satisfies never
+      chat satisfies never
       return null
   }
 }
 
-const isSameDestination = (first: ChatDestination, second: ChatDestination): boolean => {
-  switch (first.kind) {
+// A destination without its credential: what a chat keeps of where its last
+// turn went once that turn has ended.
+type DestinationIdentity = { kind: 'byok'; credential: CredentialKey } | { kind: 'hosted' }
+
+const identityOf = (destination: ChatDestination): DestinationIdentity => {
+  switch (destination.kind) {
     case 'byok':
-      return second.kind === 'byok' && JSON.stringify(first.config) === JSON.stringify(second.config)
+      return { kind: 'byok', credential: credentialKey(destination.config) }
     case 'hosted':
-      return second.kind === 'hosted'
+      return { kind: 'hosted' }
     default:
-      first satisfies never
-      return false
+      destination satisfies never
+      return { kind: 'hosted' }
   }
 }
+
+const credentialOf = (identity: DestinationIdentity): CredentialKey | null => {
+  switch (identity.kind) {
+    case 'byok':
+      return identity.credential
+    case 'hosted':
+      return null
+    default:
+      identity satisfies never
+      return null
+  }
+}
+
+const isSameIdentity = (first: DestinationIdentity, second: DestinationIdentity): boolean =>
+  first.kind === second.kind && credentialOf(first) === credentialOf(second)
 
 // What a destination means for the requests sent to it, decided in one place.
 export const describeDestination = ({
@@ -90,8 +109,29 @@ export const describeDestination = ({
   }
 }
 
+// How many conversations the browser keeps, with what each one may reuse.
+export const MAX_TRACKED_CONVERSATIONS = 50
+
+// Map iteration order is insertion order, so delete-then-set moves the key to
+// the end, a poor-man's LRU: the oldest conversation goes past the cap.
+export const rememberConversation = <TValue>(
+  conversations: Map<string, TValue>,
+  { chatKey, value }: { chatKey: string; value: TValue },
+): void => {
+  conversations.delete(chatKey)
+  conversations.set(chatKey, value)
+  if (conversations.size > MAX_TRACKED_CONVERSATIONS) {
+    const oldest = conversations.keys().next().value
+    if (oldest !== undefined) {
+      conversations.delete(oldest)
+    }
+  }
+}
+
 // One visitor message and every request and tool call it leads to, in one chat
-// (one editor and conversation). The turn is the only owner of automatic
+// (one editor and conversation) about one document: a bundled form or a ?url=
+// document is the same document on every visit, a file the visitor uploads only
+// for the editor that opened it. The turn is the only owner of automatic
 // continuation: once it ends (Stop, an editor or conversation switch, unmount, a
 // change of its credential), nothing it started runs, reports back or sends
 // again, and a later turn never inherits its destination.
@@ -99,33 +139,74 @@ export type ChatTurn = {
   destination: ChatDestination
   form: FormId
   chatKey: string
+  document: string
 }
+
+type LastTurn = { destination: DestinationIdentity; document: string }
 
 export type TurnController = {
   start: (turn: ChatTurn) => ChatTurn
   end: () => void
   current: () => ChatTurn | null
-  // Where the last turn of a chat went, live or ended.
-  lastDestination: (chatKey: string) => ChatDestination | null
+  // Where the last turn of a chat went and for which document, live or ended.
+  lastTurn: (chatKey: string) => LastTurn | null
+  // No chat's last turn stands for this credential any more.
+  revoke: (credential: CredentialKey) => void
 }
 
 export const createTurnController = (): TurnController => {
   const state: { live: ChatTurn | null } = { live: null }
-  const lastDestinations = new Map<string, ChatDestination>()
+  const lastTurns = new Map<string, LastTurn>()
   return {
     start: (turn) => {
       const started: ChatTurn = { ...turn }
       state.live = started
-      lastDestinations.set(started.chatKey, started.destination)
+      rememberConversation(lastTurns, {
+        chatKey: started.chatKey,
+        value: { destination: identityOf(started.destination), document: started.document },
+      })
       return started
     },
     end: () => {
       state.live = null
     },
     current: () => state.live,
-    lastDestination: (chatKey) => lastDestinations.get(chatKey) ?? null,
+    lastTurn: (chatKey) => lastTurns.get(chatKey) ?? null,
+    revoke: (credential) => {
+      for (const [chatKey, lastTurn] of lastTurns) {
+        if (credentialOf(lastTurn.destination) === credential) {
+          lastTurns.delete(chatKey)
+        }
+      }
+    },
   }
 }
+
+export const REPLY_TIMEOUT = 'Not run: the reply timed out before the call was complete.'
+export const REPLY_CUT_OFF =
+  'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
+export const REPLY_INTERRUPTED = 'Not run: the reply ended before this call was complete.'
+const STREAM_FAILED = 'Not run: the stream failed before the call was complete.'
+
+type ReplyCutOff = 'stream_failed' | 'timed_out' | 'output_limit' | 'interrupted'
+
+const CUT_OFF_REASONS = {
+  interrupted: REPLY_INTERRUPTED,
+  output_limit: REPLY_CUT_OFF,
+  stream_failed: STREAM_FAILED,
+  timed_out: REPLY_TIMEOUT,
+} as const satisfies Record<ReplyCutOff, string>
+
+const CUT_OFF_REASON_TEXTS: readonly string[] = Object.values(CUT_OFF_REASONS)
+
+const endsWithCutOffCall = (messages: UIMessage[]): boolean =>
+  messages.at(-1)?.parts.some((part) => {
+    if (!isToolUIPart(part)) {
+      return false
+    }
+    const error = readToolError(part)
+    return error !== null && CUT_OFF_REASON_TEXTS.includes(error.errorText)
+  }) ?? false
 
 // The sendAutomaticallyWhen of the chat identified by chatKey: it sends the next
 // step only while a turn of that very chat is live, so a stopped turn, another
@@ -133,7 +214,9 @@ export const createTurnController = (): TurnController => {
 // the history the next request carries: a call the SDK rejected for invalid
 // arguments goes back to the model with its error like any result, while a
 // rejected call of the other mode's tools is dropped from it, so a step made only
-// of those would resend the same history and get the same answer.
+// of those would resend the same history and get the same answer. A reply cut
+// off before a call was complete waits for the visitor, whenever its other calls
+// report back.
 export const continueWithinLiveTurn =
   ({ turns, chatKey }: { turns: TurnController; chatKey: string }) =>
   ({ messages }: { messages: UIMessage[] }): boolean => {
@@ -142,7 +225,10 @@ export const continueWithinLiveTurn =
       return false
     }
     const nextRequestMessages = withoutRejectedCallsOfOtherMode(messages, { mode: getChatMode(turn.form) })
-    return lastAssistantMessageIsCompleteWithToolCalls({ messages: nextRequestMessages })
+    return (
+      lastAssistantMessageIsCompleteWithToolCalls({ messages: nextRequestMessages }) &&
+      !endsWithCutOffCall(nextRequestMessages)
+    )
   }
 
 export type ToolCallReport = { kind: 'output'; output: unknown } | { kind: 'error'; errorText: string }
@@ -156,30 +242,58 @@ export type ExecuteToolCall = (call: {
   report: (result: ToolCallReport) => Promise<void>
 }) => void
 
-// The SDK chat of one conversation, wired to the turn controller: a tool call
-// runs only for the live turn of this chat and reports back only while that turn
-// lives, and automatic continuation follows continueWithinLiveTurn.
-const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => {
+// Only the provider's own length finish is its output limit. Any other end
+// before a call was complete is reported without naming a cause.
+const replyCutOff = ({
+  isError,
+  timedOut,
+  finishReason,
+}: {
+  isError: boolean
+  timedOut: boolean
+  finishReason: FinishReason | undefined
+}): ReplyCutOff => {
+  if (isError) {
+    return 'stream_failed'
+  }
+  if (timedOut) {
+    return 'timed_out'
+  }
   switch (finishReason) {
     case 'length':
-      return true
+      return 'output_limit'
     case 'stop':
     case 'content-filter':
     case 'tool-calls':
     case 'error':
     case 'other':
     case undefined:
-      return false
+      return 'interrupted'
     default:
       finishReason satisfies never
+      return 'interrupted'
+  }
+}
+
+// Whether a reply ended by a limit, with or without an unfinished call: a limit
+// can also leave no tool call or visible text at all.
+const endedAtLimit = (cutOff: ReplyCutOff): boolean => {
+  switch (cutOff) {
+    case 'timed_out':
+    case 'output_limit':
+      return true
+    case 'stream_failed':
+    case 'interrupted':
+      return false
+    default:
+      cutOff satisfies never
       return false
   }
 }
 
-export const REPLY_TIMEOUT = 'Not run: the reply timed out before the call was complete.'
-export const REPLY_CUT_OFF =
-  'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
-
+// The SDK chat of one conversation, wired to the turn controller: a tool call
+// runs only for the live turn of this chat and reports back only while that turn
+// lives, and automatic continuation follows continueWithinLiveTurn.
 export const createSessionChat = ({
   chatKey,
   messages,
@@ -215,18 +329,17 @@ export const createSessionChat = ({
         finishReason === undefined &&
         turn?.destination.kind === 'hosted' &&
         getChatMode(turn.form) === 'create'
-      const settled = settleTruncatedToolCalls(finishedMessages, {
-        reason: isError
-          ? 'Not run: the stream failed before the call was complete.'
-          : timedOut
-            ? REPLY_TIMEOUT
-            : REPLY_CUT_OFF,
-      })
-      const wasCutOff = timedOut || reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
-      if (!wasCutOff) {
+      const cutOff = replyCutOff({ isError, timedOut, finishReason })
+      const reason = CUT_OFF_REASONS[cutOff]
+      const settled = settleTruncatedToolCalls(finishedMessages, { reason })
+      const tool_names = settled.truncatedToolNames
+      if (endedAtLimit(cutOff)) {
+        monitoring.warn('chat.reply_cut_off', { tool_names })
+      } else if (tool_names.length > 0) {
+        monitoring.warn('chat.reply_interrupted', { tool_names, finish_reason: finishReason ?? null })
+      } else {
         return
       }
-      monitoring.warn('chat.reply_cut_off', { tool_names: settled.truncatedToolNames })
       if (turn?.chatKey === chatKey && !hasOutstandingToolCalls(settled.messages)) {
         turns.end()
         // A thinking model can exhaust its entire reply on reasoning, with
@@ -234,7 +347,7 @@ export const createSessionChat = ({
         const last = settled.messages.at(-1)
         if (!isError && getChatMode(turn.form) === 'create') {
           // The SDK omits empty replies from history but still supplies the response here.
-          const metadata = timedOut ? REPLY_TIMEOUT : REPLY_CUT_OFF
+          const metadata = reason
           chat.messages =
             last?.role === 'assistant'
               ? [...settled.messages.slice(0, -1), { ...last, metadata }]
@@ -288,12 +401,13 @@ export const createSessionChat = ({
   return chat
 }
 
-// A field the visitor added gets a hint message within the live turn of the same
-// chat, or starts a turn where the visitor's own messages could go right now: a
-// conversation without history, or one whose last turn went to this very
-// destination. An automatic message never carries existing history to a
-// destination the visitor did not send it to (after a credential change it is
-// dropped), and never leaves while no destination can be resolved.
+// A field the visitor added gets a hint message where the visitor's own messages
+// could go right now: within the live turn of the same chat, in a conversation
+// without history, or in one whose last turn went to this very destination for
+// this very document. An automatic message never carries existing history to a
+// destination or a document the visitor did not send it to (an inherited upload
+// conversation waits for the visitor's own message), and never leaves while no
+// destination can be resolved.
 type FieldHintRoute =
   | { kind: 'ride_live_turn' }
   | { kind: 'start_turn'; destination: ChatDestination }
@@ -302,33 +416,42 @@ type FieldHintRoute =
 const routeFieldHint = ({
   turns,
   chatKey,
+  document,
   destination,
   hasHistory,
 }: {
   turns: TurnController
   chatKey: string
+  document: string
   destination: ChatDestination | null
   hasHistory: boolean
 }): FieldHintRoute => {
-  if (turns.current()?.chatKey === chatKey) {
-    return { kind: 'ride_live_turn' }
-  }
   if (destination === null) {
     return { kind: 'drop' }
+  }
+  if (turns.current()?.chatKey === chatKey) {
+    return { kind: 'ride_live_turn' }
   }
   if (!hasHistory) {
     return { kind: 'start_turn', destination }
   }
-  const lastDestination = turns.lastDestination(chatKey)
-  const isVisitorsDestination = lastDestination !== null && isSameDestination(lastDestination, destination)
-  return isVisitorsDestination ? { kind: 'start_turn', destination } : { kind: 'drop' }
+  // Stop ends the turn, not the conversation: hints keep reaching the same provider for the same document.
+  const lastTurn = turns.lastTurn(chatKey)
+  const continuesLastTurn =
+    lastTurn !== null &&
+    lastTurn.document === document &&
+    isSameIdentity(lastTurn.destination, identityOf(destination))
+  return continuesLastTurn ? { kind: 'start_turn', destination } : { kind: 'drop' }
 }
+
+type ChatMessage = Parameters<Chat<UIMessage>['sendMessage']>[0]
 
 // Sends the hint message of a field the visitor added, along routeFieldHint.
 export const sendFieldHint = ({
   turns,
   chat,
   chatKey,
+  document,
   form,
   destination,
   message,
@@ -336,16 +459,23 @@ export const sendFieldHint = ({
   turns: TurnController
   chat: Chat<UIMessage>
   chatKey: string
+  document: string
   form: FormId
   destination: ChatDestination | null
   message: { text: string; metadata: unknown }
 }): 'sent' | 'dropped' => {
-  const route = routeFieldHint({ turns, chatKey, destination, hasHistory: chat.messages.length > 0 })
+  const route = routeFieldHint({
+    turns,
+    chatKey,
+    document,
+    destination,
+    hasHistory: chat.messages.length > 0,
+  })
   switch (route.kind) {
     case 'ride_live_turn':
       break
     case 'start_turn':
-      turns.start({ destination: route.destination, form, chatKey })
+      turns.start({ destination: route.destination, form, chatKey, document })
       break
     case 'drop':
       return 'dropped'
@@ -357,13 +487,59 @@ export const sendFieldHint = ({
   return 'sent'
 }
 
-export type CredentialChange = { kind: 'apply'; config: ByokConfig } | { kind: 'forget'; key: CredentialKey }
+// Sends a message the visitor wrote: it starts a turn bound to the destination
+// resolved now, this form, chat and document; its automatic steps stay there.
+export const sendVisitorMessage = ({
+  turns,
+  chat,
+  chatKey,
+  document,
+  form,
+  destination,
+  message,
+}: {
+  turns: TurnController
+  chat: Chat<UIMessage>
+  chatKey: string
+  document: string
+  form: FormId
+  destination: ChatDestination | null
+  message: ChatMessage
+}): 'sent' | 'dropped' => {
+  if (destination === null) {
+    return 'dropped'
+  }
+  turns.start({ destination, form, chatKey, document })
+  void chat.sendMessage(message)
+  return 'sent'
+}
+
+// `replaces` is what was saved under the applied credential's key, if anything.
+export type CredentialChange =
+  | { kind: 'apply'; config: ByokConfig; replaces: ByokConfig | null }
+  | { kind: 'forget'; key: CredentialKey }
+
+// The credential a change takes away: a forgotten one, or one an apply replaced
+// with a different key, endpoint or instructions.
+const revokedCredential = (change: CredentialChange): CredentialKey | null => {
+  switch (change.kind) {
+    case 'apply':
+      return change.replaces !== null && !isSameCredential(change.replaces, change.config)
+        ? credentialKey(change.config)
+        : null
+    case 'forget':
+      return change.key
+    default:
+      change satisfies never
+      return null
+  }
+}
 
 // A credential change ends the live turn only when it changes where the turn's
 // requests would go: replacing or forgetting its own credential, or switching a
 // hosted turn to a configured provider. Forgetting another saved credential
 // leaves it running.
-export const credentialChangeEndsTurn = ({
+const credentialChangeEndsTurn = ({
   turn,
   change,
 }: {
@@ -374,23 +550,47 @@ export const credentialChangeEndsTurn = ({
     return false
   }
   const { destination } = turn
-  switch (change.kind) {
-    case 'apply':
-      return !isSameDestination(destination, { kind: 'byok', config: change.config })
-    case 'forget':
-      switch (destination.kind) {
-        case 'byok':
+  switch (destination.kind) {
+    case 'byok':
+      switch (change.kind) {
+        case 'apply':
+          return !isSameCredential(destination.config, change.config)
+        case 'forget':
           return change.key === credentialKey(destination.config)
-        case 'hosted':
+        default:
+          change satisfies never
+          return true
+      }
+    case 'hosted':
+      switch (change.kind) {
+        case 'apply':
+          return true
+        case 'forget':
           return false
         default:
-          destination satisfies never
+          change satisfies never
           return true
       }
     default:
-      change satisfies never
+      destination satisfies never
       return true
   }
+}
+
+// Applies a credential change to the turns: no ended turn keeps standing for a
+// credential it takes away, and the caller abandons the live turn when it ends.
+export const changeCredential = ({
+  turns,
+  change,
+}: {
+  turns: TurnController
+  change: CredentialChange
+}): { endsLiveTurn: boolean } => {
+  const revoked = revokedCredential(change)
+  if (revoked !== null) {
+    turns.revoke(revoked)
+  }
+  return { endsLiveTurn: credentialChangeEndsTurn({ turn: turns.current(), change }) }
 }
 
 const refuse = (message: string): Promise<Response> =>

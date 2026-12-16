@@ -1,16 +1,11 @@
 import type { UIMessage } from 'ai'
 import { describe, expect, it, vi } from 'vitest'
-import type { ChatMode } from '../server/tools'
+import { CALLS, TEST_FORM } from './chat_test_fixtures'
 import { createChatTransport } from './chat_transport'
 import { createSessionChat, createTurnController } from './chat_turn'
-import { type FormId, getChatMode } from './demo/forms'
 import { wrapToolData } from './tools/tool_output'
 
-// A single-form fork sets TEST_FORM to its own form id; the rejected call below
-// is a tool of the other mode.
-const TEST_FORM: FormId = 'create'
-const OTHER_MODE_TOOL = { create: 'getFields', fill: 'buildPdf' } as const satisfies Record<ChatMode, string>
-const otherModeToolType: `tool-${string}` = `tool-${OTHER_MODE_TOOL[getChatMode(TEST_FORM)]}`
+const otherModeToolType: `tool-${string}` = `tool-${CALLS.otherModeToolName}`
 
 // What the hosted route receives, captured at the browser's fetch.
 const sendHosted = async ({
@@ -40,7 +35,7 @@ const sendHosted = async ({
     executeToolCall: () => {},
     onError: () => {},
   })
-  turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey })
+  turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey, document: chatKey })
   void chat.sendMessage({ text: 'Create an invoice' })
   await vi.waitFor(() => expect(bodies).toHaveLength(1))
   return JSON.parse(bodies[0] ?? '{}')

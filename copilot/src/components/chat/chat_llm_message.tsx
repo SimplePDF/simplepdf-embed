@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, CircleStop, FilePenLine, LoaderCircle } from 
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
-import { REPLY_CUT_OFF, REPLY_TIMEOUT } from '../../lib/chat_turn'
+import { REPLY_CUT_OFF, REPLY_INTERRUPTED, REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { ABANDONED_REPLY } from '../../lib/tools/tool_call_state'
 import { TraceLine } from '../ui/trace'
 import { type BuildStatus, isBuildFailure, toBlocks } from './chat_reply'
@@ -55,6 +55,7 @@ export const ChatLLMMessage = ({ message, active }: ChatLLMMessageProps): ReactE
               message.metadata === ABANDONED_REPLY ||
               message.metadata === REPLY_TIMEOUT ||
               message.metadata === REPLY_CUT_OFF ||
+              message.metadata === REPLY_INTERRUPTED ||
               closing?.type !== 'text' ||
               !closing.text.trim() ||
               closing.state === 'streaming'

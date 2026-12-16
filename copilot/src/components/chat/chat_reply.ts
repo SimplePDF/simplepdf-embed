@@ -7,7 +7,7 @@ import {
   type ToolUIPart,
   type UIMessage,
 } from 'ai'
-import { REPLY_CUT_OFF, REPLY_TIMEOUT } from '../../lib/chat_turn'
+import { REPLY_CUT_OFF, REPLY_INTERRUPTED, REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { ABANDONED_REPLY } from '../../lib/tools/tool_call_state'
 import { BUILD_PDF_TOOL_NAME, readBuildStatus } from '../../lib/tools/tool_output'
 import type { ToolInvocationPart } from './tool_invocation_card'
@@ -86,6 +86,20 @@ export const isBuildFailure = (status: BuildStatus): boolean => {
   }
 }
 
+// The notice of a reply that ended before its calls were complete.
+const cutOffStatus = (metadata: unknown): BuildStatus | null => {
+  switch (metadata) {
+    case REPLY_CUT_OFF:
+      return 'limit'
+    case REPLY_TIMEOUT:
+      return 'replyTimeout'
+    case REPLY_INTERRUPTED:
+      return 'failed'
+    default:
+      return null
+  }
+}
+
 // Keep text in order. Build attempts share one outcome and adjacent
 // non-build tools share a collapsible action card.
 type RenderBlock =
@@ -129,8 +143,8 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
       blocks.push({ kind: 'tool-group', key, parts: [entry] })
     }
   })
-  if (message.metadata === REPLY_CUT_OFF || message.metadata === REPLY_TIMEOUT) {
-    const status = message.metadata === REPLY_TIMEOUT ? 'replyTimeout' : 'limit'
+  const status = cutOffStatus(message.metadata)
+  if (status !== null) {
     const last = blocks.at(-1)
     if (last?.kind === 'build' && last.status === 'running') {
       last.status = status
