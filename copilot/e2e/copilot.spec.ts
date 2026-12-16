@@ -262,7 +262,7 @@ test.describe('on desktop', () => {
     await trigger.click()
     await expect(search).toBeFocused()
     await expect(page.getByRole('button', { name: /^English.*✓$/ })).toBeVisible()
-    await page.getByText('Use your own AI to start chatting').first().click()
+    await page.locator('#chat').getByRole('heading', { name: 'SimplePDF Copilot' }).click()
     await expect(search).toBeHidden()
     await trigger.click()
     await expect(search).toHaveValue('')
