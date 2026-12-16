@@ -8,6 +8,7 @@ import { summarizePostHandler } from './summarize'
 // request carrying OVERLOADED, and never answers any other request, as a slow provider does.
 const MARKER = 'marker-7f3a-page-text'
 const OVERLOADED = 'overloaded-2c9e'
+const overloadedAttempts: string[] = []
 
 const provider: Server = createServer((request, response) => {
   const chunks: Buffer[] = []
@@ -15,7 +16,8 @@ const provider: Server = createServer((request, response) => {
   request.on('end', () => {
     const sent = Buffer.concat(chunks).toString('utf8')
     if (sent.includes(OVERLOADED)) {
-      response.writeHead(529, { 'content-type': 'application/json' })
+      overloadedAttempts.push(OVERLOADED)
+      response.writeHead(529, { 'content-type': 'application/json', 'retry-after-ms': '1' })
       response.end(
         JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }),
       )
@@ -95,10 +97,11 @@ it('keeps the provider error message out of the response and the log', async () 
   })
 })
 
-it('logs the status of a provider failure that outlasts its retry', { timeout: 10_000 }, async () => {
+it('logs the status of a provider failure that outlasts its retry', async () => {
   using errors = vi.spyOn(monitoring, 'error')
   const response = await summarize({ content: OVERLOADED })
   expect(response.status).toBe(503)
+  expect(overloadedAttempts).toHaveLength(2)
   expect(errors).toHaveBeenCalledWith(
     'summarize.failed',
     expect.objectContaining({ detail: 'AI_APICallError:529' }),

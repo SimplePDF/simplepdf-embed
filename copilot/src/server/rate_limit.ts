@@ -210,6 +210,8 @@ const createRedisLimiter = (url: string): RateLimiter => {
     commandTimeout: 3_000,
     // A timed-out admission already answered 503: resending it after a reconnect would spend the visitor's turn.
     autoResendUnfulfilledCommands: false,
+    // Same for a command queued while the socket closes: it would run after the visitor got a 503.
+    enableOfflineQueue: false,
     // Quadratic backoff capped at 30s. Each retry attempt is bounded by
     // connectTimeout (3s above), so the worst-case event-loop cost during
     // a long outage is two 3s hung sockets per minute — predictable and

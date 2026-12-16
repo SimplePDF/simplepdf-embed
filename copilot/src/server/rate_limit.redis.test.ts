@@ -1,14 +1,15 @@
 import { createServer, type Socket } from 'node:net'
 import Redis from 'ioredis'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import type { RateLimiter } from './rate_limit'
 
-// Against a real Redis-protocol server: two module instances stand for two
-// containers sharing one store. Runs when COPILOT_TEST_REDIS_URL is set, e.g.
-// `docker run --rm -p 127.0.0.1:6390:6379 valkey/valkey:8` and
-// COPILOT_TEST_REDIS_URL=redis://127.0.0.1:6390.
+// The cross-instance suite runs against a real Redis-protocol server: two module
+// instances stand for two containers sharing one store. It runs when
+// COPILOT_TEST_REDIS_URL is set, e.g. `docker run --rm -p 127.0.0.1:6390:6379
+// valkey/valkey:8` and COPILOT_TEST_REDIS_URL=redis://127.0.0.1:6390.
 const redisUrl = process.env.COPILOT_TEST_REDIS_URL
 
-const importInstance = async (options?: { url: string }) => {
+const importInstance = async (options?: { url: string }): Promise<RateLimiter> => {
   vi.resetModules()
   process.env.REDIS_URL = options?.url ?? redisUrl
   process.env.IP_HASH_SALT = 'test-salt'
