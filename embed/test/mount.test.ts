@@ -288,16 +288,18 @@ describe(createEmbed.name, () => {
     expect(document.querySelector('#root iframe')).toBeNull()
   })
 
-  it('holds the initial LOAD_DOCUMENT until the editor answers a readiness probe', async () => {
+  it('holds the initial LOAD_DOCUMENT, as given at mount, until the editor answers a readiness probe', async () => {
     vi.useFakeTimers()
     document.body.innerHTML = '<div id="root"></div>'
-    mount({ target: '#root', document: { dataUrl: 'data:application/pdf;base64,AAAA' } })
+    const embedDocument = { dataUrl: 'data:application/pdf;base64,AAAA', name: 'first.pdf' }
+    mount({ target: '#root', document: embedDocument })
+    embedDocument.name = 'other.pdf'
     const iframe = document.querySelector('#root iframe')
     if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
       throw new Error('expected an iframe with a contentWindow')
     }
     const contentWindow = iframe.contentWindow
-    const posted: { type: string; request_id: string }[] = []
+    const posted: { type: string; request_id: string; data: unknown }[] = []
     vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
       if (typeof message === 'string') {
         posted.push(JSON.parse(message))
@@ -320,7 +322,7 @@ describe(createEmbed.name, () => {
         source: contentWindow,
       }),
     )
-    expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true)
+    expect(posted.find((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject({ data: { name: 'first.pdf' } })
     vi.restoreAllMocks()
     vi.useRealTimers()
   })

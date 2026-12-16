@@ -405,9 +405,11 @@ describe(attachEmbed.name, () => {
   })
 
   // A throttled tab can handle the readiness message before the overdue timeout callback.
-  it('never posts a held request whose deadline passed before the editor answered', async () => {
+  it('never posts a held request whose deadline passed before the editor answered, and logs it as held', async () => {
     vi.useFakeTimers()
-    const harness = makeHarness({ booting: true })
+    const info = vi.fn()
+    const error = vi.fn()
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, info, error } })
     const pending = harness.embed.actions.getDocumentation()
     vi.setSystemTime(Date.now() + 60_000)
     harness.reply({ type: 'EDITOR_READY', data: {} })
@@ -416,10 +418,41 @@ describe(attachEmbed.name, () => {
       success: false,
       error: { code: 'unexpected:timeout', message: "Editor request 'GET_DOCUMENTATION' timed out after 60000ms" },
     })
+    expect(error).toHaveBeenCalledWith('iframe.request_timed_out', expect.objectContaining({ held: true }))
+    expect(info).not.toHaveBeenCalledWith('iframe.request_released', expect.anything())
   })
 
-  // Overlapping held requests keep the probe running; ids older than a request's lifetime are dropped.
-  it('ignores a reply to a probe older than the request timeout', async () => {
+  it('counts the time spent serializing against the request timeout', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const calledAtMs = Date.now()
+    const slowInput = {
+      get topic(): undefined {
+        vi.setSystemTime(calledAtMs + 200)
+        return undefined
+      },
+    }
+    const onSettled = vi.fn()
+    void harness.embed.actions.getDocumentation(slowInput).then(onSettled)
+    await vi.advanceTimersByTimeAsync(59_799)
+    expect(onSettled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onSettled).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: expect.objectContaining({ code: 'unexpected:timeout' }) }))
+  })
+
+  it('posts an action called from a DOCUMENT_LOADED listener at once', () => {
+    const harness = makeHarness({ booting: true })
+    const postedInListener: string[] = []
+    harness.embed.events.on('DOCUMENT_LOADED', () => {
+      void harness.embed.actions.getDocumentation()
+      postedInListener.push(...postedActions(harness).map((message) => message.type))
+    })
+    harness.reply({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc_1' } })
+    expect(postedInListener).toEqual(['GET_DOCUMENTATION'])
+  })
+
+  // Overlapping held requests keep the probe running; its outstanding ids are bounded in memory.
+  it('bounds the outstanding probe ids to one request lifetime, dropping a reply to an older probe', async () => {
     vi.useFakeTimers()
     const harness = makeHarness({ booting: true })
     const oldProbe = harness.lastRequestId()
@@ -469,13 +502,13 @@ describe(attachEmbed.name, () => {
     expect(postedActions(harness)).toEqual([])
   })
 
-  // A logger is consumer code: disposing from inside it must settle the request it was
-  // told about, and nothing may be posted into the disposed bridge afterwards.
+  // A logger is consumer code: disposing from inside it must settle every request, and
+  // nothing may be posted into the disposed bridge afterwards (a release is logged once posted).
   it.each([
-    { event: 'iframe.request_held_until_ready', booting: true },
-    { event: 'iframe.request_released', booting: true },
-    { event: 'iframe.request_sent', booting: false },
-  ])('settles every request unposted when the logger disposes on $event', async ({ event, booting }) => {
+    { event: 'iframe.request_held_until_ready', booting: true, postedBeforeDispose: [] },
+    { event: 'iframe.request_released', booting: true, postedBeforeDispose: ['GET_DOCUMENTATION'] },
+    { event: 'iframe.request_sent', booting: false, postedBeforeDispose: [] },
+  ])('settles every request and posts nothing more when the logger disposes on $event', async ({ event, booting, postedBeforeDispose }) => {
     const disposeOn = (logged: string): void => {
       if (logged === event) {
         harness.embed.lifecycle.dispose()
@@ -488,7 +521,7 @@ describe(attachEmbed.name, () => {
     for (const result of await Promise.all(requests)) {
       expect(result).toEqual({ success: false, error: { code: 'unexpected:bridge_disposed', message: 'Editor bridge was disposed' } })
     }
-    expect(postedActions(harness)).toEqual([])
+    expect(postedActions(harness).map((message) => message.type)).toEqual(postedBeforeDispose)
   })
 
   it('stops probing once a probe answer reports a loaded document', () => {

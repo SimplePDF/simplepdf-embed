@@ -6,9 +6,9 @@
 // is the manifest's record, the one the editor registers on its own page: same name,
 // description, snake_case input schema and hints, and the same wire-shaped Result.
 //
-// Loaded lazily by the bridge, once the editor is ready and only when `webMCP` is
-// enabled and the page exposes a model context, so nothing here (nor the record
-// table it reads) is downloaded otherwise.
+// Loaded lazily by the bridge, once the editor answers (or at the end of its 30 s
+// probe window) and only when `webMCP` is enabled and the page exposes a model
+// context, so nothing here (nor the record table it reads) is downloaded otherwise.
 // CF: https://webmachinelearning.github.io/webmcp/
 
 import type { MethodName, WireType } from './generated/contract'
@@ -144,7 +144,7 @@ export const registerWebMCPTools = ({
 }: {
   // Resolves with the editor's wire-shaped Result (snake_case, what the record's
   // description promises), not the SDK's camelCased one.
-  dispatch: (wireType: WireType, data: unknown) => Promise<BridgeResult<unknown>>
+  dispatch: (wireType: WireType, data: unknown, signal?: AbortSignal) => Promise<BridgeResult<unknown>>
   exclude: readonly MethodName[]
   signal: AbortSignal
   logger: BridgeLogger
@@ -168,12 +168,13 @@ export const registerWebMCPTools = ({
     }
     const tool: WebMCPTool = {
       ...record,
-      // A call the runtime already aborted never reaches the editor; one aborted after it
-      // was posted still runs there (the wire has no cancel frame). A nullish input becomes
+      // A call the runtime aborted before it was posted (already, or while the bridge held
+      // it) never reaches the editor; one aborted after it was posted still runs there
+      // (the wire has no cancel frame). A nullish input becomes
       // an empty payload (the no-input operations' wire shape).
       execute: async (input, options) => {
         options?.signal.throwIfAborted()
-        return toCallToolResult(wireType, await dispatch(wireType, input ?? {}))
+        return toCallToolResult(wireType, await dispatch(wireType, input ?? {}, options?.signal))
       },
     }
     liveTools.set(tool.name, signal)

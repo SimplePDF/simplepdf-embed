@@ -463,6 +463,8 @@ const loadInitialDocument = async (params: {
   onHostFetchFail: (() => void) | undefined
 }): Promise<void> => {
   const { embed, embedDocument, signal, safeLogger, onHostFetchFail } = params
+  const name = documentNameOf(embedDocument)
+  const { page } = embedDocument
   const dataUrl = await resolveDataUrl(embedDocument, signal)
   if (signal.aborted) {
     return
@@ -478,7 +480,7 @@ const loadInitialDocument = async (params: {
     })
     return
   }
-  const result = await embed.actions.loadDocument({ dataUrl, name: documentNameOf(embedDocument), page: embedDocument.page })
+  const result = await embed.actions.loadDocument({ dataUrl, name, page })
   const failedWhileMounted = !result.success && !signal.aborted
   if (failedWhileMounted) {
     safeLogger.error('load_document_failed', { code: result.error.code, message: result.error.message })

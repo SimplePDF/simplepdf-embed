@@ -227,6 +227,24 @@ describe('attachEmbed({ webMCP })', () => {
     expect((await pendingResult).isError).not.toBe(true)
   })
 
+  it('never posts a held tool call the runtime aborted before the editor answered', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const controller = new AbortController()
+    const pendingResult = findTool(modelContext, toolName('submit')).execute({ download_copy: false }, { signal: controller.signal })
+    controller.abort()
+    const probe = harness.posted.filter((message) => message.type === 'GET_FIELDS').at(-1)
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe for the held tool call')
+    }
+    harness.reply(probe, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
+    expect((await pendingResult).isError).toBe(true)
+    expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
+  })
+
   it('withholds the excluded operations and registers the rest', async () => {
     const modelContext = installModelContext(document)
     const logger = makeLogger()
