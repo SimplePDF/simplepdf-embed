@@ -79,6 +79,15 @@ describe('openEditor with untyped configuration', () => {
     },
   );
 
+  it('opens with the configuration current when openEditor was called', async () => {
+    window.simplePDF?.setConfig({ companyIdentifier: 'acme' });
+    window.simplePDF?.openEditor({ href: null });
+    window.simplePDF?.setConfig({ companyIdentifier: 'globex' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(readEditorOrigin()).toBe('https://acme.simplepdf.com');
+  });
+
   it('reports a companyIdentifier that is not a string and closes the modal instead of throwing', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     Object.assign(window.simplePDF?.config ?? {}, { companyIdentifier: 123 });

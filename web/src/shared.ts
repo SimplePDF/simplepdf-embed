@@ -335,7 +335,7 @@ export const openEditor = ({ href, context }: { href: string | null; context?: R
     return;
   }
 
-  const editorConfig = window.simplePDF?.config ?? config;
+  const editorConfig = { ...(window.simplePDF?.config ?? config) };
   const baseDomain = normalizeBaseDomain(editorConfig.baseDomain);
   if (!baseDomain.success) {
     console.error(`@simplepdf/web-embed-pdf: ${baseDomain.error.message}`);
