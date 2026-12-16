@@ -62,7 +62,13 @@ const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
   }
 }
 
-export type BuildStatus = ReturnType<typeof buildStatus> | 'limit' | 'replyTimeout' | 'reviewing' | 'draft'
+export type BuildStatus =
+  | ReturnType<typeof buildStatus>
+  | 'limit'
+  | 'replyTimeout'
+  | 'interrupted'
+  | 'reviewing'
+  | 'draft'
 
 export const isBuildFailure = (status: BuildStatus): boolean => {
   switch (status) {
@@ -73,6 +79,7 @@ export const isBuildFailure = (status: BuildStatus): boolean => {
     case 'failed':
     case 'limit':
     case 'replyTimeout':
+    case 'interrupted':
       return true
     case 'succeeded':
     case 'running':
@@ -87,14 +94,14 @@ export const isBuildFailure = (status: BuildStatus): boolean => {
 }
 
 // The notice of a reply that ended before its calls were complete.
-const cutOffStatus = (metadata: unknown): BuildStatus | null => {
+export const cutOffStatus = (metadata: unknown): BuildStatus | null => {
   switch (metadata) {
     case REPLY_CUT_OFF:
       return 'limit'
     case REPLY_TIMEOUT:
       return 'replyTimeout'
     case REPLY_INTERRUPTED:
-      return 'failed'
+      return 'interrupted'
     default:
       return null
   }

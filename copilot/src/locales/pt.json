@@ -239,6 +239,7 @@
       "reviewing": "A verificar o layout…",
       "layout": "Falha na disposição da página. Tente um design mais simples.",
       "replyTimeout": "O Copilot não respondeu a tempo. Tente novamente.",
+      "interrupted": "A resposta parou antes de o PDF estar concluído. Tente novamente.",
       "timeout": "Tempo esgotado. Tente com menos páginas.",
       "load": "Não foi possível abrir o PDF. Tente novamente.",
       "conflict": "Não é possível substituir o PDF aberto.",

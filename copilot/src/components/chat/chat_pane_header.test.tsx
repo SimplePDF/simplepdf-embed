@@ -80,7 +80,7 @@ describe('the chat header under a streamed reply', () => {
       destination: { kind: 'hosted' },
       form: DEFAULT_FORM_ID,
       chatKey: CHAT_KEY,
-      document: CHAT_KEY,
+      documentId: CHAT_KEY,
     })
     await chat.sendMessage({ text: 'Hello' })
     expect(chatErrors).toEqual([])

@@ -239,6 +239,7 @@
       "reviewing": "Revisando el diseño…",
       "layout": "El diseño falló. Prueba uno más sencillo.",
       "replyTimeout": "Copilot no respondió a tiempo. Inténtalo de nuevo.",
+      "interrupted": "La respuesta se detuvo antes de terminar el PDF. Inténtalo de nuevo.",
       "timeout": "Se agotó el tiempo. Prueba con menos páginas.",
       "load": "No se pudo abrir el PDF. Vuelve a intentarlo.",
       "conflict": "No se puede reemplazar el PDF abierto.",

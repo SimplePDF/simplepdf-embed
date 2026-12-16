@@ -239,6 +239,7 @@
       "reviewing": "Vérification de la mise en page…",
       "layout": "Échec de la mise en page. Essayez une version plus simple.",
       "replyTimeout": "Copilot n’a pas pu répondre à temps. Réessayez.",
+      "interrupted": "La réponse s’est arrêtée avant la fin du PDF. Réessayez.",
       "timeout": "Délai dépassé. Essayez avec moins de pages.",
       "load": "Impossible d’ouvrir le PDF. Réessayez.",
       "conflict": "Impossible de remplacer le PDF ouvert.",

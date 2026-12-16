@@ -237,6 +237,7 @@
       "reviewing": "正在检查布局…",
       "layout": "无法完成排版。请尝试更简单的设计。",
       "replyTimeout": "Copilot 回复超时。请重试。",
+      "interrupted": "回复在 PDF 完成前停止了。请重试。",
       "timeout": "生成超时。请减少页数。",
       "load": "无法打开 PDF。请重试。",
       "conflict": "无法替换已打开的 PDF。",

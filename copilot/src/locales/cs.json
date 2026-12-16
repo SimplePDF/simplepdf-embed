@@ -242,6 +242,7 @@
       "reviewing": "Kontrola rozvržení…",
       "layout": "Rozvržení se nezdařilo. Zkuste jednodušší návrh.",
       "replyTimeout": "Copilot neodpověděl včas. Zkuste to znovu.",
+      "interrupted": "Odpověď skončila dřív, než bylo PDF hotové. Zkuste to znovu.",
       "timeout": "Čas vypršel. Zkuste méně stránek.",
       "load": "PDF se nepodařilo otevřít. Zkuste to znovu.",
       "conflict": "Otevřené PDF nelze nahradit.",

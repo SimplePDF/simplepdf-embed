@@ -244,3 +244,31 @@ Can you use ${urls[19]}?`
   await expect(draft).toHaveValue(/Click here/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)
 })
+
+test.describe('on desktop', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('the language picker marks the current language, closes on an outside click and picks the highlighted match with Enter', async ({
+    page,
+  }) => {
+    await page.goto(`${origin}/?form=w9&lang=en`)
+    const welcome = page.getByRole('dialog', { name: 'SimplePDF Copilot' })
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Close welcome' }).click()
+      await expect(welcome).toBeHidden({ timeout: 500 })
+    }).toPass()
+    const trigger = page.getByRole('button', { name: /^Language/ })
+    const search = page.getByPlaceholder('Search languages…')
+    await trigger.click()
+    await expect(search).toBeFocused()
+    await expect(page.getByRole('button', { name: /^English.*✓$/ })).toBeVisible()
+    await page.getByText('Use your own AI to start chatting').first().click()
+    await expect(search).toBeHidden()
+    await trigger.click()
+    await expect(search).toHaveValue('')
+    await search.fill('fre')
+    await search.press('Enter')
+    await expect(page).toHaveURL(/lang=fr/)
+    await expect(search).toBeHidden()
+  })
+})

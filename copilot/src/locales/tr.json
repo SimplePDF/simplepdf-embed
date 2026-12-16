@@ -239,6 +239,7 @@
       "reviewing": "Düzen kontrol ediliyor…",
       "layout": "Düzen oluşturulamadı. Daha sade bir tasarım deneyin.",
       "replyTimeout": "Copilot zamanında yanıt vermedi. Tekrar deneyin.",
+      "interrupted": "Yanıt, PDF tamamlanmadan durdu. Yeniden deneyin.",
       "timeout": "Süre doldu. Daha az sayfa deneyin.",
       "load": "PDF açılamadı. Tekrar deneyin.",
       "conflict": "Açık PDF değiştirilemiyor.",

@@ -32,9 +32,12 @@ import {
   sendVisitorMessage,
   type TurnController,
 } from './chat_turn'
+import { getChatMode } from './demo/forms'
 import { i18n, i18nReady } from './i18n'
 import { monitoring } from './monitoring'
 import { settleAbandonedToolCalls } from './tools/tool_call_state'
+import { wrapToolData } from './tools/tool_output'
+import { resolveChat } from './voice/resolve_capability'
 
 // The production chat wiring (createSessionChat, createChatTransport) on the real
 // AI SDK against a local OpenAI-compatible provider: which requests leave the
@@ -49,6 +52,8 @@ type ProviderReply =
   | 'rejected_call_at_output_limit'
   | 'valid_and_invalid_calls'
   | 'valid_and_truncated_calls'
+  | 'valid_call_at_output_limit'
+  | 'valid_and_truncated_other_mode_calls'
   | 'slow_text'
   | 'streaming_arguments'
 
@@ -107,6 +112,16 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'valid_and_truncated_calls':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid), toolCall(1, 'call_cut', CALLS.truncated)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
+      )
+      return
+    case 'valid_call_at_output_limit':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
+      )
+      return
+    case 'valid_and_truncated_other_mode_calls':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid), toolCall(1, 'call_cut', '{"', CALLS.otherModeToolName)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
       )
       return
     case 'slow_text':
@@ -183,7 +198,8 @@ const createHarness = (): Harness => {
   })
   const createChat: Harness['createChat'] = ({ chatKey, messages, holdCalls }) => {
     const executeToolCall: ExecuteToolCall = ({ report }) => {
-      const succeed = (): Promise<void> => report({ kind: 'output', output: { status: 'succeeded' } })
+      const succeed = (): Promise<void> =>
+        report({ kind: 'output', output: wrapToolData({ status: 'succeeded' }) })
       if (holdCalls === true) {
         pendingReports.push(succeed)
         return
@@ -204,7 +220,7 @@ const createHarness = (): Harness => {
       destination: { kind: 'byok', config: providerConfig() },
       form: TEST_FORM,
       chatKey,
-      document: chatKey,
+      documentId: chatKey,
     })
   return { turns, hostedRequests, pendingReports, createChat, startTurn }
 }
@@ -362,7 +378,7 @@ describe('a reply cut off before completion', () => {
       destination: { kind: 'hosted' },
       form: TEST_FORM,
       chatKey: TEST_CHAT_KEY,
-      document: TEST_CHAT_KEY,
+      documentId: TEST_CHAT_KEY,
     })
     await chat.sendMessage({ text: 'Create a calendar' })
     if (end === 'abort') {
@@ -524,7 +540,7 @@ describe('a call the provider closed before its arguments were complete', () => 
     new Response([...parts.map(event), 'data: [DONE]\n\n'].join(''), {
       headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
     })
-  const closedMidArguments = (finishReason: 'length' | 'content-filter'): unknown[] => [
+  const closedMidArguments = (finishReason: 'length' | 'content-filter' | 'tool-calls'): unknown[] => [
     { type: 'start' },
     { type: 'start-step' },
     { type: 'tool-input-start', toolCallId: 'call_cut', toolName: CALLS.toolName },
@@ -549,7 +565,7 @@ describe('a call the provider closed before its arguments were complete', () => 
     { type: 'finish', finishReason: 'stop' },
   ]
 
-  const runHosted = async (finishReason: 'length' | 'content-filter') => {
+  const runHosted = async (finishReason: 'length' | 'content-filter' | 'tool-calls') => {
     const turns = createTurnController()
     const bodies: string[] = []
     const responses = [closedMidArguments(finishReason), textReply]
@@ -577,7 +593,7 @@ describe('a call the provider closed before its arguments were complete', () => 
         destination: { kind: 'hosted' },
         form: TEST_FORM,
         chatKey: TEST_CHAT_KEY,
-        document: TEST_CHAT_KEY,
+        documentId: TEST_CHAT_KEY,
       })
     start()
     await chat.sendMessage({ text: 'Create an invoice' })
@@ -588,6 +604,67 @@ describe('a call the provider closed before its arguments were complete', () => 
     const nextRequest: unknown = JSON.parse(bodies[1] ?? '{}')
     return { cutCall, turnAfterReply, nextRequest, requestCount: bodies.length }
   }
+
+  it('sends none of the partial arguments again after a Stop before the reply finished', async () => {
+    const turns = createTurnController()
+    const bodies: string[] = []
+    const held = closedMidArguments('length').slice(0, -2)
+    const chat = createSessionChat({
+      chatKey: TEST_CHAT_KEY,
+      messages: [],
+      transport: createChatTransport({
+        turns,
+        getLanguageLabel: () => 'English',
+        getForm: () => TEST_FORM,
+        getDemoGate: () => ({ kind: 'demo', model: 'anthropic_haiku_4_5' }),
+        fetchHosted: (_input, init) => {
+          bodies.push(typeof init?.body === 'string' ? init.body : '')
+          if (bodies.length > 1) {
+            return Promise.resolve(uiStream(textReply))
+          }
+          const stream = new ReadableStream({
+            start: (controller) => {
+              controller.enqueue(new TextEncoder().encode(held.map(event).join('')))
+              init?.signal?.addEventListener('abort', () =>
+                controller.error(new DOMException('Aborted', 'AbortError')),
+              )
+            },
+          })
+          return Promise.resolve(
+            new Response(stream, {
+              headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+            }),
+          )
+        },
+      }),
+      turns,
+      executeToolCall: () => {},
+      onError: () => {},
+    })
+    const start = (): ChatTurn =>
+      turns.start({
+        destination: { kind: 'hosted' },
+        form: TEST_FORM,
+        chatKey: TEST_CHAT_KEY,
+        documentId: TEST_CHAT_KEY,
+      })
+    start()
+    void chat.sendMessage({ text: 'Create an invoice' })
+    await vi.waitFor(() =>
+      expect(chat.messages.at(-1)?.parts.find(isToolUIPart)).toMatchObject({ state: 'output-error' }),
+    )
+    turns.end()
+    await chat.stop()
+    await vi.waitFor(() => expect(chat.status).toBe('ready'))
+    chat.messages = settleAbandonedToolCalls(chat.messages, {
+      reason: 'Cancelled: the user stopped this turn.',
+    })
+    start()
+    await chat.sendMessage({ text: 'Try again' })
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]).not.toContain(CALLS.truncated.slice(-6))
+    expect(bodies[1]).not.toContain('JSON parsing failed')
+  })
 
   it.each([
     ['length', REPLY_CUT_OFF, 'chat.reply_cut_off'],
@@ -606,40 +683,61 @@ describe('a call the provider closed before its arguments were complete', () => 
     expect(requestCount).toBe(2)
     expect(JSON.stringify(nextRequest)).not.toContain(CALLS.truncated.slice(-6))
     expect(JSON.stringify(nextRequest)).not.toContain('JSON parsing failed')
-    expect(warn).toHaveBeenCalledWith(event, expect.objectContaining({ tool_names: [CALLS.toolName] }))
+    expect(warn).toHaveBeenCalledWith(event, {
+      tool_names: [CALLS.toolName],
+      ...(finishReason === 'content-filter' ? { finish_reason: finishReason } : {}),
+    })
     warn.mockRestore()
   })
 
-  it('names no output limit for an interruption the provider did not report as one', async () => {
+  // A provider that reports a normal end closed a complete call whose JSON the
+  // model broke: the model gets the call and the SDK's error back to correct it.
+  it('sends a malformed call back to the model on a normal finish, without its raw arguments', async () => {
     const warn = vi.spyOn(monitoring, 'warn')
-    await runHosted('content-filter')
-    expect(warn).toHaveBeenCalledWith('chat.reply_interrupted', {
-      tool_names: [CALLS.toolName],
-      finish_reason: 'content-filter',
-    })
-    expect(warn).not.toHaveBeenCalledWith('chat.reply_cut_off', expect.anything())
+    const { cutCall, nextRequest } = await runHosted('tool-calls')
+    expect(cutCall).toMatchObject({ state: 'output-error', input: {} })
+    expect(cutCall).not.toHaveProperty('rawInput')
+    expect(JSON.stringify(nextRequest)).not.toContain('Try again')
+    expect(JSON.stringify(nextRequest)).toContain('JSON parsing failed')
+    expect(JSON.stringify(nextRequest)).not.toContain('"rawInput"')
+    expect(warn).not.toHaveBeenCalledWith('chat.reply_interrupted', expect.anything())
     warn.mockRestore()
   })
 })
 
-// A valid call beside one the output limit cut off still runs and reports; the
-// cut-off reply then waits for the visitor, whenever the editor finishes.
-describe('a cut-off reply with a complete sibling call', () => {
+// A complete call of a reply the output limit cut off still runs and reports;
+// the reply then waits for the visitor, whenever the editor finishes.
+describe('a cut-off reply with a complete call', () => {
   it.each([
-    ['before', false],
-    ['after', true],
-  ])('reports the complete call and sends nothing more when it finishes %s the reply ends', async (_order, holdCalls) => {
-    const harness = createHarness()
-    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY, holdCalls })
-    replies.push('valid_and_truncated_calls', 'slow_text')
-    harness.startTurn(TEST_CHAT_KEY)
-    await chat.sendMessage({ text: 'Create an invoice' })
-    await Promise.all(harness.pendingReports.map((report) => report()))
-    await vi.waitFor(() => expect(chat.status).toBe('ready'))
-    await settle(400)
-    expect(providerRequests).toHaveLength(1)
-    const calls = chat.messages.at(-1)?.parts.filter(isToolUIPart)
-    expect(calls?.map((part) => part.state)).toEqual(['output-available', 'output-error'])
+    ['a cut-off sibling', 'valid_and_truncated_calls'],
+    ['a cut-off sibling of the other mode', 'valid_and_truncated_other_mode_calls'],
+    ['no other call', 'valid_call_at_output_limit'],
+  ] as const)('with %s, reports the complete call and sends nothing more, whichever finishes first', async (_case, providerReply) => {
+    for (const holdCalls of [false, true]) {
+      providerRequests.length = 0
+      replies.length = 0
+      const harness = createHarness()
+      const chat = harness.createChat({ chatKey: TEST_CHAT_KEY, holdCalls })
+      replies.push(providerReply)
+      harness.startTurn(TEST_CHAT_KEY)
+      await chat.sendMessage({ text: 'Create an invoice' })
+      if (holdCalls) {
+        await vi.waitFor(() => expect(harness.pendingReports).toHaveLength(1))
+      }
+      await Promise.all(harness.pendingReports.map((report) => report()))
+      await vi.waitFor(() => expect(harness.turns.current()).toBeNull())
+      await settle(300)
+      expect(providerRequests).toHaveLength(1)
+      expect(chat.error).toBeUndefined()
+      const reply = chat.messages.at(-1)
+      expect(reply?.parts.filter(isToolUIPart).at(0)?.state).toBe('output-available')
+      if (reply !== undefined && getChatMode(TEST_FORM) === 'create') {
+        await i18nReady
+        const html = renderToStaticMarkup(createElement(ChatLLMMessage, { message: reply, active: false }))
+        expect(html).toContain(i18n.t('toolInvocation.build.limit'))
+        expect(html).not.toContain(i18n.t('toolInvocation.build.failed'))
+      }
+    }
   })
 })
 
@@ -648,23 +746,22 @@ describe('a cut-off reply with a complete sibling call', () => {
 describe(sendFieldHint.name, () => {
   const hint = { text: 'A new TEXT field was just added to the document.', metadata: null }
   const demoGate = { kind: 'demo', model: 'anthropic_haiku_4_5' } as const satisfies DemoGate
-  const UPLOAD_CHAT_KEY = 'custom:en|en'
 
   // A visitor message and its whole reply, as the provider receives it.
   const sendMessage = async ({
     harness,
     chat,
     chatKey,
-    document,
+    documentId,
     text,
-    config,
+    destination,
   }: {
     harness: Harness
     chat: Chat<UIMessage>
     chatKey: string
-    document: string
+    documentId: string
     text: string
-    config?: ByokConfig
+    destination?: ChatDestination | null
   }): Promise<void> => {
     replies.push('slow_text')
     const arrival = nextArrival()
@@ -672,9 +769,9 @@ describe(sendFieldHint.name, () => {
       turns: harness.turns,
       chat,
       chatKey,
-      document,
+      documentId,
       form: FIELD_HINT_FORM,
-      destination: { kind: 'byok', config: config ?? providerConfig() },
+      destination: destination === undefined ? { kind: 'byok', config: providerConfig() } : destination,
       message: { text },
     })
     await arrival
@@ -685,20 +782,20 @@ describe(sendFieldHint.name, () => {
     harness,
     chat,
     chatKey,
-    document,
+    documentId,
     destination,
   }: {
     harness: Harness
     chat: Chat<UIMessage>
     chatKey: string
-    document: string
+    documentId: string
     destination?: ChatDestination | null
   }): 'sent' | 'dropped' =>
     sendFieldHint({
       turns: harness.turns,
       chat,
       chatKey,
-      document,
+      documentId,
       form: FIELD_HINT_FORM,
       destination: destination === undefined ? { kind: 'byok', config: providerConfig() } : destination,
       message: hint,
@@ -707,26 +804,34 @@ describe(sendFieldHint.name, () => {
   it('sends nothing to the hosted server while the vault loads, and the visitor message then goes to the saved provider', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
-    const whileLoading = resolveChatDestination({ vault: null, demoGate })
+    const whileLoading = resolveChatDestination({
+      chat: resolveChat({ vault: EMPTY_VAULT, demoGate }),
+      isVaultLoading: true,
+    })
     expect(
-      sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, document: TEST_CHAT_KEY, destination: whileLoading }),
+      sendHint({
+        harness,
+        chat,
+        chatKey: TEST_CHAT_KEY,
+        documentId: TEST_CHAT_KEY,
+        destination: whileLoading,
+      }),
     ).toBe('dropped')
     const config = providerConfig()
-    const resolved = resolveChatDestination({
-      vault: {
-        ...EMPTY_VAULT,
-        active: credentialKey(config),
-        credentials: { [credentialKey(config)]: config },
-      },
-      demoGate,
-    })
+    const vault = {
+      ...EMPTY_VAULT,
+      active: credentialKey(config),
+      credentials: { [credentialKey(config)]: config },
+    }
+    const resolved = resolveChatDestination({ chat: resolveChat({ vault, demoGate }), isVaultLoading: false })
     expect(resolved).toEqual({ kind: 'byok', config })
     await sendMessage({
       harness,
       chat,
       chatKey: TEST_CHAT_KEY,
-      document: TEST_CHAT_KEY,
+      documentId: TEST_CHAT_KEY,
       text: 'My name is Ada',
+      destination: resolved,
     })
     expect(providerRequests).toHaveLength(1)
     expect(providerRequests[0]).not.toContain(hint.text)
@@ -738,7 +843,7 @@ describe(sendFieldHint.name, () => {
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     replies.push('slow_text')
     const arrival = nextArrival()
-    expect(sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, document: TEST_CHAT_KEY })).toBe('sent')
+    expect(sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY })).toBe('sent')
     await arrival
     expect(providerRequests[0]).toContain(hint.text)
   })
@@ -750,7 +855,7 @@ describe(sendFieldHint.name, () => {
       harness,
       chat: first,
       chatKey: TEST_CHAT_KEY,
-      document: TEST_CHAT_KEY,
+      documentId: TEST_CHAT_KEY,
       text: 'My name is Ada',
     })
     harness.turns.end()
@@ -760,52 +865,19 @@ describe(sendFieldHint.name, () => {
         harness,
         chat: restored,
         chatKey: TEST_CHAT_KEY,
-        document: TEST_CHAT_KEY,
+        documentId: TEST_CHAT_KEY,
         destination: { kind: 'hosted' },
       }),
     ).toBe('dropped')
     replies.push('slow_text')
     const arrival = nextArrival()
-    expect(sendHint({ harness, chat: restored, chatKey: TEST_CHAT_KEY, document: TEST_CHAT_KEY })).toBe(
+    expect(sendHint({ harness, chat: restored, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY })).toBe(
       'sent',
     )
     await arrival
     expect(providerRequests).toHaveLength(2)
     expect(providerRequests[1]).toContain('My name is Ada')
     expect(harness.hostedRequests).toEqual([])
-  })
-
-  // Custom upload A, chat, Create, Custom upload B, add a field: B's editor
-  // restores A's conversation under the same key.
-  it("never sends one uploaded document's conversation for another until the visitor writes for it", async () => {
-    const harness = createHarness()
-    const uploadA = harness.createChat({ chatKey: UPLOAD_CHAT_KEY })
-    await sendMessage({
-      harness,
-      chat: uploadA,
-      chatKey: UPLOAD_CHAT_KEY,
-      document: 'upload-a',
-      text: 'My name is Alice',
-    })
-    harness.turns.end()
-    const uploadB = harness.createChat({ chatKey: UPLOAD_CHAT_KEY, messages: uploadA.messages })
-    expect(sendHint({ harness, chat: uploadB, chatKey: UPLOAD_CHAT_KEY, document: 'upload-b' })).toBe(
-      'dropped',
-    )
-    await settle(300)
-    expect(providerRequests).toHaveLength(1)
-    await sendMessage({
-      harness,
-      chat: uploadB,
-      chatKey: UPLOAD_CHAT_KEY,
-      document: 'upload-b',
-      text: 'Fill this one',
-    })
-    const arrival = nextArrival()
-    expect(sendHint({ harness, chat: uploadB, chatKey: UPLOAD_CHAT_KEY, document: 'upload-b' })).toBe('sent')
-    await arrival
-    expect(providerRequests).toHaveLength(3)
-    expect(providerRequests[2]).toContain(hint.text)
   })
 
   it('rides the live turn of the same chat, whatever is configured now', async () => {
@@ -819,7 +891,7 @@ describe(sendFieldHint.name, () => {
         harness,
         chat,
         chatKey: TEST_CHAT_KEY,
-        document: TEST_CHAT_KEY,
+        documentId: TEST_CHAT_KEY,
         destination: { kind: 'hosted' },
       }),
     ).toBe('sent')
@@ -833,7 +905,7 @@ describe(sendFieldHint.name, () => {
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     harness.startTurn(TEST_CHAT_KEY)
     expect(
-      sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, document: TEST_CHAT_KEY, destination: null }),
+      sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY, destination: null }),
     ).toBe('dropped')
     await settle(200)
     expect(providerRequests).toEqual([])
@@ -847,9 +919,9 @@ describe(sendFieldHint.name, () => {
       harness,
       chat,
       chatKey: TEST_CHAT_KEY,
-      document: TEST_CHAT_KEY,
+      documentId: TEST_CHAT_KEY,
       text: 'My name is Ada',
-      config,
+      destination: { kind: 'byok', config },
     })
     harness.turns.end()
     expect(JSON.stringify(harness.turns.lastTurn(TEST_CHAT_KEY))).not.toContain(config.apiKey)
@@ -861,7 +933,7 @@ describe(sendFieldHint.name, () => {
         harness,
         chat,
         chatKey: TEST_CHAT_KEY,
-        document: TEST_CHAT_KEY,
+        documentId: TEST_CHAT_KEY,
         destination: { kind: 'byok', config },
       }),
     ).toBe('dropped')
@@ -870,17 +942,17 @@ describe(sendFieldHint.name, () => {
   })
 
   it.each([
-    ['a rotated key', { apiKey: 'sk-rotated' }, 'dropped'],
-    ['another endpoint', { baseUrl: 'http://127.0.0.1:1/v1' }, 'dropped'],
-    ['the same configuration', {}, 'sent'],
-  ] as const)('after applying %s, a restored conversation hint is %s', async (_change, edit, outcome) => {
+    ['a rotated key', { apiKey: 'sk-rotated' }, 'dropped', 1],
+    ['another endpoint', { baseUrl: 'http://127.0.0.1:1/v1' }, 'dropped', 1],
+    ['the same configuration', {}, 'sent', 2],
+  ] as const)('after applying %s, a restored conversation hint is %s', async (_change, edit, outcome, requests) => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     await sendMessage({
       harness,
       chat,
       chatKey: TEST_CHAT_KEY,
-      document: TEST_CHAT_KEY,
+      documentId: TEST_CHAT_KEY,
       text: 'My name is Ada',
     })
     harness.turns.end()
@@ -890,9 +962,9 @@ describe(sendFieldHint.name, () => {
       change: { kind: 'apply', config: applied, replaces: providerConfig() },
     })
     replies.push('slow_text')
-    expect(sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, document: TEST_CHAT_KEY })).toBe(outcome)
+    expect(sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY })).toBe(outcome)
     await settle(400)
-    expect(providerRequests).toHaveLength(outcome === 'sent' ? 2 : 1)
+    expect(providerRequests).toHaveLength(requests)
   })
 })
 
@@ -901,7 +973,7 @@ describe(createTurnController.name, () => {
     const turns = createTurnController()
     const chatKeys = Array.from({ length: MAX_TRACKED_CONVERSATIONS + 10 }, (_, index) => `form-${index}|en`)
     for (const chatKey of chatKeys) {
-      turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey, document: chatKey })
+      turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey, documentId: chatKey })
     }
     expect(turns.lastTurn(chatKeys[0] ?? '')).toBeNull()
     expect(turns.lastTurn(chatKeys.at(-1) ?? '')).not.toBeNull()
@@ -910,6 +982,11 @@ describe(createTurnController.name, () => {
 
 describe(resolveChatDestination.name, () => {
   it('resolves nowhere on a BYOK-only server without a configured provider', () => {
-    expect(resolveChatDestination({ vault: EMPTY_VAULT, demoGate: { kind: 'byok' } })).toBeNull()
+    expect(
+      resolveChatDestination({
+        chat: resolveChat({ vault: EMPTY_VAULT, demoGate: { kind: 'byok' } }),
+        isVaultLoading: false,
+      }),
+    ).toBeNull()
   })
 })

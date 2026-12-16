@@ -242,6 +242,7 @@
       "reviewing": "Se verifică aspectul…",
       "layout": "Aranjarea în pagină a eșuat. Încearcă un design mai simplu.",
       "replyTimeout": "Copilot nu a răspuns la timp. Încearcă din nou.",
+      "interrupted": "Răspunsul s-a oprit înainte ca PDF-ul să fie gata. Încercați din nou.",
       "timeout": "Timpul a expirat. Încearcă mai puține pagini.",
       "load": "PDF-ul nu a putut fi deschis. Încearcă din nou.",
       "conflict": "PDF-ul deschis nu poate fi înlocuit.",

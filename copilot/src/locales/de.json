@@ -239,6 +239,7 @@
       "reviewing": "Layout wird geprüft…",
       "layout": "Das Layout konnte nicht erstellt werden. Versuche ein einfacheres Design.",
       "replyTimeout": "Copilot konnte nicht rechtzeitig antworten. Versuche es erneut.",
+      "interrupted": "Die Antwort endete, bevor das PDF fertig war. Versuchen Sie es erneut.",
       "timeout": "Zeitlimit erreicht. Versuche es mit weniger Seiten.",
       "load": "Das PDF ließ sich nicht öffnen. Versuche es erneut.",
       "conflict": "Das offene PDF kann nicht ersetzt werden.",

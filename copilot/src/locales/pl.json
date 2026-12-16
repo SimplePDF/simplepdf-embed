@@ -245,6 +245,7 @@
       "reviewing": "Sprawdzanie układu…",
       "layout": "Nie udało się utworzyć układu. Wypróbuj prostszy projekt.",
       "replyTimeout": "Copilot nie odpowiedział na czas. Spróbuj ponownie.",
+      "interrupted": "Odpowiedź przerwała się, zanim plik PDF był gotowy. Spróbuj ponownie.",
       "timeout": "Minął limit czasu. Spróbuj z mniejszą liczbą stron.",
       "load": "Nie udało się otworzyć PDF. Spróbuj ponownie.",
       "conflict": "Nie można zastąpić otwartego PDF.",

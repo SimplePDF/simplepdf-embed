@@ -239,6 +239,7 @@
       "reviewing": "Kontrollerar layouten…",
       "layout": "Layouten fungerade inte. Prova en enklare design.",
       "replyTimeout": "Copilot svarade inte i tid. Försök igen.",
+      "interrupted": "Svaret avbröts innan PDF-filen var klar. Försök igen.",
       "timeout": "Tiden gick ut. Prova med färre sidor.",
       "load": "Det gick inte att öppna PDF-filen. Försök igen.",
       "conflict": "Den öppna PDF-filen kan inte ersättas.",

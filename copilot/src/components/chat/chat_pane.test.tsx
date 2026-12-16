@@ -24,7 +24,10 @@ import { ChatPane } from './chat_pane'
 // observable at that route.
 const editorFields: FieldRecord[] = []
 const hostedRequests: string[] = []
-const hosted = { streamsUntilStopped: false }
+// quick: the reply ends at once; open: it streams until Stop; slow: it ends
+// after a moment, long enough to drop a field during it.
+const hosted: { reply: 'quick' | 'open' | 'slow' } = { reply: 'quick' }
+const editorPolls = { count: 0 }
 
 const unsupported = (): Promise<BridgeResult<never>> =>
   Promise.resolve({
@@ -44,8 +47,10 @@ const editor = {
   getAnnotatedPage: unsupported,
   getDocumentation: unsupported,
   getDocumentContent: unsupported,
-  getFields: (): Promise<BridgeResult<{ fields: FieldRecord[] }>> =>
-    Promise.resolve({ success: true, data: { fields: [...editorFields] } }),
+  getFields: (): Promise<BridgeResult<{ fields: FieldRecord[] }>> => {
+    editorPolls.count += 1
+    return Promise.resolve({ success: true, data: { fields: [...editorFields] } })
+  },
   goTo: unsupported,
   loadDocument: unsupported,
   movePage: unsupported,
@@ -55,22 +60,48 @@ const editor = {
   submit: unsupported,
 }
 
-const replyStream = (): Response =>
+const replyEvents = (): string =>
+  [
+    { type: 'start' },
+    { type: 'start-step' },
+    { type: 'text-start', id: 't' },
+    { type: 'text-delta', id: 't', delta: 'Noted.' },
+    { type: 'text-end', id: 't' },
+    { type: 'finish-step' },
+    { type: 'finish', finishReason: 'stop' },
+  ]
+    .map((part) => `data: ${JSON.stringify(part)}\n\n`)
+    .join('')
+    .concat('data: [DONE]\n\n')
+
+const STREAM_HEADERS = { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' }
+
+const slowReplyStream = (): Response =>
   new Response(
-    [
-      { type: 'start' },
-      { type: 'start-step' },
-      { type: 'text-start', id: 't' },
-      { type: 'text-delta', id: 't', delta: 'Noted.' },
-      { type: 'text-end', id: 't' },
-      { type: 'finish-step' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-      .map((part) => `data: ${JSON.stringify(part)}\n\n`)
-      .join('')
-      .concat('data: [DONE]\n\n'),
-    { headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' } },
+    new ReadableStream({
+      start: (controller) => {
+        setTimeout(() => {
+          controller.enqueue(new TextEncoder().encode(replyEvents()))
+          controller.close()
+        }, 800)
+      },
+    }),
+    { headers: STREAM_HEADERS },
   )
+
+const hostedReply = (signal: AbortSignal | null | undefined): Response => {
+  switch (hosted.reply) {
+    case 'quick':
+      return new Response(replyEvents(), { headers: STREAM_HEADERS })
+    case 'open':
+      return openReplyStream(signal)
+    case 'slow':
+      return slowReplyStream()
+    default:
+      hosted.reply satisfies never
+      return new Response(replyEvents(), { headers: STREAM_HEADERS })
+  }
+}
 
 // A reply still streaming when the visitor presses Stop.
 const openReplyStream = (signal: AbortSignal | null | undefined): Response =>
@@ -165,7 +196,12 @@ const renderHome = async (form: FormId) => {
   return { view, openForm, loadDocument, send, pickTextTool }
 }
 
-const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+// The field poll runs every 200 ms while its gates are open: waiting for a few
+// more polls is waiting for the editor to have been read after an action.
+const afterEditorPolls = async (polls: number): Promise<void> => {
+  const target = editorPolls.count + polls
+  await waitFor(() => expect(editorPolls.count).toBeGreaterThanOrEqual(target), { timeout: 3000 })
+}
 
 beforeAll(async () => {
   await i18nReady
@@ -188,10 +224,11 @@ beforeAll(async () => {
 beforeEach(() => {
   editorFields.length = 0
   hostedRequests.length = 0
-  hosted.streamsUntilStopped = false
+  hosted.reply = 'quick'
+  editorPolls.count = 0
   vi.spyOn(window, 'fetch').mockImplementation((_input, init) => {
     hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
-    return Promise.resolve(hosted.streamsUntilStopped ? openReplyStream(init?.signal) : replyStream())
+    return Promise.resolve(hostedReply(init?.signal))
   })
 })
 
@@ -214,10 +251,16 @@ describe('a field added to a document whose conversation was restored', () => {
     await home.openForm('custom')
     home.loadDocument()
     await home.pickTextTool()
-    await settle(500)
+    await afterEditorPolls(2)
     addField('upload_b_field')
-    await settle(1000)
+    await afterEditorPolls(3)
     expect(hostedRequests).toHaveLength(1)
+    await home.send('Fill this one')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    await waitFor(() => expect(home.view.getAllByText('Noted.')).toHaveLength(2))
+    addField('upload_b_second_field')
+    await waitFor(() => expect(hostedRequests).toHaveLength(3))
+    expect(hostedRequests[2]).toContain('A new TEXT field was just added')
   })
 
   it('sends the hint with its history for the same bundled form', async () => {
@@ -230,7 +273,7 @@ describe('a field added to a document whose conversation was restored', () => {
     await home.openForm('w9')
     home.loadDocument()
     await home.pickTextTool()
-    await settle(500)
+    await afterEditorPolls(2)
     addField('w9_field')
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
     expect(hostedRequests[1]).toContain('My name is Ada')
@@ -243,18 +286,34 @@ describe('Stop during a reply', () => {
     const home = await renderHome('w4')
     home.loadDocument()
     await home.pickTextTool()
-    await settle(500)
-    hosted.streamsUntilStopped = true
+    await afterEditorPolls(2)
+    hosted.reply = 'open'
     await home.send('Help me fill this')
     await waitFor(() => expect(hostedRequests).toHaveLength(1))
     addField('during_reply')
-    await settle(500)
     fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.stop') }))
-    await settle(1000)
+    await afterEditorPolls(3)
     expect(hostedRequests).toHaveLength(1)
-    hosted.streamsUntilStopped = false
+    hosted.reply = 'quick'
     addField('after_stop')
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
     expect(hostedRequests[1]).toContain('A new TEXT field was just added')
+  })
+
+  it('sends a field dropped during the next reply, sent right after Stop', async () => {
+    const home = await renderHome('i9')
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    hosted.reply = 'open'
+    await home.send('Help me fill this')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.stop') }))
+    hosted.reply = 'slow'
+    await home.send('Start with my name')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    addField('during_next_reply')
+    await waitFor(() => expect(hostedRequests).toHaveLength(3), { timeout: 3000 })
+    expect(hostedRequests[2]).toContain('A new TEXT field was just added')
   })
 })

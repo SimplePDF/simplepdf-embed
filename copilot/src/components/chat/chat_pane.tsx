@@ -86,6 +86,7 @@ import {
 import type { TranscribeClientErrorCode, TranscribeFnResult } from '../../lib/voice/error_codes'
 import { isAcceptedRecordingMime, RECORDING_MAX_BYTES } from '../../lib/voice/recording_format'
 import {
+  isChatAvailable,
   resolveChat,
   resolveMicAction,
   resolveStt,
@@ -598,19 +599,18 @@ export const ChatPane = ({
   const [byokState, setByokState] = useState<ByokState>({ kind: 'loading', vault: EMPTY_VAULT })
   const byokVault = byokState.vault
   const sessionOnly = byokState.kind === 'session'
-  const loadedVault = ((): Vault | null => {
+  const isVaultLoading = ((): boolean => {
     switch (byokState.kind) {
       case 'loading':
-        return null
+        return true
       case 'session':
       case 'stored':
-        return byokState.vault
+        return false
       default:
         byokState.kind satisfies never
-        return null
+        return true
     }
   })()
-  const isVaultLoading = loadedVault === null
   const chatCapability = resolveChat({ vault: byokVault, demoGate })
   const byokConfig = ((): ByokConfig | null => {
     switch (chatCapability.kind) {
@@ -624,7 +624,7 @@ export const ChatPane = ({
         return null
     }
   })()
-  const chatDestination = resolveChatDestination({ vault: loadedVault, demoGate })
+  const chatDestination = resolveChatDestination({ chat: chatCapability, isVaultLoading })
   const chatDestinationRef = useRef<ChatDestination | null>(chatDestination)
   chatDestinationRef.current = chatDestination
   // The picker snapshots activeConfig at modal-body mount; opening it
@@ -967,7 +967,7 @@ export const ChatPane = ({
   const executeToolCallRef = useRef(executeToolCall)
   executeToolCallRef.current = executeToolCall
 
-  const sessionChatRef = useRef<{ key: string; document: string; chat: Chat<UIMessage> } | null>(null)
+  const sessionChatRef = useRef<{ key: string; documentId: string; chat: Chat<UIMessage> } | null>(null)
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
     if (sessionChatRef.current !== null) {
       setBuildPreview({})
@@ -977,7 +977,7 @@ export const ChatPane = ({
       key: conversationKey,
       // A file the visitor picks lives only in this editor: another upload
       // under the same key is another document.
-      document: requiresUserUpload ? generateId() : conversationKey,
+      documentId: requiresUserUpload ? generateId() : conversationKey,
       chat: createSessionChat({
         chatKey: conversationKey,
         messages: settleAbandonedToolCalls(chatHistoryStore.get(conversationKey)?.messages ?? [], {
@@ -992,7 +992,7 @@ export const ChatPane = ({
       }),
     }
   }
-  const { chat: sessionChat, document: chatDocument } = sessionChatRef.current
+  const { chat: sessionChat, documentId } = sessionChatRef.current
   const { messages, status, error, stop, setMessages } = useChat({ chat: sessionChat })
 
   const turnStartAtRef = useRef<number | null>(null)
@@ -1047,7 +1047,7 @@ export const ChatPane = ({
       turns,
       chat: sessionChat,
       chatKey: conversationKey,
-      document: chatDocument,
+      documentId,
       form: formRef.current,
       destination: chatDestination,
       message: buildNewFieldMessage({ tools: placementTools }),
@@ -1065,18 +1065,7 @@ export const ChatPane = ({
 
   // Access is blocked only until the visitor brings their own key. BYOK runs
   // the stream entirely in the browser via runByokStream and never hits /api/chat.
-  const serverLocked = ((): boolean => {
-    switch (chatCapability.kind) {
-      case 'none':
-        return true
-      case 'byok':
-      case 'demo':
-        return false
-      default:
-        chatCapability satisfies never
-        return false
-    }
-  })()
+  const serverLocked = !isChatAvailable(chatCapability)
   // Resolved label of the model that will run the next turn. Null means no
   // model in scope (no BYOK, no demo); the header reverts to the brand
   // heading instead of the clickable model affordance and the Welcome
@@ -1229,7 +1218,7 @@ export const ChatPane = ({
         turns,
         chat: sessionChat,
         chatKey: conversationKey,
-        document: chatDocument,
+        documentId,
         form: formRef.current,
         destination: chatDestinationRef.current,
         message: { id, parts: [{ type: 'text', text }] },
@@ -1245,7 +1234,7 @@ export const ChatPane = ({
           sent satisfies never
       }
     },
-    [turns, sessionChat, conversationKey, chatDocument, hasPreview],
+    [turns, sessionChat, conversationKey, documentId, hasPreview],
   )
 
   const canSubmit = (prompt: string) =>

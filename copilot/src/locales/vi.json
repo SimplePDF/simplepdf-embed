@@ -237,6 +237,7 @@
       "reviewing": "Đang kiểm tra bố cục…",
       "layout": "Không thể dàn trang. Hãy thử thiết kế đơn giản hơn.",
       "replyTimeout": "Copilot không phản hồi kịp. Hãy thử lại.",
+      "interrupted": "Câu trả lời đã dừng trước khi PDF hoàn tất. Hãy thử lại.",
       "timeout": "Đã hết thời gian. Hãy thử ít trang hơn.",
       "load": "Không thể mở PDF. Hãy thử lại.",
       "conflict": "Không thể thay thế PDF đang mở.",

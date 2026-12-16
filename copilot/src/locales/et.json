@@ -239,6 +239,7 @@
       "reviewing": "Paigutuse kontrollimine…",
       "layout": "Paigutus ei õnnestunud. Proovi lihtsamat kujundust.",
       "replyTimeout": "Copilot ei vastanud õigel ajal. Proovi uuesti.",
+      "interrupted": "Vastus katkes enne, kui PDF valmis sai. Proovige uuesti.",
       "timeout": "Aeg sai otsa. Proovi vähemate lehtedega.",
       "load": "PDF-i ei saanud avada. Proovi uuesti.",
       "conflict": "Avatud PDF-i ei saa asendada.",

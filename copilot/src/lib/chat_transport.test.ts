@@ -35,7 +35,7 @@ const sendHosted = async ({
     executeToolCall: () => {},
     onError: () => {},
   })
-  turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey, document: chatKey })
+  turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey, documentId: chatKey })
   void chat.sendMessage({ text: 'Create an invoice' })
   await vi.waitFor(() => expect(bodies).toHaveLength(1))
   return JSON.parse(bodies[0] ?? '{}')

@@ -13,7 +13,7 @@ import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 //     the user's cursor is over the editor.
 // When any of those flip off, the loop pauses; when they flip back on,
 // it resumes. The SET OF SEEN FIELD IDS persists across gate flips —
-// only a resetKey change resets it. This is what gives the post-LLM-turn
+// only a resetKey change or an abandoned turn resets it. This is what gives the post-LLM-turn
 // reconciliation for free: while the LLM is streaming, the user's cursor
 // often moves to the chat panel and back. Without persistence, each
 // cursor re-entry would re-seed the seen set with the (now-larger) field
@@ -24,8 +24,10 @@ import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 // Busy safety: while the assistant is mid-response or a tool call still runs,
 // the poll skips the iframe call entirely and `onFieldAdded` is not called.
 // The first tick after that catches whatever was dropped meanwhile, unless the
-// turn was abandoned (forgetPendingFields): its pending drops are never
-// reported, only the ones made after it.
+// turn was abandoned (forgetPendingFields): the fields in the editor at that
+// moment become the baseline at once, outside the gates, so drops made before
+// it are never reported and drops made after it (even during the next reply)
+// are.
 //
 // Per-type tracking: the hook diffs by field id, not by count. The fire
 // payload carries the list of tool types of the newly-added fields so
@@ -70,10 +72,10 @@ export const useDetectUserAddedField = ({
   const lastResetKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
-    // A resetKey change is the only event that invalidates the seen set; the
-    // ids belong to a different document context. Tool changes, cursor
-    // re-entry, and isReady transitions do NOT reset — see the file header
-    // for why persistence drives the post-stream reconciliation.
+    // A resetKey change invalidates the seen set: the ids belong to a different
+    // document context. Tool changes, cursor re-entry, and isReady transitions
+    // do NOT reset — see the file header for why persistence drives the
+    // post-stream reconciliation.
     if (lastResetKeyRef.current !== resetKey) {
       seenIdsRef.current = null
       lastResetKeyRef.current = resetKey
@@ -139,8 +141,15 @@ export const useDetectUserAddedField = ({
   }, [actions, resetKey, isReady, toolbarTool, isCursorOverEditor, isBusyRef, onFieldAddedRef])
 
   const forgetPendingFields = useCallback((): void => {
+    const baseline = {}
     seenIdsRef.current = null
-    baselineRef.current = {}
-  }, [])
+    baselineRef.current = baseline
+    void actions.getFields().then((result) => {
+      if (baseline !== baselineRef.current || !result.success) {
+        return
+      }
+      seenIdsRef.current = new Set(result.data.fields.map((field) => field.fieldId))
+    })
+  }, [actions])
   return { forgetPendingFields }
 }

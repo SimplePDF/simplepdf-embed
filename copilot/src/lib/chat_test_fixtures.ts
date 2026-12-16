@@ -1,8 +1,9 @@
 import type { ChatMode } from '../server/tools'
 import { DEFAULT_FORM_ID, type FormId, getChatMode } from './demo/forms'
 
-// The chat suites run their turns under TEST_FORM. A single-form fork sets it to
-// its own form id: the provider's tool calls follow that form's mode.
+// The chat suites run their turns under TEST_FORM; the provider's tool calls
+// follow that form's mode. A single-form fork changes it as its recipe says.
+// CF: skills/fork-and-go/SKILL.md (Step 6)
 export const TEST_FORM: FormId = 'create'
 
 // Field hints only exist where ChatPane opens a form to fill.

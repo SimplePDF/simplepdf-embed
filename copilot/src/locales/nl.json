@@ -239,6 +239,7 @@
       "reviewing": "Indeling controleren…",
       "layout": "De opmaak is mislukt. Probeer een eenvoudiger ontwerp.",
       "replyTimeout": "Copilot reageerde niet op tijd. Probeer het opnieuw.",
+      "interrupted": "Het antwoord stopte voordat de PDF klaar was. Probeer het opnieuw.",
       "timeout": "De tijd is verstreken. Probeer minder pagina’s.",
       "load": "De PDF kon niet worden geopend. Probeer het opnieuw.",
       "conflict": "De geopende PDF kan niet worden vervangen.",

@@ -2,42 +2,40 @@ import { Chat } from '@ai-sdk/react'
 import {
   type ChatTransport,
   type FinishReason,
-  isToolUIPart,
   lastAssistantMessageIsCompleteWithToolCalls,
   type UIMessage,
 } from 'ai'
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import type { ServerErrorBody } from './api_envelope'
-import type { ByokConfig, ByokProviderId, CredentialKey, Vault } from './byok'
+import type { ByokConfig, ByokProviderId, CredentialKey } from './byok'
 import { credentialKey, isSameCredential } from './byok'
 import { runByokStream } from './byok/transport'
 import { DEMO_MODELS } from './demo/demo_model'
 import { type FormId, getChatMode } from './demo/forms'
 import { monitoring } from './monitoring'
 import { withoutRejectedCallsOfOtherMode } from './tools/definitions'
-import { hasOutstandingToolCalls, readToolError, settleTruncatedToolCalls } from './tools/tool_call_state'
-import { resolveChat } from './voice/resolve_capability'
+import { hasOutstandingToolCalls, settleUnrunnableToolCalls } from './tools/tool_call_state'
+import type { ChatResolution } from './voice/resolve_capability'
 
 // Where a turn's requests go: the provider the visitor configured in this browser,
 // or the hosted Copilot server (/api/chat).
 export type ChatDestination = { kind: 'byok'; config: ByokConfig } | { kind: 'hosted' }
 
 // The one decision of where a new turn may go, for a visitor message and an
-// automatic field hint alike: nowhere while the credential vault is still
-// loading (null: its provider is not known yet) or when resolveChat finds no
-// provider for this deployment.
+// automatic field hint alike, from resolveChat's capability: nowhere while the
+// credential vault is still loading (its provider is not known yet) or when no
+// provider serves this deployment.
 export const resolveChatDestination = ({
-  vault,
-  demoGate,
+  chat,
+  isVaultLoading,
 }: {
-  vault: Vault | null
-  demoGate: DemoGate
+  chat: ChatResolution
+  isVaultLoading: boolean
 }): ChatDestination | null => {
-  if (vault === null) {
+  if (isVaultLoading) {
     return null
   }
-  const chat = resolveChat({ vault, demoGate })
   switch (chat.kind) {
     case 'byok':
       return { kind: 'byok', config: chat.config }
@@ -139,15 +137,19 @@ export type ChatTurn = {
   destination: ChatDestination
   form: FormId
   chatKey: string
-  document: string
+  documentId: string
 }
 
-type LastTurn = { destination: DestinationIdentity; document: string }
+type LastTurn = { destination: DestinationIdentity; documentId: string }
 
 export type TurnController = {
   start: (turn: ChatTurn) => ChatTurn
   end: () => void
   current: () => ChatTurn | null
+  // A reply cut off before its calls were complete: its other calls still run
+  // and report, but the turn sends nothing more on its own.
+  stopContinuing: () => void
+  continues: () => boolean
   // Where the last turn of a chat went and for which document, live or ended.
   lastTurn: (chatKey: string) => LastTurn | null
   // No chat's last turn stands for this credential any more.
@@ -155,15 +157,16 @@ export type TurnController = {
 }
 
 export const createTurnController = (): TurnController => {
-  const state: { live: ChatTurn | null } = { live: null }
+  const state: { live: ChatTurn | null; continues: boolean } = { live: null, continues: false }
   const lastTurns = new Map<string, LastTurn>()
   return {
     start: (turn) => {
       const started: ChatTurn = { ...turn }
       state.live = started
+      state.continues = true
       rememberConversation(lastTurns, {
         chatKey: started.chatKey,
-        value: { destination: identityOf(started.destination), document: started.document },
+        value: { destination: identityOf(started.destination), documentId: started.documentId },
       })
       return started
     },
@@ -171,6 +174,10 @@ export const createTurnController = (): TurnController => {
       state.live = null
     },
     current: () => state.live,
+    stopContinuing: () => {
+      state.continues = false
+    },
+    continues: () => state.live !== null && state.continues,
     lastTurn: (chatKey) => lastTurns.get(chatKey) ?? null,
     revoke: (credential) => {
       for (const [chatKey, lastTurn] of lastTurns) {
@@ -188,25 +195,16 @@ export const REPLY_CUT_OFF =
 export const REPLY_INTERRUPTED = 'Not run: the reply ended before this call was complete.'
 const STREAM_FAILED = 'Not run: the stream failed before the call was complete.'
 
-type ReplyCutOff = 'stream_failed' | 'timed_out' | 'output_limit' | 'interrupted'
+// How a reply ended: the provider's own normal end, or a cut-off.
+type ReplyEnd = 'finished' | 'stream_failed' | 'timed_out' | 'output_limit' | 'interrupted'
 
 const CUT_OFF_REASONS = {
+  finished: REPLY_INTERRUPTED,
   interrupted: REPLY_INTERRUPTED,
   output_limit: REPLY_CUT_OFF,
   stream_failed: STREAM_FAILED,
   timed_out: REPLY_TIMEOUT,
-} as const satisfies Record<ReplyCutOff, string>
-
-const CUT_OFF_REASON_TEXTS: readonly string[] = Object.values(CUT_OFF_REASONS)
-
-const endsWithCutOffCall = (messages: UIMessage[]): boolean =>
-  messages.at(-1)?.parts.some((part) => {
-    if (!isToolUIPart(part)) {
-      return false
-    }
-    const error = readToolError(part)
-    return error !== null && CUT_OFF_REASON_TEXTS.includes(error.errorText)
-  }) ?? false
+} as const satisfies Record<ReplyEnd, string>
 
 // The sendAutomaticallyWhen of the chat identified by chatKey: it sends the next
 // step only while a turn of that very chat is live, so a stopped turn, another
@@ -221,14 +219,11 @@ export const continueWithinLiveTurn =
   ({ turns, chatKey }: { turns: TurnController; chatKey: string }) =>
   ({ messages }: { messages: UIMessage[] }): boolean => {
     const turn = turns.current()
-    if (turn === null || turn.chatKey !== chatKey) {
+    if (turn === null || turn.chatKey !== chatKey || !turns.continues()) {
       return false
     }
-    const nextRequestMessages = withoutRejectedCallsOfOtherMode(messages, { mode: getChatMode(turn.form) })
-    return (
-      lastAssistantMessageIsCompleteWithToolCalls({ messages: nextRequestMessages }) &&
-      !endsWithCutOffCall(nextRequestMessages)
-    )
+    const reply = withoutRejectedCallsOfOtherMode(messages.slice(-1), { mode: getChatMode(turn.form) })
+    return lastAssistantMessageIsCompleteWithToolCalls({ messages: reply })
   }
 
 export type ToolCallReport = { kind: 'output'; output: unknown } | { kind: 'error'; errorText: string }
@@ -244,7 +239,7 @@ export type ExecuteToolCall = (call: {
 
 // Only the provider's own length finish is its output limit. Any other end
 // before a call was complete is reported without naming a cause.
-const replyCutOff = ({
+const replyEnd = ({
   isError,
   timedOut,
   finishReason,
@@ -252,7 +247,7 @@ const replyCutOff = ({
   isError: boolean
   timedOut: boolean
   finishReason: FinishReason | undefined
-}): ReplyCutOff => {
+}): ReplyEnd => {
   if (isError) {
     return 'stream_failed'
   }
@@ -263,8 +258,9 @@ const replyCutOff = ({
     case 'length':
       return 'output_limit'
     case 'stop':
-    case 'content-filter':
     case 'tool-calls':
+      return 'finished'
+    case 'content-filter':
     case 'error':
     case 'other':
     case undefined:
@@ -277,17 +273,36 @@ const replyCutOff = ({
 
 // Whether a reply ended by a limit, with or without an unfinished call: a limit
 // can also leave no tool call or visible text at all.
-const endedAtLimit = (cutOff: ReplyCutOff): boolean => {
-  switch (cutOff) {
+const endedAtLimit = (end: ReplyEnd): boolean => {
+  switch (end) {
     case 'timed_out':
     case 'output_limit':
       return true
+    case 'finished':
     case 'stream_failed':
     case 'interrupted':
       return false
     default:
-      cutOff satisfies never
+      end satisfies never
       return false
+  }
+}
+
+// After a normal end, a call the SDK rejected for its arguments goes back to the
+// model with that error to correct it; after a cut-off it is one more call the
+// reply never finished.
+const malformedCalls = (end: ReplyEnd): { reason: string | null; cutOff: boolean } => {
+  switch (end) {
+    case 'finished':
+      return { reason: null, cutOff: false }
+    case 'stream_failed':
+    case 'timed_out':
+    case 'output_limit':
+    case 'interrupted':
+      return { reason: CUT_OFF_REASONS[end], cutOff: true }
+    default:
+      end satisfies never
+      return { reason: CUT_OFF_REASONS[end], cutOff: true }
   }
 }
 
@@ -329,11 +344,21 @@ export const createSessionChat = ({
         finishReason === undefined &&
         turn?.destination.kind === 'hosted' &&
         getChatMode(turn.form) === 'create'
-      const cutOff = replyCutOff({ isError, timedOut, finishReason })
-      const reason = CUT_OFF_REASONS[cutOff]
-      const settled = settleTruncatedToolCalls(finishedMessages, { reason })
-      const truncatedToolNames = settled.truncatedToolNames
-      if (endedAtLimit(cutOff)) {
+      const end = replyEnd({ isError, timedOut, finishReason })
+      const reason = CUT_OFF_REASONS[end]
+      const malformed = malformedCalls(end)
+      const settled = settleUnrunnableToolCalls(finishedMessages, {
+        truncatedReason: reason,
+        malformedReason: malformed.reason,
+      })
+      const truncatedToolNames = malformed.cutOff
+        ? [...settled.truncatedToolNames, ...settled.malformedToolNames]
+        : settled.truncatedToolNames
+      if (settled.messages !== finishedMessages && truncatedToolNames.length === 0) {
+        chat.messages = settled.messages
+        return
+      }
+      if (endedAtLimit(end)) {
         monitoring.warn('chat.reply_cut_off', { tool_names: truncatedToolNames })
       } else if (truncatedToolNames.length > 0) {
         monitoring.warn('chat.reply_interrupted', {
@@ -343,8 +368,12 @@ export const createSessionChat = ({
       } else {
         return
       }
-      if (turn?.chatKey === chatKey && !hasOutstandingToolCalls(settled.messages)) {
-        turns.end()
+      if (turn?.chatKey === chatKey) {
+        if (hasOutstandingToolCalls(settled.messages)) {
+          turns.stopContinuing()
+        } else {
+          turns.end()
+        }
         // A thinking model can exhaust its entire reply on reasoning, with
         // no tool error or visible text. Keep this out of the model's text.
         const last = settled.messages.at(-1)
@@ -384,7 +413,7 @@ export const createSessionChat = ({
           switch (result.kind) {
             case 'output':
               await chat.addToolOutput({ tool: toolName, toolCallId, output: result.output })
-              return
+              break
             case 'error':
               await chat.addToolOutput({
                 tool: toolName,
@@ -392,9 +421,14 @@ export const createSessionChat = ({
                 state: 'output-error',
                 errorText: result.errorText,
               })
-              return
+              break
             default:
               result satisfies never
+          }
+          const endsCutOffTurn =
+            !turns.continues() && isStillLive() && !hasOutstandingToolCalls(chat.messages)
+          if (endsCutOffTurn) {
+            turns.end()
           }
         },
       })
@@ -418,13 +452,13 @@ type FieldHintRoute =
 const routeFieldHint = ({
   turns,
   chatKey,
-  document,
+  documentId,
   destination,
   hasHistory,
 }: {
   turns: TurnController
   chatKey: string
-  document: string
+  documentId: string
   destination: ChatDestination | null
   hasHistory: boolean
 }): FieldHintRoute => {
@@ -441,19 +475,18 @@ const routeFieldHint = ({
   const lastTurn = turns.lastTurn(chatKey)
   const continuesLastTurn =
     lastTurn !== null &&
-    lastTurn.document === document &&
+    lastTurn.documentId === documentId &&
     isSameIdentity(lastTurn.destination, identityOf(destination))
   return continuesLastTurn ? { kind: 'start_turn', destination } : { kind: 'drop' }
 }
 
 type ChatMessage = Parameters<Chat<UIMessage>['sendMessage']>[0]
 
-// Sends the hint message of a field the visitor added, along routeFieldHint.
 export const sendFieldHint = ({
   turns,
   chat,
   chatKey,
-  document,
+  documentId,
   form,
   destination,
   message,
@@ -461,7 +494,7 @@ export const sendFieldHint = ({
   turns: TurnController
   chat: Chat<UIMessage>
   chatKey: string
-  document: string
+  documentId: string
   form: FormId
   destination: ChatDestination | null
   message: { text: string; metadata: unknown }
@@ -469,7 +502,7 @@ export const sendFieldHint = ({
   const route = routeFieldHint({
     turns,
     chatKey,
-    document,
+    documentId,
     destination,
     hasHistory: chat.messages.length > 0,
   })
@@ -477,7 +510,7 @@ export const sendFieldHint = ({
     case 'ride_live_turn':
       break
     case 'start_turn':
-      turns.start({ destination: route.destination, form, chatKey, document })
+      turns.start({ destination: route.destination, form, chatKey, documentId })
       break
     case 'drop':
       return 'dropped'
@@ -489,13 +522,11 @@ export const sendFieldHint = ({
   return 'sent'
 }
 
-// Sends a message the visitor wrote: it starts a turn bound to the destination
-// resolved now, this form, chat and document; its automatic steps stay there.
 export const sendVisitorMessage = ({
   turns,
   chat,
   chatKey,
-  document,
+  documentId,
   form,
   destination,
   message,
@@ -503,7 +534,7 @@ export const sendVisitorMessage = ({
   turns: TurnController
   chat: Chat<UIMessage>
   chatKey: string
-  document: string
+  documentId: string
   form: FormId
   destination: ChatDestination | null
   message: ChatMessage
@@ -511,7 +542,7 @@ export const sendVisitorMessage = ({
   if (destination === null) {
     return 'dropped'
   }
-  turns.start({ destination, form, chatKey, document })
+  turns.start({ destination, form, chatKey, documentId })
   void chat.sendMessage(message)
   return 'sent'
 }
@@ -579,8 +610,7 @@ const credentialChangeEndsTurn = ({
   }
 }
 
-// Applies a credential change to the turns: no ended turn keeps standing for a
-// credential it takes away, and the caller abandons the live turn when it ends.
+// The caller abandons the live turn when the change ends it.
 export const changeCredential = ({
   turns,
   change,
