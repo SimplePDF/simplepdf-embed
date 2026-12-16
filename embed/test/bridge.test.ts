@@ -484,6 +484,23 @@ describe(attachEmbed.name, () => {
     expect(postedActions(harness)).toEqual([])
   })
 
+  it('times out the mount document load 60s after it was posted when the editor never replies', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const onSettled = vi.fn()
+    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' }).then(onSettled)
+    await vi.advanceTimersByTimeAsync(40_000)
+    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['LOAD_DOCUMENT'])
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(onSettled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onSettled).toHaveBeenCalledWith({
+      success: false,
+      error: { code: 'unexpected:timeout', message: "Editor request 'LOAD_DOCUMENT' timed out after 60000ms" },
+    })
+  })
+
   it('counts the time spent serializing against the request timeout', async () => {
     vi.useFakeTimers()
     const harness = makeHarness({ booting: true })
@@ -586,20 +603,14 @@ describe(attachEmbed.name, () => {
     expect(postedActions(harness).map((message) => message.type)).toEqual(postedBeforeDispose)
   })
 
-  it('stops probing once a probe answer reports a loaded document', () => {
-    vi.useFakeTimers()
-    const harness = makeHarness({ booting: true })
-    replyResult(harness, harness.lastRequestId(), { success: true, data: { fields: [] } })
-    vi.advanceTimersByTime(5_000)
-    expect(probeCount(harness)).toBe(1)
-  })
-
-  it('clears the probe window once a document is loaded (no late warning)', () => {
+  it('stops probing for good once a probe answer reports a loaded document, without a late warning', () => {
     vi.useFakeTimers()
     const warn = vi.fn()
     const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
     replyResult(harness, harness.lastRequestId(), { success: true, data: { fields: [] } })
+    const probesAtLoad = probeCount(harness)
     vi.advanceTimersByTime(31_000)
+    expect(probeCount(harness)).toBe(probesAtLoad)
     expect(warn).not.toHaveBeenCalled()
   })
 

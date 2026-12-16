@@ -263,6 +263,26 @@ describe('attachEmbed({ webMCP })', () => {
     expect(info).not.toHaveBeenCalledWith('iframe.request_aborted', expect.anything())
   })
 
+  it('does not look for a model context after a logger disposed the embed mid-transition', () => {
+    const disposeOnRelease = (event: string): void => {
+      if (event === 'iframe.request_released') {
+        harness.embed.lifecycle.dispose()
+      }
+    }
+    const harness = makeHarness({ webMCP: { enabled: true }, logger: { ...makeLogger(), info: disposeOnRelease } })
+    const modelContextReads = vi.fn()
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      get: () => {
+        modelContextReads()
+        return undefined
+      },
+    })
+    void harness.embed.actions.getDocumentation()
+    harness.markEditorReady()
+    expect(modelContextReads).not.toHaveBeenCalled()
+  })
+
   // A runtime's modelContext accessor can throw; readiness must still release held calls.
   it('posts a held action when the editor answers even if the page modelContext accessor throws', () => {
     const harness = makeHarness({ webMCP: { enabled: true } })

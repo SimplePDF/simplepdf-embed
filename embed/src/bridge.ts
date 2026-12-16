@@ -45,16 +45,18 @@ const EDITOR_READY_PROBE_WINDOW_MS = 30_000
 // (one request lifetime at the nominal interval) are matched.
 const MAX_OUTSTANDING_PROBES = REQUEST_TIMEOUT_MS / EDITOR_READY_PROBE_INTERVAL_MS
 
+type BridgeFailure = Extract<BridgeResult<never>, { success: false }>
+
 // Fresh objects per call: a caller mutating its result must not reach another's.
-const bridgeDisposed = (): BridgeResult<never> => ({
+const bridgeDisposed = (): BridgeFailure => ({
   success: false,
   error: { code: 'unexpected:bridge_disposed', message: 'Editor bridge was disposed' },
 })
-const iframeNotMounted = (): BridgeResult<never> => ({
+const iframeNotMounted = (): BridgeFailure => ({
   success: false,
   error: { code: 'unexpected:iframe_not_mounted', message: 'Editor iframe is not mounted' },
 })
-const abortedBeforePost = (wireType: WireType): BridgeResult<never> => ({
+const abortedBeforePost = (wireType: WireType): BridgeFailure => ({
   success: false,
   error: { code: 'unexpected:unknown', message: `Editor request '${wireType}' was aborted before it was posted` },
 })
@@ -256,7 +258,9 @@ export const attachEmbed = ({
   // itself needs no replay: the module probes on arrival.
   let webMCPStarted = false
   const startWebMCP = (): void => {
-    if (!webMCPOptions.enabled || webMCPStarted) {
+    // A logger callback can dispose the bridge in the middle of the transition that calls this.
+    const skip = disposed || !webMCPOptions.enabled || webMCPStarted
+    if (skip) {
       return
     }
     // A runtime's modelContext accessor can throw; that must not reach the readiness
@@ -351,11 +355,16 @@ export const attachEmbed = ({
         logger.info('iframe.request_aborted', { request_id: requestId, type: request.wireType, held_ms: Date.now() - request.startedAtMs })
         return
       case 'posted':
-        // Already in the editor, which has no cancel frame: it runs and its reply settles it.
+        // Not reached: posting detaches the abort listener.
         return
       default:
         request.phase satisfies never
     }
+  }
+
+  const failPost = (requestId: string, request: Request, failure: BridgeFailure): void => {
+    settle(requestId, request, failure)
+    logger.warn('iframe.request_not_posted', { request_id: requestId, type: request.wireType, code: failure.error.code })
   }
 
   const post = (requestId: string, request: Request, afterHold: boolean): void => {
@@ -375,8 +384,7 @@ export const attachEmbed = ({
     }
     const iframe = getIframe()
     if (iframe === null || iframe.contentWindow === null) {
-      settle(requestId, request, iframeNotMounted())
-      logger.warn('iframe.request_not_posted', { request_id: requestId, type: request.wireType, code: 'unexpected:iframe_not_mounted' })
+      failPost(requestId, request, iframeNotMounted())
       return
     }
     // Posting to a dead contentWindow can throw; convert that into a Result rather
@@ -384,14 +392,13 @@ export const attachEmbed = ({
     try {
       iframe.contentWindow.postMessage(phase.outbound, editorOrigin)
     } catch (error) {
-      settle(requestId, request, {
+      failPost(requestId, request, {
         success: false,
         error: {
           code: 'unexpected:unknown',
           message: `Failed to post '${request.wireType}': ${error instanceof Error ? error.message : String(error)}`,
         },
       })
-      logger.warn('iframe.request_not_posted', { request_id: requestId, type: request.wireType, code: 'unexpected:unknown' })
       return
     }
     phase.detachAbort()

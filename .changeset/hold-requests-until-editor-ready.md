@@ -9,4 +9,5 @@
 - The arguments are read when you call the action: changing the object you passed afterwards does not change what is posted.
 - An editor that answers may not have loaded its document yet: wait for `DOCUMENT_LOADED` before an action that reads or changes the document.
 - Disposing the embed while an action is held resolves it with `unexpected:bridge_disposed`, without posting it.
+- An action on an iframe that is not in the page yet waits like one made while the editor boots (up to 60 seconds) instead of failing at once with `unexpected:iframe_not_mounted`, so an embed built off-page and inserted later keeps its document and its calls.
 - In an iframe `createEmbed` created, when the document cannot be fetched from your page, the editor's `?open` loader takes over as soon as the fetch fails, instead of after the editor's first answer.
