@@ -1,14 +1,11 @@
 import { createServer, type Server, type ServerResponse } from 'node:http'
-import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, expect, it } from 'vitest'
 import { summarizePostHandler } from './summarize'
 
 // A local Anthropic-compatible endpoint (ANTHROPIC_BASE_URL) that accepts the request and never answers,
-// as a slow provider does. The upstream connection closing is the only proof the provider call stopped.
-const upstreams: ServerResponse[] = []
-
-const stalledProvider: Server = createServer((request, response) => {
+// as a slow provider does. The upstream connection closing proves the provider request was cancelled.
+const stalledProvider: Server = createServer((request) => {
   request.resume()
-  upstreams.push(response)
 })
 
 beforeAll(async () => {
@@ -29,6 +26,9 @@ afterAll(async () => {
 })
 
 it('closes the provider connection when the visitor disconnects', async () => {
+  const upstreamArrived = new Promise<ServerResponse>((resolve) =>
+    stalledProvider.once('request', (_request, response) => resolve(response)),
+  )
   const visitor = new AbortController()
   const pending = summarizePostHandler({
     request: new Request('http://localhost/api/summarize', {
@@ -42,18 +42,10 @@ it('closes the provider connection when the visitor disconnects', async () => {
       body: JSON.stringify({ pages: [{ page: 1, content: 'Name, address, signature.' }] }),
       signal: visitor.signal,
     }),
-  }).catch(() => null)
-  await vi.waitFor(() => expect(upstreams).toHaveLength(1))
-  const [upstream] = upstreams
-  if (upstream === undefined) {
-    throw new Error('The provider received no request')
-  }
-  const upstreamClosed = new Promise<'closed'>((resolve) => upstream.once('close', () => resolve('closed')))
+  })
+  const upstream = await upstreamArrived
+  const upstreamClosed = new Promise<void>((resolve) => upstream.once('close', () => resolve()))
   visitor.abort()
-  const outcome = await Promise.race([
-    upstreamClosed,
-    new Promise<'still_open'>((resolve) => setTimeout(() => resolve('still_open'), 2_000)),
-  ])
-  expect(outcome).toBe('closed')
-  await pending
+  await upstreamClosed
+  expect((await pending).status).toBe(503)
 })

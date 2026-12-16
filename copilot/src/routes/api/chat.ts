@@ -49,6 +49,9 @@ const tagLastMessageForCache = (messages: Awaited<ReturnType<typeof convertToMod
   })
 
 export const chatPostHandler = async ({ request }: { request: Request }): Promise<Response> => {
+  // srvx starts watching for the visitor's disconnect on the first read of request.signal, so read it before any await
+  // CF: node_modules/srvx/dist/adapters/node.mjs (`_abortController`)
+  const visitorSignal = request.signal
   const preflight = await applyDemoPreflight(request)
   switch (preflight.kind) {
     case 'response':
@@ -204,7 +207,14 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
     maxRetries: 0,
     maxOutputTokens,
     tools,
-    abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(hostedTimeoutMs)]),
+    abortSignal: AbortSignal.any([visitorSignal, AbortSignal.timeout(hostedTimeoutMs)]),
+    onAbort: () => {
+      monitoring.info('chat.aborted', {
+        ip_hash: ipHash,
+        elapsed_ms: Date.now() - streamStartedAt,
+        by: visitorSignal.aborted ? 'visitor' : 'timeout',
+      })
+    },
     onFinish: ({ usage }) => {
       monitoring.info('chat.finished', {
         ip_hash: ipHash,

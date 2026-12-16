@@ -20,6 +20,9 @@ const TRANSCRIBE_TIMEOUT_MS = 30_000
 // unsupported uploads — is metered, so a leaked share can't be an unmetered
 // 5 MiB upload sink. Exported for the route security test matrix.
 export const transcribePostHandler = async ({ request }: { request: Request }): Promise<Response> => {
+  // srvx starts watching for the visitor's disconnect on the first read of request.signal, so read it before any await
+  // CF: node_modules/srvx/dist/adapters/node.mjs (`_abortController`)
+  const visitorSignal = request.signal
   const preflight = await applyDemoPreflight(request)
   if (preflight.kind === 'response') {
     return preflight.response
@@ -97,7 +100,7 @@ export const transcribePostHandler = async ({ request }: { request: Request }): 
     // The client posts the recording with its container content-type; forward
     // it so the upstream upload is named for the real format (Safari MP4).
     mimeType: request.headers.get('content-type') ?? '',
-    requestSignal: request.signal,
+    requestSignal: visitorSignal,
     timeoutMs: TRANSCRIBE_TIMEOUT_MS,
     ipHash,
     startedAt,

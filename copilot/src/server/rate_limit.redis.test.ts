@@ -8,9 +8,9 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 // COPILOT_TEST_REDIS_URL=redis://127.0.0.1:6390.
 const redisUrl = process.env.COPILOT_TEST_REDIS_URL
 
-const importInstance = async (url?: string) => {
+const importInstance = async (options?: { url: string }) => {
   vi.resetModules()
-  process.env.REDIS_URL = url ?? redisUrl
+  process.env.REDIS_URL = options?.url ?? redisUrl
   process.env.IP_HASH_SALT = 'test-salt'
   const module = await import('./rate_limit')
   await vi.waitFor(() => expect(module.rateLimiter.isReady()).toBe(true))
@@ -83,8 +83,8 @@ describe.skipIf(redisUrl === undefined)('rate_limit chat admission across instan
   })
 })
 
-// No real server stalls on demand: this one answers the connection handshake (INFO, CLIENT) so the limiter
-// reports ready, then never replies to a command, as a connected but unresponsive Redis does.
+// Runs without a Redis (no CI starts one for copilot/): this server answers the connection handshake
+// (INFO, CLIENT) so the limiter reports ready, then never replies to a command, as an unresponsive Redis does.
 describe('rate_limit chat admission against an unresponsive Redis', () => {
   it('fails closed instead of hanging the chat request', { timeout: 10_000 }, async () => {
     const sockets = new Set<Socket>()
@@ -111,7 +111,7 @@ describe('rate_limit chat admission against an unresponsive Redis', () => {
       throw new Error('Unresponsive Redis is not listening on a port')
     }
     try {
-      const limiter = await importInstance(`redis://127.0.0.1:${address.port}`)
+      const limiter = await importInstance({ url: `redis://127.0.0.1:${address.port}` })
       const admission = await limiter.admitChatRequest({
         bucket: 'demo',
         ipHash: 'ip_unresponsive',

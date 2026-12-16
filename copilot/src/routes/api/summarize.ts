@@ -38,6 +38,9 @@ const renderPages = ({ pages, delimiter }: { pages: SummarizePage[]; delimiter: 
 }
 
 export const summarizePostHandler = async ({ request }: { request: Request }): Promise<Response> => {
+  // srvx starts watching for the visitor's disconnect on the first read of request.signal, so read it before any await
+  // CF: node_modules/srvx/dist/adapters/node.mjs (`_abortController`)
+  const visitorSignal = request.signal
   const preflight = await applyDemoPreflight(request)
   if (preflight.kind === 'response') {
     return preflight.response
@@ -98,23 +101,45 @@ export const summarizePostHandler = async ({ request }: { request: Request }): P
   const languageLabel = body.data.language_label ?? 'English'
   const userPrompt = `Document name: ${docName}\nResponse language: ${languageLabel}\nPage delimiter: ${delimiter}\n\n${renderPages({ pages: body.data.pages, delimiter })}`
 
-  const result = await generateText({
-    model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey }),
-    system: SYSTEM_PROMPT,
-    prompt: userPrompt,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-    maxRetries: 1,
-    abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(TIMEOUT_MS)]),
-  })
+  const summary = await (async (): Promise<
+    { success: true; text: string } | { success: false; detail: string }
+  > => {
+    try {
+      const generated = await generateText({
+        model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey }),
+        system: SYSTEM_PROMPT,
+        prompt: userPrompt,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        maxRetries: 1,
+        abortSignal: AbortSignal.any([visitorSignal, AbortSignal.timeout(TIMEOUT_MS)]),
+      })
+      return { success: true, text: generated.text }
+    } catch (error) {
+      return { success: false, detail: normalizeError(error) }
+    }
+  })()
+  if (!summary.success) {
+    monitoring.error('summarize.failed', {
+      ip_hash: ipHash,
+      client_aborted: visitorSignal.aborted,
+      detail: summary.detail,
+    })
+    return Response.json(
+      { error: 'service_unavailable', reason: 'upstream_error' } satisfies ServerErrorBody,
+      {
+        status: 503,
+      },
+    )
+  }
 
   monitoring.info('summarize.done', {
     ip_hash: ipHash,
     input_chars: userPrompt.length,
-    output_chars: result.text.length,
+    output_chars: summary.text.length,
     language: languageLabel,
   })
 
-  return Response.json({ summary: result.text })
+  return Response.json({ summary: summary.text })
 }
 
 export const Route = createFileRoute('/api/summarize')({
