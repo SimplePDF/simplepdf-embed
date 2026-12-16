@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { getFormsForLocale } from '../src/lib/demo/forms'
 import { MAX_IMAGES } from '../src/lib/tools/build_images'
 
 const origin = 'http://localhost:3001'
@@ -110,31 +111,34 @@ test('one excess file gives one visible warning and leaves valid pictures sendab
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
 })
 
-const linkedPdf = 'https://cdn.simplepdf.com/simple-pdf/assets/demo/fw9.pdf'
+const englishForms = getFormsForLocale('en').forms
 
 test('a linked document keeps the PDF tools off while a language switch reloads the editor', async ({
   page,
 }) => {
   // The PDF actions are hidden while disabled on a phone, so the queries include hidden elements.
-  const download = (name: string) => page.getByRole('button', { name, exact: true, includeHidden: true })
-  await page.goto(`${origin}/?url=${encodeURIComponent(linkedPdf)}&lang=en`)
-  await expect(download('Download')).toBeEnabled({ timeout: 30_000 })
+  const pdfAction = (name: string) => page.getByRole('button', { name, exact: true, includeHidden: true })
+  await page.goto(`${origin}/?url=${encodeURIComponent(englishForms.w9.pdfUrl)}&lang=en`)
+  await expect(pdfAction('Download')).toBeEnabled({ timeout: 30_000 })
+  const pdfTab = page.locator('.mobile-tabs').getByRole('button').first()
+  await pdfTab.click()
+  await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByText('English', { exact: true }).click()
   await page.getByText('French').click()
   await expect(page).toHaveURL(/lang=fr/)
-  await expect(download('Télécharger')).toBeDisabled()
-  await expect(download('Télécharger')).toBeEnabled({ timeout: 30_000 })
+  await expect(pdfAction('Télécharger')).toBeDisabled()
+  await expect(pdfAction('Télécharger')).toBeEnabled({ timeout: 30_000 })
+  await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('a sample picked in the info modal replaces the linked document', async ({ page }) => {
-  const linkedW4 = 'https://cdn.simplepdf.com/simple-pdf/assets/form-copilot/fw4.pdf'
-  await page.goto(`${origin}/?url=${encodeURIComponent(linkedW4)}&lang=en&show=info`)
+  await page.goto(`${origin}/?url=${encodeURIComponent(englishForms.w4.pdfUrl)}&lang=en&show=info`)
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: /Try this form/ })
-    .first()
+    .getByRole('button', { name: /HR onboarding/ })
     .click()
+  await expect(page).toHaveURL(/form=i9/)
   await expect(page).not.toHaveURL(/[?&]url=/)
 })
 
@@ -145,20 +149,39 @@ test('editing custom instructions during a key check cancels the check and keeps
   await page.getByRole('combobox', { name: 'Model' }).selectOption('custom')
   await page.locator('#custom-base-url').fill(`${origin}/v1`)
   await page.getByText('Advanced: custom instructions', { exact: true }).click()
+  const apply = page.getByRole('button', { name: 'Use this AI', exact: true })
+  const instructions = page.locator('#settings textarea')
+  const probeUrl = `${origin}/v1/chat/completions`
+  // A finished check's error is about the endpoint: an instructions edit keeps it.
+  await apply.click()
+  const endpointError = page.getByText(/Model not found on this server/)
+  await expect(endpointError).toBeVisible()
+  await instructions.fill('Answer briefly.')
+  await page.getByText('Replace entirely', { exact: true }).click()
+  await expect(endpointError).toBeVisible()
   const network = await page.context().newCDPSession(page)
   await network.send('Network.emulateNetworkConditions', {
     offline: false,
-    latency: 10_000,
+    latency: 20_000,
     downloadThroughput: -1,
     uploadThroughput: -1,
   })
-  const probe = page.waitForRequest(`${origin}/v1/chat/completions`)
-  const apply = page.getByRole('button', { name: 'Use this AI', exact: true })
-  await apply.click()
-  await probe
-  const instructions = page.locator('#settings textarea')
-  await instructions.fill('Answer in short sentences.')
-  await expect(apply).toBeEnabled()
+  // A running check would save the pre-edit draft: each edit (text, then mode) cancels it at once.
+  for (const edit of [
+    () => instructions.fill('Answer in short sentences.'),
+    () => page.getByText('Append to default', { exact: true }).click(),
+  ]) {
+    const probe = page.waitForRequest(probeUrl)
+    await apply.click()
+    await probe
+    const cancelled = page.waitForEvent('requestfailed', {
+      predicate: (request) => request.url() === probeUrl,
+      timeout: 3_000,
+    })
+    await edit()
+    await cancelled
+    await expect(apply).toBeEnabled()
+  }
   await expect(instructions).toHaveValue('Answer in short sentences.')
   await network.detach()
 })

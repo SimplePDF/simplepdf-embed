@@ -248,25 +248,38 @@ function Home() {
     return undefined
   })()
   const editorLocale = isEditorLocale(lang) ? lang : undefined
-  const editorResetKey = url === undefined ? `${currentForm.id}:${lang}` : `${url}:${editorLocale ?? 'en'}`
+  const editorRoute = editorLocale ?? 'en'
+  const documentKey = url ?? `${currentForm.id}:${lang}`
+  // A linked document reopens in a new editor when the editor locale changes: same document, new editor instance.
+  const editorResetKey = url === undefined ? documentKey : `${url}:${editorRoute}`
   // Start in Chat, including a direct visit to ?form=custom. An explicit upload opens the file picker.
   const requiresUserUpload = url === undefined && form === 'custom'
   const initialEditor = {
     key: editorResetKey,
+    documentKey,
     documentLoaded: false,
     tab: 'chat',
   } as const
   const [editor, setEditor] = useState<{
     key: string
+    documentKey: string
     documentLoaded: boolean
     tab: Exclude<MobileTab, 'settings'>
   }>(initialEditor)
   if (editor.key !== editorResetKey) {
-    setEditor(requiresUserUpload ? { ...initialEditor, tab: 'pdf' } : initialEditor)
+    setEditor(
+      ((): typeof editor => {
+        if (editor.documentKey === documentKey) {
+          return { ...editor, key: editorResetKey, documentLoaded: false }
+        }
+        return requiresUserUpload ? { ...initialEditor, tab: 'pdf' } : initialEditor
+      })(),
+    )
   }
   const tab = show === 'model' ? 'settings' : editor.tab
   const [notice, setNotice] = useState<ChatNotice>(null)
-  if (notice && ((tab === 'chat' && notice !== 'building') || editor.key !== editorResetKey)) setNotice(null)
+  if (notice && ((tab === 'chat' && notice !== 'building') || editor.documentKey !== documentKey))
+    setNotice(null)
   const handleDocumentLoaded = useCallback(() => {
     setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
   }, [editorResetKey])
@@ -377,7 +390,7 @@ function Home() {
                 className="block h-full w-full border-0"
                 allow="clipboard-read; clipboard-write; web-share"
                 referrerPolicy="no-referrer-when-downgrade"
-                src={`${EDITOR_ORIGIN}/${editorLocale ?? 'en'}/editor?loadingPlaceholder=true&loadingPlaceholderType=build`}
+                src={`${EDITOR_ORIGIN}/${editorRoute}/editor?loadingPlaceholder=true&loadingPlaceholderType=build`}
               />
             ) : (
               <EmbedPDF

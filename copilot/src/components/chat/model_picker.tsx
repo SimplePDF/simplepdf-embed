@@ -249,16 +249,24 @@ export const ModelPicker = ({
   })()
   const isUpdatingExisting = draftCredentialKey !== null && credentials[draftCredentialKey] !== undefined
 
-  const handleInstructionsTextChange = (raw: string): void => {
+  // The running key check would save the pre-edit instructions; an edit cancels it. A finished check's
+  // error is about the key or endpoint, which an instructions edit cannot fix, so it stays.
+  const cancelValidationForEdit = (): void => {
+    if (!isValidating) {
+      return
+    }
     cancelPendingAction()
-    setCustomInstructionsText(raw.slice(0, CUSTOM_INSTRUCTIONS_MAX_CHARS))
     setValidation({ kind: 'idle' })
   }
 
+  const handleInstructionsTextChange = (raw: string): void => {
+    cancelValidationForEdit()
+    setCustomInstructionsText(raw.slice(0, CUSTOM_INSTRUCTIONS_MAX_CHARS))
+  }
+
   const handleModeChange = (mode: 'append' | 'replace'): void => {
-    cancelPendingAction()
+    cancelValidationForEdit()
     setCustomInstructionsMode(mode)
-    setValidation({ kind: 'idle' })
   }
 
   const commit = async (result: Promise<boolean>, onCommitted = onClose) => {
