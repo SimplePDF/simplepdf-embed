@@ -215,6 +215,7 @@
   },
   "download": {
     "failed": "Descărcarea a eșuat. Încearcă din nou.",
+    "submitFailed": "Trimiterea a eșuat. Încercați din nou.",
     "required": "Completează mai întâi câmpurile obligatorii.",
     "upsellHeading": "Colectează formulare completate online",
     "upsellLink": "Distribuie un link sau încorporează formularul pe site.",

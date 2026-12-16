@@ -213,6 +213,7 @@
   },
   "download": {
     "failed": "Nedlastingen mislyktes. Prøv igjen.",
+    "submitFailed": "Innsendingen mislyktes. Prøv igjen.",
     "required": "Fyll ut de obligatoriske feltene først.",
     "upsellHeading": "Motta utfylte skjemaer på nett",
     "upsellLink": "Del en lenke eller bygg inn skjemaet på nettstedet ditt.",

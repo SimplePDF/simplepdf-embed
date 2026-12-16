@@ -213,6 +213,7 @@
   },
   "download": {
     "failed": "Nedladdningen misslyckades. Försök igen.",
+    "submitFailed": "Det gick inte att skicka. Försök igen.",
     "required": "Fyll först i de obligatoriska fälten.",
     "upsellHeading": "Samla in ifyllda formulär online",
     "upsellLink": "Dela en länk eller bädda in formuläret på din webbplats.",

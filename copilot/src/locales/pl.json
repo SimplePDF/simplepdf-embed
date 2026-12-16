@@ -217,6 +217,7 @@
   },
   "download": {
     "failed": "Pobieranie nie powiodło się. Spróbuj ponownie.",
+    "submitFailed": "Nie udało się wysłać. Spróbuj ponownie.",
     "required": "Najpierw wypełnij wymagane pola.",
     "upsellHeading": "Zbieraj wypełnione formularze online",
     "upsellLink": "Udostępnij link lub osadź formularz na stronie.",

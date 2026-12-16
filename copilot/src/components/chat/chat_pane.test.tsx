@@ -26,12 +26,32 @@ import { ChatPane } from './chat_pane'
 const editorFields: FieldRecord[] = []
 const hostedRequests: string[] = []
 // quick: the reply ends at once; open: it streams until Stop; held: it ends
-// when the test calls release.
-const hosted: { reply: 'quick' | 'open' | 'held'; release: () => void } = {
+// when the test calls release; submit: the model submits the form.
+const hosted: { reply: 'quick' | 'open' | 'held' | 'submit'; release: () => void } = {
   reply: 'quick',
   release: () => {},
 }
+
+const submitEvents = (): string =>
+  [
+    { type: 'start' },
+    { type: 'start-step' },
+    { type: 'tool-input-start', toolCallId: 'call_submit', toolName: 'submit' },
+    {
+      type: 'tool-input-available',
+      toolCallId: 'call_submit',
+      toolName: 'submit',
+      input: { downloadCopy: false },
+    },
+    { type: 'finish-step' },
+    { type: 'finish', finishReason: 'tool-calls' },
+  ]
+    .map((part) => `data: ${JSON.stringify(part)}\n\n`)
+    .join('')
+    .concat('data: [DONE]\n\n')
 const editorPolls = { count: 0 }
+// The editor answers a submission when the test releases it.
+const editorSubmits: Array<() => void> = []
 
 const unsupported = (): Promise<BridgeResult<never>> =>
   Promise.resolve({
@@ -61,7 +81,8 @@ const editor = {
   rotatePage: unsupported,
   selectTool: unsupported,
   setFieldValue: unsupported,
-  submit: unsupported,
+  submit: (): Promise<BridgeResult> =>
+    new Promise((resolve) => editorSubmits.push(() => resolve({ success: true, data: null }))),
 }
 
 const replyEvents = (): string =>
@@ -101,6 +122,8 @@ const hostedReply = (signal: AbortSignal | null | undefined): Response => {
       return openReplyStream(signal)
     case 'held':
       return heldReplyStream()
+    case 'submit':
+      return new Response(submitEvents(), { headers: STREAM_HEADERS })
     default:
       hosted.reply satisfies never
       return new Response(replyEvents(), { headers: STREAM_HEADERS })
@@ -231,6 +254,7 @@ beforeEach(() => {
   hosted.reply = 'quick'
   hosted.release = () => {}
   editorPolls.count = 0
+  editorSubmits.length = 0
   vi.spyOn(window, 'fetch').mockImplementation((_input, init) => {
     hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
     return Promise.resolve(hostedReply(init?.signal))
@@ -321,5 +345,35 @@ describe('Stop during a reply', () => {
     hosted.release()
     await waitFor(() => expect(hostedRequests).toHaveLength(3))
     expect(hostedRequests[2]).toContain('A new TEXT field was just added')
+  })
+})
+
+describe('Submit', () => {
+  const submitButton = (home: Awaited<ReturnType<typeof renderHome>>): HTMLElement =>
+    home.view.getByRole('button', { name: i18n.t('toolbar.submit') })
+
+  it('sends one submission for a double click', async () => {
+    const home = await renderHome('w4')
+    home.loadDocument()
+    await waitFor(() => expect(submitButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(submitButton(home))
+    fireEvent.click(submitButton(home))
+    await waitFor(() => expect(editorSubmits).toHaveLength(1))
+    act(() => editorSubmits[0]?.())
+    await waitFor(() => expect(submitButton(home)).toHaveProperty('disabled', false))
+    expect(editorSubmits).toHaveLength(1)
+  })
+
+  it("sends one submission for a click while the model's submit is still running", async () => {
+    const home = await renderHome('i9')
+    home.loadDocument()
+    hosted.reply = 'submit'
+    await home.send('Submit it')
+    await waitFor(() => expect(editorSubmits).toHaveLength(1))
+    hosted.reply = 'quick'
+    fireEvent.click(submitButton(home))
+    act(() => editorSubmits[0]?.())
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(editorSubmits).toHaveLength(1)
   })
 })

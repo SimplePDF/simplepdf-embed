@@ -113,7 +113,7 @@ import { useVoiceInputSupport } from './hooks/use_voice_input_support'
 import { ModelPicker } from './model_picker'
 import { ChatExamples, ModeCards, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
-import { type DownloadState, TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
+import { type FinalisationState, TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
 import { VoiceInputBar } from './voice_input_bar'
 
 // Client-side UX cap on recording length. Paid cost is bounded by the
@@ -766,22 +766,27 @@ export const ChatPane = ({
     })
   }, [navigate])
 
-  const [downloadState, setDownloadState] = useState<DownloadState>('idle')
-  const downloadRequest = useRef<Promise<BridgeResult> | null>(null)
-  // A toolbar click and a model call can overlap. Both await the same editor save.
-  const download = useCallback(async () => {
-    if (downloadRequest.current) return downloadRequest.current
-    setDownloadState('pending')
-    const request = Promise.resolve().then(actions.download).catch(toUnexpectedToolResult)
-    downloadRequest.current = request
+  const [finalisationState, setFinalisationState] = useState<FinalisationState>('idle')
+  const finalisationRequest = useRef<Promise<BridgeResult> | null>(null)
+  // The demo's Download or a customer's Submit, one at a time: a toolbar click
+  // and a model call can overlap, and both await the same editor request.
+  const finalise = useCallback(async () => {
+    if (finalisationRequest.current) return finalisationRequest.current
+    setFinalisationState('pending')
+    const request = Promise.resolve()
+      .then(IS_DEMO_MODE ? actions.download : () => actions.submit({ downloadCopy: false }))
+      .catch(toUnexpectedToolResult)
+    finalisationRequest.current = request
     const result = await request
-    if (downloadRequest.current === request) {
-      downloadRequest.current = null
+    if (finalisationRequest.current === request) {
+      finalisationRequest.current = null
       if (result.success) {
-        setDownloadState('idle')
+        setFinalisationState('idle')
       } else {
-        monitoring.warn('chat.download_failed', { code: result.error.code })
-        setDownloadState(result.error.code === 'bad_request:missing_required_fields' ? 'required' : 'failed')
+        monitoring.warn('chat.finalisation_failed', { code: result.error.code })
+        setFinalisationState(
+          result.error.code === 'bad_request:missing_required_fields' ? 'required' : 'failed',
+        )
       }
     }
     return result
@@ -886,7 +891,7 @@ export const ChatPane = ({
   // ref. The local image bindings belong to this conversation only.
   const runToolCall = useMemo((): ((context: MiddlewareContext) => Promise<BridgeResult<unknown>>) => {
     const executor = (toolName: SimplePDFToolName, input: ToolInput): Promise<BridgeResult<unknown>> => {
-      if (toolName === 'download' && isReady) return download()
+      if ((toolName === 'download' || toolName === 'submit') && isReady) return finalise()
       const tool = tools[toolName]
       if (tool === undefined) {
         return Promise.resolve({
@@ -907,7 +912,7 @@ export const ChatPane = ({
       }),
     ]
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
-  }, [tools, download, isReady, turns, images])
+  }, [tools, finalise, isReady, turns, images])
 
   // Runs a call of the live turn through the editor and reports its result; the
   // turn wiring (who may run, who may report) lives in createSessionChat.
@@ -971,7 +976,7 @@ export const ChatPane = ({
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
     if (sessionChatRef.current !== null) {
       setBuildPreview({})
-      setDownloadState('idle')
+      setFinalisationState('idle')
     }
     sessionChatRef.current = {
       key: conversationKey,
@@ -1202,7 +1207,7 @@ export const ChatPane = ({
   // pending calls settled.
   useLayoutEffect(
     () => () => {
-      downloadRequest.current = null
+      finalisationRequest.current = null
       turns.end()
       void sessionChat.stop()
     },
@@ -1332,9 +1337,9 @@ export const ChatPane = ({
         disabled={!isReady}
         finalisationPrimary={messages.length >= 5}
         onShare={() => void navigate({ search: (prev) => ({ ...prev, show: 'share' }) })}
-        downloadState={downloadState}
-        onDismissError={() => setDownloadState('idle')}
-        onFinalisation={IS_DEMO_MODE ? download : () => actions.submit({ downloadCopy: false })}
+        finalisationState={finalisationState}
+        onDismissError={() => setFinalisationState('idle')}
+        onFinalisation={finalise}
       />
       <PiiWarningBanner visible={hasUserMessage && byokConfig === null} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto">

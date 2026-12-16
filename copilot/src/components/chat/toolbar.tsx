@@ -8,10 +8,10 @@ import { IS_DEMO_MODE } from '../../lib/mode'
 // five placement buttons + cursor state read cleanly at call sites.
 export type ToolbarTool = OverlayToolType | null
 
-export type DownloadState = 'idle' | 'pending' | 'failed' | 'required'
+export type FinalisationState = 'idle' | 'pending' | 'failed' | 'required'
 
 type ToolbarProps = {
-  downloadState: DownloadState
+  finalisationState: FinalisationState
   onDismissError: () => void
   selected: ToolbarTool
   onSelect: (tool: ToolbarTool) => void
@@ -60,18 +60,30 @@ const actionClass = `inline-flex min-w-0 items-center justify-center gap-1.5 rou
 const FinalisationIcon = IS_DEMO_MODE ? Download : Send
 const finalisationLabelKey = IS_DEMO_MODE ? 'toolbar.download' : 'toolbar.submit'
 
+const finalisationErrorKey = (state: 'required' | 'failed'): string => {
+  switch (state) {
+    case 'required':
+      return 'download.required'
+    case 'failed':
+      return IS_DEMO_MODE ? 'download.failed' : 'download.submitFailed'
+    default:
+      state satisfies never
+      return 'download.failed'
+  }
+}
+
 export const Toolbar = ({
   selected,
   onSelect,
   disabled,
   finalisationPrimary,
   onFinalisation,
-  downloadState,
+  finalisationState,
   onDismissError,
   onShare,
 }: ToolbarProps) => {
   const { t } = useTranslation()
-  const downloading = downloadState === 'pending'
+  const finalising = finalisationState === 'pending'
   const finalisationLabel = t(finalisationLabelKey)
   const finalisationClass =
     !IS_DEMO_MODE && finalisationPrimary
@@ -107,8 +119,8 @@ export const Toolbar = ({
       >
         <button
           type="button"
-          disabled={disabled || downloading}
-          aria-busy={downloading || undefined}
+          disabled={disabled || finalising}
+          aria-busy={finalising || undefined}
           onClick={onFinalisation}
           aria-label={finalisationLabel}
           title={finalisationLabel}
@@ -120,7 +132,7 @@ export const Toolbar = ({
               size={IS_DEMO_MODE ? 14 : 12}
               strokeWidth={2.2}
             />
-            {downloading ? (
+            {finalising ? (
               <LoaderCircle aria-hidden="true" className="absolute size-full motion-safe:animate-spin" />
             ) : null}
           </span>
@@ -154,12 +166,12 @@ export const Toolbar = ({
           </button>
         ) : null}
       </div>
-      {downloadState === 'required' || downloadState === 'failed' ? (
+      {finalisationState === 'required' || finalisationState === 'failed' ? (
         <div
           role="alert"
           className="z-10 flex items-center rounded-lg border border-rose-100 bg-white pl-3 text-xs text-rose-700 shadow-sm max-lg:absolute max-lg:inset-x-0 max-lg:bottom-full max-lg:mb-2 lg:fixed lg:bottom-8 lg:left-8 lg:max-w-sm"
         >
-          <span className="flex-1 py-2">{t(`download.${downloadState}`)}</span>
+          <span className="flex-1 py-2">{t(finalisationErrorKey(finalisationState))}</span>
           <button
             type="button"
             className="grid size-11 shrink-0 place-items-center"

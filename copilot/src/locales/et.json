@@ -213,6 +213,7 @@
   },
   "download": {
     "failed": "Allalaadimine nurjus. Proovi uuesti.",
+    "submitFailed": "Saatmine ebaõnnestus. Proovige uuesti.",
     "required": "Täida esmalt kohustuslikud väljad.",
     "upsellHeading": "Kogu täidetud vorme veebis",
     "upsellLink": "Jaga linki või lisa vorm oma veebilehele.",

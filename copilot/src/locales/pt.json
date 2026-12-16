@@ -213,6 +213,7 @@
   },
   "download": {
     "failed": "Falha no download. Tente novamente.",
+    "submitFailed": "O envio falhou. Tente novamente.",
     "required": "Preencha primeiro os campos obrigatórios.",
     "upsellHeading": "Receba formulários preenchidos online",
     "upsellLink": "Compartilhe um link ou incorpore o formulário no seu site.",

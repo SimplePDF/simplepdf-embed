@@ -213,6 +213,7 @@
   },
   "download": {
     "failed": "Lataus epäonnistui. Yritä uudelleen.",
+    "submitFailed": "Lähetys epäonnistui. Yritä uudelleen.",
     "required": "Täytä ensin pakolliset kentät.",
     "upsellHeading": "Kerää täytettyjä lomakkeita verkossa",
     "upsellLink": "Jaa linkki tai upota lomake verkkosivullesi.",

@@ -229,6 +229,7 @@
   },
   "download": {
     "failed": "Download failed. Try again.",
+    "submitFailed": "Submission failed. Try again.",
     "required": "Fill in the required fields first.",
     "upsellHeading": "Collect completed forms online",
     "upsellLink": "Share a link or embed your form on your website.",
