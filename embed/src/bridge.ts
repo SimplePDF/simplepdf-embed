@@ -252,11 +252,22 @@ export const attachEmbed = ({
       })
   }
 
+  // Requests made while the editor boots wait for its first answer (an editor
+  // event, the readiness probe or the fallback): posted earlier, they reach an
+  // iframe with no listener yet and stay unanswered until the timeout.
+  const heldRequests: Array<() => void> = []
+  const releaseHeldRequests = (): void => {
+    for (const release of heldRequests.splice(0)) {
+      release()
+    }
+  }
+
   const transitionTo = (next: BridgeState): void => {
     state = next
     onStateChange?.(next)
     if (next.kind !== 'booting') {
       startWebMCP()
+      releaseHeldRequests()
     }
   }
 
@@ -276,6 +287,19 @@ export const attachEmbed = ({
           error: { code: 'unexpected:iframe_not_mounted', message: 'Editor iframe is not mounted' },
         })
         return
+      }
+      switch (state.kind) {
+        case 'booting':
+          logger.info('iframe.request_held_until_ready', { type: wireType })
+          heldRequests.push(() => {
+            void postRequest<TData>(wireType, data, payloadShape).then(resolve)
+          })
+          return
+        case 'editorReady':
+        case 'documentLoaded':
+          break
+        default:
+          state satisfies never
       }
 
       const requestId = generateRequestId()
@@ -605,6 +629,8 @@ export const attachEmbed = ({
       })
     }
     pending.clear()
+    // Each held request now finds the bridge disposed and resolves as such, unposted.
+    releaseHeldRequests()
     for (const channel of Object.values(channels)) {
       channel.clear()
     }

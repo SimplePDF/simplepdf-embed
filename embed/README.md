@@ -224,7 +224,7 @@ embed.events.on('SUBMISSION_SENT', (data) => data) // { document_id, submission_
 
 ## Lifecycle
 
-`embed.lifecycle.dispose()` tears down the bridge (removes the iframe in the container case; clears subscriptions + pending requests). Readiness (`booting → editorReady → documentLoaded`) is observable via the `EDITOR_READY` / `DOCUMENT_LOADED` events above.
+`embed.lifecycle.dispose()` tears down the bridge (removes the iframe in the container case; clears subscriptions + pending requests). Readiness (`booting → editorReady → documentLoaded`) is observable via the `EDITOR_READY` / `DOCUMENT_LOADED` events above. An action called while the editor still boots is held and posted once the editor first answers (an editor event or the bridge's readiness probe), so it can be called right after `createEmbed`; disposing while it waits resolves it with `unexpected:bridge_disposed`.
 
 ## Errors
 

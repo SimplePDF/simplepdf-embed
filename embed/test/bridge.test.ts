@@ -18,7 +18,9 @@ type Harness = {
 
 const harnesses: Harness[] = []
 
-const makeHarness = (): Harness => {
+// The editor answers the bridge's first readiness probe unless `booting` keeps it
+// silent (an iframe still loading).
+const makeHarness = (options?: { booting: true }): Harness => {
   const iframe = document.createElement('iframe')
   document.body.appendChild(iframe)
   const contentWindow = iframe.contentWindow
@@ -58,6 +60,15 @@ const makeHarness = (): Harness => {
   }
   const harness: Harness = { embed, posted, reply, lastRequestId, contentWindow, getState }
   harnesses.push(harness)
+  if (options?.booting !== true) {
+    reply({
+      type: 'REQUEST_RESULT',
+      data: {
+        request_id: lastRequestId(),
+        result: { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } },
+      },
+    })
+  }
   return harness
 }
 
@@ -292,8 +303,50 @@ describe(attachEmbed.name, () => {
     expect(listener).toHaveBeenCalledWith({ previous_page: null, current_page: 1, total_pages: 3 })
   })
 
+  // A fast caller (an agent's first tool call) can beat the iframe's boot: a request
+  // posted then reaches no listener and only ends at the 60s timeout.
+  it('holds a request made while the editor boots and posts it once the readiness probe is answered', async () => {
+    const harness = makeHarness({ booting: true })
+    const probe = harness.lastRequestId()
+    const pending = harness.embed.actions.getDocumentation()
+    expect(harness.posted.filter((message) => message.type === 'GET_DOCUMENTATION')).toEqual([])
+    replyResult(harness, probe, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
+    const request = harness.posted.find((message) => message.type === 'GET_DOCUMENTATION')
+    expect(request).toBeDefined()
+    replyResult(harness, request?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })
+    expect(await pending).toEqual({ success: true, data: { kind: 'index', topics: [] } })
+  })
+
+  it('posts held requests in call order when EDITOR_READY arrives', () => {
+    const harness = makeHarness({ booting: true })
+    void harness.embed.actions.getDocumentation()
+    void harness.embed.actions.buildPdf({ action: 'status', jobId: 'job' })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    const posted = harness.posted.map((message) => message.type).filter((type) => type !== 'GET_FIELDS')
+    expect(posted).toEqual(['GET_DOCUMENTATION', 'BUILD_PDF'])
+  })
+
+  it('posts held requests after the readiness fallback when the editor never answers the probe', () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    void harness.embed.actions.getDocumentation()
+    vi.advanceTimersByTime(30_000)
+    expect(harness.posted.some((message) => message.type === 'GET_DOCUMENTATION')).toBe(true)
+  })
+
+  it('resolves a held request with unexpected:bridge_disposed, unposted, when disposed while waiting', async () => {
+    const harness = makeHarness({ booting: true })
+    const pending = harness.embed.actions.getDocumentation()
+    harness.embed.lifecycle.dispose()
+    expect(await pending).toEqual({
+      success: false,
+      error: { code: 'unexpected:bridge_disposed', message: 'Editor bridge was disposed' },
+    })
+    expect(harness.posted.some((message) => message.type === 'GET_DOCUMENTATION')).toBe(false)
+  })
+
   it('flips to editorReady then documentLoaded from probe responses', () => {
-    const harness = makeHarness()
+    const harness = makeHarness({ booting: true })
     expect(harness.getState().kind).toBe('booting')
     const probe = harness.posted.find((message) => message.type === 'GET_FIELDS')
     expect(probe).toBeDefined()
@@ -387,7 +440,7 @@ describe(attachEmbed.name, () => {
 
   it('stops the readiness probe loop after the fallback window (bounded probing)', () => {
     vi.useFakeTimers()
-    const harness = makeHarness()
+    const harness = makeHarness({ booting: true })
     // The editor never confirms readiness; probes fire every 500ms until the
     // 30s fallback, then stop.
     vi.advanceTimersByTime(30_000)
@@ -417,6 +470,9 @@ describe(attachEmbed.name, () => {
     }
     const throwingLogger = { debug: boom, info: boom, warn: boom, error: boom }
     const embed = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: throwingLogger })
+    window.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: EDITOR_ORIGIN, source: contentWindow }),
+    )
     const promise = embed.actions.getFields()
     const requestId = posted[posted.length - 1]?.request_id ?? ''
     window.dispatchEvent(
@@ -455,6 +511,9 @@ describe(attachEmbed.name, () => {
       editorOrigin: EDITOR_ORIGIN,
       logger: { debug: rejecting, info: rejecting, warn: rejecting, error: rejecting },
     })
+    window.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: EDITOR_ORIGIN, source: contentWindow }),
+    )
     const promise = embed.actions.getFields()
     const requestId = posted[posted.length - 1]?.request_id ?? ''
     window.dispatchEvent(
