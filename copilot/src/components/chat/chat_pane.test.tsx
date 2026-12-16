@@ -188,20 +188,22 @@ const homeRoute = createRoute({
   path: '/',
   validateSearch: (raw: Record<string, unknown>): HomeSearch => ({
     form: isFormId(raw.form) ? raw.form : DEFAULT_FORM_ID,
-    lang: 'en',
+    lang: typeof raw.lang === 'string' ? raw.lang : 'en',
     ...(typeof raw.url === 'string' ? { url: raw.url } : {}),
   }),
   component: Home,
 })
 
-const renderHome = async (form: FormId) => {
+// Each test opens its own language: the history store outlives a render, and
+// the conversation key holds the language.
+const renderHome = async ({ form, lang }: { form: FormId; lang: string }) => {
   const router = createRouter({
     routeTree: rootRoute.addChildren([homeRoute]),
-    history: createMemoryHistory({ initialEntries: [`/?form=${form}&lang=en`] }),
+    history: createMemoryHistory({ initialEntries: [`/?form=${form}&lang=${lang}`] }),
   })
   const view = render(<RouterProvider router={router} />)
   const openForm = async (next: FormId): Promise<void> => {
-    await act(() => router.navigate({ to: '/', search: { form: next, lang: 'en' } }))
+    await act(() => router.navigate({ to: '/', search: { form: next, lang } }))
   }
   const loadDocument = (): void => {
     fireEvent.click(view.getByRole('button', { name: 'load document' }))
@@ -277,7 +279,7 @@ const addField = (fieldId: string, type: FieldRecord['type']): void => {
 
 describe('a field added to a document whose conversation was restored', () => {
   it("never sends one uploaded document's conversation for the next upload", async () => {
-    const home = await renderHome('custom')
+    const home = await renderHome({ form: 'custom', lang: 'en' })
     home.loadDocument()
     await home.send('My name is Alice')
     await waitFor(() => expect(hostedRequests).toHaveLength(1))
@@ -299,7 +301,7 @@ describe('a field added to a document whose conversation was restored', () => {
   })
 
   it('sends the hint with its history for the same bundled form', async () => {
-    const home = await renderHome('w9')
+    const home = await renderHome({ form: 'w9', lang: 'fr' })
     home.loadDocument()
     await home.send('My name is Ada')
     await waitFor(() => expect(hostedRequests).toHaveLength(1))
@@ -318,7 +320,7 @@ describe('a field added to a document whose conversation was restored', () => {
 
 describe('Stop during a reply', () => {
   it('never reports a field dropped before Stop, and still sends one dropped after', async () => {
-    const home = await renderHome('w4')
+    const home = await renderHome({ form: 'w4', lang: 'de' })
     home.loadDocument()
     await home.pickTextTool()
     await afterEditorPolls(2)
@@ -337,7 +339,7 @@ describe('Stop during a reply', () => {
   })
 
   it('sends only the field dropped after Stop when the editor cannot be read for a while', async () => {
-    const home = await renderHome('healthcare')
+    const home = await renderHome({ form: 'healthcare', lang: 'es' })
     home.loadDocument()
     await home.pickTextTool()
     await afterEditorPolls(2)
@@ -356,7 +358,7 @@ describe('Stop during a reply', () => {
   })
 
   it('sends a field dropped during the next reply, sent right after Stop', async () => {
-    const home = await renderHome('i9')
+    const home = await renderHome({ form: 'i9', lang: 'it' })
     home.loadDocument()
     await home.pickTextTool()
     await afterEditorPolls(2)
@@ -379,7 +381,7 @@ describe('Submit', () => {
     home.view.getByRole('button', { name: i18n.t('toolbar.submit') })
 
   it('sends one submission for a double click', async () => {
-    const home = await renderHome('w4')
+    const home = await renderHome({ form: 'w4', lang: 'nl' })
     home.loadDocument()
     await waitFor(() => expect(submitButton(home)).toHaveProperty('disabled', false))
     fireEvent.click(submitButton(home))
@@ -391,7 +393,7 @@ describe('Submit', () => {
   })
 
   it("sends one submission for a click while the model's submit is still running", async () => {
-    const home = await renderHome('i9')
+    const home = await renderHome({ form: 'i9', lang: 'pt' })
     home.loadDocument()
     hosted.reply = 'submit'
     await home.send('Submit it')
