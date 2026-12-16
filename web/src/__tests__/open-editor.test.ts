@@ -1,29 +1,42 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+beforeAll(async () => {
+  await import('../index');
+});
+
+afterEach(() => {
+  window.simplePDF?.closeEditor();
+  window.simplePDF?.setConfig({ companyIdentifier: 'embed' });
+  vi.restoreAllMocks();
+});
+
+const settle = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 0));
+
+const openAndSettle = async (): Promise<void> => {
+  window.simplePDF?.openEditor({ href: null });
+  await settle();
+};
+
+const readEditorOrigin = (): string | null => {
+  const source = document.getElementById('simplePDF_iframe')?.getAttribute('src');
+  return source === undefined || source === null ? null : new URL(source).origin;
+};
+
+describe('openEditor timing', () => {
+  it('opens with the configuration current when openEditor was called', async () => {
+    window.simplePDF?.setConfig({ companyIdentifier: 'acme' });
+    window.simplePDF?.openEditor({ href: null });
+    window.simplePDF?.setConfig({ companyIdentifier: 'globex' });
+    await settle();
+
+    expect(readEditorOrigin()).toBe('https://acme.simplepdf.com');
+  });
+});
+
 // The script tag passes untyped values: whatever a page puts in the attributes or in setConfig
 // must either open the editor or refuse with a console error, never throw on the page.
 describe('openEditor with untyped configuration', () => {
-  beforeAll(async () => {
-    await import('../index');
-  });
-
-  afterEach(() => {
-    window.simplePDF?.closeEditor();
-    window.simplePDF?.setConfig({ companyIdentifier: 'embed' });
-    vi.restoreAllMocks();
-  });
-
-  const openAndSettle = async (): Promise<void> => {
-    window.simplePDF?.openEditor({ href: null });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  };
-
-  const readEditorOrigin = (): string | null => {
-    const source = document.getElementById('simplePDF_iframe')?.getAttribute('src');
-    return source === undefined || source === null ? null : new URL(source).origin;
-  };
-
   it('treats a null baseDomain as absent and opens the production editor', async () => {
     Object.assign(window.simplePDF?.config ?? {}, { baseDomain: null });
 
@@ -78,15 +91,6 @@ describe('openEditor with untyped configuration', () => {
       Object.assign(window.simplePDF?.config ?? {}, { baseDomain: undefined });
     },
   );
-
-  it('opens with the configuration current when openEditor was called', async () => {
-    window.simplePDF?.setConfig({ companyIdentifier: 'acme' });
-    window.simplePDF?.openEditor({ href: null });
-    window.simplePDF?.setConfig({ companyIdentifier: 'globex' });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(readEditorOrigin()).toBe('https://acme.simplepdf.com');
-  });
 
   it('reports a companyIdentifier that is not a string and closes the modal instead of throwing', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
