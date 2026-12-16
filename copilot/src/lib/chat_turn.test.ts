@@ -57,6 +57,7 @@ type ProviderReply =
   | 'valid_call_at_output_limit'
   | 'valid_and_truncated_other_mode_calls'
   | 'slow_text'
+  | 'text'
   | 'streaming_arguments'
 
 const providerRequests: string[] = []
@@ -125,6 +126,9 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid), toolCall(1, 'call_cut', '{"', CALLS.otherModeToolName)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
       )
+      return
+    case 'text':
+      response.end(`${chunk({ role: 'assistant', content: 'Noted.' }, 'stop')}data: [DONE]\n\n`)
       return
     case 'slow_text':
       response.write(chunk({ role: 'assistant', content: 'Your ' }))
@@ -900,7 +904,7 @@ describe(sendFieldHint.name, () => {
     text: string
     destination?: ChatDestination | null
   }): Promise<void> => {
-    replies.push('slow_text')
+    replies.push('text')
     const arrival = nextArrival()
     sendVisitorMessage({
       turns: harness.turns,
@@ -978,7 +982,7 @@ describe(sendFieldHint.name, () => {
   it('starts a turn for a conversation without history at the resolved destination', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
-    replies.push('slow_text')
+    replies.push('text')
     const arrival = nextArrival()
     expect(sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY })).toBe('sent')
     await arrival
@@ -1006,7 +1010,7 @@ describe(sendFieldHint.name, () => {
         destination: { kind: 'hosted' },
       }),
     ).toBe('dropped')
-    replies.push('slow_text')
+    replies.push('text')
     const arrival = nextArrival()
     expect(sendHint({ harness, chat: restored, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY })).toBe(
       'sent',
@@ -1021,7 +1025,7 @@ describe(sendFieldHint.name, () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     harness.startTurn(TEST_CHAT_KEY)
-    replies.push('slow_text')
+    replies.push('text')
     const arrival = nextArrival()
     expect(
       sendHint({
@@ -1099,7 +1103,7 @@ describe(sendFieldHint.name, () => {
       turns: harness.turns,
       change: { kind: 'apply', config: applied, replaces: providerConfig() },
     })
-    replies.push('slow_text')
+    replies.push('text')
     const arrival = nextArrival()
     expect(sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY })).toBe(outcome)
     switch (outcome) {

@@ -74,6 +74,8 @@ const endpointOf = (config: ByokConfig): string | null => {
 }
 
 type SameField = (first: ByokConfig, second: ByokConfig) => boolean
+// Every field of every configuration arm, not only the ones they share.
+type ConfigField<TConfig> = TConfig extends unknown ? keyof TConfig : never
 
 // One comparison per configuration field: a field added to ByokConfig fails to
 // compile here until it says whether it makes another credential.
@@ -85,7 +87,7 @@ const SAME_FIELD = {
     first.customInstructions?.text === second.customInstructions?.text,
   model: (first, second) => first.model === second.model,
   provider: (first, second) => first.provider === second.provider,
-} satisfies Record<keyof Extract<ByokConfig, { provider: 'custom' }>, SameField>
+} satisfies Record<ConfigField<ByokConfig>, SameField>
 
 // Whether two configurations send the same requests the same way: a rotated
 // key, another endpoint or edited instructions make a different credential.

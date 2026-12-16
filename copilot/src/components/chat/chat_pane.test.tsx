@@ -15,7 +15,9 @@ import { type ReactElement, useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FORM_ID, type FormId, isFormId } from '../../lib/demo/forms'
 import { i18n, i18nReady } from '../../lib/i18n'
+import { FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { ChatPane } from './chat_pane'
+import { finalisationLabelKey } from './toolbar'
 
 // ChatPane as the home route mounts it, on the real AI SDK and the production
 // chat wiring. Two stand-ins: the editor is a cross-origin iframe jsdom cannot
@@ -26,22 +28,46 @@ import { ChatPane } from './chat_pane'
 const editorFields: FieldRecord[] = []
 const hostedRequests: string[] = []
 // quick: the reply ends at once; open: it streams until Stop; held: it ends
-// when the test calls release; submit: the model submits the form.
-const hosted: { reply: 'quick' | 'open' | 'held' | 'submit'; release: () => void } = {
-  reply: 'quick',
-  release: () => {},
-}
+// when the test calls release; finalise: the model downloads or submits the form.
+const hosted: { reply: 'quick' | 'open' | 'held' | 'finalise' | 'build_then_finalise'; release: () => void } =
+  {
+    reply: 'quick',
+    release: () => {},
+  }
 
-const submitEvents = (): string =>
+const finalisationInput = ((): Record<string, unknown> => {
+  switch (FINALISATION_ACTION.toolName) {
+    case 'download':
+      return {}
+    case 'submit':
+      return { downloadCopy: false }
+    default:
+      FINALISATION_ACTION.toolName satisfies never
+      return {}
+  }
+})()
+
+const buildEvents = [
+  { type: 'tool-input-start', toolCallId: 'call_build', toolName: 'buildPdf' },
+  {
+    type: 'tool-input-available',
+    toolCallId: 'call_build',
+    toolName: 'buildPdf',
+    input: { action: 'build', code: '= Invoice' },
+  },
+]
+
+const finalisationEvents = (options: { afterBuild: boolean }): string =>
   [
     { type: 'start' },
     { type: 'start-step' },
-    { type: 'tool-input-start', toolCallId: 'call_submit', toolName: 'submit' },
+    ...(options.afterBuild ? buildEvents : []),
+    { type: 'tool-input-start', toolCallId: 'call_finalise', toolName: FINALISATION_ACTION.toolName },
     {
       type: 'tool-input-available',
-      toolCallId: 'call_submit',
-      toolName: 'submit',
-      input: { downloadCopy: false },
+      toolCallId: 'call_finalise',
+      toolName: FINALISATION_ACTION.toolName,
+      input: finalisationInput,
     },
     { type: 'finish-step' },
     { type: 'finish', finishReason: 'tool-calls' },
@@ -51,8 +77,18 @@ const submitEvents = (): string =>
     .concat('data: [DONE]\n\n')
 // failing: how many of the next field reads fail.
 const editorPolls = { count: 0, failing: 0 }
-// The editor answers a submission when the test releases it.
-const editorSubmits: Array<() => void> = []
+// The editor answers a finalisation (the demo's download, a fork's submit)
+// when the test releases it.
+const editorFinalisations: Array<() => void> = []
+const holdFinalisation = (): Promise<BridgeResult> =>
+  new Promise((resolve) => editorFinalisations.push(() => resolve({ success: true, data: null })))
+
+const unsupportedResult: BridgeResult<never> = {
+  success: false,
+  error: { code: 'bad_request:invalid_input', message: 'Not in this test' },
+}
+// The editor ends a build when the test releases it.
+const editorBuilds: Array<() => void> = []
 
 const unsupported = (): Promise<BridgeResult<never>> =>
   Promise.resolve({
@@ -62,12 +98,13 @@ const unsupported = (): Promise<BridgeResult<never>> =>
 
 const editor = {
   batchSetFieldValues: unsupported,
-  buildPdf: unsupported,
+  buildPdf: (): Promise<BridgeResult<never>> =>
+    new Promise((resolve) => editorBuilds.push(() => resolve(unsupportedResult))),
   createField: unsupported,
   deleteFields: unsupported,
   deletePages: unsupported,
   detectFields: unsupported,
-  download: unsupported,
+  download: holdFinalisation,
   focusField: unsupported,
   getAnnotatedPage: unsupported,
   getDocumentation: unsupported,
@@ -86,8 +123,7 @@ const editor = {
   rotatePage: unsupported,
   selectTool: unsupported,
   setFieldValue: unsupported,
-  submit: (): Promise<BridgeResult> =>
-    new Promise((resolve) => editorSubmits.push(() => resolve({ success: true, data: null }))),
+  submit: holdFinalisation,
 }
 
 const replyEvents = (): string =>
@@ -127,8 +163,10 @@ const hostedReply = (signal: AbortSignal | null | undefined): Response => {
       return openReplyStream(signal)
     case 'held':
       return heldReplyStream()
-    case 'submit':
-      return new Response(submitEvents(), { headers: STREAM_HEADERS })
+    case 'finalise':
+      return new Response(finalisationEvents({ afterBuild: false }), { headers: STREAM_HEADERS })
+    case 'build_then_finalise':
+      return new Response(finalisationEvents({ afterBuild: true }), { headers: STREAM_HEADERS })
     default:
       hosted.reply satisfies never
       return new Response(replyEvents(), { headers: STREAM_HEADERS })
@@ -196,12 +234,21 @@ const homeRoute = createRoute({
 
 // Each test opens its own language: the history store outlives a render, and
 // the conversation key holds the language.
-const renderHome = async ({ form, lang }: { form: FormId; lang: string }) => {
+const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url?: string }) => {
   const router = createRouter({
     routeTree: rootRoute.addChildren([homeRoute]),
-    history: createMemoryHistory({ initialEntries: [`/?form=${form}&lang=${lang}`] }),
+    history: createMemoryHistory({
+      initialEntries: [
+        `/?form=${form}&lang=${lang}${url === undefined ? '' : `&url=${encodeURIComponent(url)}`}`,
+      ],
+    }),
   })
   const view = render(<RouterProvider router={router} />)
+  const openLanguage = async (next: string): Promise<void> => {
+    await act(() =>
+      router.navigate({ to: '/', search: { form, lang: next, ...(url === undefined ? {} : { url }) } }),
+    )
+  }
   const openForm = async (next: FormId): Promise<void> => {
     await act(() => router.navigate({ to: '/', search: { form: next, lang } }))
   }
@@ -227,7 +274,7 @@ const renderHome = async ({ form, lang }: { form: FormId; lang: string }) => {
     fireEvent.click(textTool)
   }
   await waitFor(() => expect(view.getByRole('button', { name: 'load document' })).toBeDefined())
-  return { view, openForm, loadDocument, send, pickTextTool }
+  return { view, openForm, openLanguage, loadDocument, send, pickTextTool }
 }
 
 // The field poll runs every 200 ms while its gates are open: waiting for a few
@@ -262,7 +309,8 @@ beforeEach(() => {
   hosted.release = () => {}
   editorPolls.count = 0
   editorPolls.failing = 0
-  editorSubmits.length = 0
+  editorFinalisations.length = 0
+  editorBuilds.length = 0
   vi.spyOn(window, 'fetch').mockImplementation((_input, init) => {
     hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
     return Promise.resolve(hostedReply(init?.signal))
@@ -376,32 +424,66 @@ describe('Stop during a reply', () => {
   })
 })
 
-describe('Submit', () => {
-  const submitButton = (home: Awaited<ReturnType<typeof renderHome>>): HTMLElement =>
-    home.view.getByRole('button', { name: i18n.t('toolbar.submit') })
+// The demo's Download or a customer's Submit, whichever this build deploys.
+describe('finalisation', () => {
+  const finaliseButton = (home: Awaited<ReturnType<typeof renderHome>>): HTMLElement =>
+    home.view.getByRole('button', { name: i18n.t(finalisationLabelKey) })
 
-  it('sends one submission for a double click', async () => {
+  it('sends one request for a double click', async () => {
     const home = await renderHome({ form: 'w4', lang: 'nl' })
     home.loadDocument()
-    await waitFor(() => expect(submitButton(home)).toHaveProperty('disabled', false))
-    fireEvent.click(submitButton(home))
-    fireEvent.click(submitButton(home))
-    await waitFor(() => expect(editorSubmits).toHaveLength(1))
-    act(() => editorSubmits[0]?.())
-    await waitFor(() => expect(submitButton(home)).toHaveProperty('disabled', false))
-    expect(editorSubmits).toHaveLength(1)
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(finaliseButton(home))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    act(() => editorFinalisations[0]?.())
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    expect(editorFinalisations).toHaveLength(1)
   })
 
-  it("sends one submission for a click while the model's submit is still running", async () => {
+  it("sends one request for a click while the model's own is still running", async () => {
     const home = await renderHome({ form: 'i9', lang: 'pt' })
     home.loadDocument()
-    hosted.reply = 'submit'
-    await home.send('Submit it')
-    await waitFor(() => expect(editorSubmits).toHaveLength(1))
+    hosted.reply = 'finalise'
+    await home.send('Finish it')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     hosted.reply = 'quick'
-    fireEvent.click(submitButton(home))
-    act(() => editorSubmits[0]?.())
+    fireEvent.click(finaliseButton(home))
+    act(() => editorFinalisations[0]?.())
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
-    expect(editorSubmits).toHaveLength(1)
+    expect(editorFinalisations).toHaveLength(1)
+  })
+
+  it('sends one request when the model finalises right after a build, before the editor was ready', async () => {
+    const home = await renderHome({ form: 'create', lang: 'ro' })
+    hosted.reply = 'build_then_finalise'
+    await home.send('Create an invoice and finish it')
+    await waitFor(() => expect(editorBuilds).toHaveLength(1))
+    hosted.reply = 'quick'
+    home.loadDocument()
+    act(() => editorBuilds[0]?.())
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    fireEvent.click(finaliseButton(home))
+    act(() => editorFinalisations[0]?.())
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(editorFinalisations).toHaveLength(1)
+  })
+
+  it('keeps a pending request across a language switch on the same linked document', async () => {
+    const home = await renderHome({
+      form: 'w9',
+      lang: 'sv',
+      url: 'https://demo.simplepdf.com/documents/example',
+    })
+    home.loadDocument()
+    hosted.reply = 'finalise'
+    await home.send('Finish it')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    hosted.reply = 'quick'
+    await home.openLanguage('da')
+    fireEvent.click(finaliseButton(home))
+    act(() => editorFinalisations[0]?.())
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    expect(editorFinalisations).toHaveLength(1)
   })
 })

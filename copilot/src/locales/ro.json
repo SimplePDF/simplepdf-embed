@@ -215,7 +215,7 @@
   },
   "download": {
     "failed": "Descărcarea a eșuat. Încearcă din nou.",
-    "submitFailed": "Trimiterea a eșuat. Încercați din nou.",
+    "submitFailed": "Trimiterea a eșuat. Încearcă din nou.",
     "required": "Completează mai întâi câmpurile obligatorii.",
     "upsellHeading": "Colectează formulare completate online",
     "upsellLink": "Distribuie un link sau încorporează formularul pe site.",
@@ -243,7 +243,7 @@
       "reviewing": "Se verifică aspectul…",
       "layout": "Aranjarea în pagină a eșuat. Încearcă un design mai simplu.",
       "replyTimeout": "Copilot nu a răspuns la timp. Încearcă din nou.",
-      "interrupted": "Răspunsul s-a oprit înainte ca PDF-ul să fie gata. Încercați din nou.",
+      "interrupted": "Răspunsul s-a oprit înainte ca PDF-ul să fie gata. Încearcă din nou.",
       "timeout": "Timpul a expirat. Încearcă mai puține pagini.",
       "load": "PDF-ul nu a putut fi deschis. Încearcă din nou.",
       "conflict": "PDF-ul deschis nu poate fi înlocuit.",

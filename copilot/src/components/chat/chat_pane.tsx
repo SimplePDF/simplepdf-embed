@@ -67,7 +67,12 @@ import {
   MAX_TOTAL_BYTES,
   pastedImages,
 } from '../../lib/tools/build_images'
-import { isCopilotToolName, pinCopilotFlags, readsToolResultImages } from '../../lib/tools/definitions'
+import {
+  FINALISATION_ACTION,
+  isCopilotToolName,
+  pinCopilotFlags,
+  readsToolResultImages,
+} from '../../lib/tools/definitions'
 import {
   composeMiddleware,
   type MiddlewareContext,
@@ -414,6 +419,19 @@ const SWITCHED_EDITOR_REASON = 'Cancelled: the user moved to another document be
 const STOPPED_REASON = 'Cancelled: the user stopped this turn.'
 const PROVIDER_CHANGED_REASON = 'Cancelled: the user changed the AI provider before this finished.'
 
+// The deployment's finalisation: the demo downloads, a customer's fork submits.
+const requestFinalisation = (actions: EmbedActions): Promise<BridgeResult> => {
+  switch (FINALISATION_ACTION.toolName) {
+    case 'download':
+      return actions.download()
+    case 'submit':
+      return actions.submit({ downloadCopy: false })
+    default:
+      FINALISATION_ACTION.toolName satisfies never
+      return actions.download()
+  }
+}
+
 const toUnexpectedToolResult = (error: unknown): BridgeResult<null> => {
   const errorMessage = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
   return {
@@ -496,6 +514,9 @@ export const ChatPane = ({
   const languageRef = useRef(language)
   languageRef.current = language
   const formRef = useRef(form)
+  // A tool call queued behind another runs after renders that changed readiness.
+  const isReadyRef = useRef(isReady)
+  isReadyRef.current = isReady
   formRef.current = form
   const demoGateRef = useRef(demoGate)
   demoGateRef.current = demoGate
@@ -768,13 +789,21 @@ export const ChatPane = ({
 
   const [finalisationState, setFinalisationState] = useState<FinalisationState>('idle')
   const finalisationRequest = useRef<Promise<BridgeResult> | null>(null)
+  // A finalisation belongs to its editor: a language switch on the same editor
+  // keeps it pending, another editor starts with none.
+  const finalisationEditorRef = useRef(resetKey)
+  if (finalisationEditorRef.current !== resetKey) {
+    finalisationEditorRef.current = resetKey
+    finalisationRequest.current = null
+    setFinalisationState('idle')
+  }
   // The demo's Download or a customer's Submit, one at a time: a toolbar click
   // and a model call can overlap, and both await the same editor request.
   const finalise = useCallback(async () => {
     if (finalisationRequest.current) return finalisationRequest.current
     setFinalisationState('pending')
     const request = Promise.resolve()
-      .then(IS_DEMO_MODE ? actions.download : () => actions.submit({ downloadCopy: false }))
+      .then(() => requestFinalisation(actions))
       .catch(toUnexpectedToolResult)
     finalisationRequest.current = request
     const result = await request
@@ -891,7 +920,7 @@ export const ChatPane = ({
   // ref. The local image bindings belong to this conversation only.
   const runToolCall = useMemo((): ((context: MiddlewareContext) => Promise<BridgeResult<unknown>>) => {
     const executor = (toolName: SimplePDFToolName, input: ToolInput): Promise<BridgeResult<unknown>> => {
-      if ((toolName === 'download' || toolName === 'submit') && isReady) return finalise()
+      if (toolName === FINALISATION_ACTION.toolName && isReadyRef.current) return finalise()
       const tool = tools[toolName]
       if (tool === undefined) {
         return Promise.resolve({
@@ -912,7 +941,7 @@ export const ChatPane = ({
       }),
     ]
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
-  }, [tools, finalise, isReady, turns, images])
+  }, [tools, finalise, turns, images])
 
   // Runs a call of the live turn through the editor and reports its result; the
   // turn wiring (who may run, who may report) lives in createSessionChat.
@@ -976,7 +1005,6 @@ export const ChatPane = ({
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
     if (sessionChatRef.current !== null) {
       setBuildPreview({})
-      setFinalisationState('idle')
     }
     sessionChatRef.current = {
       key: conversationKey,
@@ -1040,7 +1068,7 @@ export const ChatPane = ({
     chatMode === 'create' &&
     messages.at(-1)?.parts.some((part) => isToolUIPart(part) && getToolName(part) === BUILD_PDF_TOOL_NAME) ===
       true
-  // The hook polls only while not busy and calls this only then.
+  // The hook calls this only while the chat is not busy.
   onFieldAddedRef.current = ({ tools }) => {
     // get_fields reports the full FieldType set; the hint only renders the
     // placement-tool subset (the types a user can drop via the toolbar).
@@ -1207,7 +1235,6 @@ export const ChatPane = ({
   // pending calls settled.
   useLayoutEffect(
     () => () => {
-      finalisationRequest.current = null
       turns.end()
       void sessionChat.stop()
     },

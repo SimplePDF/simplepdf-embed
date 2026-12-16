@@ -189,21 +189,25 @@ const hasPartialArguments = (part: ToolCallPart): boolean => {
 // A reply can leave calls that can never run: one still streaming its arguments
 // when the reply ended, and one the provider closed with partial arguments. Each
 // gets an error result without those arguments or the SDK's error (which quotes
-// them), so it stops showing as running and no later request carries the text. Only the reply that just
-// ended can hold them; calls waiting for their editor result are untouched.
+// them), so it stops showing as running and no later request carries the text.
+// Only the step that just ended (a reply holds one per request) can hold them;
+// calls waiting for their editor result are untouched.
 export const settleUnrunnableToolCalls = (
   messages: UIMessage[],
   { truncatedReason, malformedReason }: { truncatedReason: string; malformedReason: string },
 ): { messages: UIMessage[]; truncatedToolNames: string[]; malformedToolNames: string[] } => {
   const reply = messages.at(-1)
-  const toolParts = reply?.parts.filter(isToolUIPart) ?? []
+  const lastStepStart =
+    reply?.parts.reduce((last, part, index) => (part.type === 'step-start' ? index : last), -1) ?? -1
+  const lastStep = reply?.parts.slice(lastStepStart + 1) ?? []
+  const toolParts = lastStep.filter(isToolUIPart)
   const truncatedToolNames = toolParts.filter(isStreamingArguments).map((part) => getToolName(part))
   const malformedToolNames = toolParts.filter(hasPartialArguments).map((part) => getToolName(part))
   if (reply === undefined || truncatedToolNames.length + malformedToolNames.length === 0) {
     return { messages, truncatedToolNames, malformedToolNames }
   }
-  const settle = (part: MessagePart): MessagePart => {
-    if (!isToolUIPart(part)) {
+  const settle = (part: MessagePart, index: number): MessagePart => {
+    if (index <= lastStepStart || !isToolUIPart(part)) {
       return part
     }
     if (isStreamingArguments(part)) {
