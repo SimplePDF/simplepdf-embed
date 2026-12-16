@@ -1,3 +1,4 @@
+import { createServer, type RequestListener, type Server } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildEditorDomain, buildEditorURL, createEmbed, EmbedConfigError, encodeContext } from '../src/mount'
 import { WEBMCP_TOOLS } from '../src/generated/webmcp-tools'
@@ -746,6 +747,141 @@ describe(createEmbed.name, () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(posted.filter((message) => message.type === 'LOAD_DOCUMENT')).toEqual([])
     expect(iframe.src).toBe(srcAtMount)
+  })
+
+  // Real local servers: vitest's fetch is Node's, so a host that stalls is reproduced for real.
+  // Only setTimeout/clearTimeout are faked, which also drive the servers' own delays.
+  describe('host document fetch deadline', () => {
+    const servers: Server[] = []
+
+    afterEach(() => {
+      for (const server of servers) {
+        server.closeAllConnections()
+        server.close()
+      }
+      servers.length = 0
+      Reflect.deleteProperty(document, 'modelContext')
+    })
+
+    const serve = async (handler: RequestListener): Promise<string> => {
+      const server = createServer(handler)
+      servers.push(server)
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      const address = server.address()
+      if (address === null || typeof address === 'string') {
+        throw new Error('expected a TCP address')
+      }
+      return `http://127.0.0.1:${address.port}/form.pdf`
+    }
+
+    // Lets real socket I/O complete between fake-timer steps.
+    const settleIo = async (): Promise<void> => {
+      for (const _round of Array.from({ length: 100 })) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+
+    const mountWithUrl = (url: string): { embed: Embed; iframe: HTMLIFrameElement; posted: { type: string; data: unknown }[] } => {
+      document.body.innerHTML = '<div id="root"></div>'
+      const embed = mount({ target: '#root', document: { url } })
+      const iframe = document.querySelector('#root iframe')
+      if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+        throw new Error('expected an iframe with a contentWindow')
+      }
+      const posted: { type: string; data: unknown }[] = []
+      vi.spyOn(iframe.contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+        if (typeof message === 'string') {
+          posted.push(JSON.parse(message))
+        }
+      })
+      window.dispatchEvent(
+        new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: iframe.contentWindow }),
+      )
+      return { embed, iframe, posted }
+    }
+
+    it.each([
+      { stall: 'after the first bytes', sendHeaders: true },
+      { stall: 'before the headers', sendHeaders: false },
+    ])('falls back to the editor ?open loader when the host stalls $stall for 30s', async ({ sendHeaders }) => {
+      const url = await serve((_request, response) => {
+        if (sendHeaders) {
+          response.writeHead(200, { 'content-type': 'application/pdf' })
+          response.write('%PDF-1.4')
+        }
+      })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { iframe } = mountWithUrl(url)
+      await settleIo()
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(recoverDocumentUrlFromOpen(iframe.src)).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      await settleIo()
+      expect(recoverDocumentUrlFromOpen(iframe.src)).toBe(url)
+    })
+
+    // Headers 25s in, then the body 25s after them: 50s in total, but never 30s without progress.
+    it.each([
+      { pace: 'late headers, then late bytes', writes: [{ atMs: 25_000, chunk: null }, { atMs: 50_000, chunk: '%PDF-1.4' }] },
+      {
+        pace: 'one chunk every 20s',
+        writes: [
+          { atMs: 0, chunk: null },
+          { atMs: 20_000, chunk: '%PDF' },
+          { atMs: 40_000, chunk: '-1.4' },
+          { atMs: 60_000, chunk: ' %%EOF' },
+        ],
+      },
+    ])('loads a host document that keeps making progress ($pace)', async ({ writes }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const lastWriteAtMs = Math.max(...writes.map(({ atMs }) => atMs))
+      const url = await serve((_request, response) => {
+        for (const { atMs, chunk } of writes) {
+          setTimeout(() => {
+            if (chunk === null) {
+              response.writeHead(200, { 'content-type': 'application/pdf' })
+              response.flushHeaders()
+            } else {
+              response.write(chunk)
+            }
+            if (atMs === lastWriteAtMs) {
+              response.end()
+            }
+          }, atMs)
+        }
+      })
+      const { iframe, posted } = mountWithUrl(url)
+      for (const _step of Array.from({ length: lastWriteAtMs / 5_000 + 1 })) {
+        await settleIo()
+        await vi.advanceTimersByTimeAsync(5_000)
+      }
+      vi.useRealTimers()
+      await vi.waitFor(() => expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true))
+      expect(recoverDocumentUrlFromOpen(iframe.src)).toBeNull()
+    })
+
+    it('never falls back for an initial document a caller has superseded while its host stalls', async () => {
+      const url = await serve(() => {})
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { embed, iframe } = mountWithUrl(url)
+      const srcAtMount = iframe.src
+      await settleIo()
+      void embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+      await vi.advanceTimersByTimeAsync(31_000)
+      await settleIo()
+      expect(iframe.src).toBe(srcAtMount)
+    })
+  })
+
+  // A FileReader failure is injected: jsdom reads any Blob successfully.
+  it('reports a document file that cannot be read instead of failing silently', async () => {
+    vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+      this.dispatchEvent(new ProgressEvent('error'))
+    })
+    const error = vi.fn()
+    document.body.innerHTML = '<div id="root"></div>'
+    mount({ target: '#root', document: { file: new Blob(['%PDF-1.4']) }, logger: { debug: () => {}, info: () => {}, warn: () => {}, error } })
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith('load_document_failed', expect.objectContaining({ code: 'unexpected:unknown' })))
   })
 
   // jsdom has no cross-origin fetch to fail for real, so the host-fetch failure (CORS) is injected.

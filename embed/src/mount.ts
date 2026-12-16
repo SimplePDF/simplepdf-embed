@@ -26,6 +26,12 @@ const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
 const DEFAULT_BASE_DOMAIN = 'simplepdf.com'
 const DOCUMENT_SIZE_CAP_BYTES = 50 * 1024 * 1024
+// A host that sends headers or a few bytes and then stalls would otherwise keep the
+// loading placeholder up forever: this long without progress ends the host fetch. It is
+// the idle timeout of the CORS proxy behind the editor's ?open loader, so a host that
+// loader accepts is never cut here.
+// CF: server/src/cors_proxy.ts (simple-pdf repository)
+const HOST_FETCH_STALL_MS = 30_000
 
 // Local dev domains (a *.nil checkout host or localhost) are served over http;
 // every real domain is https.
@@ -371,10 +377,12 @@ const blobToDataUrl = (blob: Blob): Promise<string> =>
 
 // Read the body stream with a running byte cap so an over-sized (or
 // Content-Length-less) response is aborted mid-stream instead of buffered whole.
-const readStreamCapped = async (
-  body: ReadableStream<Uint8Array>,
-  capBytes: number,
-): Promise<BlobPart[] | null> => {
+const readStreamCapped = async (params: {
+  body: ReadableStream<Uint8Array>
+  capBytes: number
+  onChunk: () => void
+}): Promise<BlobPart[] | null> => {
+  const { body, capBytes, onChunk } = params
   const reader = body.getReader()
   const chunks: BlobPart[] = []
   // Streaming accumulation: the running counter must mutate as chunks arrive.
@@ -384,6 +392,7 @@ const readStreamCapped = async (
     if (done) {
       return chunks
     }
+    onChunk()
     receivedBytes += value.byteLength
     if (receivedBytes > capBytes) {
       await reader.cancel()
@@ -395,9 +404,30 @@ const readStreamCapped = async (
   }
 }
 
+const makeStallWatchdog = (onStall: () => void): { progress: () => void; stop: () => void } => {
+  const arm = (): ReturnType<typeof setTimeout> => setTimeout(onStall, HOST_FETCH_STALL_MS)
+  // Re-armed on every sign of progress, so a slow but steady download is never cut.
+  let timer = arm()
+  return {
+    progress: () => {
+      clearTimeout(timer)
+      timer = arm()
+    },
+    stop: () => clearTimeout(timer),
+  }
+}
+
 const fetchDocumentAsDataUrl = async (url: string, signal: AbortSignal): Promise<string | null> => {
+  if (signal.aborted) {
+    return null
+  }
+  const fetchController = new AbortController()
+  const abortFetch = (): void => fetchController.abort()
+  signal.addEventListener('abort', abortFetch, { once: true })
+  const watchdog = makeStallWatchdog(abortFetch)
   try {
-    const response = await fetch(url, { method: 'GET', credentials: 'same-origin', signal })
+    const response = await fetch(url, { method: 'GET', credentials: 'same-origin', signal: fetchController.signal })
+    watchdog.progress()
     if (!response.ok) {
       await response.body?.cancel().catch(() => {})
       return null
@@ -415,7 +445,8 @@ const fetchDocumentAsDataUrl = async (url: string, signal: AbortSignal): Promise
       return null
     }
     // readStreamCapped cancels the reader (stopping the download) if the cap is hit.
-    const chunks = await readStreamCapped(body, DOCUMENT_SIZE_CAP_BYTES)
+    const chunks = await readStreamCapped({ body, capBytes: DOCUMENT_SIZE_CAP_BYTES, onChunk: watchdog.progress })
+    watchdog.stop()
     if (chunks === null) {
       return null
     }
@@ -423,6 +454,9 @@ const fetchDocumentAsDataUrl = async (url: string, signal: AbortSignal): Promise
     return await blobToDataUrl(new Blob(chunks, { type: contentType }))
   } catch {
     return null
+  } finally {
+    watchdog.stop()
+    signal.removeEventListener('abort', abortFetch)
   }
 }
 
@@ -452,10 +486,10 @@ const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
 }
 
 // Loads `document` into the editor; the bridge holds LOAD_DOCUMENT until the editor
-// answers. `onHostFetchFail` is the create path's ?open fallback (re-navigate the
-// iframe we own); the attach path passes none, because it must never touch an iframe
-// the consumer rendered. A load ended by dispose or by a caller's own load is not a failure:
-// nothing is logged.
+// answers. `onHostFetchFail` is the create path's ?open fallback for a `url` document
+// (re-navigate the iframe we own). The attach path passes none (it must never touch an
+// iframe the consumer rendered), nor does the create path for a file or data URL. A load
+// ended by dispose or by a caller's own load is not a failure: nothing is logged.
 const loadInitialDocument = async (params: {
   loadDocumentAtMount: ReturnType<typeof attachEmbed>['loadDocumentAtMount']
   embedDocument: EmbedDocument
@@ -477,7 +511,7 @@ const loadInitialDocument = async (params: {
     }
     safeLogger.error('load_document_failed', {
       code: 'unexpected:unknown',
-      message: 'could not resolve the document to a data URL; ?open fallback is unavailable on an attached iframe',
+      message: 'could not resolve the document to a data URL, and no ?open fallback applies (an attached iframe, or a document given as a file)',
     })
     return
   }
@@ -640,7 +674,8 @@ const mountIntoContainer = (
   })
 
   // A documents URL is loaded by the navigation above; only the PDF / data-URL /
-  // file arms need the async host-fetch + LOAD_DOCUMENT (with the ?open fallback).
+  // file arms need the async host-fetch + LOAD_DOCUMENT (the `url` arm with the ?open
+  // fallback).
   if (mountDocument !== undefined && documentsUrl === null) {
     const openFallbackUrl = 'url' in mountDocument ? mountDocument.url : null
     void loadInitialDocument({
@@ -648,20 +683,21 @@ const mountIntoContainer = (
       embedDocument: mountDocument,
       signal: initialLoadController.signal,
       safeLogger,
-      // Host-fetch failed (CORS/size/network): re-navigate the iframe we own
+      // Host-fetch failed (CORS/size/network/stall): re-navigate the iframe we own
       // through the editor's ?open loader, which fetches the URL (as given at
-      // mount) inside the editor.
-      onHostFetchFail: () => {
-        if (openFallbackUrl !== null) {
-          iframe.src = buildEditorURL({
-            editorOrigin,
-            locale,
-            encodedContext,
-            hasDocumentUrl: false,
-            openFallbackUrl,
-          })
-        }
-      },
+      // mount) inside the editor. A file or data URL has no such fallback.
+      onHostFetchFail:
+        openFallbackUrl === null
+          ? undefined
+          : () => {
+              iframe.src = buildEditorURL({
+                editorOrigin,
+                locale,
+                encodedContext,
+                hasDocumentUrl: false,
+                openFallbackUrl,
+              })
+            },
     })
   }
 
