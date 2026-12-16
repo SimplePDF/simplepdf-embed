@@ -528,10 +528,29 @@ describe(attachEmbed.name, () => {
       { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,AAAA' } },
       { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } },
     ])
-    replyResult(harness, initial?.request_id ?? '', { success: true })
+    const failure = { success: false, error: { code: 'bad_request:failed_to_load_document', message: 'Unreadable PDF' } }
     replyResult(harness, own?.request_id ?? '', { success: true })
-    expect(await mountLoad).toEqual({ success: true, data: null })
+    replyResult(harness, initial?.request_id ?? '', failure)
+    expect(await mountLoad).toEqual(failure)
     expect(await callerLoad).toEqual({ success: true, data: null })
+  })
+
+  it('keeps call order when the editor already answered and consumer code loads documents while superseding', () => {
+    const loadOnLog = vi.fn((event: string): void => {
+      const sends = loadOnLog.mock.calls.filter(([logged]) => logged === 'iframe.request_sent').length
+      if (event === 'iframe.request_sent' && sends === 1) {
+        void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+      }
+      if (event === 'iframe.request_aborted') {
+        void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,CCCC' })
+      }
+    })
+    const harness = makeHarness({ logger: { ...NOOP_LOGGER, info: loadOnLog } })
+    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    expect(postedActions(harness)).toMatchObject([
+      { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } },
+      { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,CCCC' } },
+    ])
   })
 
   // Superseding settles the held mount load, which logs: consumer code then runs mid-call.

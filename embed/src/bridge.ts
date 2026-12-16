@@ -137,9 +137,10 @@ type Request = {
   resolve: (result: BridgeResult<unknown>) => void
   payloadShape: PayloadShape
   wireType: WireType
-  // The mount's own LOAD_DOCUMENT gets a fresh 60 s once posted, so a slow boot does
-  // not eat its load time; every other request's 60 s run from the call. Either way a
-  // request still held at 60 s times out unposted.
+  // The mount's own LOAD_DOCUMENT. It gets a fresh 60 s once posted, so a slow boot does
+  // not eat its load time (every other request's 60 s run from the call; either way a
+  // request still held at 60 s times out unposted), and a caller's LOAD_DOCUMENT
+  // supersedes it until it is posted.
   fromMount: boolean
   startedAtMs: number
   deadlineMs: number
@@ -234,6 +235,9 @@ export const attachEmbed = ({
 } => {
   const logger = makeSafeLogger(providedLogger)
   const requests = new Map<string, Request>()
+  // Set once the mount's own LOAD_DOCUMENT is posted: from then on a caller's document
+  // is queued after it in the editor and supersedes nothing.
+  let initialDocumentReachedEditor = false
   let state: BridgeState = { kind: 'booting' }
   let disposed = false
 
@@ -357,15 +361,6 @@ export const attachEmbed = ({
     return false
   }
 
-  const isMountLoadPosted = (): boolean => {
-    for (const request of requests.values()) {
-      if (request.fromMount && !isHeld(request)) {
-        return true
-      }
-    }
-    return false
-  }
-
   const settle = (requestId: string, request: Request, result: BridgeResult<unknown>): void => {
     requests.delete(requestId)
     clearTimeout(request.timeoutId)
@@ -448,6 +443,9 @@ export const attachEmbed = ({
       return
     }
     phase.detachAbort()
+    if (request.fromMount) {
+      initialDocumentReachedEditor = true
+    }
     const postedAtMs = Date.now()
     if (request.fromMount) {
       clearTimeout(request.timeoutId)
@@ -604,31 +602,27 @@ export const attachEmbed = ({
 
       signal?.addEventListener('abort', onAbort, { once: true })
 
-      // A caller's document supersedes the initial one, unless that one already reached
-      // the editor (which then replaces it in order). The hook can run consumer code (an
-      // abort log), so it runs once this request is registered.
-      const supersedesMountLoad = !fromMount && supersedesInitialDocument(wireType) && !isMountLoadPosted()
-      if (supersedesMountLoad) {
-        onLoadDocumentRequested?.()
-        if (!requests.has(requestId)) {
-          return
-        }
-      }
-
       switch (state.kind) {
         case 'booting':
           ensureProbing()
           logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
-          return
+          break
         case 'editorReady':
         case 'documentLoaded':
           // Log identifiers + timing only, never the payload body (it can carry the
           // document data URL, field values, signatures, or other PII).
           logger.info('iframe.request_sent', { request_id: requestId, type: wireType, timeout_ms: REQUEST_TIMEOUT_MS })
           advance(requestId, { kind: 'post', afterHold: false })
-          return
+          break
         default:
           state satisfies never
+      }
+
+      // The hook can run consumer code (an abort log), so it runs once this request is
+      // held or posted: anything that code calls queues after it.
+      const supersedesMountLoad = !fromMount && supersedesInitialDocument(wireType) && !initialDocumentReachedEditor
+      if (supersedesMountLoad) {
+        onLoadDocumentRequested?.()
       }
     })
 
