@@ -328,20 +328,16 @@ const MODAL_HTML = `
  `;
 
 // `setConfig` returns the live config, so a page can still change these options in place while the editor opens;
-// exclusions guard irreversible actions, so the editor keeps the ones of the call.
+// exclusions guard irreversible actions, so the editor keeps the ones of the call. Every key is kept: the core
+// refuses an unknown one.
 const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | undefined => {
-  if (options === undefined) {
-    return undefined;
+  if (typeof options !== 'object' || options === null) {
+    return options;
   }
-  switch (options.enabled) {
-    case false:
-      return { enabled: false };
-    case true:
-      return Array.isArray(options.exclude) ? { enabled: true, exclude: [...options.exclude] } : { ...options };
-    default:
-      options satisfies never;
-      return options;
+  if ('exclude' in options && Array.isArray(options.exclude)) {
+    return { ...options, exclude: [...options.exclude] };
   }
+  return { ...options };
 };
 
 export const openEditor = ({ href, context }: { href: string | null; context?: Record<string, unknown> }): void => {

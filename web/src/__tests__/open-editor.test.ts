@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { MethodName } from '@simplepdf/embed';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 beforeAll(async () => {
@@ -7,7 +8,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   window.simplePDF?.closeEditor();
-  window.simplePDF?.setConfig({ companyIdentifier: 'embed', locale: 'en' });
+  window.simplePDF?.setConfig({ companyIdentifier: 'embed', locale: 'en', webMCP: { enabled: true } });
+  Reflect.deleteProperty(document, 'modelContext');
   vi.restoreAllMocks();
 });
 
@@ -23,6 +25,35 @@ const readEditorOrigin = (): string | null => {
   return source === undefined || source === null ? null : new URL(source).origin;
 };
 
+// Browsers ship no `document.modelContext` yet and jsdom loads no editor, so a recorder stands in for the WebMCP
+// runtime and the editor's first message is dispatched by hand; everything between them is the real embed core.
+const recordRegisteredTools = (): string[] => {
+  const registeredTools: string[] = [];
+  Object.defineProperty(document, 'modelContext', {
+    configurable: true,
+    value: {
+      registerTool: (tool: { name: string }) => {
+        registeredTools.push(tool.name);
+      },
+    },
+  });
+  return registeredTools;
+};
+
+const announceEditorReady = ({ origin }: { origin: string }): void => {
+  const iframe = document.getElementById('simplePDF_iframe');
+  if (!(iframe instanceof HTMLIFrameElement)) {
+    throw new Error('The editor iframe was not created');
+  }
+  window.dispatchEvent(
+    new MessageEvent('message', {
+      data: JSON.stringify({ type: 'EDITOR_READY', data: {} }),
+      origin,
+      source: iframe.contentWindow,
+    }),
+  );
+};
+
 describe('openEditor timing', () => {
   it('opens with the configuration current when openEditor was called', async () => {
     window.simplePDF?.setConfig({ companyIdentifier: 'acme', locale: 'en' });
@@ -34,37 +65,17 @@ describe('openEditor timing', () => {
     expect(source).toMatch(/^https:\/\/acme\.simplepdf\.com\/en\/editor/);
   });
 
-  it('keeps the WebMCP exclusions of the call when the returned config is mutated while opening', async () => {
-    const registeredTools: string[] = [];
-    Object.defineProperty(document, 'modelContext', {
-      configurable: true,
-      value: {
-        registerTool: (tool: { name: string }) => {
-          registeredTools.push(tool.name);
-        },
-      },
-    });
-    const returned = window.simplePDF?.setConfig({ webMCP: { enabled: true, exclude: ['submit'] } });
+  it('keeps the WebMCP exclusions of the call when the page changes them in place while opening', async () => {
+    const registeredTools = recordRegisteredTools();
+    const exclude: MethodName[] = ['submit'];
+    window.simplePDF?.setConfig({ webMCP: { enabled: true, exclude } });
     window.simplePDF?.openEditor({ href: null });
-    if (returned?.webMCP?.enabled === true) {
-      returned.webMCP.exclude = [];
-    }
+    exclude.length = 0;
     await settle();
-    const iframe = document.getElementById('simplePDF_iframe');
-    if (!(iframe instanceof HTMLIFrameElement)) {
-      throw new Error('The editor iframe was not created');
-    }
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: JSON.stringify({ type: 'EDITOR_READY', data: {} }),
-        origin: 'https://embed.simplepdf.com',
-        source: iframe.contentWindow,
-      }),
-    );
+    announceEditorReady({ origin: 'https://embed.simplepdf.com' });
 
     await vi.waitFor(() => expect(registeredTools).toContain('simplepdf_embed_get_fields'));
     expect(registeredTools).not.toContain('simplepdf_embed_submit');
-    window.simplePDF?.setConfig({ webMCP: { enabled: true } });
   });
 });
 
@@ -84,29 +95,11 @@ describe('openEditor with untyped configuration', () => {
     ['simplepdf.com:00443', 'https://embed.simplepdf.com'],
     ['SIMPLEPDF.COM:08443', 'https://embed.simplepdf.com:8443'],
   ])('accepts the editor messages when baseDomain is %s', async (baseDomain, editorOrigin) => {
-    const registeredTools: string[] = [];
-    Object.defineProperty(document, 'modelContext', {
-      configurable: true,
-      value: {
-        registerTool: (tool: { name: string }) => {
-          registeredTools.push(tool.name);
-        },
-      },
-    });
+    const registeredTools = recordRegisteredTools();
     window.simplePDF?.setConfig({ baseDomain });
 
     await openAndSettle();
-    const iframe = document.getElementById('simplePDF_iframe');
-    if (!(iframe instanceof HTMLIFrameElement)) {
-      throw new Error('The editor iframe was not created');
-    }
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: JSON.stringify({ type: 'EDITOR_READY', data: {} }),
-        origin: editorOrigin,
-        source: iframe.contentWindow,
-      }),
-    );
+    announceEditorReady({ origin: editorOrigin });
 
     await vi.waitFor(() => expect(registeredTools).toContain('simplepdf_embed_get_fields'));
     Object.assign(window.simplePDF?.config ?? {}, { baseDomain: undefined });
@@ -134,5 +127,25 @@ describe('openEditor with untyped configuration', () => {
 
     expect(document.getElementById('simplePDF_modal')).toBeNull();
     expect(consoleError).toHaveBeenCalledWith('@simplepdf/web-embed-pdf: the editor could not open', expect.anything());
+  });
+
+  it('opens with the default WebMCP setting when webMCP is null', async () => {
+    Object.assign(window.simplePDF?.config ?? {}, { webMCP: null });
+
+    await expect(openAndSettle()).resolves.toBeUndefined();
+
+    expect(readEditorOrigin()).toBe('https://embed.simplepdf.com');
+  });
+
+  it('still refuses a misspelled WebMCP option', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    Object.assign(window.simplePDF?.config ?? {}, {
+      webMCP: { enabled: true, exclude: ['submit'], excludes: ['download'] },
+    });
+
+    await openAndSettle();
+
+    expect(document.getElementById('simplePDF_iframe')).toBeNull();
+    expect(consoleError).toHaveBeenCalled();
   });
 });
