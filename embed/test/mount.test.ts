@@ -472,30 +472,6 @@ describe(createEmbed.name, () => {
     expect(error).not.toHaveBeenCalled()
   })
 
-  it('settles an action already sent to the editor at once when the ?open fallback reloads it', async () => {
-    const rejectFetch = vi.fn<(error: Error) => void>()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(
-      () =>
-        new Promise<Response>((_resolve, reject) => {
-          rejectFetch.mockImplementation(reject)
-        }),
-    )
-    document.body.innerHTML = '<div id="root"></div>'
-    const embed = mount({ target: '#root', document: { url: 'https://cdn.example.com/cors-blocked.pdf' } })
-    const iframe = document.querySelector('#root iframe')
-    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
-      throw new Error('expected an iframe with a contentWindow')
-    }
-    vi.spyOn(iframe.contentWindow, 'postMessage').mockImplementation(() => {})
-    window.dispatchEvent(
-      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: iframe.contentWindow }),
-    )
-    const pending = embed.actions.getFields()
-    rejectFetch(new TypeError('Failed to fetch'))
-    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/cors-blocked.pdf'))
-    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
-  })
-
   // jsdom has no cross-origin fetch to fail for real, so the host-fetch failure (CORS) is injected.
   it('falls back to the editor ?open loader, with the URL given at mount, as soon as the host fetch fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
@@ -508,6 +484,24 @@ describe(createEmbed.name, () => {
       throw new Error('expected an iframe')
     }
     await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
+  })
+
+  // The action must be posted before the injected fetch failure lands: EDITOR_READY and the
+  // call both run synchronously, ahead of the rejection's microtask.
+  it('settles an action already sent to the editor at once when the ?open fallback reloads it', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    document.body.innerHTML = '<div id="root"></div>'
+    const embed = mount({ target: '#root', document: { url: 'https://cdn.example.com/cors-blocked.pdf' } })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    window.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: iframe.contentWindow }),
+    )
+    const pending = embed.actions.getFields()
+    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/cors-blocked.pdf'))
+    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
   })
 
   it('attaches to an existing <iframe> target instead of creating one, and leaves it on dispose', () => {

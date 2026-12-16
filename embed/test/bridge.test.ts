@@ -514,10 +514,37 @@ describe(attachEmbed.name, () => {
     expect(postedActions(harness).map((message) => message.type)).toEqual(['SUBMIT'])
   })
 
+  // A logger is consumer code: disposing on the first reload log must not change another lost request's outcome.
+  it('settles every request lost to a reload as editor_reloaded before logging any of them', async () => {
+    const disposeOnLostLog = (event: string): void => {
+      if (event === 'iframe.request_lost_to_reload') {
+        harness.embed.lifecycle.dispose()
+      }
+    }
+    const harness = makeHarness({ logger: { ...NOOP_LOGGER, warn: disposeOnLostLog } })
+    const documentation = harness.embed.actions.getDocumentation()
+    const submit = harness.embed.actions.submit({ downloadCopy: false })
+    harness.markEditorReloading()
+    for (const result of await Promise.all([documentation, submit])) {
+      expect(result).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
+    }
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION', 'SUBMIT'])
+  })
+
+  it('times out a request already past its deadline when the editor reloads before its timer ran', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness()
+    const pending = harness.embed.actions.getDocumentation()
+    vi.setSystemTime(Date.now() + 60_000)
+    harness.markEditorReloading()
+    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:timeout' } })
+  })
+
   it('keeps a held request across an editor reload and posts it once the editor answers', async () => {
     const harness = makeHarness({ booting: true })
     const pending = harness.embed.actions.getDocumentation()
     harness.markEditorReloading()
+    expect(postedActions(harness)).toEqual([])
     harness.reply({ type: 'EDITOR_READY', data: {} })
     const request = postedActions(harness)
     expect(request.map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])

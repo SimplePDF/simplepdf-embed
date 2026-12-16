@@ -56,6 +56,10 @@ const iframeNotMounted = (): BridgeFailure => ({
   success: false,
   error: { code: 'unexpected:iframe_not_mounted', message: 'Editor iframe is not mounted' },
 })
+const timedOut = (wireType: WireType): BridgeFailure => ({
+  success: false,
+  error: { code: 'unexpected:timeout', message: `Editor request '${wireType}' timed out after ${REQUEST_TIMEOUT_MS}ms` },
+})
 const editorReloaded = (wireType: WireType): BridgeFailure => ({
   success: false,
   error: {
@@ -127,7 +131,7 @@ type RequestEvent =
   | { kind: 'deadline' }
   | { kind: 'abort' }
   | { kind: 'dispose' }
-  | { kind: 'reload' }
+  | { kind: 'reload'; atMs: number }
 
 // Validates + returns the editor's outbound event payload VERBATIM (snake_case):
 // these are forwarded to onEmbedEvent unchanged, so they keep the wire shape (the
@@ -347,17 +351,20 @@ export const attachEmbed = ({
     request.resolve(result)
   }
 
-  const expire = (requestId: string, request: Request): void => {
-    settle(requestId, request, {
-      success: false,
-      error: { code: 'unexpected:timeout', message: `Editor request '${request.wireType}' timed out after ${REQUEST_TIMEOUT_MS}ms` },
-    })
+  const isOverdueAt = (request: Request, atMs: number): boolean => atMs >= request.deadlineMs
+
+  const logTimedOut = (requestId: string, request: Request): void => {
     logger.error('iframe.request_timed_out', {
       request_id: requestId,
       type: request.wireType,
       elapsed_ms: Date.now() - request.startedAtMs,
       held: isHeld(request),
     })
+  }
+
+  const expire = (requestId: string, request: Request): void => {
+    settle(requestId, request, timedOut(request.wireType))
+    logTimedOut(requestId, request)
   }
 
   const abort = (requestId: string, request: Request): void => {
@@ -455,14 +462,13 @@ export const attachEmbed = ({
     }
   }
 
-  // A reloaded editor page never replies to what the previous one received, and a
-  // request is never re-sent: the previous page may have run it (a SUBMIT must not run
-  // twice). A held request was never posted and goes to the new page once it answers.
-  const reload = (requestId: string, request: Request): void => {
+  // A posted request is never re-sent: the previous page may have run it (a SUBMIT must
+  // not run twice). A held request was never posted and stays held. Logging is left to
+  // markEditorReloading, once every affected request has settled.
+  const reload = (requestId: string, request: Request, atMs: number): void => {
     switch (request.phase.kind) {
       case 'posted':
-        settle(requestId, request, editorReloaded(request.wireType))
-        logger.warn('iframe.request_lost_to_reload', { request_id: requestId, type: request.wireType })
+        settle(requestId, request, isOverdueAt(request, atMs) ? timedOut(request.wireType) : editorReloaded(request.wireType))
         return
       case 'held':
         return
@@ -472,15 +478,15 @@ export const attachEmbed = ({
   }
 
   // The single owner of a request's transitions. A settled request ignores every event
-  // (a logger callback can dispose the bridge mid-flow). Posting, an abort and a dispose
-  // check the deadline first, as they can be handled before an overdue timer runs; a
-  // reply does not, since it proves the editor ran the operation.
+  // (a logger callback can dispose the bridge mid-flow). Posting, an abort, a dispose and
+  // a reload check the deadline first, as they can be handled before an overdue timer
+  // runs; a reply does not, since it proves the editor ran the operation.
   const advance = (requestId: string, event: RequestEvent): void => {
     const request = requests.get(requestId)
     if (request === undefined) {
       return
     }
-    const overdue = Date.now() >= request.deadlineMs
+    const overdue = isOverdueAt(request, Date.now())
     switch (event.kind) {
       case 'reply':
         reply(requestId, request, event.result)
@@ -510,11 +516,7 @@ export const attachEmbed = ({
         settle(requestId, request, bridgeDisposed())
         return
       case 'reload':
-        if (overdue) {
-          expire(requestId, request)
-          return
-        }
-        reload(requestId, request)
+        reload(requestId, request, event.atMs)
         return
       default:
         event satisfies never
@@ -749,11 +751,20 @@ export const attachEmbed = ({
 
   ensureProbing()
 
-  // createEmbed re-navigates the iframe it owns (the ?open fallback): every request the
-  // previous page received is lost with it.
+  // createEmbed re-navigates the iframe it owns (the ?open fallback). Every affected
+  // request settles, against one reload time, before any log line runs consumer code.
   const markEditorReloading = (): void => {
-    for (const requestId of [...requests.keys()]) {
-      advance(requestId, { kind: 'reload' })
+    const atMs = Date.now()
+    const lost = [...requests].filter(([, request]) => !isHeld(request))
+    for (const [requestId] of lost) {
+      advance(requestId, { kind: 'reload', atMs })
+    }
+    for (const [requestId, request] of lost) {
+      if (isOverdueAt(request, atMs)) {
+        logTimedOut(requestId, request)
+      } else {
+        logger.warn('iframe.request_lost_to_reload', { request_id: requestId, type: request.wireType })
+      }
     }
   }
 
