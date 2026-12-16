@@ -56,6 +56,13 @@ const iframeNotMounted = (): BridgeFailure => ({
   success: false,
   error: { code: 'unexpected:iframe_not_mounted', message: 'Editor iframe is not mounted' },
 })
+const editorReloaded = (wireType: WireType): BridgeFailure => ({
+  success: false,
+  error: {
+    code: 'unexpected:editor_reloaded',
+    message: `Editor request '${wireType}' was lost: the editor reloaded before replying (it may or may not have run)`,
+  },
+})
 const abortedBeforePost = (wireType: WireType): BridgeFailure => ({
   success: false,
   error: { code: 'unexpected:unknown', message: `Editor request '${wireType}' was aborted before it was posted` },
@@ -120,6 +127,7 @@ type RequestEvent =
   | { kind: 'deadline' }
   | { kind: 'abort' }
   | { kind: 'dispose' }
+  | { kind: 'reload' }
 
 // Validates + returns the editor's outbound event payload VERBATIM (snake_case):
 // these are forwarded to onEmbedEvent unchanged, so they keep the wire shape (the
@@ -194,7 +202,11 @@ export const attachEmbed = ({
   logger: providedLogger = NOOP_LOGGER,
   onDispose,
   webMCP,
-}: AttachEmbedArgs): { embed: Embed; loadDocumentAtMount: IframeActions['loadDocument'] } => {
+}: AttachEmbedArgs): {
+  embed: Embed
+  loadDocumentAtMount: IframeActions['loadDocument']
+  markEditorReloading: () => void
+} => {
   const logger = makeSafeLogger(providedLogger)
   const requests = new Map<string, Request>()
   let state: BridgeState = { kind: 'booting' }
@@ -443,6 +455,22 @@ export const attachEmbed = ({
     }
   }
 
+  // A reloaded editor page never replies to what the previous one received, and a
+  // request is never re-sent: the previous page may have run it (a SUBMIT must not run
+  // twice). A held request was never posted and goes to the new page once it answers.
+  const reload = (requestId: string, request: Request): void => {
+    switch (request.phase.kind) {
+      case 'posted':
+        settle(requestId, request, editorReloaded(request.wireType))
+        logger.warn('iframe.request_lost_to_reload', { request_id: requestId, type: request.wireType })
+        return
+      case 'held':
+        return
+      default:
+        request.phase satisfies never
+    }
+  }
+
   // The single owner of a request's transitions. A settled request ignores every event
   // (a logger callback can dispose the bridge mid-flow). Posting, an abort and a dispose
   // check the deadline first, as they can be handled before an overdue timer runs; a
@@ -480,6 +508,13 @@ export const attachEmbed = ({
           return
         }
         settle(requestId, request, bridgeDisposed())
+        return
+      case 'reload':
+        if (overdue) {
+          expire(requestId, request)
+          return
+        }
+        reload(requestId, request)
         return
       default:
         event satisfies never
@@ -714,6 +749,14 @@ export const attachEmbed = ({
 
   ensureProbing()
 
+  // createEmbed re-navigates the iframe it owns (the ?open fallback): every request the
+  // previous page received is lost with it.
+  const markEditorReloading = (): void => {
+    for (const requestId of [...requests.keys()]) {
+      advance(requestId, { kind: 'reload' })
+    }
+  }
+
   const onMessage = (event: MessageEvent<string>): void => {
     if (event.origin !== editorOrigin) {
       return
@@ -892,5 +935,6 @@ export const attachEmbed = ({
   return {
     embed,
     loadDocumentAtMount: (input) => postRequest({ wireType: 'LOAD_DOCUMENT', data: input, payloadShape: 'sdk', timeoutFromPost: true }),
+    markEditorReloading,
   }
 }

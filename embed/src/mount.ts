@@ -626,7 +626,7 @@ const mountIntoContainer = (
   const documentFetchController = new AbortController()
   // createEmbed's own logging must be just as throw-isolated as the bridge's.
   const safeLogger = makeSafeLogger(logger)
-  const { embed, loadDocumentAtMount } = attachEmbed({
+  const { embed, loadDocumentAtMount, markEditorReloading } = attachEmbed({
     getIframe: () => iframe,
     editorOrigin,
     logger: safeLogger,
@@ -658,6 +658,7 @@ const mountIntoContainer = (
             hasDocumentUrl: false,
             openFallbackUrl,
           })
+          markEditorReloading()
         }
       },
     })

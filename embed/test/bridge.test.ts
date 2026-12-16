@@ -9,6 +9,7 @@ type Posted = { type: string; request_id: string; data: unknown }
 type Harness = {
   embed: Embed
   loadDocumentAtMount: IframeActions['loadDocument']
+  markEditorReloading: () => void
   posted: Posted[]
   reply: (message: unknown) => void
   lastRequestId: () => string
@@ -37,7 +38,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
       posted.push(JSON.parse(message))
     }
   })
-  const { embed, loadDocumentAtMount } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
+  const { embed, loadDocumentAtMount, markEditorReloading } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
   const reply = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -50,7 +51,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
     }
     return last.request_id
   }
-  const harness: Harness = { embed, loadDocumentAtMount, posted, reply, lastRequestId, contentWindow }
+  const harness: Harness = { embed, loadDocumentAtMount, markEditorReloading, posted, reply, lastRequestId, contentWindow }
   harnesses.push(harness)
   if (options?.booting !== true) {
     replyResult(harness, lastRequestId(), NO_DOCUMENT_RESULT)
@@ -501,6 +502,29 @@ describe(attachEmbed.name, () => {
     })
   })
 
+  // A SUBMIT the previous page may have run must not run twice.
+  it('settles a request posted to a reloaded editor at once with unexpected:editor_reloaded, never re-sending it', async () => {
+    const harness = makeHarness()
+    const pending = harness.embed.actions.submit({ downloadCopy: false })
+    const submit = postedActions(harness)[0]
+    harness.markEditorReloading()
+    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
+    replyResult(harness, submit?.request_id ?? '', { success: true })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['SUBMIT'])
+  })
+
+  it('keeps a held request across an editor reload and posts it once the editor answers', async () => {
+    const harness = makeHarness({ booting: true })
+    const pending = harness.embed.actions.getDocumentation()
+    harness.markEditorReloading()
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    const request = postedActions(harness)
+    expect(request.map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
+    replyResult(harness, request[0]?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })
+    expect(await pending).toEqual({ success: true, data: { kind: 'index', topics: [] } })
+  })
+
   it('counts the time spent serializing against the request timeout', async () => {
     vi.useFakeTimers()
     const harness = makeHarness({ booting: true })
@@ -608,6 +632,7 @@ describe(attachEmbed.name, () => {
     const warn = vi.fn()
     const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
     replyResult(harness, harness.lastRequestId(), { success: true, data: { fields: [] } })
+    expect(vi.getTimerCount()).toBe(0)
     const probesAtLoad = probeCount(harness)
     vi.advanceTimersByTime(31_000)
     expect(probeCount(harness)).toBe(probesAtLoad)
