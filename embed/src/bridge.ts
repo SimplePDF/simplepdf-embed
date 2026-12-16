@@ -64,7 +64,7 @@ const editorReloaded = (wireType: WireType): BridgeFailure => ({
   success: false,
   error: {
     code: 'unexpected:editor_reloaded',
-    message: `Editor request '${wireType}' was lost: the editor reloaded before replying (it may or may not have run)`,
+    message: `Editor request '${wireType}' got no reply before the editor reloaded (it may or may not have run)`,
   },
 })
 const abortedBeforePost = (wireType: WireType): BridgeFailure => ({
@@ -353,18 +353,18 @@ export const attachEmbed = ({
 
   const isOverdueAt = (request: Request, atMs: number): boolean => atMs >= request.deadlineMs
 
-  const logTimedOut = (requestId: string, request: Request): void => {
+  const logTimedOut = (requestId: string, request: Request, settledAtMs: number): void => {
     logger.error('iframe.request_timed_out', {
       request_id: requestId,
       type: request.wireType,
-      elapsed_ms: Date.now() - request.startedAtMs,
+      elapsed_ms: settledAtMs - request.startedAtMs,
       held: isHeld(request),
     })
   }
 
   const expire = (requestId: string, request: Request): void => {
     settle(requestId, request, timedOut(request.wireType))
-    logTimedOut(requestId, request)
+    logTimedOut(requestId, request, Date.now())
   }
 
   const abort = (requestId: string, request: Request): void => {
@@ -761,7 +761,7 @@ export const attachEmbed = ({
     }
     for (const [requestId, request] of lost) {
       if (isOverdueAt(request, atMs)) {
-        logTimedOut(requestId, request)
+        logTimedOut(requestId, request, atMs)
       } else {
         logger.warn('iframe.request_lost_to_reload', { request_id: requestId, type: request.wireType })
       }

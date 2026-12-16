@@ -486,8 +486,9 @@ describe(createEmbed.name, () => {
     await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
   })
 
-  // The action must be posted before the injected fetch failure lands: EDITOR_READY and the
-  // call both run synchronously, ahead of the rejection's microtask.
+  // jsdom cannot fail a cross-origin fetch, so the failure is injected. The action must be
+  // posted before it lands: EDITOR_READY and the call both run synchronously, ahead of the
+  // rejection's microtask.
   it('settles an action already sent to the editor at once when the ?open fallback reloads it', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
     document.body.innerHTML = '<div id="root"></div>'

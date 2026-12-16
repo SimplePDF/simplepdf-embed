@@ -516,11 +516,11 @@ describe(attachEmbed.name, () => {
 
   // A logger is consumer code: disposing on the first reload log must not change another lost request's outcome.
   it('settles every request lost to a reload as editor_reloaded before logging any of them', async () => {
-    const disposeOnLostLog = (event: string): void => {
+    const disposeOnLostLog = vi.fn((event: string): void => {
       if (event === 'iframe.request_lost_to_reload') {
         harness.embed.lifecycle.dispose()
       }
-    }
+    })
     const harness = makeHarness({ logger: { ...NOOP_LOGGER, warn: disposeOnLostLog } })
     const documentation = harness.embed.actions.getDocumentation()
     const submit = harness.embed.actions.submit({ downloadCopy: false })
@@ -529,15 +529,21 @@ describe(attachEmbed.name, () => {
       expect(result).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
     }
     expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION', 'SUBMIT'])
+    const lostLogs = disposeOnLostLog.mock.calls.filter(([event]) => event === 'iframe.request_lost_to_reload')
+    expect(lostLogs.map(([, payload]) => payload)).toMatchObject([{ type: 'GET_DOCUMENTATION' }, { type: 'SUBMIT' }])
   })
 
   it('times out a request already past its deadline when the editor reloads before its timer ran', async () => {
     vi.useFakeTimers()
-    const harness = makeHarness()
+    const warn = vi.fn()
+    const error = vi.fn()
+    const harness = makeHarness({ logger: { ...NOOP_LOGGER, warn, error } })
     const pending = harness.embed.actions.getDocumentation()
     vi.setSystemTime(Date.now() + 60_000)
     harness.markEditorReloading()
     expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:timeout' } })
+    expect(error).toHaveBeenCalledWith('iframe.request_timed_out', expect.objectContaining({ type: 'GET_DOCUMENTATION', elapsed_ms: 60_000 }))
+    expect(warn).not.toHaveBeenCalledWith('iframe.request_lost_to_reload', expect.anything())
   })
 
   it('keeps a held request across an editor reload and posts it once the editor answers', async () => {
