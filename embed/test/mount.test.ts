@@ -797,24 +797,45 @@ describe(createEmbed.name, () => {
       return { embed, iframe, posted }
     }
 
+    // Headers at once, first bytes at 20s, then nothing: the bytes must move the deadline to 50s.
     it.each([
-      { stall: 'after the first bytes', sendHeaders: true },
-      { stall: 'before the headers', sendHeaders: false },
-    ])('falls back to the editor ?open loader when the host stalls $stall for 30s', async ({ sendHeaders }) => {
+      { stall: 'after its first bytes', sendsBody: true, fallbackAtMs: 50_000 },
+      { stall: 'before its headers', sendsBody: false, fallbackAtMs: 30_000 },
+    ])('falls back to the editor ?open loader when the host stalls $stall for 30s', async ({ sendsBody, fallbackAtMs }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const url = await serve((_request, response) => {
-        if (sendHeaders) {
+        if (sendsBody) {
           response.writeHead(200, { 'content-type': 'application/pdf' })
-          response.write('%PDF-1.4')
+          response.flushHeaders()
+          setTimeout(() => response.write('%PDF-1.4'), 20_000)
         }
       })
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const { iframe } = mountWithUrl(url)
+      for (const _step of Array.from({ length: (fallbackAtMs - 5_000) / 5_000 })) {
+        await settleIo()
+        await vi.advanceTimersByTimeAsync(5_000)
+      }
       await settleIo()
-      await vi.advanceTimersByTimeAsync(29_999)
+      await vi.advanceTimersByTimeAsync(4_999)
       expect(recoverDocumentUrlFromOpen(iframe.src)).toBeNull()
       await vi.advanceTimersByTimeAsync(1)
       await settleIo()
       expect(recoverDocumentUrlFromOpen(iframe.src)).toBe(url)
+    })
+
+    it('reports a stalled host on an existing <iframe> target, which is never re-navigated', async () => {
+      const url = await serve(() => {})
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const target = document.createElement('iframe')
+      target.src = 'https://acme.simplepdf.com/editor'
+      document.body.appendChild(target)
+      const error = vi.fn()
+      mount({ target, document: { url }, logger: { debug: () => {}, info: () => {}, warn: () => {}, error } })
+      await settleIo()
+      await vi.advanceTimersByTimeAsync(30_000)
+      await settleIo()
+      expect(error).toHaveBeenCalledWith('load_document_failed', expect.objectContaining({ code: 'unexpected:unknown' }))
+      expect(target.src).toBe('https://acme.simplepdf.com/editor')
     })
 
     // Headers 25s in, then the body 25s after them: 50s in total, but never 30s without progress.
