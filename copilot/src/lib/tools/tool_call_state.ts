@@ -66,24 +66,6 @@ export const readToolOutput = (part: ToolCallPart): { output: unknown } | null =
   }
 }
 
-// The error a tool call reported, when it failed.
-export const readToolError = (part: ToolCallPart): { errorText: string } | null => {
-  switch (part.state) {
-    case 'output-error':
-      return { errorText: part.errorText }
-    case 'input-streaming':
-    case 'input-available':
-    case 'approval-requested':
-    case 'approval-responded':
-    case 'output-available':
-    case 'output-denied':
-      return null
-    default:
-      part satisfies never
-      return null
-  }
-}
-
 // The same call with another reported result; any other state is left as is.
 export const replaceToolOutput = (part: ToolCallPart, output: unknown): ToolCallPart => {
   switch (part.state) {
@@ -186,11 +168,22 @@ const isJson = (text: string): boolean => {
 // Arguments the provider closed before they were complete: the SDK rejects the
 // call and keeps the partial text, which the next request would send back.
 const hasPartialArguments = (part: ToolCallPart): boolean => {
-  if (readToolError(part) === null) {
-    return false
+  switch (part.state) {
+    case 'output-error': {
+      const rawArguments = part.input ?? ('rawInput' in part ? part.rawInput : undefined)
+      return typeof rawArguments === 'string' && !isJson(rawArguments)
+    }
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+    case 'output-available':
+    case 'output-denied':
+      return false
+    default:
+      part satisfies never
+      return false
   }
-  const rawArguments = part.input ?? ('rawInput' in part ? part.rawInput : undefined)
-  return typeof rawArguments === 'string' && !isJson(rawArguments)
 }
 
 // A reply can leave calls that can never run: one still streaming its arguments

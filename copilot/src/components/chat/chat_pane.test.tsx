@@ -49,7 +49,8 @@ const submitEvents = (): string =>
     .map((part) => `data: ${JSON.stringify(part)}\n\n`)
     .join('')
     .concat('data: [DONE]\n\n')
-const editorPolls = { count: 0 }
+// failing: how many of the next field reads fail.
+const editorPolls = { count: 0, failing: 0 }
 // The editor answers a submission when the test releases it.
 const editorSubmits: Array<() => void> = []
 
@@ -73,6 +74,10 @@ const editor = {
   getDocumentContent: unsupported,
   getFields: (): Promise<BridgeResult<{ fields: FieldRecord[] }>> => {
     editorPolls.count += 1
+    if (editorPolls.failing > 0) {
+      editorPolls.failing -= 1
+      return unsupported()
+    }
     return Promise.resolve({ success: true, data: { fields: [...editorFields] } })
   },
   goTo: unsupported,
@@ -254,6 +259,7 @@ beforeEach(() => {
   hosted.reply = 'quick'
   hosted.release = () => {}
   editorPolls.count = 0
+  editorPolls.failing = 0
   editorSubmits.length = 0
   vi.spyOn(window, 'fetch').mockImplementation((_input, init) => {
     hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
@@ -265,8 +271,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const addField = (fieldId: string): void => {
-  editorFields.push({ fieldId, name: null, type: 'TEXT', page: 1, value: null, options: null })
+const addField = (fieldId: string, type: FieldRecord['type']): void => {
+  editorFields.push({ fieldId, name: null, type, page: 1, value: null, options: null })
 }
 
 describe('a field added to a document whose conversation was restored', () => {
@@ -281,13 +287,13 @@ describe('a field added to a document whose conversation was restored', () => {
     home.loadDocument()
     await home.pickTextTool()
     await afterEditorPolls(2)
-    addField('upload_b_field')
+    addField('upload_b_field', 'TEXT')
     await afterEditorPolls(3)
     expect(hostedRequests).toHaveLength(1)
     await home.send('Fill this one')
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
     await waitFor(() => expect(home.view.getAllByText('Noted.')).toHaveLength(2))
-    addField('upload_b_second_field')
+    addField('upload_b_second_field', 'TEXT')
     await waitFor(() => expect(hostedRequests).toHaveLength(3))
     expect(hostedRequests[2]).toContain('A new TEXT field was just added')
   })
@@ -303,7 +309,7 @@ describe('a field added to a document whose conversation was restored', () => {
     home.loadDocument()
     await home.pickTextTool()
     await afterEditorPolls(2)
-    addField('w9_field')
+    addField('w9_field', 'TEXT')
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
     expect(hostedRequests[1]).toContain('My name is Ada')
     expect(hostedRequests[1]).toContain('A new TEXT field was just added')
@@ -319,14 +325,34 @@ describe('Stop during a reply', () => {
     hosted.reply = 'open'
     await home.send('Help me fill this')
     await waitFor(() => expect(hostedRequests).toHaveLength(1))
-    addField('during_reply')
+    addField('during_reply', 'TEXT')
+    await afterEditorPolls(2)
     fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.stop') }))
     await afterEditorPolls(3)
     expect(hostedRequests).toHaveLength(1)
     hosted.reply = 'quick'
-    addField('after_stop')
+    addField('after_stop', 'TEXT')
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
     expect(hostedRequests[1]).toContain('A new TEXT field was just added')
+  })
+
+  it('sends only the field dropped after Stop when the editor cannot be read for a while', async () => {
+    const home = await renderHome('healthcare')
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    hosted.reply = 'open'
+    await home.send('Help me fill this')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    addField('during_reply', 'TEXT')
+    await afterEditorPolls(2)
+    fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.stop') }))
+    editorPolls.failing = 3
+    hosted.reply = 'quick'
+    addField('after_stop', 'SIGNATURE')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(hostedRequests[1]).toContain('A new SIGNATURE field was just added')
+    expect(hostedRequests[1]).not.toContain('TEXT field')
   })
 
   it('sends a field dropped during the next reply, sent right after Stop', async () => {
@@ -341,7 +367,7 @@ describe('Stop during a reply', () => {
     hosted.reply = 'held'
     await home.send('Start with my name')
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
-    addField('during_next_reply')
+    addField('during_next_reply', 'TEXT')
     hosted.release()
     await waitFor(() => expect(hostedRequests).toHaveLength(3))
     expect(hostedRequests[2]).toContain('A new TEXT field was just added')

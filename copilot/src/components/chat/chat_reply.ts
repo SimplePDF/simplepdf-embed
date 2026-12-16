@@ -8,7 +8,7 @@ import {
   type UIMessage,
 } from 'ai'
 import { REPLY_CUT_OFF, REPLY_INTERRUPTED, REPLY_STREAM_FAILED, REPLY_TIMEOUT } from '../../lib/chat_turn'
-import { ABANDONED_REPLY } from '../../lib/tools/tool_call_state'
+import { ABANDONED_REPLY, hasOutstandingToolCalls } from '../../lib/tools/tool_call_state'
 import { BUILD_PDF_TOOL_NAME, readBuildStatus } from '../../lib/tools/tool_output'
 import type { ToolInvocationPart } from './tool_invocation_card'
 
@@ -151,11 +151,9 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
       blocks.push({ kind: 'tool-group', key, parts: [entry] })
     }
   })
-  // A build still running is a complete call the editor executes: the notice
-  // follows its result.
+  // A call still awaiting its editor result is complete: the notice follows it.
   const status = cutOffStatus(message.metadata)
-  const buildRunning = blocks.some((block) => block.kind === 'build' && block.status === 'running')
-  if (status !== null && !buildRunning) {
+  if (status !== null && !hasOutstandingToolCalls([message])) {
     blocks.push({ kind: 'build', key: message.id, status })
   }
   return blocks

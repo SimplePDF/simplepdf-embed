@@ -291,6 +291,43 @@ const replyEnd = ({
   }
 }
 
+// Create shows how its reply ended beside the PDF; Fill's trace shows the
+// unfinished call itself.
+const showsReplyNotice = (mode: ChatMode): boolean => {
+  switch (mode) {
+    case 'create':
+      return true
+    case 'fill':
+      return false
+    default:
+      mode satisfies never
+      return false
+  }
+}
+
+// The hosted Create stream ends with an abort chunk on timeout, which the
+// browser reports as a clean end without a finish reason, distinct from Stop.
+const reportsTimeoutAsCleanEnd = (turn: ChatTurn): boolean => {
+  const mode = getChatMode(turn.form)
+  switch (turn.destination.kind) {
+    case 'hosted':
+      switch (mode) {
+        case 'create':
+          return true
+        case 'fill':
+          return false
+        default:
+          mode satisfies never
+          return false
+      }
+    case 'byok':
+      return false
+    default:
+      turn.destination satisfies never
+      return false
+  }
+}
+
 // The SDK chat of one conversation, wired to the turn controller: a tool call
 // runs only for the live turn of this chat and reports back only while that turn
 // lives, and automatic continuation follows continueWithinLiveTurn.
@@ -322,13 +359,8 @@ export const createSessionChat = ({
         return
       }
       const turn = turns.current()
-      // The hosted SDK stream ends with an abort chunk on timeout. The browser
-      // reports a clean end without a finish reason, distinct from a local Stop.
       const timedOut =
-        !isError &&
-        finishReason === undefined &&
-        turn?.destination.kind === 'hosted' &&
-        getChatMode(turn.form) === 'create'
+        !isError && finishReason === undefined && turn !== null && reportsTimeoutAsCleanEnd(turn)
       const policy = END_POLICIES[replyEnd({ isError, timedOut, finishReason })]
       const settled = settleUnrunnableToolCalls(finishedMessages, {
         truncatedReason: policy.reason,
@@ -362,7 +394,7 @@ export const createSessionChat = ({
         // no tool error or visible text. Keep this out of the model's text.
         const last = settled.messages.at(-1)
         const showsNotice = policy.atLimit || hasUnfinishedCalls
-        if (showsNotice && getChatMode(turn.form) === 'create') {
+        if (showsNotice && showsReplyNotice(getChatMode(turn.form))) {
           // The SDK omits empty replies from history but still supplies the response here.
           chat.messages =
             last?.role === 'assistant'

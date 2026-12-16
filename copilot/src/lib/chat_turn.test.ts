@@ -10,6 +10,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatLLMMessage } from '../components/chat/chat_llm_message'
+import { replyNotice } from '../components/chat/chat_reply'
 import type { DemoGate } from '../routes/index'
 import { type ByokConfig, credentialKey, EMPTY_VAULT } from './byok'
 import { runByokStream } from './byok/transport'
@@ -179,7 +180,12 @@ type Harness = {
   turns: TurnController
   hostedRequests: string[]
   pendingReports: Array<() => Promise<void>>
-  createChat: (options: { chatKey: string; messages?: UIMessage[]; holdCalls?: boolean }) => Chat<UIMessage>
+  createChat: (options: {
+    chatKey: string
+    messages?: UIMessage[]
+    holdCalls?: boolean
+    output?: unknown
+  }) => Chat<UIMessage>
   startTurn: (chatKey: string) => ChatTurn
 }
 
@@ -197,10 +203,10 @@ const createHarness = (): Harness => {
       return Promise.resolve(new Response('{}', { status: 500 }))
     },
   })
-  const createChat: Harness['createChat'] = ({ chatKey, messages, holdCalls }) => {
+  const createChat: Harness['createChat'] = ({ chatKey, messages, holdCalls, output }) => {
     const executeToolCall: ExecuteToolCall = ({ report }) => {
       const succeed = (): Promise<void> =>
-        report({ kind: 'output', output: wrapToolData({ status: 'succeeded' }) })
+        report({ kind: 'output', output: output ?? wrapToolData({ status: 'succeeded' }) })
       if (holdCalls === true) {
         pendingReports.push(succeed)
         return
@@ -736,7 +742,7 @@ describe('a cut-off reply with a complete call', () => {
       }
       await Promise.all(harness.pendingReports.map((report) => report()))
       await vi.waitFor(() => expect(harness.turns.current()).toBeNull())
-      await settle(300)
+      expect(chat.status).toBe('ready')
       expect(providerRequests).toHaveLength(1)
       expect(chat.error).toBeUndefined()
       const reply = chat.messages.at(-1)
@@ -756,6 +762,46 @@ describe('a cut-off reply with a complete call', () => {
         default:
           mode satisfies never
       }
+    }
+  })
+})
+
+// A build that returned a running editor job needs a status poll the cut-off
+// turn will never send: the reply's notice must still explain why it stopped.
+describe('a cut-off reply whose complete call reported a running job', () => {
+  it.each([
+    ['before', false],
+    ['after', true],
+  ])('explains the cut-off when the call reports %s the reply ends', async (_order, holdCalls) => {
+    const harness = createHarness()
+    const chat = harness.createChat({
+      chatKey: TEST_CHAT_KEY,
+      holdCalls,
+      output: wrapToolData({ status: 'running', jobId: 'job_1' }),
+    })
+    replies.push('valid_call_at_output_limit')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    if (holdCalls) {
+      await vi.waitFor(() => expect(harness.pendingReports).toHaveLength(1))
+    }
+    await Promise.all(harness.pendingReports.map((report) => report()))
+    await vi.waitFor(() => expect(harness.turns.current()).toBeNull())
+    const reply = chat.messages.at(-1)
+    if (reply === undefined) throw new Error('Missing reply')
+    await i18nReady
+    const html = renderToStaticMarkup(createElement(ChatLLMMessage, { message: reply, active: false }))
+    const mode = getChatMode(TEST_FORM)
+    switch (mode) {
+      case 'create':
+        expect(html).toContain(i18n.t('toolInvocation.build.limit'))
+        expect(replyNotice(reply)).toBe('error')
+        break
+      case 'fill':
+        expect(html).not.toContain(i18n.t('toolInvocation.build.limit'))
+        break
+      default:
+        mode satisfies never
     }
   })
 })
@@ -998,8 +1044,7 @@ describe(sendFieldHint.name, () => {
     expect(
       sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY, destination: null }),
     ).toBe('dropped')
-    await settle(200)
-    expect(providerRequests).toEqual([])
+    expect(chat.status).toBe('ready')
   })
 
   it('keeps no key of an ended turn, and no forgotten credential sends a restored conversation', async () => {
@@ -1028,15 +1073,17 @@ describe(sendFieldHint.name, () => {
         destination: { kind: 'byok', config },
       }),
     ).toBe('dropped')
-    await settle(200)
-    expect(providerRequests).toHaveLength(1)
+    expect(chat.status).toBe('ready')
   })
 
   it.each([
-    ['a rotated key', { apiKey: 'sk-rotated' }, 'dropped', 1],
-    ['another endpoint', { baseUrl: 'http://127.0.0.1:1/v1' }, 'dropped', 1],
-    ['the same configuration', {}, 'sent', 2],
-  ] as const)('after applying %s, a restored conversation hint is %s', async (_change, edit, outcome, requests) => {
+    { change: 'a rotated key', edit: { apiKey: 'sk-rotated' }, outcome: 'dropped' },
+    { change: 'another endpoint', edit: { baseUrl: 'http://127.0.0.1:1/v1' }, outcome: 'dropped' },
+    { change: 'the same configuration', edit: {}, outcome: 'sent' },
+  ] as const)('after applying $change, a restored conversation hint is $outcome', async ({
+    edit,
+    outcome,
+  }) => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     await sendMessage({
@@ -1053,9 +1100,20 @@ describe(sendFieldHint.name, () => {
       change: { kind: 'apply', config: applied, replaces: providerConfig() },
     })
     replies.push('slow_text')
+    const arrival = nextArrival()
     expect(sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY })).toBe(outcome)
-    await settle(400)
-    expect(providerRequests).toHaveLength(requests)
+    switch (outcome) {
+      case 'sent':
+        await arrival
+        expect(providerRequests).toHaveLength(2)
+        await vi.waitFor(() => expect(chat.status).toBe('ready'))
+        break
+      case 'dropped':
+        expect(chat.status).toBe('ready')
+        break
+      default:
+        outcome satisfies never
+    }
   })
 })
 

@@ -75,7 +75,7 @@ Copilot is a turn-key, MIT-licensed reference implementation. Users answer in pl
 
 **Privacy by design:**
 
-- The PDF file stays in the browser while it is edited: the SimplePDF iframe does not upload it. What the model works with (chat messages, field values and text read from the document, and for a PDF Copilot creates, its Typst source and, when the provider reads images, its first-page preview) is sent with each chat request.
+- The PDF file stays in the browser while it is edited: the SimplePDF iframe does not upload it. What the model works with (chat messages, field values and text read from the document, and for a PDF Copilot creates, its Typst source and, when the provider reads images and the request fits its size limit, its first-page preview) is sent with each chat request.
 - Chat traffic flows through your server, where you control the provider, the keys, and the logs, or straight from the browser to the provider when a visitor brings their own key.
 - With Bring Your Own Storage configured, submissions go direct to your storage (S3, Azure Blob Storage, or SharePoint). Without it, they are stored in SimplePDF-managed storage.
 

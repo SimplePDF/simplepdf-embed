@@ -73,15 +73,24 @@ const endpointOf = (config: ByokConfig): string | null => {
   }
 }
 
+type SameField = (first: ByokConfig, second: ByokConfig) => boolean
+
+// One comparison per configuration field: a field added to ByokConfig fails to
+// compile here until it says whether it makes another credential.
+const SAME_FIELD = {
+  apiKey: (first, second) => first.apiKey === second.apiKey,
+  baseUrl: (first, second) => endpointOf(first) === endpointOf(second),
+  customInstructions: (first, second) =>
+    first.customInstructions?.mode === second.customInstructions?.mode &&
+    first.customInstructions?.text === second.customInstructions?.text,
+  model: (first, second) => first.model === second.model,
+  provider: (first, second) => first.provider === second.provider,
+} satisfies Record<keyof Extract<ByokConfig, { provider: 'custom' }>, SameField>
+
 // Whether two configurations send the same requests the same way: a rotated
 // key, another endpoint or edited instructions make a different credential.
 export const isSameCredential = (first: ByokConfig, second: ByokConfig): boolean =>
-  first.provider === second.provider &&
-  first.model === second.model &&
-  first.apiKey === second.apiKey &&
-  endpointOf(first) === endpointOf(second) &&
-  first.customInstructions?.mode === second.customInstructions?.mode &&
-  first.customInstructions?.text === second.customInstructions?.text
+  Object.values(SAME_FIELD).every((sameField) => sameField(first, second))
 
 export type Vault = {
   // Chat capability (unchanged wire fields).
