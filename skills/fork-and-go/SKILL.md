@@ -155,14 +155,14 @@ Use `AskUserQuestion`:
 - **Header:** `Customize`
 - **Options:**
   - `Keep everything` (Recommended): _"BYOK Model Picker, sample forms, welcome splash, info modal, all of it. Easiest to start; trim later once you know what you want."_
-  - `Strip the demo`: _"Delete the demo trees (welcome modal, info modal, download confirmation and Share upsell, social-share, sample forms, demo gating, misbehavior detector). Three folder deletes + one file swap, then small edits in the nine retained files that imported them. You keep the chat surface, BYOK Model Picker, model registry, iframe bridge, locale system."_
+  - `Strip the demo`: _"Delete the demo trees (welcome modal, info modal, download confirmation and Share upsell, social-share, Cerfa d'Or easter egg, sample forms). Two folder deletes + one file swap, then small edits in the retained files that imported them. You keep the chat surface, BYOK Model Picker, model registry, iframe bridge, locale system, and the Q5 demo-mode gate (your keys for every visitor when the demo vars are set, BYOK otherwise)."_
   - `Custom: walk me through each`: _"We'll go through each demo feature one at a time."_
 
 Demo code is grouped under `demo/` directories specifically so the strip is mechanical:
 - `src/components/demo/` — welcome modal, info modal, download confirmation and Share upsell, social share
 - `src/components/easter-eggs/` — Cerfa d'Or French easter egg
 - `src/lib/demo/` — sample-form catalogue, demo model registry
-- `src/server/demo/` — preflight gate, demo-config resolution, misbehavior detector, loader server fns
+- `src/server/demo/`: preflight gate, demo-config resolution, misbehavior detector, loader server fns (`Strip the demo` keeps these: they are the Q5 demo mode)
 
 ---
 
@@ -262,15 +262,15 @@ Every deletion below can leave an import, a local or a prop unused, which `noUnu
 **6a: Delete the demo folders**
 
 ```sh
-rm -rf src/components/demo src/components/easter-eggs src/server/demo
-rm src/lib/demo/forms.ts src/routes/api/transcribe.test.ts
+rm -rf src/components/demo src/components/easter-eggs
+rm src/lib/demo/forms.ts
 ```
 
-That removes: welcome modal, info modal, download confirmation and Share upsell, social-share component, Cerfa d'Or easter egg, sample-form catalogue, demo-config resolver, misbehavior detector, preflight gate, demo-only loader server fns, and the transcribe route test that pins the deleted preflight gate.
+That removes: welcome modal, info modal, download confirmation and Share upsell, social-share component, Cerfa d'Or easter egg, sample-form catalogue.
 
-**Keep `src/lib/demo/demo_model.ts`**: despite the folder name it is the model registry, not demo-only: the retained chat path imports it (`chat_pane.tsx`, `model_picker.tsx`, `api/chat.ts`, `server/language_model.ts`).
+**Keep `src/lib/demo/demo_model.ts`**: despite the folder name it is the model registry, not demo-only: the retained chat path imports it (`chat_pane.tsx`, `model_picker.tsx`, `api/chat.ts`, `server/language_model.ts`). **Keep `src/server/demo/`** too: it is the Q5 demo mode (step 6c).
 
-The deletes leave compile errors at these retained files; steps 6b-6f clear them one by one: `routes/index.tsx` (WelcomeModal, forms, loader helpers), `routes/api/chat.ts` / `api/summarize.ts` / `api/transcribe.ts` (preflight gate), `components/layout.tsx` (InfoModal, CerfaDorModal), `components/error_banner.tsx` (SocialShare), `components/chat/chat_pane.tsx` (DocumentModal), plus the consumers of the demo form ids (`form_picker.tsx`, `chat_pane.tsx`, `suggested_prompts.tsx` and the tests listed in 6b).
+The deletes leave compile errors at these retained files; steps 6b-6f clear them one by one: `routes/index.tsx` (WelcomeModal, forms), `components/layout.tsx` (InfoModal, CerfaDorModal), `components/error_banner.tsx` (SocialShare), `components/chat/chat_pane.tsx` (DocumentModal), plus the consumers of the demo form ids (`form_picker.tsx`, `chat_pane.tsx`, `suggested_prompts.tsx` and the tests listed in 6b).
 
 **6b: Replace the sample-form catalogue**
 
@@ -330,69 +330,30 @@ The tests:
 
 - `src/lib/chat_test_fixtures.ts` holds the mode fixture `chat_turn.test.ts` and `chat_transport.test.ts` share: keep `TEST_FORM = 'create'` with a create entry, otherwise set it to `'default'`. `FIELD_HINT_FORM` and `chat_pane_header.test.tsx` read `DEFAULT_FORM_ID` and need no edit.
 - `src/server/tools.test.ts`, `src/lib/byok/transport.test.ts`, `src/routes/api/chat.test.ts`: replace every `form: 'w9'` with `form: 'default'`.
-- `src/routes/api/chat.test.ts`: delete the DeepSeek `it.each` (it switches the hosted model through `DEMO_CHAT_MODEL`, which 6c pins).
+- `src/routes/api/chat.test.ts`: the DeepSeek routing `it.each(['create', 'w9'])` becomes `it.each(['create', 'default'])` with a create entry, `it.each(['default'])` without one.
 - `src/components/chat/chat_pane.test.tsx`: pass `requiresUserUpload={false}`, use `'default'` for `'w4'` and `'i9'` (the two "Stop during a reply" cases), and delete "never sends one uploaded document's conversation for the next upload" (it drives the `'custom'` upload flow). The other case in its describe (bundled restoration) switches to `'create'` and back: with a create entry, use `'default'` for its `'w9'`; without one, delete that whole describe.
 - Without a create entry, delete the cases that send `form: 'create'` (it now fails validation before anything is tested) or pin creation-only behaviour: the two `form: 'create'` expectations in `tools.test.ts` ("ChatRequestSchema tool history per mode"); `describe(withoutRejectedCallsOfOtherMode.name, …)` in `src/lib/tools/definitions.test.ts`; "sends the creation prompt from the Create a PDF entry" in `transport.test.ts` (and set its malformed-part case's `form: 'create'` to `'default'`); "runs the creation prompt and tools for the Create entry" in `chat.test.ts`; the "a reply cut off before completion" describe in `src/lib/chat_turn.test.ts` and "omits stale Claude signatures after a second build replaces the first preview" in `src/lib/chat_transport.test.ts` (cut-off and signature handling run only in create mode).
-- `e2e/copilot.spec.ts` (Playwright, run with `npm run test:browser`; `tsc` compiles it, vitest does not run it) drives the demo UI: delete "Download saves the open PDF on the first click and leaves Share in place" (6f removed Share), and in the desktop language-picker test use `?form=default` and delete the welcome-dialog close (6d removed the modal). Without a create entry, point `beforeEach` at `?form=default` without the `Add images` wait, and delete the four tests that need the Create composer (the two paste tests, the Create draft, the excess-file warning) plus the `MAX_IMAGES` import.
+- `e2e/copilot.spec.ts` (Playwright, `npm run test:browser`; `tsc` compiles it, vitest does not run it) expects demo mode whatever Q5 chose: run it against a dev server started with the placeholder demo vars from `copilot/README.md` ("Run the browser tests"), which enable the composer without a saved key and send nothing to a provider; those vars live only in that terminal, so a BYOK-only deployment stays BYOK-only. Then delete "Download saves the open PDF on the first click and leaves Share in place" (6f removed Share), and in the desktop language-picker test use `?form=default` and delete the welcome-dialog close (6d removed the modal). Without a create entry, point `beforeEach` at `?form=default` without the `Add images` wait, and delete the four tests that need the Create composer (the two paste tests, the Create draft, the excess-file warning) plus the `MAX_IMAGES` import.
 
 Or wire a runtime loader (your own storage), but the static one is fine for most forks.
 
-**6c: Replace the demo gates with a single static resolution**
+**6c: Keep the demo-mode gate**
 
-Three callers (`src/routes/api/chat.ts`, `src/routes/api/summarize.ts`, and `src/routes/api/transcribe.ts`) use `applyDemoPreflight` from the now-deleted `src/server/demo/gate.ts`. Replace the import + call with a static resolution that reads the Step 3 env vars (transcribe also reads `DEMO_STT_OPENAI_API_KEY` directly, so it keeps working once the preflight is replaced):
+`src/server/demo/` stays as it is: it is the Q5 demo mode, driven by the Step 3 env vars. `api/chat.ts`, `api/summarize.ts` and `api/transcribe.ts` keep calling `applyDemoPreflight`, which rejects cross-origin non-browser calls, blocks the IPs that tried, answers 503 `demo_not_configured` unless all four `DEMO_*` vars are set, and resolves the key, the model (`DEMO_CHAT_MODEL`, so a DeepSeek deployment stays on DeepSeek) and the per-IP turn cap. `readDemoGate` hands the same model to the client. No edit here, and `src/routes/api/transcribe.test.ts` keeps passing.
 
-```ts
-// at the top of chat.ts / summarize.ts / transcribe.ts, replace the demo import with
-// (transcribe.ts only consumes bucket + lifetime from the resolution):
-import { hashIp, getClientIp, isSameOrigin, looksLikeBrowserFetch } from '../../server/rate_limit'
-import type { DemoModel } from '../../lib/demo/demo_model'
-
-// inside the POST handler, replace the preflight block with:
-if (!isSameOrigin(request) && !looksLikeBrowserFetch(request)) {
-  return new Response(null, { status: 403 })
-}
-const ip = getClientIp(request)
-const ipHash = await hashIp(ip)
-const resolution: { apiKey: string; bucket: string; lifetime: number; model: DemoModel } = {
-  apiKey: process.env.DEMO_CHAT_API_KEY ?? '',
-  // The rate-limit bucket name is per-customer convention; "global"
-  // collapses every IP into one bucket. Use whatever you want.
-  bucket: 'global',
-  // Per-IP turn cap; chat.test.ts's admission case sets DEMO_RATE_LIMIT_TURNS=1.
-  lifetime: Number(process.env.DEMO_RATE_LIMIT_TURNS ?? 1000),
-  // A DEMO_MODELS handle from demo_model.ts, NOT a provider model id. It replaces
-  // DEMO_CHAT_MODEL; 6d's hosted gate names the same handle.
-  model: 'anthropic_haiku_5_5',
-}
-```
-
-**What this removes**: `applyDemoPreflight` was also a gate: it rejected cross-origin non-browser calls, blocked flagged IPs, and 503'd when unconfigured. With a server-side key, dropping all of that ships an open cross-origin LLM proxy, so keep the origin check (`isSameOrigin` / `looksLikeBrowserFetch`, both retained in `src/server/rate_limit.ts`) at the top of each handler, as above.
-
-If you don't want IP rate limiting on chat, also delete the rate-limit section in `chat.ts`: the `rateLimiter.isReady()` guard, the `rateLimiter.admitChatRequest` admission and the denial handling after it, the `isFreshUserTurn` helper, `remainingLifetime`, and the `counted_against_limit` and `remaining_lifetime` fields of the `chat.streaming` log, both in `chat.ts` and in its entry in `src/lib/monitoring.ts`. Keep `ip`/`ipHash`: the remaining chat logs carry it. In `chat.test.ts`, delete the "/api/chat demo admission" describe. The limiter primitive in `src/server/rate_limit.ts` itself is generic and can stay: without `REDIS_URL` it falls back to an in-memory per-instance limiter (fine for a single container; multi-instance deploys need Redis).
+If you don't want IP rate limiting on chat, delete the rate-limit section in `chat.ts`: the `rateLimiter.isReady()` guard, the `rateLimiter.admitChatRequest` admission and the denial handling after it, the `isFreshUserTurn` helper, `remainingLifetime`, and the `counted_against_limit` and `remaining_lifetime` fields of the `chat.streaming` log, both in `chat.ts` and in its entry in `src/lib/monitoring.ts`. Keep `ipHash`: the remaining chat logs carry it. In `chat.test.ts`, delete the "/api/chat demo admission" describe. The limiter primitive in `src/server/rate_limit.ts` itself is generic and can stay: without `REDIS_URL` it falls back to an in-memory per-instance limiter (fine for a single container; multi-instance deploys need Redis).
 
 **6d: Drop the demo references in `routes/index.tsx`**
 
-The file imports `DemoGate`, `readDemoGate`, `readWelcomeDismissed`, and `writeWelcomeDismissedCookie` from `src/server/demo/loader_helpers.ts` (now deleted). Replace the import block AND the standalone `export type { DemoGate }` re-export just below it (keeping both would be a duplicate-identifier error) with:
+The file imports `DemoGate`, `readDemoGate`, `readWelcomeDismissed`, and `writeWelcomeDismissedCookie` from `src/server/demo/loader_helpers.ts`. Keep the first two: `import { type DemoGate, readDemoGate } from '../server/demo/loader_helpers'`. In the route's `loader`, replace the `Promise.all([readDemoGate(), readWelcomeDismissed()])` line and its `return` with:
 
 ```ts
-import type { DemoModel } from '../lib/demo/demo_model'
-
-// Keep the full union: retained code (chat_pane, model_picker, voice
-// capability resolution) branches on both members with exhaustive switches.
-export type DemoGate = { kind: 'byok' } | { kind: 'demo'; model: DemoModel }
-
-const STATIC_DEMO_GATE: DemoGate = { kind: 'byok' }
+return { demoGate: await readDemoGate() }
 ```
 
-`{ kind: 'byok' }` matches Q5 `No, BYOK only`: every visitor pastes a key in the Model Picker and the client never calls `api/chat.ts` or `api/transcribe.ts`. For Q5 `Yes, enable demo mode`, use `{ kind: 'demo', model: 'anthropic_haiku_5_5' }` (6c's handle): chat and voice then run on your server keys through `api/chat.ts` and `api/transcribe.ts`.
+`readDemoGate` runs on the server and returns `{ kind: 'demo', model }` when the demo vars are set (Q5 `Yes`), `{ kind: 'byok' }` otherwise (Q5 `No`): the client follows the same config as the routes.
 
-Then in the route's `loader`, replace the `Promise.all([readDemoGate(), readWelcomeDismissed()])` loader with:
-
-```ts
-loader: async () => ({ demoGate: STATIC_DEMO_GATE }),
-```
-
-`welcomeDismissed` disappears from the loader data because everything it fed is going: remove the `WelcomeModal` import + JSX (`<WelcomeModal ... />`), the `welcomeOpen` state, the `dismissWelcome` callback (it calls the deleted `writeWelcomeDismissedCookie` server fn) and `handleOpenInfoFromWelcome`, and every remaining `welcomeDismissed` reference (the `HomeLoaderData` type included).
+`welcomeDismissed` disappears from the loader data because everything it fed is going: remove the `WelcomeModal` import + JSX (`<WelcomeModal ... />`), the `welcomeOpen` state, the `dismissWelcome` callback and `handleOpenInfoFromWelcome`, and every remaining `welcomeDismissed` reference (`HomeLoaderData` included). In `src/server/demo/loader_helpers.ts`, delete the welcome-cookie helpers (everything after `readDemoGate`).
 
 **6e: Drop demo references in `src/components/layout.tsx`**
 
@@ -437,9 +398,9 @@ npx vitest run
 npm run dev
 ```
 
-Open `http://localhost:3001`. Expected: the chat sidebar shows the BYOK Model Picker (the `byok` gate from 6d) or is ready to send on your key (the `demo` gate), the editor loads your replacement PDF from step 6b, no welcome modal, no info modal trigger, no Cerfa easter egg.
+Open `http://localhost:3001`. Expected: the chat sidebar shows the BYOK Model Picker (demo vars unset) or is ready to send on your key (demo vars set), the editor loads your replacement PDF from step 6b, no welcome modal, no info modal trigger, no Cerfa easter egg.
 
-If `tsc` or runtime fails: the most common cause is a stale import to a deleted file. Run `grep -rnE "from '.*(demo|easter-eggs)" src/`: any hit on a DELETED path is something missed in 6b-6g (hits on `lib/demo/demo_model` and `lib/demo/forms` are expected: both files still exist).
+If `tsc` or runtime fails: the most common cause is a stale import to a deleted file. Run `grep -rnE "from '.*(demo|easter-eggs)" src/`: any hit on a DELETED path is something missed in 6b-6g (hits on `lib/demo/demo_model`, `lib/demo/forms` and `server/demo/` are expected: those files still exist).
 
 If `Custom: walk me through each`: ask them which feature they want to address first (sample forms / info modal / BYOK Model Picker / share-link UI / sample documents). Walk through ONE at a time, pausing after each.
 
