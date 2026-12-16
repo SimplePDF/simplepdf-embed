@@ -7,11 +7,11 @@ beforeAll(async () => {
 
 afterEach(() => {
   window.simplePDF?.closeEditor();
-  window.simplePDF?.setConfig({ companyIdentifier: 'embed' });
+  window.simplePDF?.setConfig({ companyIdentifier: 'embed', locale: 'en' });
   vi.restoreAllMocks();
 });
 
-const settle = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const openAndSettle = async (): Promise<void> => {
   window.simplePDF?.openEditor({ href: null });
@@ -25,12 +25,13 @@ const readEditorOrigin = (): string | null => {
 
 describe('openEditor timing', () => {
   it('opens with the configuration current when openEditor was called', async () => {
-    window.simplePDF?.setConfig({ companyIdentifier: 'acme' });
+    window.simplePDF?.setConfig({ companyIdentifier: 'acme', locale: 'en' });
     window.simplePDF?.openEditor({ href: null });
-    window.simplePDF?.setConfig({ companyIdentifier: 'globex' });
+    window.simplePDF?.setConfig({ companyIdentifier: 'globex', locale: 'fr' });
     await settle();
 
-    expect(readEditorOrigin()).toBe('https://acme.simplepdf.com');
+    const source = document.getElementById('simplePDF_iframe')?.getAttribute('src') ?? '';
+    expect(source).toMatch(/^https:\/\/acme\.simplepdf\.com\/en\/editor/);
   });
 });
 
