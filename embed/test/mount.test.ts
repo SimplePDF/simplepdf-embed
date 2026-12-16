@@ -325,6 +325,21 @@ describe(createEmbed.name, () => {
     vi.useRealTimers()
   })
 
+  it('does not report a failed load when disposed while the initial LOAD_DOCUMENT is held', async () => {
+    document.body.innerHTML = '<div id="root"></div>'
+    const error = vi.fn()
+    const embed = mount({
+      target: '#root',
+      document: { dataUrl: 'data:application/pdf;base64,AAAA' },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    embed.lifecycle.dispose()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  // jsdom has no cross-origin fetch to fail for real, so the host-fetch failure (CORS) is injected.
   it('falls back to the editor ?open loader as soon as the host fetch fails, before the editor answers', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
     document.body.innerHTML = '<div id="root"></div>'

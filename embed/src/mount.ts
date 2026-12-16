@@ -454,38 +454,35 @@ const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
 // Loads `document` into the editor; the bridge holds LOAD_DOCUMENT until the editor
 // answers. `onHostFetchFail` is the create path's ?open fallback (re-navigate the
 // iframe we own); the attach path passes none, because it must never touch an iframe
-// the consumer rendered.
-const loadDocumentWhenReady = (params: {
+// the consumer rendered. A load ended by dispose is not a failure: nothing is logged.
+const loadInitialDocument = async (params: {
   embed: Embed
   embedDocument: EmbedDocument
   signal: AbortSignal
   safeLogger: BridgeLogger
   onHostFetchFail: (() => void) | undefined
-}): void => {
+}): Promise<void> => {
   const { embed, embedDocument, signal, safeLogger, onHostFetchFail } = params
-  const documentName = documentNameOf(embedDocument)
-  const run = async (): Promise<void> => {
-    const dataUrl = await resolveDataUrl(embedDocument, signal)
-    if (signal.aborted) {
-      return
-    }
-    if (dataUrl === null) {
-      if (onHostFetchFail !== undefined) {
-        onHostFetchFail()
-        return
-      }
-      safeLogger.error('load_document_failed', {
-        code: 'unexpected:unknown',
-        message: 'could not resolve the document to a data URL; ?open fallback is unavailable on an attached iframe',
-      })
-      return
-    }
-    const result = await embed.actions.loadDocument({ dataUrl, name: documentName, page: embedDocument.page })
-    if (!result.success) {
-      safeLogger.error('load_document_failed', { code: result.error.code, message: result.error.message })
-    }
+  const dataUrl = await resolveDataUrl(embedDocument, signal)
+  if (signal.aborted) {
+    return
   }
-  void run()
+  if (dataUrl === null) {
+    if (onHostFetchFail !== undefined) {
+      onHostFetchFail()
+      return
+    }
+    safeLogger.error('load_document_failed', {
+      code: 'unexpected:unknown',
+      message: 'could not resolve the document to a data URL; ?open fallback is unavailable on an attached iframe',
+    })
+    return
+  }
+  const result = await embed.actions.loadDocument({ dataUrl, name: documentNameOf(embedDocument), page: embedDocument.page })
+  const failedWhileMounted = !result.success && !signal.aborted
+  if (failedWhileMounted) {
+    safeLogger.error('load_document_failed', { code: result.error.code, message: result.error.message })
+  }
 }
 
 // --- Attach to an existing iframe -------------------------------------------
@@ -541,7 +538,7 @@ const attachToIframe = (
     webMCP,
   })
   if (embedDocument !== undefined) {
-    loadDocumentWhenReady({
+    void loadInitialDocument({
       embed,
       embedDocument,
       signal: documentFetchController.signal,
@@ -641,7 +638,7 @@ const mountIntoContainer = (
   // A documents URL is loaded by the navigation above; only the PDF / data-URL /
   // file arms need the async host-fetch + LOAD_DOCUMENT (with the ?open fallback).
   if (mountDocument !== undefined && documentsUrl === null) {
-    loadDocumentWhenReady({
+    void loadInitialDocument({
       embed,
       embedDocument: mountDocument,
       signal: documentFetchController.signal,

@@ -150,6 +150,7 @@ describe('attachEmbed({ webMCP })', () => {
     restoreModelContext(document, originalDocumentModelContext)
     restoreModelContext(navigator, originalNavigatorModelContext)
     vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   it('registers every operation on document.modelContext as the manifest tool record: prefixed name, description, snake_case input schema and behavior hints', async () => {
@@ -191,7 +192,7 @@ describe('attachEmbed({ webMCP })', () => {
     })
   })
 
-  it('waits for the editor to be ready before registering, so an early tool call cannot post into a listener-less iframe', async () => {
+  it('waits for the editor to answer before registering', async () => {
     const modelContext = installModelContext(document)
     const booting = makeHarness({ webMCP: { enabled: true } })
     // Control: a ready embed on the same context proves the lazy path had time to run;
@@ -205,6 +206,25 @@ describe('attachEmbed({ webMCP })', () => {
     booting.markEditorReady()
     await waitForTools(modelContext, TOOL_COUNT * 2)
     expect(modelContext.liveToolNames()).toHaveLength(TOOL_COUNT)
+  })
+
+  // A blank editor pushes no EDITOR_READY: past the probe window, only a tool call can find it.
+  it('registers at the end of the probe window for a silent editor, holding a tool call until the editor answers', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const pendingResult = findTool(modelContext, toolName('getDocumentation')).execute({})
+    expect(harness.posted.some((message) => message.type === 'GET_DOCUMENTATION')).toBe(false)
+    const probe = harness.posted.filter((message) => message.type === 'GET_FIELDS').at(-1)
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe for the held tool call')
+    }
+    harness.reply(probe, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
+    const request = await waitForRequest(harness, 'GET_DOCUMENTATION')
+    harness.reply(request, { success: true, data: { kind: 'index', topics: [] } })
+    expect((await pendingResult).isError).not.toBe(true)
   })
 
   it('withholds the excluded operations and registers the rest', async () => {

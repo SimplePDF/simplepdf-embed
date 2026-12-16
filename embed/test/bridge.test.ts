@@ -404,6 +404,35 @@ describe(attachEmbed.name, () => {
     expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
   })
 
+  // A throttled tab can handle the readiness message before the overdue timeout callback.
+  it('never posts a held request whose deadline passed before the editor answered', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const pending = harness.embed.actions.getDocumentation()
+    vi.setSystemTime(Date.now() + 60_000)
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness)).toEqual([])
+    expect(await pending).toEqual({
+      success: false,
+      error: { code: 'unexpected:timeout', message: "Editor request 'GET_DOCUMENTATION' timed out after 60000ms" },
+    })
+  })
+
+  // Overlapping held requests keep the probe running; ids older than a request's lifetime are dropped.
+  it('ignores a reply to a probe older than the request timeout', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const oldProbe = harness.lastRequestId()
+    void harness.embed.actions.getDocumentation()
+    await vi.advanceTimersByTimeAsync(50_000)
+    void harness.embed.actions.getDocumentation()
+    await vi.advanceTimersByTimeAsync(20_000)
+    replyResult(harness, oldProbe, NO_DOCUMENT_RESULT)
+    expect(postedActions(harness)).toEqual([])
+    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
+  })
+
   // An emptied deleteFields input means "delete every field in the document".
   it('posts the deleteFields input as it was at the call, even when mutated while held', () => {
     const harness = makeHarness({ booting: true })
