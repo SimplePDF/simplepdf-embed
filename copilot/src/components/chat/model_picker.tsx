@@ -250,11 +250,15 @@ export const ModelPicker = ({
   const isUpdatingExisting = draftCredentialKey !== null && credentials[draftCredentialKey] !== undefined
 
   const handleInstructionsTextChange = (raw: string): void => {
+    cancelPendingAction()
     setCustomInstructionsText(raw.slice(0, CUSTOM_INSTRUCTIONS_MAX_CHARS))
+    setValidation({ kind: 'idle' })
   }
 
   const handleModeChange = (mode: 'append' | 'replace'): void => {
+    cancelPendingAction()
     setCustomInstructionsMode(mode)
+    setValidation({ kind: 'idle' })
   }
 
   const commit = async (result: Promise<boolean>, onCommitted = onClose) => {

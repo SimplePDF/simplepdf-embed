@@ -248,7 +248,7 @@ function Home() {
     return undefined
   })()
   const editorLocale = isEditorLocale(lang) ? lang : undefined
-  const editorResetKey = url ?? `${currentForm.id}:${lang}`
+  const editorResetKey = url === undefined ? `${currentForm.id}:${lang}` : `${url}:${editorLocale ?? 'en'}`
   // Start in Chat, including a direct visit to ?form=custom. An explicit upload opens the file picker.
   const requiresUserUpload = url === undefined && form === 'custom'
   const initialEditor = {

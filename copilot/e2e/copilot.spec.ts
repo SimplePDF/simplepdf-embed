@@ -110,6 +110,59 @@ test('one excess file gives one visible warning and leaves valid pictures sendab
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
 })
 
+const linkedPdf = 'https://cdn.simplepdf.com/simple-pdf/assets/demo/fw9.pdf'
+
+test('a linked document keeps the PDF tools off while a language switch reloads the editor', async ({
+  page,
+}) => {
+  // The PDF actions are hidden while disabled on a phone, so the queries include hidden elements.
+  const download = (name: string) => page.getByRole('button', { name, exact: true, includeHidden: true })
+  await page.goto(`${origin}/?url=${encodeURIComponent(linkedPdf)}&lang=en`)
+  await expect(download('Download')).toBeEnabled({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByText('English', { exact: true }).click()
+  await page.getByText('French').click()
+  await expect(page).toHaveURL(/lang=fr/)
+  await expect(download('Télécharger')).toBeDisabled()
+  await expect(download('Télécharger')).toBeEnabled({ timeout: 30_000 })
+})
+
+test('a sample picked in the info modal replaces the linked document', async ({ page }) => {
+  const linkedW4 = 'https://cdn.simplepdf.com/simple-pdf/assets/form-copilot/fw4.pdf'
+  await page.goto(`${origin}/?url=${encodeURIComponent(linkedW4)}&lang=en&show=info`)
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /Try this form/ })
+    .first()
+    .click()
+  await expect(page).not.toHaveURL(/[?&]url=/)
+})
+
+test('editing custom instructions during a key check cancels the check and keeps the edit', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('custom')
+  await page.locator('#custom-base-url').fill(`${origin}/v1`)
+  await page.getByText('Advanced: custom instructions', { exact: true }).click()
+  const network = await page.context().newCDPSession(page)
+  await network.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 10_000,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  })
+  const probe = page.waitForRequest(`${origin}/v1/chat/completions`)
+  const apply = page.getByRole('button', { name: 'Use this AI', exact: true })
+  await apply.click()
+  await probe
+  const instructions = page.locator('#settings textarea')
+  await instructions.fill('Answer in short sentences.')
+  await expect(apply).toBeEnabled()
+  await expect(instructions).toHaveValue('Answer in short sentences.')
+  await network.detach()
+})
+
 test('editing a custom destination clears the previous Chat and Speech keys', async ({ page }) => {
   const settings = page.getByRole('button', { name: 'Settings', exact: true })
   await settings.click()
