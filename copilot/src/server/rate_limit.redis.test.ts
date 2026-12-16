@@ -1,3 +1,4 @@
+import { createServer, type Socket } from 'node:net'
 import Redis from 'ioredis'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
@@ -7,9 +8,9 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 // COPILOT_TEST_REDIS_URL=redis://127.0.0.1:6390.
 const redisUrl = process.env.COPILOT_TEST_REDIS_URL
 
-const importInstance = async () => {
+const importInstance = async (url?: string) => {
   vi.resetModules()
-  process.env.REDIS_URL = redisUrl
+  process.env.REDIS_URL = url ?? redisUrl
   process.env.IP_HASH_SALT = 'test-salt'
   const module = await import('./rate_limit')
   await vi.waitFor(() => expect(module.rateLimiter.isReady()).toBe(true))
@@ -79,5 +80,53 @@ describe.skipIf(redisUrl === undefined)('rate_limit chat admission across instan
       charged: false,
     })
     await cleanup.del(`rl:demo:${ipHash}`, `rl:demo:${ipHash}:continuations`)
+  })
+})
+
+// No real server stalls on demand: this one answers the connection handshake (INFO, CLIENT) so the limiter
+// reports ready, then never replies to a command, as a connected but unresponsive Redis does.
+describe('rate_limit chat admission against an unresponsive Redis', () => {
+  it('fails closed instead of hanging the chat request', { timeout: 10_000 }, async () => {
+    const sockets = new Set<Socket>()
+    const unresponsive = createServer((socket) => {
+      sockets.add(socket)
+      socket.on('data', (chunk) => {
+        for (const [, command] of chunk.toString('utf8').matchAll(/\*\d+\r\n\$\d+\r\n(\w+)\r\n/g)) {
+          switch (command?.toUpperCase()) {
+            case 'INFO':
+              socket.write('$11\r\nloading:0\r\n\r\n')
+              break
+            case 'CLIENT':
+              socket.write('+OK\r\n')
+              break
+            default:
+              break
+          }
+        }
+      })
+    })
+    await new Promise<void>((resolve) => unresponsive.listen(0, '127.0.0.1', resolve))
+    const address = unresponsive.address()
+    if (address === null || typeof address === 'string') {
+      throw new Error('Unresponsive Redis is not listening on a port')
+    }
+    try {
+      const limiter = await importInstance(`redis://127.0.0.1:${address.port}`)
+      const admission = await limiter.admitChatRequest({
+        bucket: 'demo',
+        ipHash: 'ip_unresponsive',
+        lifetime: 2,
+        freshUserTurn: true,
+      })
+      expect(admission).toMatchObject({
+        charged: true,
+        decision: { allowed: false, reason: 'system_failure' },
+      })
+    } finally {
+      for (const socket of sockets) {
+        socket.destroy()
+      }
+      await new Promise<void>((resolve) => unresponsive.close(() => resolve()))
+    }
   })
 })

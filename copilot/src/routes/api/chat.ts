@@ -204,7 +204,7 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
     maxRetries: 0,
     maxOutputTokens,
     tools,
-    abortSignal: AbortSignal.timeout(hostedTimeoutMs),
+    abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(hostedTimeoutMs)]),
     onFinish: ({ usage }) => {
       monitoring.info('chat.finished', {
         ip_hash: ipHash,

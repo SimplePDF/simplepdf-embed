@@ -206,6 +206,8 @@ const createRedisLimiter = (url: string): RateLimiter => {
     // unhealthy, taking the public URL down even though the app process
     // is still alive. 3s is plenty for a healthy in-VPC connection.
     connectTimeout: 3_000,
+    // connectTimeout does not bound a command on a connected but unresponsive server.
+    commandTimeout: 3_000,
     // Quadratic backoff capped at 30s. Each retry attempt is bounded by
     // connectTimeout (3s above), so the worst-case event-loop cost during
     // a long outage is two 3s hung sockets per minute — predictable and
