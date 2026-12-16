@@ -6,10 +6,7 @@ import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput, Embed,
 const EDITOR_ORIGIN = 'https://tenant.simplepdf.com'
 
 type Posted = { type: string; request_id: string; data: unknown }
-type Harness = {
-  embed: Embed
-  loadDocumentAtMount: IframeActions['loadDocument']
-  markEditorReloading: () => void
+type Harness = Pick<ReturnType<typeof attachEmbed>, 'embed' | 'loadDocumentAtMount' | 'markEditorReloading'> & {
   posted: Posted[]
   reply: (message: unknown) => void
   lastRequestId: () => string

@@ -463,14 +463,15 @@ export const attachEmbed = ({
   }
 
   // A posted request is never re-sent: the previous page may have run it (a SUBMIT must
-  // not run twice). A held request was never posted and stays held. Logging is left to
-  // markEditorReloading, once every affected request has settled.
+  // not run twice). Logging is left to markEditorReloading, once every affected request
+  // has settled.
   const reload = (requestId: string, request: Request, overdue: boolean): void => {
     switch (request.phase.kind) {
       case 'posted':
         settle(requestId, request, overdue ? timedOut(request.wireType) : editorReloaded(request.wireType))
         return
       case 'held':
+        // Not reached: markEditorReloading sends only posted requests; a held one stays held.
         return
       default:
         request.phase satisfies never
@@ -478,9 +479,10 @@ export const attachEmbed = ({
   }
 
   // The single owner of a request's transitions. A settled request ignores every event
-  // (a logger callback can dispose the bridge mid-flow). Posting, an abort, a dispose and
-  // a reload check the deadline first, as they can be handled before an overdue timer
-  // runs; a reply does not, since it proves the editor ran the operation.
+  // (a logger callback can dispose the bridge mid-flow). Posting, an abort and a dispose
+  // check the deadline first, as they can be handled before an overdue timer runs; a
+  // reload carries the check made at the reload time; a reply does not check, since it
+  // proves the editor ran the operation.
   const advance = (requestId: string, event: RequestEvent): void => {
     const request = requests.get(requestId)
     if (request === undefined) {
