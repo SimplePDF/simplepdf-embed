@@ -426,6 +426,38 @@ describe(createEmbed.name, () => {
     expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true)
   })
 
+  it('loads the initial document even if the page modelContext accessor throws', async () => {
+    vi.useFakeTimers()
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      get: () => {
+        throw new Error('runtime broke')
+      },
+    })
+    try {
+      document.body.innerHTML = '<div id="root"></div>'
+      mount({ target: '#root', document: { dataUrl: 'data:application/pdf;base64,AAAA' }, webMCP: { enabled: true } })
+      const iframe = document.querySelector('#root iframe')
+      if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+        throw new Error('expected an iframe with a contentWindow')
+      }
+      const contentWindow = iframe.contentWindow
+      const posted: { type: string; request_id: string }[] = []
+      vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+        if (typeof message === 'string') {
+          posted.push(JSON.parse(message))
+        }
+      })
+      await vi.advanceTimersByTimeAsync(500)
+      window.dispatchEvent(
+        new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: contentWindow }),
+      )
+      expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true)
+    } finally {
+      Reflect.deleteProperty(document, 'modelContext')
+    }
+  })
+
   it('does not report a failed load when disposed while the initial LOAD_DOCUMENT is held', async () => {
     document.body.innerHTML = '<div id="root"></div>'
     const error = vi.fn()

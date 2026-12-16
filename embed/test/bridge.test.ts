@@ -291,12 +291,18 @@ describe(attachEmbed.name, () => {
 
   // A fast caller (an agent's first tool call) can beat the iframe's boot: a request
   // posted then reaches no listener and only ends at the 60s timeout.
-  it('holds a request made while the editor boots and posts it once the readiness probe is answered', async () => {
+  // EDITOR_READY is pushed only in some editor modes: a probe answer releases on its own,
+  // within the 30s probe window or after it.
+  it.each([
+    { when: 'within the probe window', answeredAfterMs: 0 },
+    { when: 'after the probe window', answeredAfterMs: 40_000 },
+  ])('holds a request made while the editor boots and posts it at the first probe answer $when', async ({ answeredAfterMs }) => {
+    vi.useFakeTimers()
     const harness = makeHarness({ booting: true })
-    const probe = harness.lastRequestId()
     const pending = harness.embed.actions.getDocumentation()
+    await vi.advanceTimersByTimeAsync(answeredAfterMs)
     expect(postedActions(harness)).toEqual([])
-    replyResult(harness, probe, NO_DOCUMENT_RESULT)
+    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
     const request = postedActions(harness)
     expect(request).toMatchObject([{ type: 'GET_DOCUMENTATION', data: {} }])
     replyResult(harness, request[0]?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })
@@ -342,20 +348,6 @@ describe(attachEmbed.name, () => {
     })
     harness.reply({ type: 'EDITOR_READY', data: {} })
     expect(postedActions(harness)).toEqual([])
-  })
-
-  // EDITOR_READY is pushed only in some editor modes: a probe answer must release on its own.
-  it('posts a held request when the editor first answers a probe after the probe window, and it succeeds', async () => {
-    vi.useFakeTimers()
-    const harness = makeHarness({ booting: true })
-    const pending = harness.embed.actions.getDocumentation()
-    await vi.advanceTimersByTimeAsync(40_000)
-    expect(postedActions(harness)).toEqual([])
-    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
-    const request = postedActions(harness)
-    expect(request).toMatchObject([{ type: 'GET_DOCUMENTATION', data: {} }])
-    replyResult(harness, request[0]?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })
-    expect(await pending).toEqual({ success: true, data: { kind: 'index', topics: [] } })
   })
 
   // The 60s budget is total, so the "timed out after 60000ms" message stays true for a held request.
@@ -459,6 +451,37 @@ describe(attachEmbed.name, () => {
     await vi.advanceTimersByTimeAsync(59_900)
     replyResult(harness, request?.request_id ?? '', { success: true })
     expect(await pending).toEqual({ success: true, data: null })
+  })
+
+  // Serialization runs the caller's getters; one that disposes the embed must leave nothing behind.
+  it('neither registers nor probes for a held request whose input getter disposed the embed', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const disposingInput = {
+      get topic(): undefined {
+        harness.embed.lifecycle.dispose()
+        return undefined
+      },
+    }
+    expect(await harness.embed.actions.getDocumentation(disposingInput)).toEqual({
+      success: false,
+      error: { code: 'unexpected:bridge_disposed', message: 'Editor bridge was disposed' },
+    })
+    const probesAtDispose = probeCount(harness)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(probeCount(harness)).toBe(probesAtDispose)
+  })
+
+  it('never posts a request whose input getter disposed the embed once the editor answered', async () => {
+    const harness = makeHarness()
+    const disposingInput = {
+      get downloadCopy(): boolean {
+        harness.embed.lifecycle.dispose()
+        return false
+      },
+    }
+    expect(await harness.embed.actions.submit(disposingInput)).toMatchObject({ success: false, error: { code: 'unexpected:bridge_disposed' } })
+    expect(postedActions(harness)).toEqual([])
   })
 
   it('counts the time spent serializing against the request timeout', async () => {

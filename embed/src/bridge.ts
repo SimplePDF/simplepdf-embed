@@ -54,6 +54,10 @@ const iframeNotMounted = (): BridgeResult<never> => ({
   success: false,
   error: { code: 'unexpected:iframe_not_mounted', message: 'Editor iframe is not mounted' },
 })
+const abortedBeforePost = (wireType: WireType): BridgeResult<never> => ({
+  success: false,
+  error: { code: 'unexpected:unknown', message: `Editor request '${wireType}' was aborted before it was posted` },
+})
 
 // Compile-time drift guards: the outbound-event literals the bridge matches must
 // remain members of the generated vocabulary, or `tsc` fails (an editor rename
@@ -88,10 +92,8 @@ const relabelResult = <TData>(result: BridgeResult<unknown>): BridgeResult<TData
 // shape (snake_case), the one the manifest's tool descriptions promise.
 type PayloadShape = 'sdk' | 'wire'
 
-// One outbound request's lifecycle. `held`: serialized at the call (a caller mutating
-// its input afterwards cannot change what is posted), waiting for the editor's first
-// answer. `posted`: waiting for the editor's reply. Settled requests leave `requests`.
-// Every change goes through `advance`.
+// A held request's payload is serialized at the call, so a caller mutating its input
+// afterwards cannot change what is posted. Settled requests leave `requests`.
 type RequestPhase =
   | { kind: 'held'; outbound: string; signal: AbortSignal | null; detachAbort: () => void }
   | { kind: 'posted' }
@@ -102,7 +104,7 @@ type Request = {
   wireType: WireType
   // The mount's own LOAD_DOCUMENT gets a fresh 60 s once posted, so a slow boot does
   // not eat its load time; every other request's 60 s run from the call. Either way a
-  // request the editor never answers times out unposted at 60 s.
+  // request still held at 60 s times out unposted.
   timeoutFromPost: boolean
   startedAtMs: number
   deadlineMs: number
@@ -257,7 +259,20 @@ export const attachEmbed = ({
     if (!webMCPOptions.enabled || webMCPStarted) {
       return
     }
-    if (modelContextCandidates().length === 0) {
+    // A runtime's modelContext accessor can throw; that must not reach the readiness
+    // transition that calls this.
+    const candidates = ((): unknown[] | null => {
+      try {
+        return modelContextCandidates()
+      } catch (error) {
+        logger.error('webmcp.discovery_failed', { message: error instanceof Error ? error.message : String(error) })
+        return null
+      }
+    })()
+    if (candidates === null) {
+      return
+    }
+    if (candidates.length === 0) {
       logger.info('webmcp.unavailable', { reason: 'no_model_context' })
       return
     }
@@ -280,15 +295,22 @@ export const attachEmbed = ({
       })
   }
 
+  const isHeld = (request: Request): boolean => {
+    switch (request.phase.kind) {
+      case 'held':
+        return true
+      case 'posted':
+        return false
+      default:
+        request.phase satisfies never
+        return false
+    }
+  }
+
   const hasHeldRequests = (): boolean => {
     for (const request of requests.values()) {
-      switch (request.phase.kind) {
-        case 'held':
-          return true
-        case 'posted':
-          break
-        default:
-          request.phase satisfies never
+      if (isHeld(request)) {
+        return true
       }
     }
     return false
@@ -318,17 +340,14 @@ export const attachEmbed = ({
       request_id: requestId,
       type: request.wireType,
       elapsed_ms: Date.now() - request.startedAtMs,
-      held: request.phase.kind === 'held',
+      held: isHeld(request),
     })
   }
 
   const abort = (requestId: string, request: Request): void => {
     switch (request.phase.kind) {
       case 'held':
-        settle(requestId, request, {
-          success: false,
-          error: { code: 'unexpected:unknown', message: `Editor request '${request.wireType}' was aborted before it was posted` },
-        })
+        settle(requestId, request, abortedBeforePost(request.wireType))
         logger.info('iframe.request_aborted', { request_id: requestId, type: request.wireType, held_ms: Date.now() - request.startedAtMs })
         return
       case 'posted':
@@ -357,6 +376,7 @@ export const attachEmbed = ({
     const iframe = getIframe()
     if (iframe === null || iframe.contentWindow === null) {
       settle(requestId, request, iframeNotMounted())
+      logger.warn('iframe.request_not_posted', { request_id: requestId, type: request.wireType, code: 'unexpected:iframe_not_mounted' })
       return
     }
     // Posting to a dead contentWindow can throw; convert that into a Result rather
@@ -396,6 +416,26 @@ export const attachEmbed = ({
     logger.debug('iframe.request_posted', { request_id: requestId, type: request.wireType, char_count: phase.outbound.length })
   }
 
+  const reply = (requestId: string, request: Request, result: BridgeResult<unknown>): void => {
+    switch (request.phase.kind) {
+      case 'posted':
+        settle(requestId, request, result)
+        logger.info('iframe.request_received', {
+          request_id: requestId,
+          type: request.wireType,
+          elapsed_ms: Date.now() - request.startedAtMs,
+          success: result.success,
+        })
+        return
+      case 'held':
+        // The editor never received this id, so this cannot be its reply.
+        logger.debug('iframe.request_unmatched', { request_id: requestId })
+        return
+      default:
+        request.phase satisfies never
+    }
+  }
+
   // The single owner of a request's transitions. A settled request ignores every event
   // (a logger callback can dispose the bridge mid-flow). Posting, an abort and a dispose
   // check the deadline first, as they can be handled before an overdue timer runs; a
@@ -408,7 +448,7 @@ export const attachEmbed = ({
     const overdue = Date.now() >= request.deadlineMs
     switch (event.kind) {
       case 'reply':
-        settle(requestId, request, event.result)
+        reply(requestId, request, event.result)
         return
       case 'deadline':
         expire(requestId, request)
@@ -441,22 +481,16 @@ export const attachEmbed = ({
 
   const releaseHeldRequests = (): void => {
     for (const [requestId, request] of [...requests]) {
-      switch (request.phase.kind) {
-        case 'held':
-          advance(requestId, { kind: 'post', afterHold: true })
-          break
-        case 'posted':
-          break
-        default:
-          request.phase satisfies never
+      if (isHeld(request)) {
+        advance(requestId, { kind: 'post', afterHold: true })
       }
     }
   }
 
   const transitionTo = (next: Exclude<BridgeState, { kind: 'booting' }>): void => {
     state = next
-    startWebMCP()
     releaseHeldRequests()
+    startWebMCP()
   }
 
   const postRequest = <TData>(params: {
@@ -472,7 +506,7 @@ export const attachEmbed = ({
         resolve(bridgeDisposed())
         return
       }
-      // An iframe not in the page yet (no contentWindow) is held like a booting one;
+      // An iframe not in the page yet (no contentWindow) is held while the editor boots;
       // posting checks for a live contentWindow.
       if (getIframe() === null) {
         resolve(iframeNotMounted())
@@ -486,6 +520,15 @@ export const attachEmbed = ({
       if (!outbound.success) {
         logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: outbound.error.code })
         resolve(outbound)
+        return
+      }
+      // Serialization runs the caller's getters, which can dispose the embed or abort.
+      if (disposed) {
+        resolve(bridgeDisposed())
+        return
+      }
+      if (signal?.aborted === true) {
+        resolve(abortedBeforePost(wireType))
         return
       }
       const onAbort = (): void => advance(requestId, { kind: 'abort' })
@@ -506,9 +549,10 @@ export const attachEmbed = ({
         },
       })
 
+      signal?.addEventListener('abort', onAbort, { once: true })
+
       switch (state.kind) {
         case 'booting':
-          signal?.addEventListener('abort', onAbort, { once: true })
           ensureProbing()
           logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
           return
@@ -785,12 +829,6 @@ export const attachEmbed = ({
       }
     })()
     advance(requestId, { kind: 'reply', result })
-    logger.info('iframe.request_received', {
-      request_id: requestId,
-      type: entry.wireType,
-      elapsed_ms: Date.now() - entry.startedAtMs,
-      success: result.success,
-    })
   }
 
   window.addEventListener('message', onMessage)
