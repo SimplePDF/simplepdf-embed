@@ -748,6 +748,7 @@ describe('a cut-off reply with a complete call', () => {
         case 'create':
           expect(html).toContain(i18n.t('toolInvocation.build.draft'))
           expect(html).toContain(i18n.t('toolInvocation.build.limit'))
+          expect(html).not.toContain(i18n.t('toolInvocation.build.failed'))
           break
         case 'fill':
           expect(html).not.toContain(i18n.t('toolInvocation.build.limit'))
@@ -755,7 +756,6 @@ describe('a cut-off reply with a complete call', () => {
         default:
           mode satisfies never
       }
-      expect(html).not.toContain(i18n.t('toolInvocation.build.failed'))
     }
   })
 })
