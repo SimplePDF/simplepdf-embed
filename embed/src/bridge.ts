@@ -125,6 +125,10 @@ type Request = {
   phase: RequestPhase
 }
 
+// The public lifecycle plus `reloading`: createEmbed re-navigated the iframe, and until
+// the new page loads, anything the old one sends is ignored and every call is held.
+type LifecycleState = BridgeState | { kind: 'reloading' }
+
 type RequestEvent =
   | { kind: 'post'; afterHold: boolean }
   | { kind: 'reply'; result: BridgeResult<unknown> }
@@ -213,7 +217,7 @@ export const attachEmbed = ({
 } => {
   const logger = makeSafeLogger(providedLogger)
   const requests = new Map<string, Request>()
-  let state: BridgeState = { kind: 'booting' }
+  let state: LifecycleState = { kind: 'booting' }
   let disposed = false
 
   // Per-type channels for the editor's outbound events, forwarded verbatim (the
@@ -601,6 +605,9 @@ export const attachEmbed = ({
           ensureProbing()
           logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
           return
+        case 'reloading':
+          logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
+          return
         case 'editorReady':
         case 'documentLoaded':
           // Log identifiers + timing only, never the payload body (it can carry the
@@ -654,6 +661,7 @@ export const attachEmbed = ({
         transitionTo({ kind: 'editorReady' })
         return
       case 'editorReady':
+      case 'reloading':
         return
       default:
         state satisfies never
@@ -682,6 +690,8 @@ export const attachEmbed = ({
         clearReadyTimeout()
         stopProbing()
         transitionTo({ kind: 'documentLoaded', documentId: loadedDocumentId })
+        return
+      case 'reloading':
         return
       default:
         state satisfies never
@@ -732,7 +742,7 @@ export const attachEmbed = ({
 
   // End of the probe window: no state change, so held requests stay unposted. Still
   // booting, it registers the WebMCP tools, whose held calls probe for the editor.
-  readyTimeout = setTimeout(() => {
+  const endProbeWindow = (): void => {
     readyTimeout = null
     switch (state.kind) {
       case 'booting':
@@ -741,6 +751,7 @@ export const attachEmbed = ({
         break
       case 'editorReady':
       case 'documentLoaded':
+      case 'reloading':
         break
       default:
         state satisfies never
@@ -748,13 +759,42 @@ export const attachEmbed = ({
     if (!hasHeldRequests()) {
       stopProbing()
     }
-  }, EDITOR_READY_PROBE_WINDOW_MS)
+  }
+  const startProbeWindow = (): void => {
+    readyTimeout = setTimeout(endProbeWindow, EDITOR_READY_PROBE_WINDOW_MS)
+    ensureProbing()
+  }
 
-  ensureProbing()
+  startProbeWindow()
 
-  // createEmbed re-navigates the iframe it owns (the ?open fallback). Every affected
-  // request settles, against one reload time, before any log line runs consumer code.
+  // The re-navigated iframe has loaded the new page: boot it like the first one.
+  const onReloaded = (): void => {
+    switch (state.kind) {
+      case 'reloading':
+        if (disposed) {
+          return
+        }
+        state = { kind: 'booting' }
+        startProbeWindow()
+        return
+      case 'booting':
+      case 'editorReady':
+      case 'documentLoaded':
+        return
+      default:
+        state satisfies never
+    }
+  }
+
+  // createEmbed re-navigates the iframe it owns (the ?open fallback). Until the new page
+  // loads, the old one can still answer a probe, so the bridge waits for the iframe's
+  // load event rather than for an answer. Every affected request settles, against one
+  // reload time, before any log line runs consumer code; a call that code makes is held.
   const markEditorReloading = (): void => {
+    state = { kind: 'reloading' }
+    stopProbing()
+    clearReadyTimeout()
+    getIframe()?.addEventListener('load', onReloaded, { once: true })
     const atMs = Date.now()
     const lost = [...requests]
       .filter(([, request]) => !isHeld(request))

@@ -472,6 +472,44 @@ describe(createEmbed.name, () => {
     expect(error).not.toHaveBeenCalled()
   })
 
+  // jsdom cannot fail a cross-origin fetch, so the failure is injected; nor does it load the
+  // re-navigated page, so its load event is dispatched by hand.
+  it('holds an action called right after the ?open fallback until the reloaded editor answers', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    document.body.innerHTML = '<div id="root"></div>'
+    const embed = mount({ target: '#root', document: { url: 'https://cdn.example.com/cors-blocked.pdf' } })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    const contentWindow = iframe.contentWindow
+    const posted: { type: string; request_id: string }[] = []
+    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+      if (typeof message === 'string') {
+        posted.push(JSON.parse(message))
+      }
+    })
+    window.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: contentWindow }),
+    )
+    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/cors-blocked.pdf'))
+    void embed.actions.getFields()
+    expect(posted.filter((message) => message.type === 'GET_FIELDS')).toEqual([])
+    iframe.dispatchEvent(new Event('load'))
+    const probe = posted.find((message) => message.type === 'GET_FIELDS')
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe once the reloaded page loaded')
+    }
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({ type: 'REQUEST_RESULT', data: { request_id: probe.request_id, result: { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } } } }),
+        origin: 'https://acme.simplepdf.com',
+        source: contentWindow,
+      }),
+    )
+    expect(posted.filter((message) => message.type === 'GET_FIELDS')).toHaveLength(2)
+  })
+
   // jsdom has no cross-origin fetch to fail for real, so the host-fetch failure (CORS) is injected.
   it('falls back to the editor ?open loader, with the URL given at mount, as soon as the host fetch fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
