@@ -544,7 +544,7 @@ describe(attachEmbed.name, () => {
   // A logger is consumer code: disposing from inside it must settle every request, and
   // nothing may be posted into the disposed bridge afterwards (a release is logged once posted).
   it.each([
-    { event: 'iframe.request_held', booting: true, postedBeforeDispose: [] },
+    { event: 'iframe.request_held_until_ready', booting: true, postedBeforeDispose: [] },
     { event: 'iframe.request_released', booting: true, postedBeforeDispose: ['GET_DOCUMENTATION'] },
     { event: 'iframe.request_sent', booting: false, postedBeforeDispose: [] },
   ])('settles every request and posts nothing more when the logger disposes on $event', async ({ event, booting, postedBeforeDispose }) => {

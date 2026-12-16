@@ -245,6 +245,20 @@ describe('attachEmbed({ webMCP })', () => {
     expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
   })
 
+  it('detaches the abort listener of a held tool call once it is posted', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const controller = new AbortController()
+    const removeListener = vi.spyOn(controller.signal, 'removeEventListener')
+    void findTool(modelContext, toolName('getDocumentation')).execute({}, { signal: controller.signal })
+    expect(removeListener).not.toHaveBeenCalled()
+    harness.markEditorReady()
+    expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function))
+  })
+
   it('times out a held tool call aborted after its deadline, before its timer ran', async () => {
     vi.useFakeTimers()
     const modelContext = installModelContext(document)

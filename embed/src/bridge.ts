@@ -102,6 +102,8 @@ type PendingRequest = {
   // The payload, serialized at the call, while the request waits for the editor's
   // first answer (an editor event or a readiness-probe reply); null once posted.
   heldOutbound: string | null
+  // Removes a held WebMCP call's abort listener once the request is no longer held.
+  detachAbort: (() => void) | null
 }
 
 // Validates + returns the editor's outbound event payload VERBATIM (snake_case):
@@ -267,7 +269,14 @@ export const attachEmbed = ({
       })
   }
 
-  const hasHeldRequests = (): boolean => [...pending.values()].some((entry) => entry.heldOutbound !== null)
+  const hasHeldRequests = (): boolean => {
+    for (const entry of pending.values()) {
+      if (entry.heldOutbound !== null) {
+        return true
+      }
+    }
+    return false
+  }
 
   const settle = (requestId: string, result: BridgeResult<unknown>): void => {
     const entry = pending.get(requestId)
@@ -276,6 +285,7 @@ export const attachEmbed = ({
     }
     pending.delete(requestId)
     clearTimeout(entry.timeoutId)
+    entry.detachAbort?.()
     entry.resolve(result)
   }
 
@@ -331,16 +341,18 @@ export const attachEmbed = ({
       return
     }
     const postedAtMs = Date.now()
+    entry.detachAbort?.()
     if (entry.timeoutFromPost) {
       clearTimeout(entry.timeoutId)
       pending.set(requestId, {
         ...entry,
         heldOutbound: null,
+        detachAbort: null,
         deadlineMs: postedAtMs + REQUEST_TIMEOUT_MS,
         timeoutId: setTimeout(() => expire(requestId), REQUEST_TIMEOUT_MS),
       })
     } else if (entry.heldOutbound !== null) {
-      pending.set(requestId, { ...entry, heldOutbound: null })
+      pending.set(requestId, { ...entry, heldOutbound: null, detachAbort: null })
     }
     if (entry.heldOutbound !== null) {
       logger.info('iframe.request_released', { request_id: requestId, type: entry.wireType, held_ms: postedAtMs - entry.startedAtMs })
@@ -392,7 +404,7 @@ export const attachEmbed = ({
       }
       const timeoutId = setTimeout(() => expire(requestId), deadlineMs - Date.now())
       // Registered before any logger call, which can dispose the bridge.
-      const registerPending = (heldOutbound: string | null): void => {
+      const registerPending = (heldOutbound: string | null, detachAbort: (() => void) | null): void => {
         pending.set(requestId, {
           resolve: (result) => resolve(relabelResult<TData>(result)),
           payloadShape,
@@ -402,39 +414,39 @@ export const attachEmbed = ({
           deadlineMs,
           timeoutId,
           heldOutbound,
+          detachAbort,
         })
       }
 
       switch (state.kind) {
         case 'booting': {
-          registerPending(outbound.data)
           // A WebMCP call the runtime aborts while held is settled at once, never posted.
-          // Once the request has left the held phase, the listener does nothing.
-          signal?.addEventListener(
-            'abort',
-            () => {
-              const entry = pending.get(requestId)
-              if (entry === undefined || entry.heldOutbound === null) {
-                return
-              }
-              if (isOverdue(entry)) {
-                expire(requestId)
-                return
-              }
-              settle(requestId, { success: false, error: { code: 'unexpected:unknown', message: `Editor request '${wireType}' was aborted` } })
-              logger.info('iframe.request_aborted', { request_id: requestId, type: wireType })
-            },
-            { once: true },
-          )
+          const onAbort = (): void => {
+            const entry = pending.get(requestId)
+            if (entry === undefined) {
+              return
+            }
+            if (isOverdue(entry)) {
+              expire(requestId)
+              return
+            }
+            settle(requestId, {
+              success: false,
+              error: { code: 'unexpected:unknown', message: `Editor request '${wireType}' was aborted before it was posted` },
+            })
+            logger.info('iframe.request_aborted', { request_id: requestId, type: wireType, held_ms: Date.now() - startedAtMs })
+          }
+          registerPending(outbound.data, signal === undefined ? null : () => signal.removeEventListener('abort', onAbort))
+          signal?.addEventListener('abort', onAbort, { once: true })
           ensureProbing()
-          logger.info('iframe.request_held', { request_id: requestId, type: wireType })
+          logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
           return
         }
         case 'editorReady':
         case 'documentLoaded':
           // Log identifiers + timing only, never the payload body (it can carry the
           // document data URL, field values, signatures, or other PII).
-          registerPending(null)
+          registerPending(null, null)
           logger.info('iframe.request_sent', { request_id: requestId, type: wireType, timeout_ms: REQUEST_TIMEOUT_MS })
           dispatch({ requestId, outbound: outbound.data })
           return
