@@ -332,11 +332,14 @@ export const createSessionChat = ({
       const cutOff = replyCutOff({ isError, timedOut, finishReason })
       const reason = CUT_OFF_REASONS[cutOff]
       const settled = settleTruncatedToolCalls(finishedMessages, { reason })
-      const tool_names = settled.truncatedToolNames
+      const truncatedToolNames = settled.truncatedToolNames
       if (endedAtLimit(cutOff)) {
-        monitoring.warn('chat.reply_cut_off', { tool_names })
-      } else if (tool_names.length > 0) {
-        monitoring.warn('chat.reply_interrupted', { tool_names, finish_reason: finishReason ?? null })
+        monitoring.warn('chat.reply_cut_off', { tool_names: truncatedToolNames })
+      } else if (truncatedToolNames.length > 0) {
+        monitoring.warn('chat.reply_interrupted', {
+          tool_names: truncatedToolNames,
+          finish_reason: finishReason ?? null,
+        })
       } else {
         return
       }
@@ -347,11 +350,10 @@ export const createSessionChat = ({
         const last = settled.messages.at(-1)
         if (!isError && getChatMode(turn.form) === 'create') {
           // The SDK omits empty replies from history but still supplies the response here.
-          const metadata = reason
           chat.messages =
             last?.role === 'assistant'
-              ? [...settled.messages.slice(0, -1), { ...last, metadata }]
-              : [...settled.messages, { ...message, metadata }]
+              ? [...settled.messages.slice(0, -1), { ...last, metadata: reason }]
+              : [...settled.messages, { ...message, metadata: reason }]
           return
         }
       }
