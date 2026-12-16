@@ -454,7 +454,8 @@ const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
 // Loads `document` into the editor; the bridge holds LOAD_DOCUMENT until the editor
 // answers. `onHostFetchFail` is the create path's ?open fallback (re-navigate the
 // iframe we own); the attach path passes none, because it must never touch an iframe
-// the consumer rendered. A load ended by dispose is not a failure: nothing is logged.
+// the consumer rendered. A load ended by dispose or by a caller's own load is not a failure:
+// nothing is logged.
 const loadInitialDocument = async (params: {
   loadDocumentAtMount: ReturnType<typeof attachEmbed>['loadDocumentAtMount']
   embedDocument: EmbedDocument
@@ -537,7 +538,7 @@ const attachToIframe = (
     editorOrigin,
     logger: safeLogger,
     onDispose: () => documentFetchController.abort(),
-    onLoadDocumentRequested: () => documentFetchController.abort(),
+    onInitialDocumentSuperseded: () => documentFetchController.abort(),
     webMCP,
   })
   if (embedDocument !== undefined) {
@@ -634,7 +635,7 @@ const mountIntoContainer = (
       documentFetchController.abort()
       iframe.remove()
     },
-    onLoadDocumentRequested: () => documentFetchController.abort(),
+    onInitialDocumentSuperseded: () => documentFetchController.abort(),
     webMCP,
   })
 

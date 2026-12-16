@@ -29,8 +29,8 @@ export type AttachEmbedArgs = {
   onDispose?: () => void
   // Expose the editor operations as WebMCP tools on the host page (see ./webmcp).
   webMCP?: WebMCPOptions | undefined
-  // createEmbed stops its initial document load when a caller loads one.
-  onLoadDocumentRequested?: () => void
+  // createEmbed stops its initial document load when a caller loads one before it was posted.
+  onInitialDocumentSuperseded?: () => void
 }
 
 // One uniform request/response timeout, counted from the call: time held while the
@@ -228,16 +228,16 @@ export const attachEmbed = ({
   logger: providedLogger = NOOP_LOGGER,
   onDispose,
   webMCP,
-  onLoadDocumentRequested,
+  onInitialDocumentSuperseded,
 }: AttachEmbedArgs): {
   embed: Embed
   loadDocumentAtMount: (params: { input: Parameters<IframeActions['loadDocument']>[0]; signal: AbortSignal }) => ReturnType<IframeActions['loadDocument']>
 } => {
   const logger = makeSafeLogger(providedLogger)
   const requests = new Map<string, Request>()
-  // Set once the mount's own LOAD_DOCUMENT is posted: from then on a caller's document
-  // is queued after it in the editor and supersedes nothing.
-  let initialDocumentReachedEditor = false
+  // Set once the mount's own LOAD_DOCUMENT leaves the held phase (posted or settled): a
+  // caller's document then supersedes nothing, and that load's own outcome stands.
+  let mountLoadLeftHold = false
   let state: BridgeState = { kind: 'booting' }
   let disposed = false
 
@@ -362,6 +362,9 @@ export const attachEmbed = ({
   }
 
   const settle = (requestId: string, request: Request, result: BridgeResult<unknown>): void => {
+    if (request.fromMount) {
+      mountLoadLeftHold = true
+    }
     requests.delete(requestId)
     clearTimeout(request.timeoutId)
     switch (request.phase.kind) {
@@ -444,7 +447,7 @@ export const attachEmbed = ({
     }
     phase.detachAbort()
     if (request.fromMount) {
-      initialDocumentReachedEditor = true
+      mountLoadLeftHold = true
     }
     const postedAtMs = Date.now()
     if (request.fromMount) {
@@ -550,8 +553,8 @@ export const attachEmbed = ({
     payloadShape: PayloadShape
     signal?: AbortSignal | undefined
     fromMount: boolean
-  }): Promise<BridgeResult<TData>> =>
-    new Promise<BridgeResult<TData>>((resolve) => {
+  }): Promise<BridgeResult<TData>> => {
+    const result = new Promise<BridgeResult<TData>>((resolve) => {
       const { wireType, data, payloadShape, signal, fromMount } = params
       if (disposed) {
         resolve(bridgeDisposed())
@@ -617,14 +620,17 @@ export const attachEmbed = ({
         default:
           state satisfies never
       }
-
-      // The hook can run consumer code (an abort log), so it runs once this request is
-      // held or posted: anything that code calls queues after it.
-      const supersedesMountLoad = !fromMount && supersedesInitialDocument(wireType) && !initialDocumentReachedEditor
-      if (supersedesMountLoad) {
-        onLoadDocumentRequested?.()
-      }
     })
+    // A caller's document supersedes the initial one at the call, whatever became of the
+    // call (held, posted, or refused before posting). The hook can run consumer code (an
+    // abort log), so it runs once the call's own handling is done: anything that code
+    // calls queues after it.
+    const supersedesMountLoad = !params.fromMount && supersedesInitialDocument(params.wireType) && !mountLoadLeftHold
+    if (supersedesMountLoad) {
+      onInitialDocumentSuperseded?.()
+    }
+    return result
+  }
 
   const sendRequest = <TData>(wireType: WireType, data: unknown): Promise<BridgeResult<TData>> =>
     postRequest<TData>({ wireType, data, payloadShape: 'sdk', fromMount: false })

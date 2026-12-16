@@ -157,7 +157,7 @@ createEmbed({ target, companyIdentifier: 'acme', document: { file: pdfFileOrBlob
 - **`file`**: a `File` (e.g. from `<input type="file">`) or any `Blob`. Converted for you, no `FileReader`.
 - **`dataUrl`**: a `data:` URL string.
 
-Calling `loadDocument` yourself (or an agent calling the `simplepdf_embed_load_document` WebMCP tool) while `createEmbed` is still fetching this document, or holding it for the editor, stops that load and its `?open` fallback, so it never replaces yours. A SimplePDF documents URL, or a document the `?open` loader has already taken over, is loaded by the editor itself and is not stopped.
+Calling `loadDocument` yourself (or an agent calling the `simplepdf_embed_load_document` WebMCP tool) while `createEmbed` is still fetching this document, or holding it for the editor, stops that load and its `?open` fallback, so it never replaces yours, even if your own load then fails (you hold that result). A SimplePDF documents URL, or a document the `?open` loader has already taken over, is loaded by the editor itself and is not stopped.
 
 Misuse fails fast with the fix in the message: a `Blob` in `url` tells you to use `{ file }`, a data URL in `url` tells you to use `{ dataUrl }`, a string in `file` tells you to use `{ url }` / `{ dataUrl }`.
 

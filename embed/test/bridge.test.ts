@@ -43,7 +43,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
     getIframe: () => iframe,
     editorOrigin: EDITOR_ORIGIN,
     logger: options?.logger ?? NOOP_LOGGER,
-    onLoadDocumentRequested: () => mountLoad.abort(),
+    onInitialDocumentSuperseded: () => mountLoad.abort(),
   })
   const { embed } = attached
   const loadDocumentAtMount: IframeActions['loadDocument'] = (input) => attached.loadDocumentAtMount({ input, signal: mountLoad.signal })
@@ -535,16 +535,18 @@ describe(attachEmbed.name, () => {
     expect(await callerLoad).toEqual({ success: true, data: null })
   })
 
-  it('keeps call order when the editor already answered and consumer code loads documents while superseding', () => {
-    const loadOnLog = vi.fn((event: string): void => {
-      const sends = loadOnLog.mock.calls.filter(([logged]) => logged === 'iframe.request_sent').length
-      if (event === 'iframe.request_sent' && sends === 1) {
+  // Once the editor answered, the mount load is still held only inside its own send log.
+  it('keeps call order when consumer code loads documents from the mount load send log and from the supersede', () => {
+    const firstSend = { pending: true }
+    const loadOnLog = (event: string): void => {
+      if (event === 'iframe.request_sent' && firstSend.pending) {
+        firstSend.pending = false
         void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
       }
       if (event === 'iframe.request_aborted') {
         void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,CCCC' })
       }
-    })
+    }
     const harness = makeHarness({ logger: { ...NOOP_LOGGER, info: loadOnLog } })
     void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
     expect(postedActions(harness)).toMatchObject([
