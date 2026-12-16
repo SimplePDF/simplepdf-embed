@@ -1105,9 +1105,8 @@ export const ChatPane = ({
   // click; the recipient disclosure now shows in the recording view, before ✓).
   const micVisible = voiceInputSupported
   const handleMicClick = useCallback(() => {
-    const chat = resolveChat({ vault: byokVault, demoGate })
     const stt = resolveStt({ vault: byokVault, demoGate })
-    const action = resolveMicAction({ chat, stt })
+    const action = resolveMicAction({ chat: chatCapability, stt })
     if (action.kind === 'configure') {
       void navigate({ search: (prev) => ({ ...prev, show: 'model', tab: action.tab }) })
       return
@@ -1116,7 +1115,7 @@ export const ChatPane = ({
     voiceDraftRef.current = { draft, setDraft }
     setVoiceDestination(sttDestination(stt))
     void voice.record()
-  }, [byokVault, demoGate, navigate, voice.record, draft, setDraft])
+  }, [chatCapability, byokVault, demoGate, navigate, voice.record, draft, setDraft])
   const hasUserMessage = messages.some((message) => message.role === 'user')
   const chatStatusMessage = useMemo((): string => {
     if (!hasActiveModel) {

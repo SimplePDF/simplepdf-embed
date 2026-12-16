@@ -193,18 +193,38 @@ export const REPLY_TIMEOUT = 'Not run: the reply timed out before the call was c
 export const REPLY_CUT_OFF =
   'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
 export const REPLY_INTERRUPTED = 'Not run: the reply ended before this call was complete.'
-const STREAM_FAILED = 'Not run: the stream failed before the call was complete.'
+export const REPLY_STREAM_FAILED = 'Not run: the stream failed before the call was complete.'
+const MALFORMED_ARGUMENTS =
+  'Not run: the arguments were not a complete JSON object. Send the complete call again.'
 
 // How a reply ended: the provider's own normal end, or a cut-off.
 type ReplyEnd = 'finished' | 'stream_failed' | 'timed_out' | 'output_limit' | 'interrupted'
 
-const CUT_OFF_REASONS = {
-  finished: REPLY_INTERRUPTED,
-  interrupted: REPLY_INTERRUPTED,
-  output_limit: REPLY_CUT_OFF,
-  stream_failed: STREAM_FAILED,
-  timed_out: REPLY_TIMEOUT,
-} as const satisfies Record<ReplyEnd, string>
+// What each end means for the calls it left: the reason an unfinished call gets,
+// whether a limit ended it (a limit can leave no call or visible text at all),
+// whether a call the provider closed with partial arguments is unfinished too
+// (after a normal end the model gets it back to correct it), and whether the
+// turn stops sending on its own even when no call is unfinished.
+const END_POLICIES = {
+  finished: { reason: REPLY_INTERRUPTED, atLimit: false, partialArgumentsUnfinished: false, endsTurn: false },
+  interrupted: {
+    reason: REPLY_INTERRUPTED,
+    atLimit: false,
+    partialArgumentsUnfinished: true,
+    endsTurn: false,
+  },
+  output_limit: { reason: REPLY_CUT_OFF, atLimit: true, partialArgumentsUnfinished: true, endsTurn: true },
+  stream_failed: {
+    reason: REPLY_STREAM_FAILED,
+    atLimit: false,
+    partialArgumentsUnfinished: true,
+    endsTurn: true,
+  },
+  timed_out: { reason: REPLY_TIMEOUT, atLimit: true, partialArgumentsUnfinished: true, endsTurn: true },
+} as const satisfies Record<
+  ReplyEnd,
+  { reason: string; atLimit: boolean; partialArgumentsUnfinished: boolean; endsTurn: boolean }
+>
 
 // The sendAutomaticallyWhen of the chat identified by chatKey: it sends the next
 // step only while a turn of that very chat is live, so a stopped turn, another
@@ -271,41 +291,6 @@ const replyEnd = ({
   }
 }
 
-// Whether a reply ended by a limit, with or without an unfinished call: a limit
-// can also leave no tool call or visible text at all.
-const endedAtLimit = (end: ReplyEnd): boolean => {
-  switch (end) {
-    case 'timed_out':
-    case 'output_limit':
-      return true
-    case 'finished':
-    case 'stream_failed':
-    case 'interrupted':
-      return false
-    default:
-      end satisfies never
-      return false
-  }
-}
-
-// After a normal end, a call the SDK rejected for its arguments goes back to the
-// model with that error to correct it; after a cut-off it is one more call the
-// reply never finished.
-const malformedCalls = (end: ReplyEnd): { reason: string | null; cutOff: boolean } => {
-  switch (end) {
-    case 'finished':
-      return { reason: null, cutOff: false }
-    case 'stream_failed':
-    case 'timed_out':
-    case 'output_limit':
-    case 'interrupted':
-      return { reason: CUT_OFF_REASONS[end], cutOff: true }
-    default:
-      end satisfies never
-      return { reason: CUT_OFF_REASONS[end], cutOff: true }
-  }
-}
-
 // The SDK chat of one conversation, wired to the turn controller: a tool call
 // runs only for the live turn of this chat and reports back only while that turn
 // lives, and automatic continuation follows continueWithinLiveTurn.
@@ -344,29 +329,28 @@ export const createSessionChat = ({
         finishReason === undefined &&
         turn?.destination.kind === 'hosted' &&
         getChatMode(turn.form) === 'create'
-      const end = replyEnd({ isError, timedOut, finishReason })
-      const reason = CUT_OFF_REASONS[end]
-      const malformed = malformedCalls(end)
+      const policy = END_POLICIES[replyEnd({ isError, timedOut, finishReason })]
       const settled = settleUnrunnableToolCalls(finishedMessages, {
-        truncatedReason: reason,
-        malformedReason: malformed.reason,
+        truncatedReason: policy.reason,
+        malformedReason: policy.partialArgumentsUnfinished ? policy.reason : MALFORMED_ARGUMENTS,
       })
-      const truncatedToolNames = malformed.cutOff
+      const unfinishedToolNames = policy.partialArgumentsUnfinished
         ? [...settled.truncatedToolNames, ...settled.malformedToolNames]
         : settled.truncatedToolNames
-      if (settled.messages !== finishedMessages && truncatedToolNames.length === 0) {
-        chat.messages = settled.messages
+      const hasUnfinishedCalls = unfinishedToolNames.length > 0
+      if (!policy.endsTurn && !hasUnfinishedCalls) {
+        if (settled.messages !== finishedMessages) {
+          chat.messages = settled.messages
+        }
         return
       }
-      if (endedAtLimit(end)) {
-        monitoring.warn('chat.reply_cut_off', { tool_names: truncatedToolNames })
-      } else if (truncatedToolNames.length > 0) {
+      if (policy.atLimit) {
+        monitoring.warn('chat.reply_cut_off', { tool_names: unfinishedToolNames })
+      } else if (hasUnfinishedCalls) {
         monitoring.warn('chat.reply_interrupted', {
-          tool_names: truncatedToolNames,
+          tool_names: unfinishedToolNames,
           finish_reason: finishReason ?? null,
         })
-      } else {
-        return
       }
       if (turn?.chatKey === chatKey) {
         if (hasOutstandingToolCalls(settled.messages)) {
@@ -377,12 +361,13 @@ export const createSessionChat = ({
         // A thinking model can exhaust its entire reply on reasoning, with
         // no tool error or visible text. Keep this out of the model's text.
         const last = settled.messages.at(-1)
-        if (!isError && getChatMode(turn.form) === 'create') {
+        const showsNotice = policy.atLimit || hasUnfinishedCalls
+        if (showsNotice && getChatMode(turn.form) === 'create') {
           // The SDK omits empty replies from history but still supplies the response here.
           chat.messages =
             last?.role === 'assistant'
-              ? [...settled.messages.slice(0, -1), { ...last, metadata: reason }]
-              : [...settled.messages, { ...message, metadata: reason }]
+              ? [...settled.messages.slice(0, -1), { ...last, metadata: policy.reason }]
+              : [...settled.messages, { ...message, metadata: policy.reason }]
           return
         }
       }

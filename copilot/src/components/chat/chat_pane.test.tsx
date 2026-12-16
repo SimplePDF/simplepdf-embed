@@ -20,13 +20,17 @@ import { ChatPane } from './chat_pane'
 // ChatPane as the home route mounts it, on the real AI SDK and the production
 // chat wiring. Two stand-ins: the editor is a cross-origin iframe jsdom cannot
 // load (it answers get_fields from a list the test grows), and the hosted chat
-// route answers with a short streamed reply. What leaves the browser is only
-// observable at that route.
+// route answers with a scripted streamed reply. What leaves the browser is only
+// observable at that route; e2e cannot script the provider's reply, and never
+// mocks.
 const editorFields: FieldRecord[] = []
 const hostedRequests: string[] = []
-// quick: the reply ends at once; open: it streams until Stop; slow: it ends
-// after a moment, long enough to drop a field during it.
-const hosted: { reply: 'quick' | 'open' | 'slow' } = { reply: 'quick' }
+// quick: the reply ends at once; open: it streams until Stop; held: it ends
+// when the test calls release.
+const hosted: { reply: 'quick' | 'open' | 'held'; release: () => void } = {
+  reply: 'quick',
+  release: () => {},
+}
 const editorPolls = { count: 0 }
 
 const unsupported = (): Promise<BridgeResult<never>> =>
@@ -76,14 +80,14 @@ const replyEvents = (): string =>
 
 const STREAM_HEADERS = { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' }
 
-const slowReplyStream = (): Response =>
+const heldReplyStream = (): Response =>
   new Response(
     new ReadableStream({
       start: (controller) => {
-        setTimeout(() => {
+        hosted.release = () => {
           controller.enqueue(new TextEncoder().encode(replyEvents()))
           controller.close()
-        }, 800)
+        }
       },
     }),
     { headers: STREAM_HEADERS },
@@ -95,8 +99,8 @@ const hostedReply = (signal: AbortSignal | null | undefined): Response => {
       return new Response(replyEvents(), { headers: STREAM_HEADERS })
     case 'open':
       return openReplyStream(signal)
-    case 'slow':
-      return slowReplyStream()
+    case 'held':
+      return heldReplyStream()
     default:
       hosted.reply satisfies never
       return new Response(replyEvents(), { headers: STREAM_HEADERS })
@@ -225,6 +229,7 @@ beforeEach(() => {
   editorFields.length = 0
   hostedRequests.length = 0
   hosted.reply = 'quick'
+  hosted.release = () => {}
   editorPolls.count = 0
   vi.spyOn(window, 'fetch').mockImplementation((_input, init) => {
     hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
@@ -309,11 +314,12 @@ describe('Stop during a reply', () => {
     await home.send('Help me fill this')
     await waitFor(() => expect(hostedRequests).toHaveLength(1))
     fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.stop') }))
-    hosted.reply = 'slow'
+    hosted.reply = 'held'
     await home.send('Start with my name')
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
     addField('during_next_reply')
-    await waitFor(() => expect(hostedRequests).toHaveLength(3), { timeout: 3000 })
+    hosted.release()
+    await waitFor(() => expect(hostedRequests).toHaveLength(3))
     expect(hostedRequests[2]).toContain('A new TEXT field was just added')
   })
 })

@@ -195,12 +195,12 @@ const hasPartialArguments = (part: ToolCallPart): boolean => {
 
 // A reply can leave calls that can never run: one still streaming its arguments
 // when the reply ended, and one the provider closed with partial arguments. Each
-// gets an error result without those arguments, so it stops showing as running
-// and the next request never carries the partial text. Only the reply that just
+// gets an error result without those arguments or the SDK's error (which quotes
+// them), so it stops showing as running and no later request carries the text. Only the reply that just
 // ended can hold them; calls waiting for their editor result are untouched.
 export const settleUnrunnableToolCalls = (
   messages: UIMessage[],
-  { truncatedReason, malformedReason }: { truncatedReason: string; malformedReason: string | null },
+  { truncatedReason, malformedReason }: { truncatedReason: string; malformedReason: string },
 ): { messages: UIMessage[]; truncatedToolNames: string[]; malformedToolNames: string[] } => {
   const reply = messages.at(-1)
   const toolParts = reply?.parts.filter(isToolUIPart) ?? []
@@ -217,7 +217,7 @@ export const settleUnrunnableToolCalls = (
       return toErrorResult({ ...part, input: {} }, truncatedReason)
     }
     if (hasPartialArguments(part)) {
-      return toErrorResult({ ...part, input: {} }, malformedReason ?? readToolError(part)?.errorText ?? '')
+      return toErrorResult({ ...part, input: {} }, malformedReason)
     }
     return part
   }

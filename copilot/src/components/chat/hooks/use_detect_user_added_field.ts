@@ -12,7 +12,7 @@ import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 //   - isReady (a document is loaded) AND toolbarTool is a placement tool AND
 //     the user's cursor is over the editor.
 // When any of those flip off, the loop pauses; when they flip back on,
-// it resumes. The SET OF SEEN FIELD IDS persists across gate flips —
+// it resumes. The SET OF SEEN FIELD IDS persists across gate flips:
 // only a resetKey change or an abandoned turn resets it. This is what gives the post-LLM-turn
 // reconciliation for free: while the LLM is streaming, the user's cursor
 // often moves to the chat panel and back. Without persistence, each
@@ -27,7 +27,7 @@ import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 // turn was abandoned (forgetPendingFields): the fields in the editor at that
 // moment become the baseline at once, outside the gates, so drops made before
 // it are never reported and drops made after it (even during the next reply)
-// are.
+// are. Polls wait for that read; if it fails, the previous baseline stays.
 //
 // Per-type tracking: the hook diffs by field id, not by count. The fire
 // payload carries the list of tool types of the newly-added fields so
@@ -67,17 +67,19 @@ export const useDetectUserAddedField = ({
   onFieldAddedRef,
 }: UseDetectUserAddedFieldArgs): { forgetPendingFields: () => void } => {
   const seenIdsRef = useRef<Set<string> | null>(null)
-  // Replaced on forgetPendingFields, so a poll that started before can tell.
-  const baselineRef = useRef<object>({})
+  // Replaced on forgetPendingFields, so a poll that started before can tell;
+  // polls wait while its editor read is pending.
+  const baselineRef = useRef<{ pending: boolean }>({ pending: false })
   const lastResetKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     // A resetKey change invalidates the seen set: the ids belong to a different
     // document context. Tool changes, cursor re-entry, and isReady transitions
-    // do NOT reset — see the file header for why persistence drives the
+    // do NOT reset: see the file header for why persistence drives the
     // post-stream reconciliation.
     if (lastResetKeyRef.current !== resetKey) {
       seenIdsRef.current = null
+      baselineRef.current = { pending: false }
       lastResetKeyRef.current = resetKey
     }
 
@@ -88,6 +90,9 @@ export const useDetectUserAddedField = ({
     let cancelled = false
     let timeoutId: ReturnType<typeof setTimeout> | null = null
     const poll = async (): Promise<void> => {
+      if (baselineRef.current.pending) {
+        return
+      }
       if (isBusyRef.current) {
         // No iframe traffic during a stream; the first post-stream tick
         // will see whatever's currently in the editor and diff against
@@ -141,10 +146,10 @@ export const useDetectUserAddedField = ({
   }, [actions, resetKey, isReady, toolbarTool, isCursorOverEditor, isBusyRef, onFieldAddedRef])
 
   const forgetPendingFields = useCallback((): void => {
-    const baseline = {}
-    seenIdsRef.current = null
+    const baseline = { pending: true }
     baselineRef.current = baseline
     void actions.getFields().then((result) => {
+      baseline.pending = false
       if (baseline !== baselineRef.current || !result.success) {
         return
       }

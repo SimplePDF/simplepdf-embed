@@ -26,6 +26,7 @@ import {
   MAX_TRACKED_CONVERSATIONS,
   REPLY_CUT_OFF,
   REPLY_INTERRUPTED,
+  REPLY_STREAM_FAILED,
   REPLY_TIMEOUT,
   resolveChatDestination,
   sendFieldHint,
@@ -385,7 +386,7 @@ describe('a reply cut off before completion', () => {
       expect(chat.messages.at(-1)?.metadata).toBe(REPLY_TIMEOUT)
     } else {
       expect(chat.error?.message).toContain('Connection lost')
-      expect(chat.messages.at(-1)?.metadata).toBeUndefined()
+      expect(chat.messages.at(-1)?.metadata).toBe(REPLY_STREAM_FAILED)
       expect(chat.messages.at(-1)?.parts.find(isToolUIPart)).toMatchObject({ state: 'output-error' })
     }
     expect(turns.current()).toBeNull()
@@ -667,9 +668,14 @@ describe('a call the provider closed before its arguments were complete', () => 
   })
 
   it.each([
-    ['length', REPLY_CUT_OFF, 'chat.reply_cut_off'],
-    ['content-filter', REPLY_INTERRUPTED, 'chat.reply_interrupted'],
-  ] as const)('settles a call closed at finish reason %s and sends none of its partial arguments again', async (finishReason, reason, event) => {
+    ['length', REPLY_CUT_OFF, 'chat.reply_cut_off', { tool_names: [CALLS.toolName] }],
+    [
+      'content-filter',
+      REPLY_INTERRUPTED,
+      'chat.reply_interrupted',
+      { tool_names: [CALLS.toolName], finish_reason: 'content-filter' },
+    ],
+  ] as const)('settles a call closed at finish reason %s and sends none of its partial arguments again', async (finishReason, reason, event, payload) => {
     const warn = vi.spyOn(monitoring, 'warn')
     const { cutCall, turnAfterReply, nextRequest, requestCount } = await runHosted(finishReason)
     expect(cutCall).toEqual({
@@ -683,23 +689,20 @@ describe('a call the provider closed before its arguments were complete', () => 
     expect(requestCount).toBe(2)
     expect(JSON.stringify(nextRequest)).not.toContain(CALLS.truncated.slice(-6))
     expect(JSON.stringify(nextRequest)).not.toContain('JSON parsing failed')
-    expect(warn).toHaveBeenCalledWith(event, {
-      tool_names: [CALLS.toolName],
-      ...(finishReason === 'content-filter' ? { finish_reason: finishReason } : {}),
-    })
+    expect(warn).toHaveBeenCalledWith(event, payload)
     warn.mockRestore()
   })
 
   // A provider that reports a normal end closed a complete call whose JSON the
-  // model broke: the model gets the call and the SDK's error back to correct it.
-  it('sends a malformed call back to the model on a normal finish, without its raw arguments', async () => {
+  // model broke: the model gets the call back to correct it, without the text.
+  it('sends a malformed call back to the model on a normal finish, quoting none of its arguments', async () => {
     const warn = vi.spyOn(monitoring, 'warn')
     const { cutCall, nextRequest } = await runHosted('tool-calls')
     expect(cutCall).toMatchObject({ state: 'output-error', input: {} })
-    expect(cutCall).not.toHaveProperty('rawInput')
+    expect(JSON.stringify(cutCall)).not.toContain(CALLS.truncated.slice(-6))
     expect(JSON.stringify(nextRequest)).not.toContain('Try again')
-    expect(JSON.stringify(nextRequest)).toContain('JSON parsing failed')
-    expect(JSON.stringify(nextRequest)).not.toContain('"rawInput"')
+    expect(JSON.stringify(nextRequest)).not.toContain(CALLS.truncated.slice(-6))
+    expect(JSON.stringify(nextRequest)).not.toContain('JSON parsing failed')
     expect(warn).not.toHaveBeenCalledWith('chat.reply_interrupted', expect.anything())
     warn.mockRestore()
   })
@@ -721,8 +724,15 @@ describe('a cut-off reply with a complete call', () => {
       replies.push(providerReply)
       harness.startTurn(TEST_CHAT_KEY)
       await chat.sendMessage({ text: 'Create an invoice' })
+      await i18nReady
       if (holdCalls) {
         await vi.waitFor(() => expect(harness.pendingReports).toHaveLength(1))
+        const running = chat.messages.at(-1)
+        if (running === undefined) throw new Error('Missing reply')
+        const whileRunning = renderToStaticMarkup(
+          createElement(ChatLLMMessage, { message: running, active: true }),
+        )
+        expect(whileRunning).not.toContain(i18n.t('toolInvocation.build.limit'))
       }
       await Promise.all(harness.pendingReports.map((report) => report()))
       await vi.waitFor(() => expect(harness.turns.current()).toBeNull())
@@ -731,13 +741,94 @@ describe('a cut-off reply with a complete call', () => {
       expect(chat.error).toBeUndefined()
       const reply = chat.messages.at(-1)
       expect(reply?.parts.filter(isToolUIPart).at(0)?.state).toBe('output-available')
-      if (reply !== undefined && getChatMode(TEST_FORM) === 'create') {
-        await i18nReady
-        const html = renderToStaticMarkup(createElement(ChatLLMMessage, { message: reply, active: false }))
-        expect(html).toContain(i18n.t('toolInvocation.build.limit'))
-        expect(html).not.toContain(i18n.t('toolInvocation.build.failed'))
+      if (reply === undefined) throw new Error('Missing reply')
+      const html = renderToStaticMarkup(createElement(ChatLLMMessage, { message: reply, active: false }))
+      const mode = getChatMode(TEST_FORM)
+      switch (mode) {
+        case 'create':
+          expect(html).toContain(i18n.t('toolInvocation.build.draft'))
+          expect(html).toContain(i18n.t('toolInvocation.build.limit'))
+          break
+        case 'fill':
+          expect(html).not.toContain(i18n.t('toolInvocation.build.limit'))
+          break
+        default:
+          mode satisfies never
       }
+      expect(html).not.toContain(i18n.t('toolInvocation.build.failed'))
     }
+  })
+})
+
+// A stream that fails after a complete call: the call still runs and reports, and
+// the turn sends nothing more on its own, whichever finishes first.
+describe('a reply whose stream fails after a complete call', () => {
+  const event = (part: unknown): string => `data: ${JSON.stringify(part)}\n\n`
+  const failedAfterCall = [
+    { type: 'start' },
+    { type: 'start-step' },
+    { type: 'tool-input-start', toolCallId: 'call_1', toolName: CALLS.toolName },
+    { type: 'tool-input-delta', toolCallId: 'call_1', inputTextDelta: CALLS.valid },
+    {
+      type: 'tool-input-available',
+      toolCallId: 'call_1',
+      toolName: CALLS.toolName,
+      input: JSON.parse(CALLS.valid),
+    },
+    { type: 'error', errorText: 'Connection lost' },
+  ]
+
+  it.each([
+    ['before', false],
+    ['after', true],
+  ])('sends nothing more when the call finishes %s the stream fails', async (_order, holdCalls) => {
+    const turns = createTurnController()
+    const bodies: string[] = []
+    const pendingReports: Array<() => Promise<void>> = []
+    const chat = createSessionChat({
+      chatKey: TEST_CHAT_KEY,
+      messages: [],
+      transport: createChatTransport({
+        turns,
+        getLanguageLabel: () => 'English',
+        getForm: () => TEST_FORM,
+        getDemoGate: () => ({ kind: 'demo', model: 'anthropic_haiku_4_5' }),
+        fetchHosted: (_input, init) => {
+          bodies.push(typeof init?.body === 'string' ? init.body : '')
+          return Promise.resolve(
+            new Response([...failedAfterCall.map(event), 'data: [DONE]\n\n'].join(''), {
+              headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+            }),
+          )
+        },
+      }),
+      turns,
+      executeToolCall: ({ report }) => {
+        const succeed = (): Promise<void> =>
+          report({ kind: 'output', output: wrapToolData({ status: 'succeeded' }) })
+        if (holdCalls) {
+          pendingReports.push(succeed)
+          return
+        }
+        void succeed()
+      },
+      onError: () => {},
+    })
+    turns.start({
+      destination: { kind: 'hosted' },
+      form: TEST_FORM,
+      chatKey: TEST_CHAT_KEY,
+      documentId: TEST_CHAT_KEY,
+    })
+    await chat.sendMessage({ text: 'Create an invoice' })
+    if (holdCalls) {
+      await vi.waitFor(() => expect(pendingReports).toHaveLength(1))
+    }
+    await Promise.all(pendingReports.map((report) => report()))
+    await vi.waitFor(() => expect(turns.current()).toBeNull())
+    expect(chat.messages.at(-1)?.parts.find(isToolUIPart)?.state).toBe('output-available')
+    expect(bodies).toHaveLength(1)
+    expect(chat.error?.message).toContain('Connection lost')
   })
 })
 
