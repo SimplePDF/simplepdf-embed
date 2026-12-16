@@ -448,10 +448,9 @@ describe(attachEmbed.name, () => {
 
   it('gives the mount document load its full timeout from the post when the editor already answered', async () => {
     vi.useFakeTimers()
-    const calledAtMs = Date.now()
     const slowSendLog = (event: string): void => {
       if (event === 'iframe.request_sent') {
-        vi.setSystemTime(calledAtMs + 200)
+        vi.advanceTimersByTime(200)
       }
     }
     const harness = makeHarness({ logger: { ...NOOP_LOGGER, info: slowSendLog } })
