@@ -179,8 +179,6 @@ export const isCopilotToolName = (value: unknown, { mode }: { mode: ChatMode }):
 // (bulk mode) has no such flag: the editor sets its values at once.
 export const pinCopilotFlags = (toolName: SimplePDFToolName, input: ToolInput): ToolInput => {
   switch (toolName) {
-    case 'submit':
-      return { ...input, downloadCopy: false }
     case 'setFieldValue':
       return { ...input, animate: true }
     case 'batchSetFieldValues':
@@ -199,6 +197,7 @@ export const pinCopilotFlags = (toolName: SimplePDFToolName, input: ToolInput): 
     case 'movePage':
     case 'rotatePage':
     case 'selectTool':
+    case 'submit':
       return input
     default:
       toolName satisfies never

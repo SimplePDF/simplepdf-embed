@@ -469,6 +469,20 @@ const FAILED_FINALISATION = {
   'unexpected:unknown': 'failed',
 } as const satisfies Record<BridgeError['code'], Exclude<FinalisationState, 'pending'>>
 
+const keepPendingFinalisation = (state: FinalisationState): FinalisationState => {
+  switch (state) {
+    case 'pending':
+      return 'pending'
+    case 'idle':
+    case 'failed':
+    case 'required':
+      return 'idle'
+    default:
+      state satisfies never
+      return 'idle'
+  }
+}
+
 // The deployment's finalisation: the demo downloads, a customer's fork submits.
 const requestFinalisation = (actions: EmbedActions): Promise<BridgeResult> => {
   switch (FINALISATION_ACTION.toolName) {
@@ -860,7 +874,8 @@ export const ChatPane = ({
         setFinalisationState('idle')
       } else {
         monitoring.warn('chat.finalisation_failed', { code: result.error.code })
-        setFinalisationState(FAILED_FINALISATION[result.error.code])
+        // The bridge also passes newer codes of known categories through.
+        setFinalisationState(FAILED_FINALISATION[result.error.code] ?? 'failed')
       }
     }
     return result
@@ -1050,6 +1065,9 @@ export const ChatPane = ({
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
     if (sessionChatRef.current !== null) {
       setBuildPreview({})
+      // A shown failure belongs to the editor that may have been replaced; a
+      // pending request keeps its own outcome.
+      setFinalisationState(keepPendingFinalisation)
     }
     sessionChatRef.current = {
       key: conversationKey,

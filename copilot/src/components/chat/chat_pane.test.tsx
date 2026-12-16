@@ -40,7 +40,8 @@ const finalisationInput = ((): Record<string, unknown> => {
     case 'download':
       return {}
     case 'submit':
-      return { downloadCopy: false }
+      // The model cannot ask for a downloaded copy: the finalisation owner pins it.
+      return { downloadCopy: true }
     default:
       FINALISATION_ACTION.toolName satisfies never
       return {}
@@ -503,6 +504,24 @@ describe('finalisation', () => {
     act(() => editorFinalisations[0]?.(FINALISED))
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     expect(editorFinalisations).toHaveLength(1)
+  })
+
+  it('clears a shown failure when the conversation switches language', async () => {
+    const home = await renderHome({
+      form: 'w9',
+      lang: 'hu',
+      url: 'https://demo.simplepdf.com/documents/failed',
+    })
+    home.loadDocument()
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    act(() =>
+      editorFinalisations[0]?.({ success: false, error: { code: 'unexpected:timeout', message: 'Late' } }),
+    )
+    await waitFor(() => expect(home.view.queryByRole('alert')).not.toBeNull())
+    await home.openLanguage('fr')
+    expect(home.view.queryByRole('alert')).toBeNull()
   })
 
   // An editor-locale switch replaces the editor, which ends its pending requests.
