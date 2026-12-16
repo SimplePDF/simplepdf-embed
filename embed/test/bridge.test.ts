@@ -507,9 +507,11 @@ describe(attachEmbed.name, () => {
     const harness = makeHarness()
     const pending = harness.embed.actions.submit({ downloadCopy: false })
     const submit = postedActions(harness)[0]
+    expect(submit?.type).toBe('SUBMIT')
     harness.markEditorReloading()
     expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
     replyResult(harness, submit?.request_id ?? '', { success: true })
+    harness.reply({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc_reloaded' } })
     harness.reply({ type: 'EDITOR_READY', data: {} })
     expect(postedActions(harness).map((message) => message.type)).toEqual(['SUBMIT'])
   })
@@ -535,7 +537,7 @@ describe(attachEmbed.name, () => {
 
   it('times out a request already past its deadline when the editor reloads before its timer ran', async () => {
     vi.useFakeTimers()
-    const warn = vi.fn()
+    const warn = vi.fn<BridgeLogger['warn']>()
     // A slow logger: the clock moves on inside the first timeout log.
     const error = vi.fn<BridgeLogger['error']>((event): void => {
       if (event === 'iframe.request_timed_out' && error.mock.calls.length === 1) {

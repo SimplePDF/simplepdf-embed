@@ -486,7 +486,6 @@ export const attachEmbed = ({
     if (request === undefined) {
       return
     }
-    const overdue = isOverdueAt(request, Date.now())
     switch (event.kind) {
       case 'reply':
         reply(requestId, request, event.result)
@@ -495,21 +494,21 @@ export const attachEmbed = ({
         expire(requestId, request)
         return
       case 'post':
-        if (overdue) {
+        if (isOverdueAt(request, Date.now())) {
           expire(requestId, request)
           return
         }
         post(requestId, request, event.afterHold)
         return
       case 'abort':
-        if (overdue) {
+        if (isOverdueAt(request, Date.now())) {
           expire(requestId, request)
           return
         }
         abort(requestId, request)
         return
       case 'dispose':
-        if (overdue) {
+        if (isOverdueAt(request, Date.now())) {
           expire(requestId, request)
           return
         }
