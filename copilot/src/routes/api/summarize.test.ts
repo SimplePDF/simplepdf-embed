@@ -1,18 +1,35 @@
 import { createServer, type Server, type ServerResponse } from 'node:http'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { monitoring } from '../../lib/monitoring'
 import { summarizePostHandler } from './summarize'
 
-// A local Anthropic-compatible endpoint (ANTHROPIC_BASE_URL) that accepts the request and never answers,
-// as a slow provider does. The upstream connection closing proves the provider request was cancelled.
-const stalledProvider: Server = createServer((request) => {
-  request.resume()
+// A local Anthropic-compatible endpoint (ANTHROPIC_BASE_URL). It rejects a request whose pages carry the marker,
+// quoting the marker as a provider error can quote submitted text; it never answers any other request, as a slow
+// provider does.
+const MARKER = 'marker-7f3a-page-text'
+
+const provider: Server = createServer((request, response) => {
+  const chunks: Buffer[] = []
+  request.on('data', (chunk: Buffer) => chunks.push(chunk))
+  request.on('end', () => {
+    if (!Buffer.concat(chunks).toString('utf8').includes(MARKER)) {
+      return
+    }
+    response.writeHead(400, { 'content-type': 'application/json' })
+    response.end(
+      JSON.stringify({
+        type: 'error',
+        error: { type: 'invalid_request_error', message: `Cannot read ${MARKER}` },
+      }),
+    )
+  })
 })
 
 beforeAll(async () => {
-  await new Promise<void>((resolve) => stalledProvider.listen(0, '127.0.0.1', resolve))
-  const address = stalledProvider.address()
+  await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve))
+  const address = provider.address()
   if (address === null || typeof address === 'string') {
-    throw new Error('Stalled provider is not listening on a port')
+    throw new Error('The local provider is not listening on a port')
   }
   process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${address.port}/v1`
   process.env.DEMO_CHAT_API_KEY = 'sk-demo-chat'
@@ -21,16 +38,12 @@ beforeAll(async () => {
   process.env.DEMO_STT_OPENAI_API_KEY = 'sk-transcribe-test'
 })
 afterAll(async () => {
-  stalledProvider.closeAllConnections()
-  await new Promise<void>((resolve) => stalledProvider.close(() => resolve()))
+  provider.closeAllConnections()
+  await new Promise<void>((resolve) => provider.close(() => resolve()))
 })
 
-it('closes the provider connection when the visitor disconnects', async () => {
-  const upstreamArrived = new Promise<ServerResponse>((resolve) =>
-    stalledProvider.once('request', (_request, response) => resolve(response)),
-  )
-  const visitor = new AbortController()
-  const pending = summarizePostHandler({
+const summarize = ({ content, signal }: { content: string; signal?: AbortSignal }): Promise<Response> =>
+  summarizePostHandler({
     request: new Request('http://localhost/api/summarize', {
       method: 'POST',
       headers: {
@@ -39,13 +52,36 @@ it('closes the provider connection when the visitor disconnects', async () => {
         'x-real-ip': '10.2.0.1',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ pages: [{ page: 1, content: 'Name, address, signature.' }] }),
-      signal: visitor.signal,
+      body: JSON.stringify({ pages: [{ page: 1, content }] }),
+      signal,
     }),
   })
+
+it('closes the provider connection when the visitor disconnects', async () => {
+  using errors = vi.spyOn(monitoring, 'error')
+  const upstreamArrived = new Promise<ServerResponse>((resolve) =>
+    provider.once('request', (_request, response) => resolve(response)),
+  )
+  const visitor = new AbortController()
+  const pending = summarize({ content: 'Name, address, signature.', signal: visitor.signal })
   const upstream = await upstreamArrived
   const upstreamClosed = new Promise<void>((resolve) => upstream.once('close', () => resolve()))
   visitor.abort()
   await upstreamClosed
-  expect((await pending).status).toBe(503)
+  const response = await pending
+  expect(response.status).toBe(503)
+  expect(await response.json()).toEqual({ error: 'service_unavailable', reason: 'upstream_error' })
+  expect(errors).toHaveBeenCalledWith('summarize.failed', expect.objectContaining({ client_aborted: true }))
+})
+
+it('keeps the provider error message out of the response and the log', async () => {
+  using errors = vi.spyOn(monitoring, 'error')
+  const response = await summarize({ content: `Section 1: ${MARKER}` })
+  expect(response.status).toBe(503)
+  expect(await response.text()).not.toContain(MARKER)
+  expect(errors).toHaveBeenCalledWith('summarize.failed', {
+    ip_hash: expect.any(String),
+    client_aborted: false,
+    detail: 'AI_APICallError:400',
+  })
 })

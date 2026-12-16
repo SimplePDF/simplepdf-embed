@@ -120,7 +120,11 @@ describe('rate_limit chat admission against an unresponsive Redis', () => {
       })
       expect(admission).toMatchObject({
         charged: true,
-        decision: { allowed: false, reason: 'system_failure' },
+        decision: {
+          allowed: false,
+          reason: 'system_failure',
+          detail: expect.stringContaining('Command timed out'),
+        },
       })
     } finally {
       for (const socket of sockets) {

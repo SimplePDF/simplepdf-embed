@@ -49,9 +49,6 @@ const tagLastMessageForCache = (messages: Awaited<ReturnType<typeof convertToMod
   })
 
 export const chatPostHandler = async ({ request }: { request: Request }): Promise<Response> => {
-  // srvx starts watching for the visitor's disconnect on the first read of request.signal, so read it before any await
-  // CF: node_modules/srvx/dist/adapters/node.mjs (`_abortController`)
-  const visitorSignal = request.signal
   const preflight = await applyDemoPreflight(request)
   switch (preflight.kind) {
     case 'response':
@@ -65,7 +62,7 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
         { status: 503 },
       )
   }
-  const { ipHash, resolution } = preflight
+  const { ipHash, resolution, visitorSignal } = preflight
 
   const body = await parseJsonBody({
     request,

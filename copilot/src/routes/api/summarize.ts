@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { generateText } from 'ai'
+import { APICallError, generateText } from 'ai'
 import type { ServerErrorBody } from '../../lib/api_envelope'
 import { monitoring, normalizeError } from '../../lib/monitoring'
 import { applyDemoPreflight } from '../../server/demo/gate'
@@ -37,15 +37,32 @@ const renderPages = ({ pages, delimiter }: { pages: SummarizePage[]; delimiter: 
   return `${joined.slice(0, MAX_INPUT_CHARS)}\n\n[truncated]`
 }
 
-export const summarizePostHandler = async ({ request }: { request: Request }): Promise<Response> => {
-  // srvx starts watching for the visitor's disconnect on the first read of request.signal, so read it before any await
-  // CF: node_modules/srvx/dist/adapters/node.mjs (`_abortController`)
-  const visitorSignal = request.signal
-  const preflight = await applyDemoPreflight(request)
-  if (preflight.kind === 'response') {
-    return preflight.response
+// A provider message can quote the submitted page text, so only its class and status are logged.
+const describeProviderFailure = (error: unknown): string => {
+  if (APICallError.isInstance(error)) {
+    return `${error.name}:${error.statusCode ?? 'no_status'}`
   }
-  const { ipHash, resolution } = preflight
+  if (error instanceof Error) {
+    return error.name
+  }
+  return 'unknown'
+}
+
+export const summarizePostHandler = async ({ request }: { request: Request }): Promise<Response> => {
+  const preflight = await applyDemoPreflight(request)
+  switch (preflight.kind) {
+    case 'response':
+      return preflight.response
+    case 'allowed':
+      break
+    default:
+      preflight satisfies never
+      return Response.json(
+        { error: 'service_unavailable', reason: 'preflight_unknown' } satisfies ServerErrorBody,
+        { status: 503 },
+      )
+  }
+  const { ipHash, resolution, visitorSignal } = preflight
 
   const body = await parseJsonBody({
     request,
@@ -81,19 +98,27 @@ export const summarizePostHandler = async ({ request }: { request: Request }): P
     }
   })()
   if (!decision.allowed) {
-    if (decision.reason === 'system_failure') {
-      monitoring.error('summarize.blocked_system_failure', {
-        ip_hash: ipHash,
-        detail: decision.detail,
-      })
-      return Response.json(
-        { error: 'service_unavailable', reason: 'rate_limit_unavailable' },
-        { status: 503 },
-      )
+    switch (decision.reason) {
+      case 'system_failure':
+        monitoring.error('summarize.blocked_system_failure', {
+          ip_hash: ipHash,
+          detail: decision.detail,
+        })
+        return Response.json(
+          { error: 'service_unavailable', reason: 'rate_limit_unavailable' } satisfies ServerErrorBody,
+          { status: 503 },
+        )
+      case 'lifetime':
+        return Response.json({ error: 'rate_limited', reason: decision.reason } satisfies ServerErrorBody, {
+          status: 429,
+        })
+      default:
+        decision satisfies never
+        return Response.json(
+          { error: 'service_unavailable', reason: 'rate_limit_unavailable' } satisfies ServerErrorBody,
+          { status: 503 },
+        )
     }
-    return Response.json({ error: 'rate_limited', reason: decision.reason } satisfies ServerErrorBody, {
-      status: 429,
-    })
   }
 
   const delimiter = generateDelimiter()
@@ -115,7 +140,7 @@ export const summarizePostHandler = async ({ request }: { request: Request }): P
       })
       return { success: true, text: generated.text }
     } catch (error) {
-      return { success: false, detail: normalizeError(error) }
+      return { success: false, detail: describeProviderFailure(error) }
     }
   })()
   if (!summary.success) {

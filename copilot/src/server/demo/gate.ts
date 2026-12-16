@@ -16,9 +16,17 @@ import { isMisbehaving, markMisbehavior } from './misbehavior'
 
 type DemoPreflightResult =
   | { kind: 'response'; response: Response }
-  | { kind: 'allowed'; ipHash: string; resolution: Extract<DemoResolution, { kind: 'demo' }> }
+  | {
+      kind: 'allowed'
+      ipHash: string
+      resolution: Extract<DemoResolution, { kind: 'demo' }>
+      visitorSignal: AbortSignal
+    }
 
 export const applyDemoPreflight = async (request: Request): Promise<DemoPreflightResult> => {
+  // srvx starts watching for the visitor's disconnect on the first read of request.signal: read it before any await
+  // CF: https://github.com/h3js/srvx/blob/v0.11.15/src/adapters/_node/request.ts#L72
+  const visitorSignal = request.signal
   const ip = getClientIp(request)
   const ipHash = await hashIp(ip)
   if (isMisbehaving(ipHash)) {
@@ -53,7 +61,7 @@ export const applyDemoPreflight = async (request: Request): Promise<DemoPrefligh
         ),
       }
     case 'demo':
-      return { kind: 'allowed', ipHash, resolution }
+      return { kind: 'allowed', ipHash, resolution, visitorSignal }
     default:
       resolution satisfies never
       throw new Error('unreachable: unhandled DemoResolution kind')
