@@ -214,6 +214,7 @@
   "download": {
     "failed": "Downloaden mislukt. Probeer het opnieuw.",
     "submitFailed": "Verzenden mislukt. Probeer het opnieuw.",
+    "submitUnconfirmed": "We konden uw verzending niet bevestigen. Controleer dit voordat u opnieuw verzendt.",
     "required": "Vul eerst de verplichte velden in.",
     "upsellHeading": "Ontvang ingevulde formulieren online",
     "upsellLink": "Deel een link of plaats het formulier op je website.",

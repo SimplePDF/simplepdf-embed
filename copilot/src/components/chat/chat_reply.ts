@@ -152,9 +152,16 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
     }
   })
   // A call still awaiting its editor result is complete: the notice follows it.
+  // A build that returned a running job never gets its status poll, so the
+  // notice takes its card.
   const status = cutOffStatus(message.metadata)
   if (status !== null && !hasOutstandingToolCalls([message])) {
-    blocks.push({ kind: 'build', key: message.id, status })
+    const last = blocks.at(-1)
+    if (last?.kind === 'build' && last.status === 'running') {
+      last.status = status
+    } else {
+      blocks.push({ kind: 'build', key: message.id, status })
+    }
   }
   return blocks
 }

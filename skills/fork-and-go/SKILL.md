@@ -377,7 +377,7 @@ chat.welcomeInfoLink (its ?show=info target died in 6e)
 header.whatIsThisDemo (the info trigger died in 6e)
 welcomeModal.* (whole tree)
 infoModal.* (whole tree EXCEPT infoModal.close: the retained ui/modal.tsx uses it as the close-button aria-label)
-download.upsell* (keep download.failed, download.submitFailed, download.required and download.close: the toolbar's finalisation error renders them)
+download.upsell* (keep download.failed, download.submitFailed, download.submitUnconfirmed, download.required and download.close: the toolbar's finalisation messages render them)
 cerfaDor.* (whole tree: exists only in fr.json)
 forms.* (whole tree: then add the two keys 6b's template references, forms.labels.default and forms.useCases.default, to each locale you keep, or hardcode the labels instead; with a create entry also keep forms.labels.create, forms.useCases.create and forms.customSubtitle, which ChatExamples shows)
 ```

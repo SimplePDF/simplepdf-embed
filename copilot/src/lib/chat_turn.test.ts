@@ -799,6 +799,7 @@ describe('a cut-off reply whose complete call reported a running job', () => {
     switch (mode) {
       case 'create':
         expect(html).toContain(i18n.t('toolInvocation.build.limit'))
+        expect(html).not.toContain(i18n.t('toolInvocation.build.unknown'))
         expect(replyNotice(reply)).toBe('error')
         break
       case 'fill':

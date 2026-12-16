@@ -428,6 +428,28 @@ describe('Stop during a reply', () => {
 })
 
 // The demo's Download or a customer's Submit, whichever this build deploys.
+// A download the editor never answered is simply retried; a submission may have
+// landed, so the visitor checks first.
+const expectedMessageKey = (outcome: 'unconfirmed' | 'failed'): string => {
+  switch (FINALISATION_ACTION.toolName) {
+    case 'download':
+      return 'download.failed'
+    case 'submit':
+      switch (outcome) {
+        case 'unconfirmed':
+          return 'download.submitUnconfirmed'
+        case 'failed':
+          return 'download.submitFailed'
+        default:
+          outcome satisfies never
+          return 'download.submitFailed'
+      }
+    default:
+      FINALISATION_ACTION.toolName satisfies never
+      return 'download.failed'
+  }
+}
+
 describe('finalisation', () => {
   const expectedFinalisation = ((): { action: 'download' | 'submit'; downloadCopy: boolean | null } => {
     switch (FINALISATION_ACTION.toolName) {
@@ -504,6 +526,25 @@ describe('finalisation', () => {
     act(() => editorFinalisations[0]?.(FINALISED))
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     expect(editorFinalisations).toHaveLength(1)
+  })
+
+  it.each([
+    { answer: 'unexpected:timeout', outcome: 'unconfirmed', lang: 'ar' },
+    { answer: 'unexpected:internal_error', outcome: 'failed', lang: 'he' },
+  ] as const)('shows the $outcome message when the editor answers $answer', async ({
+    answer,
+    outcome,
+    lang,
+  }) => {
+    const home = await renderHome({ form: 'w4', lang })
+    home.loadDocument()
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    act(() => editorFinalisations[0]?.({ success: false, error: { code: answer, message: 'Not answered' } }))
+    const alert = await waitFor(() => home.view.getByRole('alert'))
+    expect(alert.textContent).toContain(i18n.t(expectedMessageKey(outcome)))
+    expect(finaliseButton(home)).toHaveProperty('disabled', false)
   })
 
   it('clears a shown failure when the conversation switches language', async () => {

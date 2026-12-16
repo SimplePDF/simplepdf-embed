@@ -9,7 +9,7 @@ import { FINALISATION_ACTION } from '../../lib/tools/definitions'
 // five placement buttons + cursor state read cleanly at call sites.
 export type ToolbarTool = OverlayToolType | null
 
-export type FinalisationState = 'idle' | 'pending' | 'failed' | 'required'
+export type FinalisationState = 'idle' | 'pending' | 'failed' | 'required' | 'unconfirmed'
 
 type ToolbarProps = {
   finalisationState: FinalisationState
@@ -73,6 +73,20 @@ const finalisationFailedKey = (): string => {
   }
 }
 
+// A request the editor never answered: a download can simply be retried, a
+// submission may have landed, so the visitor checks before sending it again.
+const finalisationUnconfirmedKey = (): string => {
+  switch (FINALISATION_ACTION.toolName) {
+    case 'download':
+      return 'download.failed'
+    case 'submit':
+      return 'download.submitUnconfirmed'
+    default:
+      FINALISATION_ACTION.toolName satisfies never
+      return 'download.failed'
+  }
+}
+
 // What each finalisation state shows on the toolbar: a busy button, or a message.
 const finalisationPresentation = (
   state: FinalisationState,
@@ -86,6 +100,8 @@ const finalisationPresentation = (
       return { pending: false, errorKey: 'download.required' }
     case 'failed':
       return { pending: false, errorKey: finalisationFailedKey() }
+    case 'unconfirmed':
+      return { pending: false, errorKey: finalisationUnconfirmedKey() }
     default:
       state satisfies never
       return { pending: false, errorKey: null }

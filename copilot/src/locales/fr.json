@@ -214,6 +214,7 @@
   "download": {
     "failed": "Échec du téléchargement. Réessayez.",
     "submitFailed": "L’envoi a échoué. Réessayez.",
+    "submitUnconfirmed": "Nous n’avons pas pu confirmer votre envoi. Vérifiez avant de l’envoyer à nouveau.",
     "required": "Remplissez d’abord les champs obligatoires.",
     "upsellHeading": "Recevez vos formulaires remplis en ligne",
     "upsellLink": "Partagez un lien ou intégrez le formulaire sur votre site.",

@@ -426,8 +426,8 @@ const STOPPED_REASON = 'Cancelled: the user stopped this turn.'
 const PROVIDER_CHANGED_REASON = 'Cancelled: the user changed the AI provider before this finished.'
 
 // What a failed finalisation shows: the fields it still needs, nothing when there
-// was no editor or document to finalise (the model still gets the error), else a
-// message inviting a retry.
+// was no editor or document to finalise (the model still gets the error), an
+// unconfirmed outcome when the editor never answered, else a retry message.
 const FAILED_FINALISATION = {
   'bad_request:batch_validation_failed': 'failed',
   'bad_request:download_blocked': 'failed',
@@ -465,7 +465,7 @@ const FAILED_FINALISATION = {
   'unexpected:iframe_not_mounted': 'idle',
   'unexpected:internal_error': 'failed',
   'unexpected:malformed_result': 'failed',
-  'unexpected:timeout': 'failed',
+  'unexpected:timeout': 'unconfirmed',
   'unexpected:unknown': 'failed',
 } as const satisfies Record<BridgeError['code'], Exclude<FinalisationState, 'pending'>>
 
@@ -476,6 +476,7 @@ const keepPendingFinalisation = (state: FinalisationState): FinalisationState =>
     case 'idle':
     case 'failed':
     case 'required':
+    case 'unconfirmed':
       return 'idle'
     default:
       state satisfies never
