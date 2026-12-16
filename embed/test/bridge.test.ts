@@ -516,7 +516,7 @@ describe(attachEmbed.name, () => {
 
   // A logger is consumer code: disposing on the first reload log must not change another lost request's outcome.
   it('settles every request lost to a reload as editor_reloaded before logging any of them', async () => {
-    const disposeOnLostLog = vi.fn((event: string): void => {
+    const disposeOnLostLog = vi.fn<BridgeLogger['warn']>((event): void => {
       if (event === 'iframe.request_lost_to_reload') {
         harness.embed.lifecycle.dispose()
       }
@@ -536,13 +536,25 @@ describe(attachEmbed.name, () => {
   it('times out a request already past its deadline when the editor reloads before its timer ran', async () => {
     vi.useFakeTimers()
     const warn = vi.fn()
-    const error = vi.fn()
+    // A slow logger: the clock moves on inside the first timeout log.
+    const error = vi.fn<BridgeLogger['error']>((event): void => {
+      if (event === 'iframe.request_timed_out' && error.mock.calls.length === 1) {
+        vi.setSystemTime(Date.now() + 5_000)
+      }
+    })
     const harness = makeHarness({ logger: { ...NOOP_LOGGER, warn, error } })
-    const pending = harness.embed.actions.getDocumentation()
+    const documentation = harness.embed.actions.getDocumentation()
+    const submit = harness.embed.actions.submit({ downloadCopy: false })
     vi.setSystemTime(Date.now() + 60_000)
     harness.markEditorReloading()
-    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:timeout' } })
-    expect(error).toHaveBeenCalledWith('iframe.request_timed_out', expect.objectContaining({ type: 'GET_DOCUMENTATION', elapsed_ms: 60_000 }))
+    for (const result of await Promise.all([documentation, submit])) {
+      expect(result).toMatchObject({ success: false, error: { code: 'unexpected:timeout' } })
+    }
+    const timeoutLogs = error.mock.calls.filter(([event]) => event === 'iframe.request_timed_out')
+    expect(timeoutLogs.map(([, payload]) => payload)).toMatchObject([
+      { type: 'GET_DOCUMENTATION', elapsed_ms: 60_000 },
+      { type: 'SUBMIT', elapsed_ms: 60_000 },
+    ])
     expect(warn).not.toHaveBeenCalledWith('iframe.request_lost_to_reload', expect.anything())
   })
 

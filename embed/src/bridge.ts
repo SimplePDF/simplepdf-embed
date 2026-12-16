@@ -131,7 +131,7 @@ type RequestEvent =
   | { kind: 'deadline' }
   | { kind: 'abort' }
   | { kind: 'dispose' }
-  | { kind: 'reload'; atMs: number }
+  | { kind: 'reload'; overdue: boolean }
 
 // Validates + returns the editor's outbound event payload VERBATIM (snake_case):
 // these are forwarded to onEmbedEvent unchanged, so they keep the wire shape (the
@@ -465,10 +465,10 @@ export const attachEmbed = ({
   // A posted request is never re-sent: the previous page may have run it (a SUBMIT must
   // not run twice). A held request was never posted and stays held. Logging is left to
   // markEditorReloading, once every affected request has settled.
-  const reload = (requestId: string, request: Request, atMs: number): void => {
+  const reload = (requestId: string, request: Request, overdue: boolean): void => {
     switch (request.phase.kind) {
       case 'posted':
-        settle(requestId, request, isOverdueAt(request, atMs) ? timedOut(request.wireType) : editorReloaded(request.wireType))
+        settle(requestId, request, overdue ? timedOut(request.wireType) : editorReloaded(request.wireType))
         return
       case 'held':
         return
@@ -516,7 +516,7 @@ export const attachEmbed = ({
         settle(requestId, request, bridgeDisposed())
         return
       case 'reload':
-        reload(requestId, request, event.atMs)
+        reload(requestId, request, event.overdue)
         return
       default:
         event satisfies never
@@ -755,12 +755,14 @@ export const attachEmbed = ({
   // request settles, against one reload time, before any log line runs consumer code.
   const markEditorReloading = (): void => {
     const atMs = Date.now()
-    const lost = [...requests].filter(([, request]) => !isHeld(request))
-    for (const [requestId] of lost) {
-      advance(requestId, { kind: 'reload', atMs })
+    const lost = [...requests]
+      .filter(([, request]) => !isHeld(request))
+      .map(([requestId, request]) => ({ requestId, request, overdue: isOverdueAt(request, atMs) }))
+    for (const { requestId, overdue } of lost) {
+      advance(requestId, { kind: 'reload', overdue })
     }
-    for (const [requestId, request] of lost) {
-      if (isOverdueAt(request, atMs)) {
+    for (const { requestId, request, overdue } of lost) {
+      if (overdue) {
         logTimedOut(requestId, request, atMs)
       } else {
         logger.warn('iframe.request_lost_to_reload', { request_id: requestId, type: request.wireType })
