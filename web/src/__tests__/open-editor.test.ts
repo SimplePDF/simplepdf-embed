@@ -33,6 +33,39 @@ describe('openEditor timing', () => {
     const source = document.getElementById('simplePDF_iframe')?.getAttribute('src') ?? '';
     expect(source).toMatch(/^https:\/\/acme\.simplepdf\.com\/en\/editor/);
   });
+
+  it('keeps the WebMCP exclusions of the call when the returned config is mutated while opening', async () => {
+    const registeredTools: string[] = [];
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      value: {
+        registerTool: (tool: { name: string }) => {
+          registeredTools.push(tool.name);
+        },
+      },
+    });
+    const returned = window.simplePDF?.setConfig({ webMCP: { enabled: true, exclude: ['submit'] } });
+    window.simplePDF?.openEditor({ href: null });
+    if (returned?.webMCP?.enabled === true) {
+      returned.webMCP.exclude = [];
+    }
+    await settle();
+    const iframe = document.getElementById('simplePDF_iframe');
+    if (!(iframe instanceof HTMLIFrameElement)) {
+      throw new Error('The editor iframe was not created');
+    }
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({ type: 'EDITOR_READY', data: {} }),
+        origin: 'https://embed.simplepdf.com',
+        source: iframe.contentWindow,
+      }),
+    );
+
+    await vi.waitFor(() => expect(registeredTools).toContain('simplepdf_embed_get_fields'));
+    expect(registeredTools).not.toContain('simplepdf_embed_submit');
+    window.simplePDF?.setConfig({ webMCP: { enabled: true } });
+  });
 });
 
 // The script tag passes untyped values: whatever a page puts in the attributes or in setConfig

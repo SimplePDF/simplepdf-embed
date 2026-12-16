@@ -327,6 +327,23 @@ const MODAL_HTML = `
   </div>
  `;
 
+// `setConfig` returns the live config, so a page can still change these options in place while the editor opens;
+// exclusions guard irreversible actions, so the editor keeps the ones of the call.
+const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | undefined => {
+  if (options === undefined) {
+    return undefined;
+  }
+  switch (options.enabled) {
+    case false:
+      return { enabled: false };
+    case true:
+      return Array.isArray(options.exclude) ? { enabled: true, exclude: [...options.exclude] } : { ...options };
+    default:
+      options satisfies never;
+      return options;
+  }
+};
+
 export const openEditor = ({ href, context }: { href: string | null; context?: Record<string, unknown> }): void => {
   const { log } = editorContext;
 
@@ -335,7 +352,8 @@ export const openEditor = ({ href, context }: { href: string | null; context?: R
     return;
   }
 
-  const editorConfig = { ...(window.simplePDF?.config ?? config) };
+  const currentConfig = window.simplePDF?.config ?? config;
+  const editorConfig = { ...currentConfig, webMCP: snapshotWebMCP(currentConfig.webMCP) };
   const baseDomain = normalizeBaseDomain(editorConfig.baseDomain);
   if (!baseDomain.success) {
     console.error(`@simplepdf/web-embed-pdf: ${baseDomain.error.message}`);
