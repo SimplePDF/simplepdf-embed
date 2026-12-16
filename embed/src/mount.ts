@@ -27,10 +27,9 @@ const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const DEFAULT_BASE_DOMAIN = 'simplepdf.com'
 const DOCUMENT_SIZE_CAP_BYTES = 50 * 1024 * 1024
 // A host that sends headers or a few bytes and then stalls would otherwise keep the
-// loading placeholder up forever: this long without progress ends the host fetch. It is
-// the idle timeout of the CORS proxy behind the editor's ?open loader, so a host that
-// loader accepts is never cut here.
-// CF: server/src/cors_proxy.ts (simple-pdf repository)
+// loading placeholder up forever: this long without progress ends the host fetch. It
+// matches the idle timeout of the CORS proxy behind the editor's ?open loader.
+// CF: REQUEST_TIMEOUT_MS in server/src/cors_proxy.ts (simple-pdf)
 const HOST_FETCH_STALL_MS = 30_000
 
 // Local dev domains (a *.nil checkout host or localhost) are served over http;
@@ -446,7 +445,6 @@ const fetchDocumentAsDataUrl = async (url: string, signal: AbortSignal): Promise
     }
     // readStreamCapped cancels the reader (stopping the download) if the cap is hit.
     const chunks = await readStreamCapped({ body, capBytes: DOCUMENT_SIZE_CAP_BYTES, onChunk: watchdog.progress })
-    watchdog.stop()
     if (chunks === null) {
       return null
     }

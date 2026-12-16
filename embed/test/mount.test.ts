@@ -760,7 +760,6 @@ describe(createEmbed.name, () => {
         server.close()
       }
       servers.length = 0
-      Reflect.deleteProperty(document, 'modelContext')
     })
 
     const serve = async (handler: RequestListener): Promise<string> => {
@@ -794,9 +793,7 @@ describe(createEmbed.name, () => {
           posted.push(JSON.parse(message))
         }
       })
-      window.dispatchEvent(
-        new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: iframe.contentWindow }),
-      )
+      answerEditorReady(iframe)
       return { embed, iframe, posted }
     }
 
@@ -850,14 +847,16 @@ describe(createEmbed.name, () => {
           }, atMs)
         }
       })
-      const { iframe, posted } = mountWithUrl(url)
+      const { embed, iframe, posted } = mountWithUrl(url)
       for (const _step of Array.from({ length: lastWriteAtMs / 5_000 + 1 })) {
         await settleIo()
         await vi.advanceTimersByTimeAsync(5_000)
       }
-      vi.useRealTimers()
       await vi.waitFor(() => expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true))
       expect(recoverDocumentUrlFromOpen(iframe.src)).toBeNull()
+      // Nothing of the host fetch outlives it: once the embed is gone, no timer is left.
+      embed.lifecycle.dispose()
+      expect(vi.getTimerCount()).toBe(0)
     })
 
     it('never falls back for an initial document a caller has superseded while its host stalls', async () => {
