@@ -1,5 +1,11 @@
 import { type Chat, useChat } from '@ai-sdk/react'
-import type { BridgeResult, DocumentContentPage, DocumentContentResult, FieldRecord } from '@simplepdf/embed'
+import type {
+  BridgeError,
+  BridgeResult,
+  DocumentContentPage,
+  DocumentContentResult,
+  FieldRecord,
+} from '@simplepdf/embed'
 import { OVERLAY_TOOL_TYPES } from '@simplepdf/embed/protocol'
 import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
@@ -419,6 +425,50 @@ const SWITCHED_EDITOR_REASON = 'Cancelled: the user moved to another document be
 const STOPPED_REASON = 'Cancelled: the user stopped this turn.'
 const PROVIDER_CHANGED_REASON = 'Cancelled: the user changed the AI provider before this finished.'
 
+// What a failed finalisation shows: the fields it still needs, nothing when there
+// was no editor or document to finalise (the model still gets the error), else a
+// message inviting a retry.
+const FAILED_FINALISATION = {
+  'bad_request:batch_validation_failed': 'failed',
+  'bad_request:download_blocked': 'failed',
+  'bad_request:editor_not_ready': 'idle',
+  'bad_request:event_not_allowed': 'failed',
+  'bad_request:failed_to_load_document': 'failed',
+  'bad_request:field_not_found': 'failed',
+  'bad_request:invalid_dimensions': 'failed',
+  'bad_request:invalid_event_type': 'failed',
+  'bad_request:invalid_field_ids': 'failed',
+  'bad_request:invalid_field_type': 'failed',
+  'bad_request:invalid_input': 'failed',
+  'bad_request:invalid_page': 'failed',
+  'bad_request:invalid_signature_url': 'failed',
+  'bad_request:invalid_tool': 'failed',
+  'bad_request:invalid_value': 'failed',
+  'bad_request:missing_required_fields': 'required',
+  'bad_request:no_document_loaded': 'idle',
+  'bad_request:page_not_found': 'failed',
+  'bad_request:page_out_of_range': 'failed',
+  'bad_request:plan_upgrade_required': 'failed',
+  'bad_request:read_only': 'failed',
+  'bad_request:signup_required': 'failed',
+  'conflict:editor_modified': 'failed',
+  'conflict:inspection_state_changed': 'failed',
+  'conflict:unmanaged_document': 'failed',
+  'forbidden:editing_not_allowed': 'failed',
+  'forbidden:origin_not_whitelisted': 'failed',
+  'forbidden:recipient_link_used': 'failed',
+  'forbidden:whitelist_required': 'failed',
+  'not_found:job': 'failed',
+  'not_found:job_expired': 'failed',
+  'resource:session_limit': 'failed',
+  'unexpected:bridge_disposed': 'idle',
+  'unexpected:iframe_not_mounted': 'idle',
+  'unexpected:internal_error': 'failed',
+  'unexpected:malformed_result': 'failed',
+  'unexpected:timeout': 'failed',
+  'unexpected:unknown': 'failed',
+} as const satisfies Record<BridgeError['code'], Exclude<FinalisationState, 'pending'>>
+
 // The deployment's finalisation: the demo downloads, a customer's fork submits.
 const requestFinalisation = (actions: EmbedActions): Promise<BridgeResult> => {
   switch (FINALISATION_ACTION.toolName) {
@@ -514,9 +564,6 @@ export const ChatPane = ({
   const languageRef = useRef(language)
   languageRef.current = language
   const formRef = useRef(form)
-  // A tool call queued behind another runs after renders that changed readiness.
-  const isReadyRef = useRef(isReady)
-  isReadyRef.current = isReady
   formRef.current = form
   const demoGateRef = useRef(demoGate)
   demoGateRef.current = demoGate
@@ -813,9 +860,7 @@ export const ChatPane = ({
         setFinalisationState('idle')
       } else {
         monitoring.warn('chat.finalisation_failed', { code: result.error.code })
-        setFinalisationState(
-          result.error.code === 'bad_request:missing_required_fields' ? 'required' : 'failed',
-        )
+        setFinalisationState(FAILED_FINALISATION[result.error.code])
       }
     }
     return result
@@ -920,7 +965,7 @@ export const ChatPane = ({
   // ref. The local image bindings belong to this conversation only.
   const runToolCall = useMemo((): ((context: MiddlewareContext) => Promise<BridgeResult<unknown>>) => {
     const executor = (toolName: SimplePDFToolName, input: ToolInput): Promise<BridgeResult<unknown>> => {
-      if (toolName === FINALISATION_ACTION.toolName && isReadyRef.current) return finalise()
+      if (toolName === FINALISATION_ACTION.toolName) return finalise()
       const tool = tools[toolName]
       if (tool === undefined) {
         return Promise.resolve({

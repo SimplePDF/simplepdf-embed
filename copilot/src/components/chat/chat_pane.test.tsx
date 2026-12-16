@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { BridgeResult, FieldRecord } from '@simplepdf/embed'
-import { useEmbed } from '@simplepdf/react-embed-pdf'
+import { type EmbedActions, useEmbed } from '@simplepdf/react-embed-pdf'
 import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
 import {
   createMemoryHistory,
@@ -79,9 +79,13 @@ const finalisationEvents = (options: { afterBuild: boolean }): string =>
 const editorPolls = { count: 0, failing: 0 }
 // The editor answers a finalisation (the demo's download, a fork's submit)
 // when the test releases it.
-const editorFinalisations: Array<() => void> = []
-const holdFinalisation = (): Promise<BridgeResult> =>
-  new Promise((resolve) => editorFinalisations.push(() => resolve({ success: true, data: null })))
+const editorFinalisations: Array<(result: BridgeResult) => void> = []
+const finalisationCalls: Array<{ action: 'download' | 'submit'; downloadCopy: boolean | null }> = []
+const holdFinalisation = (call: { action: 'download' | 'submit'; downloadCopy: boolean | null }) => {
+  finalisationCalls.push(call)
+  return new Promise<BridgeResult>((resolve) => editorFinalisations.push(resolve))
+}
+const FINALISED: BridgeResult = { success: true, data: null }
 
 const unsupportedResult: BridgeResult<never> = {
   success: false,
@@ -90,11 +94,7 @@ const unsupportedResult: BridgeResult<never> = {
 // The editor ends a build when the test releases it.
 const editorBuilds: Array<() => void> = []
 
-const unsupported = (): Promise<BridgeResult<never>> =>
-  Promise.resolve({
-    success: false,
-    error: { code: 'bad_request:invalid_input', message: 'Not in this test' },
-  })
+const unsupported = (): Promise<BridgeResult<never>> => Promise.resolve(unsupportedResult)
 
 const editor = {
   batchSetFieldValues: unsupported,
@@ -104,7 +104,7 @@ const editor = {
   deleteFields: unsupported,
   deletePages: unsupported,
   detectFields: unsupported,
-  download: holdFinalisation,
+  download: () => holdFinalisation({ action: 'download', downloadCopy: null }),
   focusField: unsupported,
   getAnnotatedPage: unsupported,
   getDocumentation: unsupported,
@@ -123,8 +123,9 @@ const editor = {
   rotatePage: unsupported,
   selectTool: unsupported,
   setFieldValue: unsupported,
-  submit: holdFinalisation,
-}
+  submit: (input) =>
+    holdFinalisation({ action: 'submit', downloadCopy: 'downloadCopy' in input ? input.downloadCopy : null }),
+} satisfies EmbedActions
 
 const replyEvents = (): string =>
   [
@@ -310,6 +311,7 @@ beforeEach(() => {
   editorPolls.count = 0
   editorPolls.failing = 0
   editorFinalisations.length = 0
+  finalisationCalls.length = 0
   editorBuilds.length = 0
   vi.spyOn(window, 'fetch').mockImplementation((_input, init) => {
     hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
@@ -426,6 +428,18 @@ describe('Stop during a reply', () => {
 
 // The demo's Download or a customer's Submit, whichever this build deploys.
 describe('finalisation', () => {
+  const expectedFinalisation = ((): { action: 'download' | 'submit'; downloadCopy: boolean | null } => {
+    switch (FINALISATION_ACTION.toolName) {
+      case 'download':
+        return { action: 'download', downloadCopy: null }
+      case 'submit':
+        return { action: 'submit', downloadCopy: false }
+      default:
+        FINALISATION_ACTION.toolName satisfies never
+        return { action: 'download', downloadCopy: null }
+    }
+  })()
+
   const finaliseButton = (home: Awaited<ReturnType<typeof renderHome>>): HTMLElement =>
     home.view.getByRole('button', { name: i18n.t(finalisationLabelKey) })
 
@@ -436,9 +450,9 @@ describe('finalisation', () => {
     fireEvent.click(finaliseButton(home))
     fireEvent.click(finaliseButton(home))
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
-    act(() => editorFinalisations[0]?.())
+    act(() => editorFinalisations[0]?.(FINALISED))
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
-    expect(editorFinalisations).toHaveLength(1)
+    expect(finalisationCalls).toEqual([expectedFinalisation])
   })
 
   it("sends one request for a click while the model's own is still running", async () => {
@@ -449,24 +463,28 @@ describe('finalisation', () => {
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     hosted.reply = 'quick'
     fireEvent.click(finaliseButton(home))
-    act(() => editorFinalisations[0]?.())
+    act(() => editorFinalisations[0]?.(FINALISED))
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
-    expect(editorFinalisations).toHaveLength(1)
+    expect(finalisationCalls).toEqual([expectedFinalisation])
   })
 
-  it('sends one request when the model finalises right after a build, before the editor was ready', async () => {
-    const home = await renderHome({ form: 'create', lang: 'ro' })
+  it.each([
+    ['before', false],
+    ['after', true],
+  ])('sends one request when the model finalises right after a build that ends %s the editor is ready', async (_order, readyFirst) => {
+    const home = await renderHome({ form: 'create', lang: readyFirst ? 'ro' : 'cs' })
     hosted.reply = 'build_then_finalise'
     await home.send('Create an invoice and finish it')
     await waitFor(() => expect(editorBuilds).toHaveLength(1))
     hosted.reply = 'quick'
-    home.loadDocument()
+    if (readyFirst) home.loadDocument()
     act(() => editorBuilds[0]?.())
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    if (!readyFirst) home.loadDocument()
     fireEvent.click(finaliseButton(home))
-    act(() => editorFinalisations[0]?.())
+    act(() => editorFinalisations[0]?.(FINALISED))
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
-    expect(editorFinalisations).toHaveLength(1)
+    expect(finalisationCalls).toEqual([expectedFinalisation])
   })
 
   it('keeps a pending request across a language switch on the same linked document', async () => {
@@ -482,8 +500,25 @@ describe('finalisation', () => {
     hosted.reply = 'quick'
     await home.openLanguage('da')
     fireEvent.click(finaliseButton(home))
-    act(() => editorFinalisations[0]?.())
+    act(() => editorFinalisations[0]?.(FINALISED))
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     expect(editorFinalisations).toHaveLength(1)
+  })
+
+  // An editor-locale switch replaces the editor, which ends its pending requests.
+  it('shows no failure when the editor goes away during a finalisation', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'fi' })
+    home.loadDocument()
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    act(() =>
+      editorFinalisations[0]?.({
+        success: false,
+        error: { code: 'unexpected:bridge_disposed', message: 'The editor was replaced' },
+      }),
+    )
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    expect(home.view.queryByRole('alert')).toBeNull()
   })
 })
