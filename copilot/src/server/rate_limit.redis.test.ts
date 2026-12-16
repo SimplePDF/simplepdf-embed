@@ -83,15 +83,27 @@ describe.skipIf(redisUrl === undefined)('rate_limit chat admission across instan
   })
 })
 
-// Runs without a Redis (no CI starts one for copilot/): this server answers the connection handshake
-// (INFO, CLIENT) so the limiter reports ready, then never replies to a command, as an unresponsive Redis does.
+// A Redis-protocol stand-in: it answers the connection handshake (INFO, CLIENT) so the limiter reports ready.
+// Its first connection then never answers a command, as an unresponsive Redis does; later connections answer
+// every EVAL as a first admitted turn. EVALs are counted per connection.
 describe('rate_limit chat admission against an unresponsive Redis', () => {
-  it('fails closed instead of hanging the chat request', { timeout: 10_000 }, async () => {
-    const sockets = new Set<Socket>()
-    const unresponsive = createServer((socket) => {
-      sockets.add(socket)
+  it('fails closed instead of hanging, and never replays the failed admission after reconnecting', {
+    timeout: 15_000,
+  }, async () => {
+    const connections: Socket[] = []
+    const evalsByConnection: number[] = []
+    const redis = createServer((socket) => {
+      const index = connections.push(socket) - 1
+      evalsByConnection[index] = 0
+      const pending = { input: '' }
       socket.on('data', (chunk) => {
-        for (const [, command] of chunk.toString('utf8').matchAll(/\*\d+\r\n\$\d+\r\n(\w+)\r\n/g)) {
+        pending.input += chunk.toString('utf8')
+        const headers = [...pending.input.matchAll(/\*\d+\r\n\$\d+\r\n(\w+)\r\n/g)]
+        const last = headers.at(-1)
+        if (last?.index !== undefined) {
+          pending.input = pending.input.slice(last.index + last[0].length)
+        }
+        for (const [, command] of headers) {
           switch (command?.toUpperCase()) {
             case 'INFO':
               socket.write('$11\r\nloading:0\r\n\r\n')
@@ -99,26 +111,27 @@ describe('rate_limit chat admission against an unresponsive Redis', () => {
             case 'CLIENT':
               socket.write('+OK\r\n')
               break
+            case 'EVAL':
+              evalsByConnection[index] = (evalsByConnection[index] ?? 0) + 1
+              if (index > 0) {
+                socket.write(':1\r\n')
+              }
+              break
             default:
               break
           }
         }
       })
     })
-    await new Promise<void>((resolve) => unresponsive.listen(0, '127.0.0.1', resolve))
-    const address = unresponsive.address()
+    await new Promise<void>((resolve) => redis.listen(0, '127.0.0.1', resolve))
+    const address = redis.address()
     if (address === null || typeof address === 'string') {
-      throw new Error('Unresponsive Redis is not listening on a port')
+      throw new Error('The Redis stand-in is not listening on a port')
     }
+    const turn = { bucket: 'demo', ipHash: 'ip_unresponsive', lifetime: 2, freshUserTurn: true }
     try {
       const limiter = await importInstance({ url: `redis://127.0.0.1:${address.port}` })
-      const admission = await limiter.admitChatRequest({
-        bucket: 'demo',
-        ipHash: 'ip_unresponsive',
-        lifetime: 2,
-        freshUserTurn: true,
-      })
-      expect(admission).toMatchObject({
+      expect(await limiter.admitChatRequest(turn)).toMatchObject({
         charged: true,
         decision: {
           allowed: false,
@@ -126,11 +139,20 @@ describe('rate_limit chat admission against an unresponsive Redis', () => {
           detail: expect.stringContaining('Command timed out'),
         },
       })
+      connections[0]?.destroy()
+      await vi.waitFor(() => expect(connections.length === 2 && limiter.isReady()).toBe(true), {
+        timeout: 5_000,
+      })
+      expect(await limiter.admitChatRequest(turn)).toEqual({
+        charged: true,
+        decision: { allowed: true, remaining: 1 },
+      })
+      expect(evalsByConnection).toEqual([1, 1])
     } finally {
-      for (const socket of sockets) {
+      for (const socket of connections) {
         socket.destroy()
       }
-      await new Promise<void>((resolve) => unresponsive.close(() => resolve()))
+      await new Promise<void>((resolve) => redis.close(() => resolve()))
     }
   })
 })

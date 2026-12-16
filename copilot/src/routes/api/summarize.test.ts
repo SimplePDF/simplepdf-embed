@@ -4,15 +4,24 @@ import { monitoring } from '../../lib/monitoring'
 import { summarizePostHandler } from './summarize'
 
 // A local Anthropic-compatible endpoint (ANTHROPIC_BASE_URL). It rejects a request whose pages carry the marker,
-// quoting the marker as a provider error can quote submitted text; it never answers any other request, as a slow
-// provider does.
+// quoting the marker as a provider error can quote submitted text, answers "overloaded" (529, retried once) to a
+// request carrying OVERLOADED, and never answers any other request, as a slow provider does.
 const MARKER = 'marker-7f3a-page-text'
+const OVERLOADED = 'overloaded-2c9e'
 
 const provider: Server = createServer((request, response) => {
   const chunks: Buffer[] = []
   request.on('data', (chunk: Buffer) => chunks.push(chunk))
   request.on('end', () => {
-    if (!Buffer.concat(chunks).toString('utf8').includes(MARKER)) {
+    const sent = Buffer.concat(chunks).toString('utf8')
+    if (sent.includes(OVERLOADED)) {
+      response.writeHead(529, { 'content-type': 'application/json' })
+      response.end(
+        JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }),
+      )
+      return
+    }
+    if (!sent.includes(MARKER)) {
       return
     }
     response.writeHead(400, { 'content-type': 'application/json' })
@@ -84,4 +93,26 @@ it('keeps the provider error message out of the response and the log', async () 
     client_aborted: false,
     detail: 'AI_APICallError:400',
   })
+})
+
+it('logs the status of a provider failure that outlasts its retry', { timeout: 10_000 }, async () => {
+  using errors = vi.spyOn(monitoring, 'error')
+  const response = await summarize({ content: OVERLOADED })
+  expect(response.status).toBe(503)
+  expect(errors).toHaveBeenCalledWith(
+    'summarize.failed',
+    expect.objectContaining({ detail: 'AI_APICallError:529' }),
+  )
+})
+
+// Stands in for the 60 s deadline: the timeout signal is already expired when the provider call starts.
+it('answers 503 when the deadline expires, classified as not a visitor abort', async () => {
+  using errors = vi.spyOn(monitoring, 'error')
+  using _deadline = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValue(AbortSignal.abort(new DOMException('The deadline passed.', 'TimeoutError')))
+  const response = await summarize({ content: 'Name, address, signature.' })
+  expect(response.status).toBe(503)
+  expect(await response.json()).toEqual({ error: 'service_unavailable', reason: 'upstream_error' })
+  expect(errors).toHaveBeenCalledWith('summarize.failed', expect.objectContaining({ client_aborted: false }))
 })

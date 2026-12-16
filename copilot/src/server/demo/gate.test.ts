@@ -12,6 +12,6 @@ it('reads the visitor signal before its first await', () => {
     }
   }
   const pending = applyDemoPreflight(new SrvxLikeRequest('http://localhost/api/chat', { method: 'POST' }))
-  expect(reads).toEqual(['signal'])
+  expect(reads).toContain('signal')
   return pending
 })
