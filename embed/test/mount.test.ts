@@ -105,6 +105,8 @@ describe(createEmbed.name, () => {
     }
     mounted.length = 0
     document.body.innerHTML = ''
+    vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   // Defaults companyIdentifier so the document/target tests stay terse; pass companyIdentifier to override.
@@ -323,8 +325,6 @@ describe(createEmbed.name, () => {
       }),
     )
     expect(posted.find((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject({ data: { name: 'first.pdf' } })
-    vi.restoreAllMocks()
-    vi.useRealTimers()
   })
 
   it('does not report a failed load when disposed while the initial LOAD_DOCUMENT is held', async () => {
@@ -351,7 +351,6 @@ describe(createEmbed.name, () => {
       throw new Error('expected an iframe')
     }
     await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
-    vi.restoreAllMocks()
   })
 
   it('attaches to an existing <iframe> target instead of creating one, and leaves it on dispose', () => {
