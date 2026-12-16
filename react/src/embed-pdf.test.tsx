@@ -248,6 +248,14 @@ describe('useEmbed action backward-compat (deprecated arg shapes)', () => {
         posted.push(JSON.parse(message));
       }
     });
+    // Actions are held until the editor first answers: announce it so they post at once.
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({ type: 'EDITOR_READY', data: {} }),
+        origin: 'https://acme.simplepdf.com',
+        source: iframe.contentWindow,
+      }),
+    );
     return { embed, actions: c.actions, posted };
   };
 

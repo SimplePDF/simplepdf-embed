@@ -1,24 +1,30 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attachEmbed } from '../src/bridge'
-import type { BridgeState, BuildPdfInput, Embed } from '../src/types'
+import { type BridgeLogger, NOOP_LOGGER } from '../src/logger'
+import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput, Embed, IframeActions } from '../src/types'
 
 const EDITOR_ORIGIN = 'https://tenant.simplepdf.com'
 
 type Posted = { type: string; request_id: string; data: unknown }
 type Harness = {
   embed: Embed
+  loadDocumentAtMount: IframeActions['loadDocument']
   posted: Posted[]
   reply: (message: unknown) => void
   lastRequestId: () => string
   contentWindow: Window
-  // The lifecycle state machine is internal (no public getState); tests observe it
-  // through onStateChange, the same hook createEmbed's load-when-ready gate uses.
-  getState: () => BridgeState
 }
 
 const harnesses: Harness[] = []
 
-const makeHarness = (): Harness => {
+const replyResult = (harness: Harness, requestId: string, result: unknown): void =>
+  harness.reply({ type: 'REQUEST_RESULT', data: { request_id: requestId, result } })
+
+const NO_DOCUMENT_RESULT = { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } }
+
+// The editor answers the bridge's first readiness probe unless `booting` keeps it
+// silent (an iframe still loading).
+const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Harness => {
   const iframe = document.createElement('iframe')
   document.body.appendChild(iframe)
   const contentWindow = iframe.contentWindow
@@ -31,12 +37,7 @@ const makeHarness = (): Harness => {
       posted.push(JSON.parse(message))
     }
   })
-  const states: BridgeState[] = [{ kind: 'booting' }]
-  const embed = attachEmbed({
-    getIframe: () => iframe,
-    editorOrigin: EDITOR_ORIGIN,
-    onStateChange: (state) => states.push(state),
-  })
+  const { embed, loadDocumentAtMount } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
   const reply = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -49,20 +50,16 @@ const makeHarness = (): Harness => {
     }
     return last.request_id
   }
-  const getState = (): BridgeState => {
-    const latest = states[states.length - 1]
-    if (latest === undefined) {
-      throw new Error('no state captured')
-    }
-    return latest
-  }
-  const harness: Harness = { embed, posted, reply, lastRequestId, contentWindow, getState }
+  const harness: Harness = { embed, loadDocumentAtMount, posted, reply, lastRequestId, contentWindow }
   harnesses.push(harness)
+  if (options?.booting !== true) {
+    replyResult(harness, lastRequestId(), NO_DOCUMENT_RESULT)
+  }
   return harness
 }
 
-const replyResult = (harness: Harness, requestId: string, result: unknown): void =>
-  harness.reply({ type: 'REQUEST_RESULT', data: { request_id: requestId, result } })
+const postedActions = (harness: Harness): Posted[] => harness.posted.filter((message) => message.type !== 'GET_FIELDS')
+const probeCount = (harness: Harness): number => harness.posted.filter((message) => message.type === 'GET_FIELDS').length
 
 describe(attachEmbed.name, () => {
   afterEach(() => {
@@ -140,7 +137,7 @@ describe(attachEmbed.name, () => {
   })
 
   it('returns unexpected:iframe_not_mounted when the iframe is gone', async () => {
-    const embed = attachEmbed({ getIframe: () => null, editorOrigin: EDITOR_ORIGIN })
+    const { embed } = attachEmbed({ getIframe: () => null, editorOrigin: EDITOR_ORIGIN })
     const result = await embed.actions.getFields()
     expect(result).toEqual({
       success: false,
@@ -292,187 +289,367 @@ describe(attachEmbed.name, () => {
     expect(listener).toHaveBeenCalledWith({ previous_page: null, current_page: 1, total_pages: 3 })
   })
 
-  it('flips to editorReady then documentLoaded from probe responses', () => {
-    const harness = makeHarness()
-    expect(harness.getState().kind).toBe('booting')
-    const probe = harness.posted.find((message) => message.type === 'GET_FIELDS')
-    expect(probe).toBeDefined()
-    if (probe !== undefined) {
-      replyResult(harness, probe.request_id, { success: true, data: { fields: [] } })
-    }
-    expect(harness.getState().kind).toBe('documentLoaded')
-  })
-
-  it('reports readiness via onStateChange when reached only through the probe (no editor event)', () => {
-    // This is what drives createEmbed's "load the document once ready" gate: readiness
-    // reached via the probe emits NO editor event, so onStateChange must still fire.
-    const iframe = document.createElement('iframe')
-    document.body.appendChild(iframe)
-    const contentWindow = iframe.contentWindow
-    if (contentWindow === null) {
-      throw new Error('jsdom iframe has no contentWindow')
-    }
-    const posted: Posted[] = []
-    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
-      if (typeof message === 'string') {
-        posted.push(JSON.parse(message))
-      }
-    })
-    const states: string[] = []
-    const embed = attachEmbed({
-      getIframe: () => iframe,
-      editorOrigin: EDITOR_ORIGIN,
-      onStateChange: (state) => states.push(state.kind),
-    })
-    const probe = posted.find((message) => message.type === 'GET_FIELDS')
-    if (probe !== undefined) {
-      window.dispatchEvent(
-        new MessageEvent('message', {
-          data: JSON.stringify({
-            type: 'REQUEST_RESULT',
-            data: { request_id: probe.request_id, result: { success: true, data: { fields: [] } } },
-          }),
-          origin: EDITOR_ORIGIN,
-          source: contentWindow,
-        }),
-      )
-    }
-    expect(states).toContain('documentLoaded')
-    embed.lifecycle.dispose()
-  })
-
-  it('clears the readiness fallback once a document is loaded (no late warning or corruption)', () => {
+  // A fast caller (an agent's first tool call) can beat the iframe's boot: a request
+  // posted then reaches no listener and only ends at the 60s timeout.
+  // EDITOR_READY is pushed only in some editor modes: a probe answer releases on its own,
+  // within the 30s probe window or after it.
+  it.each([
+    { when: 'within the probe window', answeredAfterMs: 0 },
+    { when: 'after the probe window', answeredAfterMs: 40_000 },
+  ])('holds a request made while the editor boots and posts it at the first probe answer $when', async ({ answeredAfterMs }) => {
     vi.useFakeTimers()
-    const iframe = document.createElement('iframe')
-    document.body.appendChild(iframe)
-    const contentWindow = iframe.contentWindow
-    if (contentWindow === null) {
-      throw new Error('jsdom iframe has no contentWindow')
-    }
-    const posted: Posted[] = []
-    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
-      if (typeof message === 'string') {
-        posted.push(JSON.parse(message))
-      }
+    const harness = makeHarness({ booting: true })
+    const pending = harness.embed.actions.getDocumentation()
+    await vi.advanceTimersByTimeAsync(answeredAfterMs)
+    expect(postedActions(harness)).toEqual([])
+    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
+    const request = postedActions(harness)
+    expect(request).toMatchObject([{ type: 'GET_DOCUMENTATION', data: {} }])
+    replyResult(harness, request[0]?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })
+    expect(await pending).toEqual({ success: true, data: { kind: 'index', topics: [] } })
+  })
+
+  it('posts held requests in call order when EDITOR_READY arrives', () => {
+    const harness = makeHarness({ booting: true })
+    void harness.embed.actions.getDocumentation()
+    void harness.embed.actions.buildPdf({ action: 'status', jobId: 'job' })
+    expect(postedActions(harness)).toEqual([])
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness)).toMatchObject([
+      { type: 'GET_DOCUMENTATION', data: {} },
+      { type: 'BUILD_PDF', data: { action: 'status', job_id: 'job' } },
+    ])
+  })
+
+  it('posts a held request once on DOCUMENT_LOADED, never again on later readiness signals', () => {
+    const harness = makeHarness({ booting: true })
+    const probe = harness.lastRequestId()
+    void harness.embed.actions.getDocumentation()
+    expect(postedActions(harness)).toEqual([])
+    harness.reply({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc_1' } })
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    replyResult(harness, probe, NO_DOCUMENT_RESULT)
+    harness.reply({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc_2' } })
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
+  })
+
+  it('never posts a held request into an editor that never answers: it times out unposted at 60s', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const onSettled = vi.fn()
+    void harness.embed.actions.getDocumentation().then(onSettled)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(onSettled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onSettled).toHaveBeenCalledWith({
+      success: false,
+      error: { code: 'unexpected:timeout', message: "Editor request 'GET_DOCUMENTATION' timed out after 60000ms" },
     })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness)).toEqual([])
+  })
+
+  // The 60s budget is total, so the "timed out after 60000ms" message stays true for a held request.
+  it('counts the time held against the request timeout', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const onSettled = vi.fn()
+    void harness.embed.actions.getDocumentation().then(onSettled)
+    await vi.advanceTimersByTimeAsync(40_000)
+    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(onSettled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onSettled).toHaveBeenCalledWith({
+      success: false,
+      error: { code: 'unexpected:timeout', message: "Editor request 'GET_DOCUMENTATION' timed out after 60000ms" },
+    })
+  })
+
+  it('keeps probing past the probe window while a request is held, and stops once none is', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    void harness.embed.actions.getDocumentation()
+    await vi.advanceTimersByTimeAsync(30_000)
+    const countAtWindowEnd = probeCount(harness)
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(probeCount(harness)).toBeGreaterThan(countAtWindowEnd)
+    await vi.advanceTimersByTimeAsync(2_000)
+    const countAfterDeadline = probeCount(harness)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(probeCount(harness)).toBe(countAfterDeadline)
+  })
+
+  it('probes again for a request held after the probe window, ignoring replies to earlier probes', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const staleProbe = harness.lastRequestId()
+    await vi.advanceTimersByTimeAsync(31_000)
+    const countBeforeCall = probeCount(harness)
+    void harness.embed.actions.getDocumentation()
+    expect(probeCount(harness)).toBe(countBeforeCall + 1)
+    const freshProbe = harness.lastRequestId()
+    replyResult(harness, staleProbe, NO_DOCUMENT_RESULT)
+    expect(postedActions(harness)).toEqual([])
+    replyResult(harness, freshProbe, NO_DOCUMENT_RESULT)
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
+  })
+
+  // A throttled tab can handle the readiness message before the overdue timeout callback.
+  it('never posts a held request whose deadline passed before the editor answered, and logs it as held', async () => {
+    vi.useFakeTimers()
+    const info = vi.fn()
+    const error = vi.fn()
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, info, error } })
+    const pending = harness.embed.actions.getDocumentation()
+    vi.setSystemTime(Date.now() + 60_000)
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness)).toEqual([])
+    expect(await pending).toEqual({
+      success: false,
+      error: { code: 'unexpected:timeout', message: "Editor request 'GET_DOCUMENTATION' timed out after 60000ms" },
+    })
+    expect(error).toHaveBeenCalledWith('iframe.request_timed_out', expect.objectContaining({ held: true }))
+    expect(info).not.toHaveBeenCalledWith('iframe.request_released', expect.anything())
+  })
+
+  it('times out a held request at its deadline when disposed before its timer ran', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const pending = harness.embed.actions.getDocumentation()
+    vi.setSystemTime(Date.now() + 60_000)
+    harness.embed.lifecycle.dispose()
+    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:timeout' } })
+    expect(postedActions(harness)).toEqual([])
+  })
+
+  it('returns a fresh result object to each caller', async () => {
+    const harness = makeHarness()
+    harness.embed.lifecycle.dispose()
+    const first = await harness.embed.actions.getFields()
+    if (!first.success) {
+      first.error.message = 'changed by the first caller'
+    }
+    expect(await harness.embed.actions.getFields()).toEqual({
+      success: false,
+      error: { code: 'unexpected:bridge_disposed', message: 'Editor bridge was disposed' },
+    })
+  })
+
+  it('gives the mount document load its full timeout from the post when the editor already answered', async () => {
+    vi.useFakeTimers()
+    const slowSendLog = (event: string): void => {
+      if (event === 'iframe.request_sent') {
+        vi.advanceTimersByTime(200)
+      }
+    }
+    const harness = makeHarness({ logger: { ...NOOP_LOGGER, info: slowSendLog } })
+    const pending = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    const request = postedActions(harness)[0]
+    await vi.advanceTimersByTimeAsync(59_900)
+    replyResult(harness, request?.request_id ?? '', { success: true })
+    expect(await pending).toEqual({ success: true, data: null })
+  })
+
+  // Serialization runs the caller's getters; one that disposes the embed must leave nothing behind.
+  it('neither registers nor probes for a held request whose input getter disposed the embed', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const disposingInput = {
+      get topic(): undefined {
+        harness.embed.lifecycle.dispose()
+        return undefined
+      },
+    }
+    expect(await harness.embed.actions.getDocumentation(disposingInput)).toEqual({
+      success: false,
+      error: { code: 'unexpected:bridge_disposed', message: 'Editor bridge was disposed' },
+    })
+    const probesAtDispose = probeCount(harness)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(probeCount(harness)).toBe(probesAtDispose)
+  })
+
+  it('never posts a request whose input getter disposed the embed once the editor answered', async () => {
+    const harness = makeHarness()
+    const disposingInput = {
+      get downloadCopy(): boolean {
+        harness.embed.lifecycle.dispose()
+        return false
+      },
+    }
+    expect(await harness.embed.actions.submit(disposingInput)).toMatchObject({ success: false, error: { code: 'unexpected:bridge_disposed' } })
+    expect(postedActions(harness)).toEqual([])
+  })
+
+  it('times out the mount document load 60s after it was posted when the editor never replies', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const onSettled = vi.fn()
+    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' }).then(onSettled)
+    await vi.advanceTimersByTimeAsync(40_000)
+    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['LOAD_DOCUMENT'])
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(onSettled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onSettled).toHaveBeenCalledWith({
+      success: false,
+      error: { code: 'unexpected:timeout', message: "Editor request 'LOAD_DOCUMENT' timed out after 60000ms" },
+    })
+  })
+
+  it('counts the time spent serializing against the request timeout', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const calledAtMs = Date.now()
+    const slowInput = {
+      get topic(): undefined {
+        vi.setSystemTime(calledAtMs + 200)
+        return undefined
+      },
+    }
+    const onSettled = vi.fn()
+    void harness.embed.actions.getDocumentation(slowInput).then(onSettled)
+    await vi.advanceTimersByTimeAsync(59_799)
+    expect(onSettled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onSettled).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: expect.objectContaining({ code: 'unexpected:timeout' }) }))
+  })
+
+  it('posts an action called from a DOCUMENT_LOADED listener at once', () => {
+    const harness = makeHarness({ booting: true })
+    const postedInListener: string[] = []
+    harness.embed.events.on('DOCUMENT_LOADED', () => {
+      void harness.embed.actions.getDocumentation()
+      postedInListener.push(...postedActions(harness).map((message) => message.type))
+    })
+    harness.reply({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc_1' } })
+    expect(postedInListener).toEqual(['GET_DOCUMENTATION'])
+  })
+
+  // Overlapping held requests keep the probe running; its outstanding ids are bounded in memory.
+  it('bounds the outstanding probe ids to one request lifetime, dropping a reply to an older probe', async () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    const oldProbe = harness.lastRequestId()
+    void harness.embed.actions.getDocumentation()
+    await vi.advanceTimersByTimeAsync(50_000)
+    void harness.embed.actions.getDocumentation()
+    await vi.advanceTimersByTimeAsync(20_000)
+    replyResult(harness, oldProbe, NO_DOCUMENT_RESULT)
+    expect(postedActions(harness)).toEqual([])
+    replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
+  })
+
+  // An emptied deleteFields input means "delete every field in the document".
+  it('posts the deleteFields input as it was at the call, even when mutated while held', () => {
+    const harness = makeHarness({ booting: true })
+    const input: DeleteFieldsInput = { page: 2 }
+    void harness.embed.actions.deleteFields(input)
+    delete input.page
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness)).toMatchObject([{ type: 'DELETE_FIELDS', data: { page: 2 } }])
+  })
+
+  it('posts nested array inputs as they were at the call, even when mutated while held', () => {
+    const harness = makeHarness({ booting: true })
+    const input: BatchSetFieldValuesInput = { updates: [{ fieldId: 'f1', value: 'Ada' }] }
+    void harness.embed.actions.batchSetFieldValues(input)
+    const firstUpdate = input.updates[0]
+    if (firstUpdate !== undefined) {
+      firstUpdate.value = 'Grace'
+    }
+    input.updates.push({ fieldId: 'f2', value: 'Lovelace' })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness)).toMatchObject([
+      { type: 'BATCH_SET_FIELD_VALUES', data: { updates: [{ field_id: 'f1', value: 'Ada' }] } },
+    ])
+  })
+
+  it('resolves a held request with unexpected:bridge_disposed, unposted, when disposed while waiting', async () => {
+    const harness = makeHarness({ booting: true })
+    const pending = harness.embed.actions.getDocumentation()
+    harness.embed.lifecycle.dispose()
+    expect(await pending).toEqual({
+      success: false,
+      error: { code: 'unexpected:bridge_disposed', message: 'Editor bridge was disposed' },
+    })
+    expect(postedActions(harness)).toEqual([])
+  })
+
+  // A logger is consumer code: disposing from inside it must settle every request, and
+  // nothing may be posted into the disposed bridge afterwards (a release is logged once posted).
+  it.each([
+    { event: 'iframe.request_held_until_ready', booting: true, postedBeforeDispose: [] },
+    { event: 'iframe.request_released', booting: true, postedBeforeDispose: ['GET_DOCUMENTATION'] },
+    { event: 'iframe.request_sent', booting: false, postedBeforeDispose: [] },
+  ])('settles every request and posts nothing more when the logger disposes on $event', async ({ event, booting, postedBeforeDispose }) => {
+    const disposeOn = (logged: string): void => {
+      if (logged === event) {
+        harness.embed.lifecycle.dispose()
+      }
+    }
+    const logger: BridgeLogger = { ...NOOP_LOGGER, info: disposeOn }
+    const harness = makeHarness({ booting, logger })
+    const requests = [harness.embed.actions.getDocumentation(), harness.embed.actions.getDocumentation()]
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    for (const result of await Promise.all(requests)) {
+      expect(result).toEqual({ success: false, error: { code: 'unexpected:bridge_disposed', message: 'Editor bridge was disposed' } })
+    }
+    expect(postedActions(harness).map((message) => message.type)).toEqual(postedBeforeDispose)
+  })
+
+  it('stops probing for good once a probe answer reports a loaded document, without a late warning', () => {
+    vi.useFakeTimers()
     const warn = vi.fn()
-    const states: string[] = []
-    const embed = attachEmbed({
-      getIframe: () => iframe,
-      editorOrigin: EDITOR_ORIGIN,
-      logger: { debug: () => {}, info: () => {}, warn, error: () => {} },
-      onStateChange: (state) => states.push(state.kind),
-    })
-    const probe = posted.find((message) => message.type === 'GET_FIELDS')
-    if (probe !== undefined) {
-      window.dispatchEvent(
-        new MessageEvent('message', {
-          data: JSON.stringify({
-            type: 'REQUEST_RESULT',
-            data: { request_id: probe.request_id, result: { success: true, data: { fields: [] } } },
-          }),
-          origin: EDITOR_ORIGIN,
-          source: contentWindow,
-        }),
-      )
-    }
-    expect(states.at(-1)).toBe('documentLoaded')
-    // The fallback timer was cleared on load: advancing past it neither warns nor
-    // drops the loaded document back to editorReady.
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
+    replyResult(harness, harness.lastRequestId(), { success: true, data: { fields: [] } })
+    const probesAtLoad = probeCount(harness)
     vi.advanceTimersByTime(31_000)
-    expect(states.at(-1)).toBe('documentLoaded')
+    expect(probeCount(harness)).toBe(probesAtLoad)
     expect(warn).not.toHaveBeenCalled()
-    embed.lifecycle.dispose()
   })
 
-  it('stops the readiness probe loop after the fallback window (bounded probing)', () => {
+  it('stops the readiness probe loop at the end of the probe window when nothing is held (bounded probing)', () => {
     vi.useFakeTimers()
-    const harness = makeHarness()
+    const harness = makeHarness({ booting: true })
     // The editor never confirms readiness; probes fire every 500ms until the
-    // 30s fallback, then stop.
+    // 30s window ends, then stop.
     vi.advanceTimersByTime(30_000)
-    const countAtFallback = harness.posted.filter((message) => message.type === 'GET_FIELDS').length
-    expect(countAtFallback).toBeGreaterThan(1)
+    const countAtWindowEnd = probeCount(harness)
+    expect(countAtWindowEnd).toBeGreaterThan(1)
     vi.advanceTimersByTime(30_000)
-    const countLater = harness.posted.filter((message) => message.type === 'GET_FIELDS').length
-    expect(countLater).toBe(countAtFallback)
-    expect(harness.getState().kind).toBe('editorReady')
+    expect(probeCount(harness)).toBe(countAtWindowEnd)
   })
 
   it('a throwing logger never affects bridge behavior', async () => {
-    const iframe = document.createElement('iframe')
-    document.body.appendChild(iframe)
-    const contentWindow = iframe.contentWindow
-    if (contentWindow === null) {
-      throw new Error('jsdom iframe has no contentWindow')
-    }
-    const posted: Posted[] = []
-    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
-      if (typeof message === 'string') {
-        posted.push(JSON.parse(message))
-      }
-    })
     const boom = () => {
       throw new Error('log boom')
     }
-    const throwingLogger = { debug: boom, info: boom, warn: boom, error: boom }
-    const embed = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: throwingLogger })
-    const promise = embed.actions.getFields()
-    const requestId = posted[posted.length - 1]?.request_id ?? ''
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: JSON.stringify({
-          type: 'REQUEST_RESULT',
-          data: { request_id: requestId, result: { success: true, data: { fields: [] } } },
-        }),
-        origin: EDITOR_ORIGIN,
-        source: contentWindow,
-      }),
-    )
+    const harness = makeHarness({ logger: { debug: boom, info: boom, warn: boom, error: boom } })
+    const promise = harness.embed.actions.getFields()
+    replyResult(harness, harness.lastRequestId(), { success: true, data: { fields: [] } })
     await expect(promise).resolves.toEqual({ success: true, data: { fields: [] } })
     // Disposal must not throw either.
-    expect(() => embed.lifecycle.dispose()).not.toThrow()
+    expect(() => harness.embed.lifecycle.dispose()).not.toThrow()
   })
 
   it('an async-rejecting logger never surfaces as an unhandled rejection', async () => {
-    const iframe = document.createElement('iframe')
-    document.body.appendChild(iframe)
-    const contentWindow = iframe.contentWindow
-    if (contentWindow === null) {
-      throw new Error('jsdom iframe has no contentWindow')
-    }
-    const posted: Posted[] = []
-    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
-      if (typeof message === 'string') {
-        posted.push(JSON.parse(message))
-      }
-    })
     const unhandled = vi.fn()
     process.on('unhandledRejection', unhandled)
     const rejecting = () => Promise.reject(new Error('async log boom'))
-    const embed = attachEmbed({
-      getIframe: () => iframe,
-      editorOrigin: EDITOR_ORIGIN,
-      logger: { debug: rejecting, info: rejecting, warn: rejecting, error: rejecting },
-    })
-    const promise = embed.actions.getFields()
-    const requestId = posted[posted.length - 1]?.request_id ?? ''
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: JSON.stringify({
-          type: 'REQUEST_RESULT',
-          data: { request_id: requestId, result: { success: true, data: { fields: [] } } },
-        }),
-        origin: EDITOR_ORIGIN,
-        source: contentWindow,
-      }),
-    )
+    const harness = makeHarness({ logger: { debug: rejecting, info: rejecting, warn: rejecting, error: rejecting } })
+    const promise = harness.embed.actions.getFields()
+    replyResult(harness, harness.lastRequestId(), { success: true, data: { fields: [] } })
     await expect(promise).resolves.toEqual({ success: true, data: { fields: [] } })
     // Let any microtask-queued rejections flush.
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(unhandled).not.toHaveBeenCalled()
     process.off('unhandledRejection', unhandled)
-    embed.lifecycle.dispose()
   })
 
   it('ignores messages from a foreign origin', async () => {
@@ -498,7 +675,7 @@ describe(attachEmbed.name, () => {
     const iframe = document.createElement('iframe')
     document.body.appendChild(iframe)
     const onDispose = vi.fn()
-    const embed = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, onDispose })
+    const { embed } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, onDispose })
     embed.lifecycle.dispose()
     embed.lifecycle.dispose()
     expect(onDispose).toHaveBeenCalledTimes(1)

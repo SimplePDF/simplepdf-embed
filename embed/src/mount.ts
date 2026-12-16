@@ -1,6 +1,6 @@
 import { attachEmbed } from './bridge'
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
-import type { BridgeState, Embed } from './types'
+import type { Embed, IframeActions } from './types'
 import { METHOD_NAMES } from './generated/bridge-vocabulary'
 import type { Locale } from './generated/contract'
 import type { WebMCPOptions } from './webmcp-shared'
@@ -451,65 +451,40 @@ const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
   return undefined
 }
 
-// "Run once the editor leaves booting" without a public event: the bridge calls the
-// gate's onStateChange on every transition — including readiness reached via the
-// liveness probe, which emits no editor event — resolving a one-shot ready promise.
-const makeReadinessGate = (): {
-  onStateChange: (state: BridgeState) => void
-  whenReady: (run: () => void) => void
-} => {
-  let markReady: () => void = () => {}
-  const ready = new Promise<void>((resolve) => {
-    markReady = resolve
-  })
-  return {
-    onStateChange: (state) => {
-      if (state.kind !== 'booting') {
-        markReady()
-      }
-    },
-    whenReady: (run) => {
-      void ready.then(run)
-    },
-  }
-}
-
-// Loads `document` into the editor once it is ready. `onHostFetchFail` is the
-// create path's ?open fallback (re-navigate the iframe we own); the attach path
-// passes none, because it must never touch an iframe the consumer rendered.
-const loadDocumentWhenReady = (params: {
-  embed: Embed
+// Loads `document` into the editor; the bridge holds LOAD_DOCUMENT until the editor
+// answers. `onHostFetchFail` is the create path's ?open fallback (re-navigate the
+// iframe we own); the attach path passes none, because it must never touch an iframe
+// the consumer rendered. A load ended by dispose is not a failure: nothing is logged.
+const loadInitialDocument = async (params: {
+  loadDocumentAtMount: IframeActions['loadDocument']
   embedDocument: EmbedDocument
   signal: AbortSignal
   safeLogger: BridgeLogger
   onHostFetchFail: (() => void) | undefined
-  whenReady: (run: () => void) => void
-}): void => {
-  const { embed, embedDocument, signal, safeLogger, onHostFetchFail, whenReady } = params
-  const dataUrlPromise = resolveDataUrl(embedDocument, signal)
-  const documentName = documentNameOf(embedDocument)
-  const run = async (): Promise<void> => {
-    const dataUrl = await dataUrlPromise
-    if (signal.aborted) {
-      return
-    }
-    if (dataUrl === null) {
-      if (onHostFetchFail !== undefined) {
-        onHostFetchFail()
-        return
-      }
-      safeLogger.error('load_document_failed', {
-        code: 'unexpected:unknown',
-        message: 'could not resolve the document to a data URL; ?open fallback is unavailable on an attached iframe',
-      })
-      return
-    }
-    const result = await embed.actions.loadDocument({ dataUrl, name: documentName, page: embedDocument.page })
-    if (!result.success) {
-      safeLogger.error('load_document_failed', { code: result.error.code, message: result.error.message })
-    }
+}): Promise<void> => {
+  const { loadDocumentAtMount, embedDocument, signal, safeLogger, onHostFetchFail } = params
+  const name = documentNameOf(embedDocument)
+  const { page } = embedDocument
+  const dataUrl = await resolveDataUrl(embedDocument, signal)
+  if (signal.aborted) {
+    return
   }
-  whenReady(() => void run())
+  if (dataUrl === null) {
+    if (onHostFetchFail !== undefined) {
+      onHostFetchFail()
+      return
+    }
+    safeLogger.error('load_document_failed', {
+      code: 'unexpected:unknown',
+      message: 'could not resolve the document to a data URL; ?open fallback is unavailable on an attached iframe',
+    })
+    return
+  }
+  const result = await loadDocumentAtMount({ dataUrl, name, page })
+  const failedWhileMounted = !result.success && !signal.aborted
+  if (failedWhileMounted) {
+    safeLogger.error('load_document_failed', { code: result.error.code, message: result.error.message })
+  }
 }
 
 // --- Attach to an existing iframe -------------------------------------------
@@ -557,23 +532,20 @@ const attachToIframe = (
   const safeLogger = makeSafeLogger(logger)
   // The consumer owns this iframe, so dispose() does NOT remove it; it only
   // aborts an in-flight document host-fetch.
-  const gate = makeReadinessGate()
-  const embed = attachEmbed({
+  const { embed, loadDocumentAtMount } = attachEmbed({
     getIframe: () => iframe,
     editorOrigin,
     logger: safeLogger,
     onDispose: () => documentFetchController.abort(),
-    onStateChange: gate.onStateChange,
     webMCP,
   })
   if (embedDocument !== undefined) {
-    loadDocumentWhenReady({
-      embed,
+    void loadInitialDocument({
+      loadDocumentAtMount,
       embedDocument,
       signal: documentFetchController.signal,
       safeLogger,
       onHostFetchFail: undefined,
-      whenReady: gate.whenReady,
     })
   }
   return embed
@@ -654,12 +626,10 @@ const mountIntoContainer = (
   const documentFetchController = new AbortController()
   // createEmbed's own logging must be just as throw-isolated as the bridge's.
   const safeLogger = makeSafeLogger(logger)
-  const gate = makeReadinessGate()
-  const embed = attachEmbed({
+  const { embed, loadDocumentAtMount } = attachEmbed({
     getIframe: () => iframe,
     editorOrigin,
     logger: safeLogger,
-    onStateChange: gate.onStateChange,
     onDispose: () => {
       documentFetchController.abort()
       iframe.remove()
@@ -670,22 +640,23 @@ const mountIntoContainer = (
   // A documents URL is loaded by the navigation above; only the PDF / data-URL /
   // file arms need the async host-fetch + LOAD_DOCUMENT (with the ?open fallback).
   if (mountDocument !== undefined && documentsUrl === null) {
-    loadDocumentWhenReady({
-      embed,
+    const openFallbackUrl = 'url' in mountDocument ? mountDocument.url : null
+    void loadInitialDocument({
+      loadDocumentAtMount,
       embedDocument: mountDocument,
       signal: documentFetchController.signal,
       safeLogger,
-      whenReady: gate.whenReady,
       // Host-fetch failed (CORS/size/network): re-navigate the iframe we own
-      // through the editor's ?open loader, which fetches the URL inside the editor.
+      // through the editor's ?open loader, which fetches the URL (as given at
+      // mount) inside the editor.
       onHostFetchFail: () => {
-        if ('url' in mountDocument) {
+        if (openFallbackUrl !== null) {
           iframe.src = buildEditorURL({
             editorOrigin,
             locale,
             encodedContext,
             hasDocumentUrl: false,
-            openFallbackUrl: mountDocument.url,
+            openFallbackUrl,
           })
         }
       },
