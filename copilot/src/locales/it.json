@@ -295,6 +295,7 @@
     "transcribing": "Trascrizione in corso…",
     "statusRecording": "Registrazione in corso",
     "statusTranscribing": "Trascrizione della tua registrazione",
+    "limitReached": "Limite di registrazione raggiunto",
     "waveformLabel": "Livello di ingresso del microfono",
     "dismissError": "Ignora",
     "errorPermissionDenied": "L’accesso al microfono è stato negato. Autorizzalo nel browser per usare l’input vocale.",

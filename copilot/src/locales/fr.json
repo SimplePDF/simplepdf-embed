@@ -308,6 +308,7 @@
     "transcribing": "Transcription…",
     "statusRecording": "Enregistrement en cours",
     "statusTranscribing": "Transcription de votre enregistrement",
+    "limitReached": "Durée maximale d’enregistrement atteinte",
     "waveformLabel": "Niveau d’entrée du microphone",
     "dismissError": "Ignorer",
     "errorPermissionDenied": "L’accès au microphone a été refusé. Autorisez-le dans votre navigateur pour utiliser la saisie vocale.",

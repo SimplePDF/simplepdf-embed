@@ -320,6 +320,7 @@
     "transcribing": "Transcribing…",
     "statusRecording": "Recording",
     "statusTranscribing": "Transcribing your recording",
+    "limitReached": "Recording limit reached",
     "waveformLabel": "Microphone input level",
     "dismissError": "Dismiss",
     "errorPermissionDenied": "Microphone access was denied. Allow it in your browser to use voice input.",

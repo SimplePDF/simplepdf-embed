@@ -298,6 +298,7 @@
     "transcribing": "מתמלל…",
     "statusRecording": "מקליט",
     "statusTranscribing": "מתמלל את ההקלטה שלכם",
+    "limitReached": "הגעת למגבלת ההקלטה",
     "waveformLabel": "עוצמת הקלט של המיקרופון",
     "dismissError": "סגירה",
     "errorPermissionDenied": "הגישה למיקרופון נדחתה. אשרו אותה בדפדפן כדי להשתמש בקלט קולי.",

@@ -295,6 +295,7 @@
     "transcribing": "Transkriberar…",
     "statusRecording": "Spelar in",
     "statusTranscribing": "Transkriberar din inspelning",
+    "limitReached": "Inspelningsgränsen har nåtts",
     "waveformLabel": "Mikrofonens ingångsnivå",
     "dismissError": "Stäng",
     "errorPermissionDenied": "Åtkomst till mikrofonen nekades. Tillåt den i din webbläsare för att använda röstinmatning.",

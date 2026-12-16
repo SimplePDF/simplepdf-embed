@@ -295,6 +295,7 @@
     "transcribing": "Wird transkribiert…",
     "statusRecording": "Aufnahme läuft",
     "statusTranscribing": "Ihre Aufnahme wird transkribiert",
+    "limitReached": "Aufnahmelimit erreicht",
     "waveformLabel": "Mikrofon-Eingangspegel",
     "dismissError": "Schließen",
     "errorPermissionDenied": "Der Zugriff auf das Mikrofon wurde verweigert. Erlauben Sie ihn in Ihrem Browser, um die Spracheingabe zu nutzen.",

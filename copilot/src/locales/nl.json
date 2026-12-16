@@ -295,6 +295,7 @@
     "transcribing": "Transcriberen…",
     "statusRecording": "Bezig met opnemen",
     "statusTranscribing": "Uw opname wordt getranscribeerd",
+    "limitReached": "Opnamelimiet bereikt",
     "waveformLabel": "Ingangsniveau microfoon",
     "dismissError": "Sluiten",
     "errorPermissionDenied": "Toegang tot de microfoon is geweigerd. Sta deze toe in uw browser om spraakinvoer te gebruiken.",

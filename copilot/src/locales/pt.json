@@ -295,6 +295,7 @@
     "transcribing": "A transcrever…",
     "statusRecording": "A gravar",
     "statusTranscribing": "A transcrever a sua gravação",
+    "limitReached": "Limite de gravação atingido",
     "waveformLabel": "Nível de entrada do microfone",
     "dismissError": "Dispensar",
     "errorPermissionDenied": "O acesso ao microfone foi recusado. Permita-o no seu navegador para usar a entrada de voz.",

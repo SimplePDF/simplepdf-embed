@@ -298,6 +298,7 @@
     "transcribing": "Se transcrie…",
     "statusRecording": "Se înregistrează",
     "statusTranscribing": "Se transcrie înregistrarea ta",
+    "limitReached": "Limita de înregistrare a fost atinsă",
     "waveformLabel": "Nivelul de intrare al microfonului",
     "dismissError": "Închide",
     "errorPermissionDenied": "Accesul la microfon a fost refuzat. Permite-l în browser pentru a folosi introducerea vocală.",

@@ -295,6 +295,7 @@
     "transcribing": "Litteroidaan…",
     "statusRecording": "Tallennetaan",
     "statusTranscribing": "Litteroidaan tallennustasi",
+    "limitReached": "Tallennuksen enimmäispituus saavutettu",
     "waveformLabel": "Mikrofonin tulotaso",
     "dismissError": "Sulje",
     "errorPermissionDenied": "Mikrofonin käyttö estettiin. Salli se selaimessasi käyttääksesi äänisyöttöä.",

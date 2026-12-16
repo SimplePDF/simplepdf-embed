@@ -295,6 +295,7 @@
     "transcribing": "Transkribeerin…",
     "statusRecording": "Salvestamine",
     "statusTranscribing": "Sinu salvestuse transkribeerimine",
+    "limitReached": "Salvestuse pikkuse piir on täis",
     "waveformLabel": "Mikrofoni sisendi tase",
     "dismissError": "Sulge",
     "errorPermissionDenied": "Juurdepääs mikrofonile keelati. Luba see brauseris, et kasutada häälsisestust.",

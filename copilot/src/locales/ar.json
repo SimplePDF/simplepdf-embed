@@ -307,6 +307,7 @@
     "transcribing": "جارٍ التفريغ النصي…",
     "statusRecording": "جارٍ التسجيل",
     "statusTranscribing": "جارٍ تفريغ تسجيلك نصيًا",
+    "limitReached": "تم بلوغ الحد الأقصى للتسجيل",
     "waveformLabel": "مستوى دخل الميكروفون",
     "dismissError": "تجاهل",
     "errorPermissionDenied": "تم رفض الوصول إلى الميكروفون. اسمح به في متصفحك لاستخدام الإدخال الصوتي.",

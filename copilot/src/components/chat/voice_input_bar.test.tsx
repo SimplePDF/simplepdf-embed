@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { fireEvent, render } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { TranscriptionDestination } from '../../lib/voice/resolve_capability'
 import { VoiceInputBar } from './voice_input_bar'
 
 const noop = (): void => {}
 
-const renderBar = (status: 'recording' | 'transcribing', destination?: TranscriptionDestination | null) =>
+const renderBar = (
+  status: ComponentProps<typeof VoiceInputBar>['status'],
+  destination?: TranscriptionDestination | null,
+) =>
   render(
     <VoiceInputBar
       status={status}
@@ -41,6 +45,20 @@ describe('VoiceInputBar', () => {
     expect(getAllByRole('button')).toHaveLength(1)
     expect(queryByRole('img')).toBeNull()
     expect(getByText('voice.promptDemo')).toBeTruthy()
+  })
+
+  it('limit reached: says so in place of the waveform and keeps confirm + discard', () => {
+    const { getByRole, queryByRole, getAllByText } = renderBar('limit_reached')
+    expect(queryByRole('img')).toBeNull()
+    expect(getAllByText('voice.limitReached').length).toBeGreaterThan(0)
+    expect(getByRole('button', { name: 'voice.stopLabel' })).toHaveProperty('disabled', false)
+    expect(getByRole('button', { name: 'voice.cancelLabel' })).toBeTruthy()
+  })
+
+  it('acquiring: the recording view with confirm disabled until the microphone opens', () => {
+    const { getByRole } = renderBar('acquiring')
+    expect(getByRole('img')).toBeTruthy()
+    expect(getByRole('button', { name: 'voice.stopLabel' })).toHaveProperty('disabled', true)
   })
 
   it('fires onStop and onCancel from the recording controls', () => {

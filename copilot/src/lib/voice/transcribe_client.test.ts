@@ -92,14 +92,34 @@ describe('transcribeClient request shape', () => {
     expect(result).toMatchObject({ success: false, error: { code: 'rate_limited' } })
   })
 
-  it('an empty stream (no speech) maps to bad_request', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sseResponse(['data: [DONE]\n\n'])))
+  it('an empty transcript (no speech) maps to bad_request', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(sseResponse(['data: {"type":"transcript.text.done","text":""}\n\n'])),
+    )
     const result = await transcribeClient({
       blob,
       signal: new AbortController().signal,
       onDelta: noop,
     })
     expect(result).toMatchObject({ success: false, error: { code: 'bad_request' } })
+  })
+})
+
+describe('transcribeClient incomplete streams', () => {
+  it.each([
+    ['ends without the done event', ['data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n']],
+    [
+      'reports the relay failure event',
+      [
+        'data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n',
+        'data: {"type":"transcript.failed"}\n\n',
+      ],
+    ],
+  ])('a stream that %s is a failure, never the partial transcript', async (_case, lines) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sseResponse(lines)))
+    const result = await transcribeClient({ blob, signal: new AbortController().signal, onDelta: noop })
+    expect(result).toMatchObject({ success: false, error: { code: 'service_unavailable' } })
   })
 })
 

@@ -295,6 +295,7 @@
     "transcribing": "Yazıya dökülüyor…",
     "statusRecording": "Kaydediliyor",
     "statusTranscribing": "Kaydınız yazıya dökülüyor",
+    "limitReached": "Kayıt sınırına ulaşıldı",
     "waveformLabel": "Mikrofon giriş düzeyi",
     "dismissError": "Kapat",
     "errorPermissionDenied": "Mikrofon erişimi reddedildi. Sesli girişi kullanmak için tarayıcınızda buna izin verin.",

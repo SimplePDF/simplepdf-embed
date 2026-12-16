@@ -298,6 +298,7 @@
     "transcribing": "Přepisuji…",
     "statusRecording": "Nahrávání",
     "statusTranscribing": "Přepisuji vaši nahrávku",
+    "limitReached": "Dosažen limit délky nahrávky",
     "waveformLabel": "Úroveň vstupu mikrofonu",
     "dismissError": "Zavřít",
     "errorPermissionDenied": "Přístup k mikrofonu byl zamítnut. Povolte jej v prohlížeči, abyste mohli používat hlasový vstup.",

@@ -12,6 +12,14 @@ import type { TranscribeClientErrorCode } from './error_codes'
 
 export const TRANSCRIPT_DELTA_EVENT = 'transcript.text.delta'
 export const TRANSCRIPT_DONE_EVENT = 'transcript.text.done'
+// Not an OpenAI event: the demo relay sends it when the upstream stream breaks, so a partial transcript is never
+// taken for a complete one.
+export const TRANSCRIPT_FAILED_EVENT = 'transcript.failed'
+
+export type TranscriptEvent =
+  | { kind: 'delta'; text: string }
+  | { kind: 'done'; text: string }
+  | { kind: 'failed' }
 
 // Defense-in-depth cap on the accumulated transcript. A ~2-minute recording
 // transcribes to a few thousand chars; this is far above any legitimate output
@@ -20,28 +28,31 @@ export const TRANSCRIPT_DONE_EVENT = 'transcript.text.done'
 // degrades to a sanitized failure rather than unbounded growth.
 export const MAX_TRANSCRIPT_CHARS = 200_000
 
-// One parsed SSE JSON payload → the text it carries (or null for non-text
-// events / unknown shapes). Matches the OpenAI-compatible event types EXACTLY
-// (`transcript.text.delta` / `.done`): anything else — including a provider
-// error event — returns null and is dropped, which is what keeps raw provider
-// strings out of the relayed stream.
-export const readTranscriptEvent = (json: unknown): { delta: string } | { done: string } | null => {
+// One parsed SSE JSON payload → its transcript event (or null for unknown
+// shapes). Matches the event types EXACTLY (`transcript.text.delta` / `.done` /
+// `transcript.failed`): anything else — including a provider error event —
+// returns null and is dropped, which is what keeps raw provider strings out of
+// the relayed stream.
+export const readTranscriptEvent = (json: unknown): TranscriptEvent | null => {
   if (typeof json !== 'object' || json === null) {
     return null
   }
   const type = 'type' in json && typeof json.type === 'string' ? json.type : ''
   if (type === TRANSCRIPT_DELTA_EVENT && 'delta' in json && typeof json.delta === 'string') {
-    return { delta: json.delta }
+    return { kind: 'delta', text: json.delta }
   }
   if (type === TRANSCRIPT_DONE_EVENT && 'text' in json && typeof json.text === 'string') {
-    return { done: json.text }
+    return { kind: 'done', text: json.text }
+  }
+  if (type === TRANSCRIPT_FAILED_EVENT) {
+    return { kind: 'failed' }
   }
   return null
 }
 
 // One raw SSE line → its transcript event, or null (non-`data:` line, `[DONE]`,
 // empty payload, or unparseable JSON).
-export const parseTranscriptDataLine = (line: string): { delta: string } | { done: string } | null => {
+export const parseTranscriptDataLine = (line: string): TranscriptEvent | null => {
   const trimmed = line.trim()
   if (!trimmed.startsWith('data:')) {
     return null
@@ -61,18 +72,23 @@ export const parseTranscriptDataLine = (line: string): { delta: string } | { don
 }
 
 // Drain a transcription SSE body to its final transcript, emitting the
-// accumulated text on every delta. `isAborted` distinguishes a cancellation
-// (caller signal / timeout) from a transport fault. An empty final transcript
-// is reported as `bad_request` (no speech), matching the JSON route's old
-// empty-text → 400, so both streaming callers surface "no speech" identically.
+// accumulated text on every delta. `isAborted` reports the caller's own
+// cancellation: any other interruption (a deadline included) is a failure the
+// visitor sees. `requireDone` treats a stream that ends without the done event
+// as broken; a BYOK endpoint may legitimately send deltas only. An empty final
+// transcript is reported as `bad_request` (no speech), matching the JSON
+// route's old empty-text → 400, so both streaming callers surface "no speech"
+// identically.
 export const drainTranscriptSse = async ({
   body,
   onDelta,
   isAborted,
+  requireDone,
 }: {
   body: ReadableStream<Uint8Array>
   onDelta: (textSoFar: string) => void
   isAborted: () => boolean
+  requireDone: boolean
 }): Promise<{ ok: true; text: string } | { ok: false; code: TranscribeClientErrorCode }> => {
   const reader = body.getReader()
   const decoder = new TextDecoder()
@@ -84,22 +100,29 @@ export const drainTranscriptSse = async ({
     let done: string | null = null
     // Applies one SSE line: accumulates a delta (emitting it only if still under
     // the cap, so an over-cap string is never pushed to the UI) or records the
-    // done text. Returns 'capped' to abort the drain.
-    const applyLine = (line: string): 'ok' | 'capped' => {
+    // done text. Returns 'broken' to abort the drain (over the cap, or a failure event).
+    const applyLine = (line: string): 'ok' | 'broken' => {
       const event = parseTranscriptDataLine(line)
       if (event === null) {
         return 'ok'
       }
-      if ('delta' in event) {
-        accumulated += event.delta
-        if (accumulated.length > MAX_TRANSCRIPT_CHARS) {
-          return 'capped'
-        }
-        onDelta(accumulated)
-        return 'ok'
+      switch (event.kind) {
+        case 'failed':
+          return 'broken'
+        case 'delta':
+          accumulated += event.text
+          if (accumulated.length > MAX_TRANSCRIPT_CHARS) {
+            return 'broken'
+          }
+          onDelta(accumulated)
+          return 'ok'
+        case 'done':
+          done = event.text
+          return event.text.length > MAX_TRANSCRIPT_CHARS ? 'broken' : 'ok'
+        default:
+          event satisfies never
+          return 'broken'
       }
-      done = event.done
-      return done.length > MAX_TRANSCRIPT_CHARS ? 'capped' : 'ok'
     }
     try {
       while (true) {
@@ -111,20 +134,20 @@ export const drainTranscriptSse = async ({
         const lines = buffer.split('\n')
         buffer = lines.pop() ?? ''
         for (const line of lines) {
-          if (applyLine(line) === 'capped') {
+          if (applyLine(line) === 'broken') {
             return { ok: false, code: 'service_unavailable' }
           }
         }
       }
       // A compliant OpenAI stream ends events with `\n\n`, but a non-spec BYOK
       // endpoint may omit the final newline — parse the leftover line too.
-      if (applyLine(buffer) === 'capped') {
+      if (applyLine(buffer) === 'broken') {
         return { ok: false, code: 'service_unavailable' }
       }
-    } catch (error) {
-      if (isAborted() || (error instanceof Error && error.name === 'AbortError')) {
-        return { ok: false, code: 'cancelled' }
-      }
+    } catch {
+      return { ok: false, code: isAborted() ? 'cancelled' : 'service_unavailable' }
+    }
+    if (done === null && requireDone) {
       return { ok: false, code: 'service_unavailable' }
     }
     return { ok: true, text: done ?? accumulated }

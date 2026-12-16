@@ -81,6 +81,7 @@ export const transcribeClient = async ({
       body: fetched.response.body,
       onDelta,
       isAborted: () => signal.aborted,
+      requireDone: true,
     })
     if (!drained.ok) {
       return failure(drained.code, `transcribe stream failed: ${drained.code}`)

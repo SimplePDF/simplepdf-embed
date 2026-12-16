@@ -293,6 +293,7 @@
     "transcribing": "Đang chuyển thành văn bản…",
     "statusRecording": "Đang ghi âm",
     "statusTranscribing": "Đang chuyển bản ghi âm của bạn thành văn bản",
+    "limitReached": "Đã đạt giới hạn ghi âm",
     "waveformLabel": "Mức tín hiệu đầu vào micrô",
     "dismissError": "Bỏ qua",
     "errorPermissionDenied": "Quyền truy cập micrô đã bị từ chối. Hãy cho phép trong trình duyệt để dùng nhập bằng giọng nói.",

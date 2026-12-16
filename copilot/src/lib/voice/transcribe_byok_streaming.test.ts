@@ -83,6 +83,26 @@ describe('transcribeByokStreaming', () => {
     expect(result).toEqual({ success: true, data: { text: 'partial' } })
   })
 
+  // The 60 s deadline aborts the body read with no visitor action: the visitor sees an error, not a silent discard.
+  it('a stream interrupted without the caller aborting is a failure, not a cancellation', async () => {
+    const encoder = new TextEncoder()
+    const interrupted = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"partial"}\n\n'))
+        controller.error(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(interrupted, { status: 200 })))
+    const result = await transcribeByokStreaming({
+      audioBytes: bytes,
+      mimeType: 'audio/webm',
+      signal: fresh(),
+      config: openai,
+      onDelta: () => {},
+    })
+    expect(result).toMatchObject({ success: false, error: { code: 'service_unavailable' } })
+  })
+
   it('maps a 401 to a sanitized unauthorized failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('RAW', { status: 401 })))
     const result = await transcribeByokStreaming({

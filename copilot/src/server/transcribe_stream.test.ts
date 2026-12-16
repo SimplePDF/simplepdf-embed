@@ -97,6 +97,7 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
       body,
       onDelta: (text) => deltas.push(text),
       isAborted: () => false,
+      requireDone: true,
     })
     expect(deltas).toEqual(['Hel', 'Hello'])
     expect(drained).toEqual({ ok: true, text: 'Hello' })
@@ -149,7 +150,35 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     if (body === null) {
       return
     }
-    const drained = await drainTranscriptSse({ body, onDelta: () => {}, isAborted: () => false })
+    const drained = await drainTranscriptSse({
+      body,
+      onDelta: () => {},
+      isAborted: () => false,
+      requireDone: true,
+    })
+    expect(drained).toEqual({ ok: false, code: 'service_unavailable' })
+  })
+
+  it('an upstream that breaks mid-stream reaches the client as a failure, never as the partial transcript', async () => {
+    const encoder = new TextEncoder()
+    const breaking = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n'))
+        controller.error(new Error('upstream reset'))
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(breaking, { status: 200 })))
+    const result = await call()
+    expect(result.ok).toBe(true)
+    if (!result.ok || result.response.body === null) {
+      return
+    }
+    const [toWire, toClient] = result.response.body.tee()
+    const [wire, drained] = await Promise.all([
+      readWire(toWire),
+      drainTranscriptSse({ body: toClient, onDelta: () => {}, isAborted: () => false, requireDone: true }),
+    ])
+    expect(wire).toContain('"type":"transcript.failed"')
     expect(drained).toEqual({ ok: false, code: 'service_unavailable' })
   })
 })

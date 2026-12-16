@@ -301,6 +301,7 @@
     "transcribing": "Transkrybowanie…",
     "statusRecording": "Nagrywanie",
     "statusTranscribing": "Transkrybowanie Twojego nagrania",
+    "limitReached": "Osiągnięto limit nagrania",
     "waveformLabel": "Poziom sygnału mikrofonu",
     "dismissError": "Zamknij",
     "errorPermissionDenied": "Odmówiono dostępu do mikrofonu. Zezwól na niego w przeglądarce, aby korzystać z wprowadzania głosowego.",

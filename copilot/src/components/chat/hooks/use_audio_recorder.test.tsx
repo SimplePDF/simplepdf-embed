@@ -165,7 +165,8 @@ describe('useAudioRecorder', () => {
     expect(result.current.lastError).toBeNull()
   })
 
-  it('auto-stops at maxDurationMs and transcribes as if Stop was pressed', async () => {
+  // copilot/README.md: audio is sent only when the visitor confirms the recording, never automatically.
+  it('stops capturing at maxDurationMs and sends nothing until the visitor confirms', async () => {
     vi.useFakeTimers()
     const { result } = renderRecorder(1_000)
     await act(async () => {
@@ -173,9 +174,67 @@ describe('useAudioRecorder', () => {
     })
     expect(result.current.status).toBe('recording')
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_100)
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(result.current.status).toBe('limit_reached')
+    expect(track.stop).toHaveBeenCalled()
+    expect(transcribe).not.toHaveBeenCalled()
+    await act(async () => {
+      result.current.stop()
     })
     expect(transcribe).toHaveBeenCalledTimes(1)
+    expect(onTranscript).toHaveBeenCalledWith('hello world')
+    expect(result.current.status).toBe('idle')
+  })
+
+  it('discarding at the limit sends nothing', async () => {
+    vi.useFakeTimers()
+    const { result } = renderRecorder(1_000)
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100)
+    })
+    act(() => result.current.cancel())
+    act(() => result.current.stop())
+    expect(transcribe).not.toHaveBeenCalled()
+    expect(result.current.status).toBe('idle')
+  })
+
+  it('a transcription that throws lands on idle with an error instead of staying on transcribing', async () => {
+    transcribe.mockRejectedValue(new Error('lock request failed'))
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      result.current.stop()
+    })
+    expect(result.current.status).toBe('idle')
+    expect(result.current.lastError).toBe('service_unavailable')
+  })
+
+  it('is acquiring while the permission prompt is open, and a prompt answered after cancel changes nothing', async () => {
+    const answers: Array<(reason: unknown) => void> = []
+    getUserMedia.mockReturnValueOnce(
+      new Promise<MediaStream>((_resolve, reject) => {
+        answers.push(reject)
+      }),
+    )
+    const { result } = renderRecorder()
+    const recordings: Promise<void>[] = []
+    act(() => {
+      recordings.push(result.current.record())
+    })
+    expect(result.current.status).toBe('acquiring')
+    act(() => result.current.cancel())
+    await act(async () => {
+      answers[0]?.(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
+      await recordings[0]
+    })
+    expect(result.current.status).toBe('idle')
+    expect(result.current.lastError).toBeNull()
   })
 
   it('dismissError() clears lastError', async () => {

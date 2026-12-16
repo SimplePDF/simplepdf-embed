@@ -295,6 +295,7 @@
     "transcribing": "Transskriberer…",
     "statusRecording": "Optager",
     "statusTranscribing": "Transskriberer din optagelse",
+    "limitReached": "Optagelsesgrænsen er nået",
     "waveformLabel": "Mikrofonens inputniveau",
     "dismissError": "Luk",
     "errorPermissionDenied": "Adgang til mikrofonen blev nægtet. Tillad den i din browser for at bruge taleinput.",

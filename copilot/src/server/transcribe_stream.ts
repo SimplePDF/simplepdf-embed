@@ -7,6 +7,8 @@ import {
   parseTranscriptDataLine,
   TRANSCRIPT_DELTA_EVENT,
   TRANSCRIPT_DONE_EVENT,
+  TRANSCRIPT_FAILED_EVENT,
+  type TranscriptEvent,
 } from '../lib/voice/transcript_sse'
 
 // Server-side streaming relay for the demo (SimplePDF-paid) transcription path
@@ -81,11 +83,20 @@ const mapUpstreamStatus = (status: number): PreStreamError => {
   }
 }
 
-const sanitizedSse = (event: { delta: string } | { done: string }): string => {
-  const payload =
-    'delta' in event
-      ? { type: TRANSCRIPT_DELTA_EVENT, delta: event.delta }
-      : { type: TRANSCRIPT_DONE_EVENT, text: event.done }
+const sanitizedSse = (event: TranscriptEvent): string => {
+  const payload = ((): Record<string, string> => {
+    switch (event.kind) {
+      case 'failed':
+        return { type: TRANSCRIPT_FAILED_EVENT }
+      case 'delta':
+        return { type: TRANSCRIPT_DELTA_EVENT, delta: event.text }
+      case 'done':
+        return { type: TRANSCRIPT_DONE_EVENT, text: event.text }
+      default:
+        event satisfies never
+        return { type: TRANSCRIPT_FAILED_EVENT }
+    }
+  })()
   return `data: ${JSON.stringify(payload)}\n\n`
 }
 
@@ -138,19 +149,26 @@ const buildSanitizedRelay = ({
               // Dropped (provider error event / unknown shape) — never relayed.
               continue
             }
-            if ('delta' in event) {
-              accumulated += event.delta
-            } else {
-              done = event.done
+            switch (event.kind) {
+              case 'delta':
+                accumulated += event.text
+                break
+              case 'done':
+                done = event.text
+                break
+              case 'failed':
+                break
+              default:
+                event satisfies never
             }
             controller.enqueue(encoder.encode(sanitizedSse(event)))
             enqueuedAny = true
           }
           if (accumulated.length > MAX_TRANSCRIPT_CHARS || (done?.length ?? 0) > MAX_TRANSCRIPT_CHARS) {
             // Defense-in-depth: an upstream that never stops streaming would
-            // otherwise grow the buffer unbounded. Truncate cleanly; the client
-            // caps too and surfaces a sanitized failure.
+            // otherwise grow the buffer unbounded.
             monitoring.error('transcribe.failed', { ip_hash: ipHash, detail: 'transcript_cap_exceeded' })
+            controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
             controller.close()
             return
           }
@@ -159,10 +177,11 @@ const buildSanitizedRelay = ({
           }
         }
       } catch (error) {
-        // Mid-stream upstream fault: close cleanly (200 + partial deltas were
-        // already committed). The client sees no `done` and surfaces it; no raw
-        // provider text is enqueued.
+        // Mid-stream upstream fault: the 200 and partial deltas are already
+        // committed, so the failure travels as a sanitized event (no raw
+        // provider text).
         monitoring.error('transcribe.failed', { ip_hash: ipHash, detail: `stream:${normalizeError(error)}` })
+        controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
         controller.close()
       }
     },
