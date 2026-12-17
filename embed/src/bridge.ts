@@ -604,7 +604,6 @@ export const attachEmbed = ({
           ensureProbing()
           break
         case 'reloading':
-          // No probe until the new page loads: the old one could answer it.
           break
         case 'editorReady':
         case 'documentLoaded':
@@ -689,12 +688,10 @@ export const attachEmbed = ({
         return
       case 'booting':
       case 'editorReady':
+      case 'reloading':
         clearReadyTimeout()
         stopProbing()
         transitionTo({ kind: 'documentLoaded', documentId: loadedDocumentId })
-        return
-      case 'reloading':
-        startWebMCP()
         return
       default:
         state satisfies never
@@ -749,10 +746,8 @@ export const attachEmbed = ({
     readyTimeout = null
     switch (state.kind) {
       case 'booting':
-        logger.warn('editor.ready_fallback_timeout', { timeout_ms: EDITOR_READY_PROBE_WINDOW_MS })
-        startWebMCP()
-        break
       case 'reloading':
+        logger.warn('editor.ready_fallback_timeout', { timeout_ms: EDITOR_READY_PROBE_WINDOW_MS })
         startWebMCP()
         break
       case 'editorReady':
@@ -789,11 +784,11 @@ export const attachEmbed = ({
   }
 
   // createEmbed re-navigates the iframe it owns (the ?open fallback). Until the navigation
-  // commits, the old page can still answer a probe through the same window, so calls stay
-  // held and no message moves the state until the iframe's next load event; events still
-  // reach listeners. That load is the new page's unless the old one finishes loading first
-  // (Chromium then fires the old document's load): its answer then releases the held calls
-  // into it, where they time out as they did before this state existed.
+  // commits, the old page can still answer through the same window, so calls stay held
+  // with no probe sent. They are released by a DOCUMENT_LOADED (the old page never got the
+  // mount's document), or by a probe answer after the iframe's next load event. In Chromium
+  // that load can be the old document's, if it finishes loading first, and the old page's
+  // answer then releases the held calls into it.
   // Every affected request settles, against one reload time, before any log line runs
   // consumer code; a call that code makes is held.
   const markEditorReloading = (): void => {
