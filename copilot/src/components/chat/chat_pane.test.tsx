@@ -1154,8 +1154,8 @@ describe('leaving during a build', () => {
   })
 })
 
-// Operator decision (2026-12-17): a cut-off reply waits for the visitor, for every
-// tool; the demo's Download or a fork's Submit still runs its one editor action.
+// A cut-off reply waits for the visitor, for every tool: the demo's Download or a
+// fork's Submit still runs its one editor action.
 describe('a cut-off reply that finalises', () => {
   it('runs the editor action once and sends nothing more when the editor answers after the cut-off', async () => {
     const home = await renderHome({ form: 'w4', lang: 'sl' })
@@ -1164,9 +1164,12 @@ describe('a cut-off reply that finalises', () => {
     await home.send('Finish it')
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     hosted.reply = 'quick'
-    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    await waitFor(() => expect(home.view.queryByText(i18n.t('chat.thinking'))).toBeNull())
     act(() => editorFinalisations[0]?.answer(FINALISED))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    await waitFor(() =>
+      expect(home.view.getByText(i18n.t('toolInvocation.states.output-available'))).toBeDefined(),
+    )
+    await act(async () => {})
     expect(editorFinalisations).toHaveLength(1)
     expect(hostedRequests).toHaveLength(1)
   })

@@ -55,6 +55,7 @@ type ProviderReply =
   | 'valid_and_invalid_calls'
   | 'valid_and_truncated_calls'
   | 'valid_call_at_output_limit'
+  | 'valid_call_at_content_filter'
   | 'valid_and_lookup_calls_at_output_limit'
   | 'valid_and_truncated_other_mode_calls'
   | 'slow_text'
@@ -121,6 +122,11 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'valid_call_at_output_limit':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
+      )
+      return
+    case 'valid_call_at_content_filter':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({}, 'content_filter')}data: [DONE]\n\n`,
       )
       return
     case 'valid_and_lookup_calls_at_output_limit':
@@ -774,6 +780,94 @@ describe('a cut-off reply with a complete call', () => {
           mode satisfies never
       }
     }
+  })
+})
+
+// A provider that stops a reply on purpose after a complete call, or the hosted
+// deadline that ends one without a finish reason: the call still runs and
+// reports, and the reply waits for the visitor, whichever finishes first.
+describe('a reply interrupted after a complete call', () => {
+  it.each([
+    ['before', false],
+    ['after', true],
+  ])('sends nothing more after a content filter when the editor finishes %s the reply ends', async (_order, holdCalls) => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY, holdCalls })
+    replies.push('valid_call_at_content_filter')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    if (holdCalls) {
+      await vi.waitFor(() => expect(harness.pendingReports).toHaveLength(1))
+    }
+    await Promise.all(harness.pendingReports.map((report) => report()))
+    await vi.waitFor(() => expect(harness.turns.current()).toBeNull())
+    await settle(100)
+    expect(providerRequests).toHaveLength(1)
+    expect(chat.messages.at(-1)?.parts.filter(isToolUIPart).at(0)?.state).toBe('output-available')
+  })
+
+  it.each([
+    ['before', false],
+    ['after', true],
+  ])('sends nothing more after the hosted deadline of a Fill reply when the editor finishes %s', async (_order, holdCalls) => {
+    const turns = createTurnController()
+    const bodies: string[] = []
+    const pendingReports: Array<() => Promise<void>> = []
+    const deadline = [
+      { type: 'start' },
+      { type: 'start-step' },
+      { type: 'tool-input-start', toolCallId: 'call_fill', toolName: 'setFieldValue' },
+      {
+        type: 'tool-input-available',
+        toolCallId: 'call_fill',
+        toolName: 'setFieldValue',
+        input: { fieldId: 'name', value: 'Ada' },
+      },
+    ]
+    const chat = createSessionChat({
+      chatKey: TEST_CHAT_KEY,
+      messages: [],
+      transport: createChatTransport({
+        turns,
+        getLanguageLabel: () => 'English',
+        getForm: () => FIELD_HINT_FORM,
+        getDemoGate: () => ({ kind: 'demo', model: 'anthropic_haiku_4_5' }),
+        fetchHosted: (_input, init) => {
+          bodies.push(typeof init?.body === 'string' ? init.body : '')
+          return Promise.resolve(
+            new Response(deadline.map((part) => `data: ${JSON.stringify(part)}\n\n`).join(''), {
+              headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+            }),
+          )
+        },
+      }),
+      turns,
+      executeToolCall: ({ report }) => {
+        const succeed = (): Promise<void> =>
+          report({ kind: 'output', output: wrapToolData({ written: true }) })
+        if (holdCalls) {
+          pendingReports.push(succeed)
+          return
+        }
+        void succeed()
+      },
+      onError: () => {},
+    })
+    turns.start({
+      destination: { kind: 'hosted' },
+      form: FIELD_HINT_FORM,
+      chatKey: TEST_CHAT_KEY,
+      documentId: TEST_CHAT_KEY,
+    })
+    await chat.sendMessage({ text: 'My name is Ada' })
+    if (holdCalls) {
+      await vi.waitFor(() => expect(pendingReports).toHaveLength(1))
+    }
+    await Promise.all(pendingReports.map((report) => report()))
+    await vi.waitFor(() => expect(turns.current()).toBeNull())
+    await settle(100)
+    expect(bodies).toHaveLength(1)
+    expect(chat.messages.at(-1)?.parts.filter(isToolUIPart).at(0)?.state).toBe('output-available')
   })
 })
 

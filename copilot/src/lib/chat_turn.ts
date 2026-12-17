@@ -196,8 +196,9 @@ export const REPLY_STREAM_FAILED = 'Not run: the stream failed before the call w
 const MALFORMED_ARGUMENTS =
   'Not run: the arguments were not a complete JSON object. Send the complete call again.'
 
-// How a reply ended: the provider's own normal end, or a cut-off.
-type ReplyEnd = 'finished' | 'stream_failed' | 'timed_out' | 'output_limit' | 'interrupted'
+// How a reply ended: the provider's own normal end, an end it did not explain
+// (some providers never send a finish reason), or a cut-off.
+type ReplyEnd = 'finished' | 'unexplained' | 'stream_failed' | 'timed_out' | 'output_limit' | 'interrupted'
 
 // What each end means for the calls it left: the reason an unfinished call gets,
 // whether a limit ended it (a limit can leave no call or visible text at all),
@@ -206,11 +207,17 @@ type ReplyEnd = 'finished' | 'stream_failed' | 'timed_out' | 'output_limit' | 'i
 // turn stops sending on its own even when no call is unfinished.
 const END_POLICIES = {
   finished: { reason: REPLY_INTERRUPTED, atLimit: false, partialArgumentsUnfinished: false, endsTurn: false },
-  interrupted: {
+  unexplained: {
     reason: REPLY_INTERRUPTED,
     atLimit: false,
     partialArgumentsUnfinished: true,
     endsTurn: false,
+  },
+  interrupted: {
+    reason: REPLY_INTERRUPTED,
+    atLimit: false,
+    partialArgumentsUnfinished: true,
+    endsTurn: true,
   },
   output_limit: { reason: REPLY_CUT_OFF, atLimit: true, partialArgumentsUnfinished: true, endsTurn: true },
   stream_failed: {
@@ -281,9 +288,10 @@ const replyEnd = ({
       return 'finished'
     case 'content-filter':
     case 'error':
+      return 'interrupted'
     case 'other':
     case undefined:
-      return 'interrupted'
+      return 'unexplained'
     default:
       finishReason satisfies never
       return 'interrupted'
@@ -304,21 +312,13 @@ const showsReplyNotice = (mode: ChatMode): boolean => {
   }
 }
 
-// The hosted Create stream ends with an abort chunk on timeout, which the
-// browser reports as a clean end without a finish reason, distinct from Stop.
+// The hosted stream ends with an abort chunk on its deadline (both modes have
+// one), which the browser reports as a clean end without a finish reason,
+// distinct from Stop.
 const reportsTimeoutAsCleanEnd = (turn: ChatTurn): boolean => {
-  const mode = getChatMode(turn.form)
   switch (turn.destination.kind) {
     case 'hosted':
-      switch (mode) {
-        case 'create':
-          return true
-        case 'fill':
-          return false
-        default:
-          mode satisfies never
-          return false
-      }
+      return true
     case 'byok':
       return false
     default:
@@ -498,7 +498,7 @@ const routeFieldHint = ({
   return continuesLastTurn ? { kind: 'start_turn', destination } : { kind: 'drop' }
 }
 
-type ChatMessage = Parameters<Chat<UIMessage>['sendMessage']>[0]
+type ChatMessage = NonNullable<Parameters<Chat<UIMessage>['sendMessage']>[0]>
 
 export const sendFieldHint = ({
   turns,
