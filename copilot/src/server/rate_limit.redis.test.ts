@@ -1,15 +1,17 @@
+import { createServer, type Socket } from 'node:net'
 import Redis from 'ioredis'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import type { RateLimiter } from './rate_limit'
 
-// Against a real Redis-protocol server: two module instances stand for two
-// containers sharing one store. Runs when COPILOT_TEST_REDIS_URL is set, e.g.
-// `docker run --rm -p 127.0.0.1:6390:6379 valkey/valkey:8` and
-// COPILOT_TEST_REDIS_URL=redis://127.0.0.1:6390.
+// The cross-instance suite runs against a real Redis-protocol server: two module
+// instances stand for two containers sharing one store. It runs when
+// COPILOT_TEST_REDIS_URL is set, e.g. `docker run --rm -p 127.0.0.1:6390:6379
+// valkey/valkey:8` and COPILOT_TEST_REDIS_URL=redis://127.0.0.1:6390.
 const redisUrl = process.env.COPILOT_TEST_REDIS_URL
 
-const importInstance = async () => {
+const importInstance = async (options?: { url: string }): Promise<RateLimiter> => {
   vi.resetModules()
-  process.env.REDIS_URL = redisUrl
+  process.env.REDIS_URL = options?.url ?? redisUrl
   process.env.IP_HASH_SALT = 'test-salt'
   const module = await import('./rate_limit')
   await vi.waitFor(() => expect(module.rateLimiter.isReady()).toBe(true))
@@ -79,5 +81,156 @@ describe.skipIf(redisUrl === undefined)('rate_limit chat admission across instan
       charged: false,
     })
     await cleanup.del(`rl:demo:${ipHash}`, `rl:demo:${ipHash}:continuations`)
+  })
+})
+
+// A Redis-protocol stand-in: it answers the connection handshake (INFO, CLIENT) so the limiter reports ready.
+// Its first connection then fails an EVAL the given way (`silent`: never answers, as an unresponsive Redis does;
+// `drops`: closes the connection); later connections answer every EVAL as a first admitted turn. EVALs are counted
+// per connection.
+const startRedisStandIn = async ({
+  firstConnection,
+}: {
+  firstConnection: 'silent' | 'drops'
+}): Promise<{
+  url: string
+  connections: Socket[]
+  evalsByConnection: number[]
+  stop: () => Promise<void>
+}> => {
+  const connections: Socket[] = []
+  const evalsByConnection: number[] = []
+  const redis = createServer((socket) => {
+    const index = connections.push(socket) - 1
+    evalsByConnection[index] = 0
+    const pending = { input: '' }
+    socket.on('data', (chunk) => {
+      pending.input += chunk.toString('utf8')
+      const headers = [...pending.input.matchAll(/\*\d+\r\n\$\d+\r\n(\w+)\r\n/g)]
+      const last = headers.at(-1)
+      if (last?.index !== undefined) {
+        pending.input = pending.input.slice(last.index + last[0].length)
+      }
+      for (const [, command] of headers) {
+        switch (command?.toUpperCase()) {
+          case 'INFO':
+            socket.write('$11\r\nloading:0\r\n\r\n')
+            break
+          case 'CLIENT':
+            socket.write('+OK\r\n')
+            break
+          case 'EVAL':
+            evalsByConnection[index] = (evalsByConnection[index] ?? 0) + 1
+            if (index > 0) {
+              socket.write(':1\r\n')
+              break
+            }
+            switch (firstConnection) {
+              case 'silent':
+                break
+              case 'drops':
+                socket.destroy()
+                break
+              default:
+                firstConnection satisfies never
+            }
+            break
+          default:
+            break
+        }
+      }
+    })
+  })
+  await new Promise<void>((resolve, reject) => {
+    redis.once('error', reject)
+    redis.listen(0, '127.0.0.1', resolve)
+  })
+  const address = redis.address()
+  if (address === null || typeof address === 'string') {
+    throw new Error('The Redis stand-in is not listening on a port')
+  }
+  return {
+    url: `redis://127.0.0.1:${address.port}`,
+    connections,
+    evalsByConnection,
+    stop: async () => {
+      for (const socket of connections) {
+        socket.destroy()
+      }
+      await new Promise<void>((resolve) => redis.close(() => resolve()))
+    },
+  }
+}
+
+const turn = { bucket: 'demo', ipHash: 'ip_unresponsive', lifetime: 2, freshUserTurn: true }
+
+describe('rate_limit chat admission against a failing Redis', () => {
+  it('fails closed instead of hanging, reconnects on its own, and never replays the failed admission', {
+    timeout: 15_000,
+  }, async () => {
+    const redis = await startRedisStandIn({ firstConnection: 'silent' })
+    try {
+      const limiter = await importInstance({ url: redis.url })
+      expect(await limiter.admitChatRequest(turn)).toMatchObject({
+        charged: true,
+        decision: {
+          allowed: false,
+          reason: 'system_failure',
+          detail: expect.stringContaining('Command timed out'),
+        },
+      })
+      await vi.waitFor(
+        () =>
+          expect({ connections: redis.connections.length, ready: limiter.isReady() }).toEqual({
+            connections: 2,
+            ready: true,
+          }),
+        {
+          timeout: 5_000,
+        },
+      )
+      expect(await limiter.admitChatRequest(turn)).toEqual({
+        charged: true,
+        decision: { allowed: true, remaining: 1 },
+      })
+      expect(redis.evalsByConnection).toEqual([1, 1])
+    } finally {
+      await redis.stop()
+    }
+  })
+
+  // The dropped connection's command deadline expires after the client has reconnected: it must not touch the new one.
+  it("keeps the replacement connection past the dropped one's command deadline", {
+    timeout: 15_000,
+  }, async () => {
+    const redis = await startRedisStandIn({ firstConnection: 'drops' })
+    try {
+      const limiter = await importInstance({ url: redis.url })
+      const dropped = limiter.admitChatRequest(turn)
+      await vi.waitFor(
+        () =>
+          expect({ connections: redis.connections.length, ready: limiter.isReady() }).toEqual({
+            connections: 2,
+            ready: true,
+          }),
+        {
+          timeout: 5_000,
+        },
+      )
+      // The dropped admission settles at its command deadline; ioredis' socketTimeout, if it came back, would fire
+      // right after and destroy the client's current stream, by then the replacement.
+      expect(await dropped).toMatchObject({
+        charged: true,
+        decision: { allowed: false, reason: 'system_failure' },
+      })
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(await limiter.admitChatRequest(turn)).toEqual({
+        charged: true,
+        decision: { allowed: true, remaining: 1 },
+      })
+      expect(redis.connections).toHaveLength(2)
+    } finally {
+      await redis.stop()
+    }
   })
 })

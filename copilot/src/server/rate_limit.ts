@@ -206,6 +206,12 @@ const createRedisLimiter = (url: string): RateLimiter => {
     // unhealthy, taking the public URL down even though the app process
     // is still alive. 3s is plenty for a healthy in-VPC connection.
     connectTimeout: 3_000,
+    // connectTimeout does not bound a command on a connected but unresponsive server.
+    commandTimeout: 3_000,
+    // A timed-out admission already answered 503: resending it after a reconnect would spend the visitor's turn.
+    autoResendUnfulfilledCommands: false,
+    // Same for a command queued while the socket closes: it would run after the visitor got a 503.
+    enableOfflineQueue: false,
     // Quadratic backoff capped at 30s. Each retry attempt is bounded by
     // connectTimeout (3s above), so the worst-case event-loop cost during
     // a long outage is two 3s hung sockets per minute — predictable and
@@ -229,6 +235,23 @@ const createRedisLimiter = (url: string): RateLimiter => {
     monitoring.info('rate_limit.redis_ready', {})
   })
 
+  // A timed-out command leaves its connection in place, and the client stays `ready` on it. Destroy the connection
+  // that issued it, never `client.stream`: after a drop that is already the replacement.
+  const runCommand = async <TValue>(
+    command: () => Promise<TValue>,
+  ): Promise<{ ok: true; value: TValue } | { ok: false; detail: string }> => {
+    const issuingStream = client.stream
+    try {
+      return { ok: true, value: await command() }
+    } catch (error) {
+      const timedOut = error instanceof Error && error.message === 'Command timed out'
+      if (timedOut) {
+        issuingStream.destroy()
+      }
+      return { ok: false, detail: normalizeError(error) }
+    }
+  }
+
   const buildKey = (bucket: string, ipHash: string): string => `rl:${bucket}:${ipHash}`
   const buildAllowanceKey = (bucket: string, ipHash: string): string => `rl:${bucket}:${ipHash}:continuations`
 
@@ -240,14 +263,13 @@ const createRedisLimiter = (url: string): RateLimiter => {
     if (client.status !== 'ready') {
       return { ok: false, detail: `redis_not_ready:${client.status}` }
     }
-    try {
-      const value = await client.eval(script, keys.length, ...keys, ...args)
-      return typeof value === 'number'
-        ? { ok: true, value }
-        : { ok: false, detail: 'redis_script_unexpected_reply' }
-    } catch (error) {
-      return { ok: false, detail: `redis_script_failed:${normalizeError(error)}` }
+    const sent = await runCommand(() => client.eval(script, keys.length, ...keys, ...args))
+    if (!sent.ok) {
+      return { ok: false, detail: `redis_script_failed:${sent.detail}` }
     }
+    return typeof sent.value === 'number'
+      ? { ok: true, value: sent.value }
+      : { ok: false, detail: 'redis_script_unexpected_reply' }
   }
 
   const check: RateLimiter['check'] = async ({ bucket, ipHash, lifetime }) => {
@@ -262,34 +284,23 @@ const createRedisLimiter = (url: string): RateLimiter => {
         detail: `redis_not_ready:${client.status}`,
       }
     }
-    const incrResult = await (async (): Promise<
-      { ok: true; next: number } | { ok: false; detail: string }
-    > => {
-      try {
-        return { ok: true, next: await client.incr(buildKey(bucket, ipHash)) }
-      } catch (error) {
-        return { ok: false, detail: `redis_incr_failed:${normalizeError(error)}` }
-      }
-    })()
+    const incrResult = await runCommand(() => client.incr(buildKey(bucket, ipHash)))
     if (!incrResult.ok) {
-      return { allowed: false, reason: 'system_failure', detail: incrResult.detail }
+      return { allowed: false, reason: 'system_failure', detail: `redis_incr_failed:${incrResult.detail}` }
     }
-    if (incrResult.next > lifetime) {
+    if (incrResult.value > lifetime) {
       // Best-effort DECR rollback so a rate-limited IP doesn't grow its
       // counter unbounded on retry. If the rollback fails (e.g. transient
       // disconnect mid-decision), don't downgrade the lifetime decision to
       // a 503: the user is genuinely over the cap regardless. The counter
       // will self-heal on the next successful operation.
-      try {
-        await client.decr(buildKey(bucket, ipHash))
-      } catch (error) {
-        monitoring.error('rate_limit.redis_error', {
-          detail: `decr_rollback_failed:${normalizeError(error)}`,
-        })
+      const rollback = await runCommand(() => client.decr(buildKey(bucket, ipHash)))
+      if (!rollback.ok) {
+        monitoring.error('rate_limit.redis_error', { detail: `decr_rollback_failed:${rollback.detail}` })
       }
       return { allowed: false, reason: 'lifetime' }
     }
-    return { allowed: true, remaining: lifetime - incrResult.next }
+    return { allowed: true, remaining: lifetime - incrResult.value }
   }
 
   return {

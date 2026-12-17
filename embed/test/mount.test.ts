@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildEditorDomain, buildEditorURL, createEmbed, EmbedConfigError, encodeContext } from '../src/mount'
+import { WEBMCP_TOOLS } from '../src/generated/webmcp-tools'
 import type { Embed } from '../src/types'
 
 // Recover the document URL from ?open= the same way the editor does. Kept here so this test pins the
@@ -105,6 +106,8 @@ describe(createEmbed.name, () => {
     }
     mounted.length = 0
     document.body.innerHTML = ''
+    vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   // Defaults companyIdentifier so the document/target tests stay terse; pass companyIdentifier to override.
@@ -288,24 +291,26 @@ describe(createEmbed.name, () => {
     expect(document.querySelector('#root iframe')).toBeNull()
   })
 
-  it('loads the document once readiness is reached via the probe (gate posts LOAD_DOCUMENT)', async () => {
+  it('holds the initial LOAD_DOCUMENT, as given at mount, until the editor answers a readiness probe', async () => {
     vi.useFakeTimers()
     document.body.innerHTML = '<div id="root"></div>'
-    mount({ target: '#root', document: { dataUrl: 'data:application/pdf;base64,AAAA' } })
+    const embedDocument = { dataUrl: 'data:application/pdf;base64,AAAA', name: 'first.pdf' }
+    mount({ target: '#root', document: embedDocument })
+    embedDocument.name = 'other.pdf'
     const iframe = document.querySelector('#root iframe')
     if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
       throw new Error('expected an iframe with a contentWindow')
     }
     const contentWindow = iframe.contentWindow
-    const posted: { type: string; request_id: string }[] = []
+    const posted: { type: string; request_id: string; data: unknown }[] = []
     vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
       if (typeof message === 'string') {
         posted.push(JSON.parse(message))
       }
     })
-    // Advance to a probe tick: readiness reached with NO EDITOR_READY / DOCUMENT_LOADED
-    // event — only the probe. The readiness gate must still fire the deferred load.
+    // Readiness reached with NO EDITOR_READY / DOCUMENT_LOADED event, only a probe answer.
     await vi.advanceTimersByTimeAsync(500)
+    expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(false)
     const probe = posted.find((message) => message.type === 'GET_FIELDS')
     if (probe === undefined) {
       throw new Error('expected a readiness probe')
@@ -320,11 +325,471 @@ describe(createEmbed.name, () => {
         source: contentWindow,
       }),
     )
-    // Flush the gate's microtask + the async data-URL resolution.
+    expect(posted.find((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject({ data: { name: 'first.pdf' } })
+  })
+
+  // The mount's own load gets a fresh 60 s once posted; every other action's 60 s runs from the call.
+  it('gives the initial LOAD_DOCUMENT its full timeout after a slow boot', async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = '<div id="root"></div>'
+    const error = vi.fn()
+    mount({
+      target: '#root',
+      document: { dataUrl: 'data:application/pdf;base64,AAAA' },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error },
+    })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    const contentWindow = iframe.contentWindow
+    const posted: { type: string; request_id: string }[] = []
+    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+      if (typeof message === 'string') {
+        posted.push(JSON.parse(message))
+      }
+    })
+    const reply = (requestId: string, result: unknown): void => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: JSON.stringify({ type: 'REQUEST_RESULT', data: { request_id: requestId, result } }),
+          origin: 'https://acme.simplepdf.com',
+          source: contentWindow,
+        }),
+      )
+    }
+    await vi.advanceTimersByTimeAsync(40_000)
+    const probe = posted.filter((message) => message.type === 'GET_FIELDS').at(-1)
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe')
+    }
+    reply(probe.request_id, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
+    const loadDocument = posted.find((message) => message.type === 'LOAD_DOCUMENT')
+    if (loadDocument === undefined) {
+      throw new Error('expected LOAD_DOCUMENT once the editor answered')
+    }
+    await vi.advanceTimersByTimeAsync(40_000)
+    reply(loadDocument.request_id, { success: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  // A host can build the embed off-DOM (a modal, a framework component) and insert it a task later.
+  it.each([
+    {
+      target: 'a container',
+      makeTarget: (): { target: HTMLElement; attach: () => void } => {
+        const container = document.createElement('div')
+        return { target: container, attach: () => document.body.appendChild(container) }
+      },
+    },
+    {
+      target: 'an existing iframe',
+      makeTarget: (): { target: HTMLElement; attach: () => void } => {
+        const iframe = document.createElement('iframe')
+        iframe.src = 'https://acme.simplepdf.com/editor'
+        return { target: iframe, attach: () => document.body.appendChild(iframe) }
+      },
+    },
+  ])('loads the initial document when $target is inserted into the page after createEmbed', async ({ makeTarget }) => {
+    vi.useFakeTimers()
+    const { target, attach } = makeTarget()
+    mount({ target, document: { dataUrl: 'data:application/pdf;base64,AAAA' } })
+    await vi.advanceTimersByTimeAsync(0)
+    attach()
+    const iframe = target instanceof HTMLIFrameElement ? target : target.querySelector('iframe')
+    if (iframe === null || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow once inserted')
+    }
+    const contentWindow = iframe.contentWindow
+    const posted: { type: string; request_id: string }[] = []
+    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+      if (typeof message === 'string') {
+        posted.push(JSON.parse(message))
+      }
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    const probe = posted.find((message) => message.type === 'GET_FIELDS')
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe once inserted')
+    }
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({
+          type: 'REQUEST_RESULT',
+          data: { request_id: probe.request_id, result: { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } } },
+        }),
+        origin: 'https://acme.simplepdf.com',
+        source: contentWindow,
+      }),
+    )
     await vi.advanceTimersByTimeAsync(0)
     expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true)
-    vi.restoreAllMocks()
-    vi.useRealTimers()
+  })
+
+  it('loads the initial document even if the page modelContext accessor throws', async () => {
+    vi.useFakeTimers()
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      get: () => {
+        throw new Error('runtime broke')
+      },
+    })
+    try {
+      document.body.innerHTML = '<div id="root"></div>'
+      mount({ target: '#root', document: { dataUrl: 'data:application/pdf;base64,AAAA' }, webMCP: { enabled: true } })
+      const iframe = document.querySelector('#root iframe')
+      if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+        throw new Error('expected an iframe with a contentWindow')
+      }
+      const contentWindow = iframe.contentWindow
+      const posted: { type: string; request_id: string }[] = []
+      vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+        if (typeof message === 'string') {
+          posted.push(JSON.parse(message))
+        }
+      })
+      await vi.advanceTimersByTimeAsync(500)
+      answerEditorReady(iframe)
+      expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true)
+    } finally {
+      Reflect.deleteProperty(document, 'modelContext')
+    }
+  })
+
+  it('does not report a failed load when disposed while the initial LOAD_DOCUMENT is held', async () => {
+    document.body.innerHTML = '<div id="root"></div>'
+    const error = vi.fn()
+    const embed = mount({
+      target: '#root',
+      document: { dataUrl: 'data:application/pdf;base64,AAAA' },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    embed.lifecycle.dispose()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  // The host fetch is held open by hand so the caller's load lands while it is in flight.
+  type HostFetchOutcome = { response: Response } | { error: Error }
+  const deferredFetch = (): { settle: (outcome: HostFetchOutcome) => void; signal: () => AbortSignal | undefined } => {
+    const settlers: Array<(outcome: HostFetchOutcome) => void> = []
+    const signals: AbortSignal[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      if (init?.signal) {
+        signals.push(init.signal)
+      }
+      return new Promise<Response>((resolve, reject) => {
+        settlers.push((outcome) => ('response' in outcome ? resolve(outcome.response) : reject(outcome.error)))
+      })
+    })
+    return { settle: (outcome) => settlers.forEach((settle) => settle(outcome)), signal: () => signals[0] }
+  }
+
+  const answerEditorReady = (iframe: HTMLIFrameElement): void => {
+    window.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: iframe.contentWindow }),
+    )
+  }
+
+  type Posted = { type: string; request_id: string; data: unknown }
+  // Mounts into #root and records every message posted to the editor iframe.
+  const mountCapturingPosts = (args: Omit<Parameters<typeof mount>[0], 'target'>): { embed: Embed; iframe: HTMLIFrameElement; posted: Posted[] } => {
+    document.body.innerHTML = '<div id="root"></div>'
+    const embed = mount({ target: '#root', ...args })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    const posted: Posted[] = []
+    vi.spyOn(iframe.contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+      if (typeof message === 'string') {
+        posted.push(JSON.parse(message))
+      }
+    })
+    return { embed, iframe, posted }
+  }
+
+  const replyFromEditor = (iframe: HTMLIFrameElement, requestId: string | undefined, result: unknown): void => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({ type: 'REQUEST_RESULT', data: { request_id: requestId, result } }),
+        origin: 'https://acme.simplepdf.com',
+        source: iframe.contentWindow,
+      }),
+    )
+  }
+
+  // Resolves once every FileReader read started so far has finished.
+  const fileReadsSettled = (): (() => Promise<void>) => {
+    const reads: Array<Promise<void>> = []
+    const readAsDataURL = FileReader.prototype.readAsDataURL
+    vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader, blob: Blob) {
+      reads.push(new Promise((resolve) => this.addEventListener('loadend', () => resolve(), { once: true })))
+      readAsDataURL.call(this, blob)
+    })
+    return async () => {
+      await vi.waitFor(() => expect(reads.length).toBeGreaterThan(0))
+      await Promise.all(reads)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+  }
+
+  type FakeTool = { name: string; execute: (input: unknown) => Promise<unknown> }
+  const registeredTools: FakeTool[] = []
+  const installFakeModelContext = (): void => {
+    registeredTools.length = 0
+    Object.defineProperty(document, 'modelContext', { configurable: true, value: { registerTool: (tool: FakeTool) => registeredTools.push(tool) } })
+  }
+
+  const callers = [
+    {
+      caller: 'the loadDocument action',
+      webMCP: false,
+      loadOwnDocument: async (embed: Embed): Promise<void> => {
+        void embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+      },
+    },
+    {
+      caller: 'the load_document WebMCP tool',
+      webMCP: true,
+      loadOwnDocument: async (): Promise<void> => {
+        const loadTool = (): FakeTool | undefined => registeredTools.find((tool) => tool.name === WEBMCP_TOOLS.loadDocument.name)
+        await vi.waitFor(() => expect(loadTool()).toBeDefined())
+        void loadTool()?.execute({ data_url: 'data:application/pdf;base64,BBBB' })
+      },
+    },
+  ]
+  const hostFetchOutcomes = [
+    {
+      outcome: 'resolves',
+      readsTheDocument: true,
+      hostFetch: (): HostFetchOutcome => ({ response: new Response('%PDF-1.4', { headers: { 'content-type': 'application/pdf' } }) }),
+    },
+    { outcome: 'fails', readsTheDocument: false, hostFetch: (): HostFetchOutcome => ({ error: new TypeError('Failed to fetch') }) },
+  ]
+  it.each(callers.flatMap((caller) => hostFetchOutcomes.map((hostFetchOutcome) => ({ ...caller, ...hostFetchOutcome }))))(
+    'lets $caller supersede the initial document whose host fetch then $outcome',
+    async ({ webMCP, loadOwnDocument, hostFetch, readsTheDocument }) => {
+      const fetchControl = deferredFetch()
+      const readsSettled = fileReadsSettled()
+      if (webMCP) {
+        installFakeModelContext()
+      }
+      try {
+        const { embed, iframe, posted } = mountCapturingPosts({ document: { url: 'https://cdn.example.com/slow.pdf' }, webMCP: { enabled: webMCP } })
+        const srcAtMount = iframe.src
+        answerEditorReady(iframe)
+        await loadOwnDocument(embed)
+        expect(fetchControl.signal()?.aborted).toBe(true)
+        fetchControl.settle(hostFetch())
+        if (readsTheDocument) {
+          await readsSettled()
+        } else {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        }
+        expect(posted.filter((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject([{ data: { data_url: 'data:application/pdf;base64,BBBB' } }])
+        expect(iframe.src).toBe(srcAtMount)
+      } finally {
+        Reflect.deleteProperty(document, 'modelContext')
+      }
+    },
+  )
+
+  it.each([
+    {
+      caller: 'the getFields action',
+      webMCP: false,
+      callOther: async (embed: Embed): Promise<void> => {
+        void embed.actions.getFields()
+      },
+    },
+    {
+      caller: 'the get_documentation WebMCP tool',
+      webMCP: true,
+      callOther: async (): Promise<void> => {
+        const documentationTool = (): FakeTool | undefined => registeredTools.find((tool) => tool.name === WEBMCP_TOOLS.getDocumentation.name)
+        await vi.waitFor(() => expect(documentationTool()).toBeDefined())
+        void documentationTool()?.execute({})
+      },
+    },
+  ])('leaves the initial document loading when $caller is called meanwhile', async ({ webMCP, callOther }) => {
+    const fetchControl = deferredFetch()
+    const readsSettled = fileReadsSettled()
+    if (webMCP) {
+      installFakeModelContext()
+    }
+    try {
+      const { embed, iframe, posted } = mountCapturingPosts({ document: { url: 'https://cdn.example.com/slow.pdf' }, webMCP: { enabled: webMCP } })
+      answerEditorReady(iframe)
+      await callOther(embed)
+      expect(fetchControl.signal()?.aborted).toBe(false)
+      fetchControl.settle({ response: new Response('%PDF-1.4', { headers: { 'content-type': 'application/pdf' } }) })
+      await readsSettled()
+      await vi.waitFor(() => expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true))
+    } finally {
+      Reflect.deleteProperty(document, 'modelContext')
+    }
+  })
+
+  it('lets a caller loadDocument supersede the initial document of an existing <iframe> target', async () => {
+    const fetchControl = deferredFetch()
+    const readsSettled = fileReadsSettled()
+    const target = document.createElement('iframe')
+    target.src = 'https://acme.simplepdf.com/editor'
+    document.body.appendChild(target)
+    const embed = mount({ target, document: { url: 'https://cdn.example.com/slow.pdf' } })
+    if (target.contentWindow === null) {
+      throw new Error('expected a contentWindow')
+    }
+    const posted: { type: string; data: unknown }[] = []
+    vi.spyOn(target.contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+      if (typeof message === 'string') {
+        posted.push(JSON.parse(message))
+      }
+    })
+    answerEditorReady(target)
+    void embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(fetchControl.signal()?.aborted).toBe(true)
+    fetchControl.settle({ response: new Response('%PDF-1.4', { headers: { 'content-type': 'application/pdf' } }) })
+    await readsSettled()
+    expect(posted.filter((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject([{ data: { data_url: 'data:application/pdf;base64,BBBB' } }])
+  })
+
+  it.each([
+    { timing: 'before the editor rejects it', reloadsInsideReplyLog: false },
+    { timing: 'inside the log of its rejection', reloadsInsideReplyLog: true },
+  ])('still reports a failure of an initial document that reached the editor when a caller reloads $timing', async ({ reloadsInsideReplyLog }) => {
+    const error = vi.fn()
+    const reload = (): void => {
+      void embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    }
+    const info = (event: string): void => {
+      if (reloadsInsideReplyLog && event === 'iframe.request_received') {
+        reload()
+      }
+    }
+    const { embed, iframe, posted } = mountCapturingPosts({
+      document: { dataUrl: 'data:application/pdf;base64,AAAA' },
+      logger: { debug: () => {}, info, warn: () => {}, error },
+    })
+    answerEditorReady(iframe)
+    await vi.waitFor(() => expect(posted.some((message) => message.type === 'LOAD_DOCUMENT')).toBe(true))
+    if (!reloadsInsideReplyLog) {
+      reload()
+    }
+    replyFromEditor(iframe, posted.find((message) => message.type === 'LOAD_DOCUMENT')?.request_id, {
+      success: false,
+      error: { code: 'bad_request:failed_to_load_document', message: 'Unreadable PDF' },
+    })
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith('load_document_failed', expect.objectContaining({ code: 'bad_request:failed_to_load_document' })))
+  })
+
+  it('still reports an initial document that timed out unposted when consumer code reloads inside the timeout log', async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = '<div id="root"></div>'
+    const error = vi.fn((event: string): void => {
+      if (event === 'iframe.request_timed_out') {
+        void embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+      }
+    })
+    const embed = mount({
+      target: '#root',
+      document: { dataUrl: 'data:application/pdf;base64,AAAA' },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error },
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(error).toHaveBeenCalledWith('load_document_failed', expect.objectContaining({ code: 'unexpected:timeout' }))
+  })
+
+  it('lets a caller load that fails before it is posted still supersede the initial document', async () => {
+    const fetchControl = deferredFetch()
+    const { embed, iframe, posted } = mountCapturingPosts({ document: { url: 'https://cdn.example.com/slow.pdf' } })
+    const srcAtMount = iframe.src
+    answerEditorReady(iframe)
+    // A BigInt cannot be serialized, so this load is refused before it is posted.
+    const unserializable = { dataUrl: 'data:application/pdf;base64,BBBB', unserializable: 123n }
+    expect(await embed.actions.loadDocument(unserializable)).toMatchObject({ success: false, error: { code: 'unexpected:unknown' } })
+    expect(fetchControl.signal()?.aborted).toBe(true)
+    fetchControl.settle({ error: new TypeError('Failed to fetch') })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(posted.filter((message) => message.type === 'LOAD_DOCUMENT')).toEqual([])
+    expect(iframe.src).toBe(srcAtMount)
+  })
+
+  it('posts only the caller document when it loads one while the initial load is held', async () => {
+    const info = vi.fn()
+    const { embed, iframe, posted } = mountCapturingPosts({
+      document: { dataUrl: 'data:application/pdf;base64,AAAA' },
+      logger: { debug: () => {}, info, warn: () => {}, error: () => {} },
+    })
+    await vi.waitFor(() => expect(info).toHaveBeenCalledWith('iframe.request_held_until_ready', expect.objectContaining({ type: 'LOAD_DOCUMENT' })))
+    void embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    answerEditorReady(iframe)
+    expect(posted.filter((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject([{ data: { data_url: 'data:application/pdf;base64,BBBB' } }])
+  })
+
+  // The caller's load cancels the ?open fallback, so nothing the editor already received is reported lost to a reload.
+  it('leaves an action already sent and the caller load to their replies when the superseded host fetch then fails', async () => {
+    const fetchControl = deferredFetch()
+    const { embed, iframe, posted } = mountCapturingPosts({ document: { url: 'https://cdn.example.com/slow.pdf' } })
+    answerEditorReady(iframe)
+    const documentation = embed.actions.getDocumentation()
+    const callerLoad = embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    fetchControl.settle({ error: new TypeError('Failed to fetch') })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    replyFromEditor(iframe, posted.find((message) => message.type === 'GET_DOCUMENTATION')?.request_id, { success: true, data: { kind: 'index', topics: [] } })
+    replyFromEditor(iframe, posted.find((message) => message.type === 'LOAD_DOCUMENT')?.request_id, { success: true })
+    expect(await documentation).toEqual({ success: true, data: { kind: 'index', topics: [] } })
+    expect(await callerLoad).toEqual({ success: true, data: null })
+  })
+
+  it('still reports an initial document that cannot be serialized when consumer code loads one inside the refusal log', async () => {
+    const error = vi.fn()
+    const loadOnRefusal = (event: string): void => {
+      if (event === 'iframe.request_not_posted') {
+        void embedRef.embed?.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+      }
+    }
+    const embedRef: { embed: Embed | null } = { embed: null }
+    const initialDocument = { dataUrl: 'data:application/pdf;base64,AAAA', page: 1 }
+    // An untyped JavaScript caller can pass a BigInt page, which JSON cannot serialize.
+    Reflect.set(initialDocument, 'page', 1n)
+    document.body.innerHTML = '<div id="root"></div>'
+    embedRef.embed = mount({ target: '#root', document: initialDocument, logger: { debug: () => {}, info: () => {}, warn: loadOnRefusal, error } })
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith('load_document_failed', expect.objectContaining({ code: 'unexpected:unknown' })))
+  })
+
+  // jsdom has no cross-origin fetch to fail for real, so the host-fetch failure (CORS) is injected.
+  it('falls back to the editor ?open loader, with the URL given at mount, as soon as the host fetch fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    document.body.innerHTML = '<div id="root"></div>'
+    const embedDocument = { url: 'https://cdn.example.com/form.pdf' }
+    mount({ target: '#root', document: embedDocument })
+    embedDocument.url = 'https://cdn.example.com/other.pdf'
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement)) {
+      throw new Error('expected an iframe')
+    }
+    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
+  })
+
+  // jsdom cannot fail a cross-origin fetch, so the failure is injected. The action must be
+  // posted before it lands: EDITOR_READY and the call both run synchronously, ahead of the
+  // rejection's microtask.
+  it('settles an action already sent to the editor at once when the ?open fallback reloads it', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    document.body.innerHTML = '<div id="root"></div>'
+    const embed = mount({ target: '#root', document: { url: 'https://cdn.example.com/cors-blocked.pdf' } })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    answerEditorReady(iframe)
+    const pending = embed.actions.getFields()
+    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/cors-blocked.pdf'))
+    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
   })
 
   it('attaches to an existing <iframe> target instead of creating one, and leaves it on dispose', () => {

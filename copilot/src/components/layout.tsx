@@ -146,7 +146,7 @@ const Header = ({ locale }: HeaderProps) => {
   // which is inconsistent with the card copy and the form content.
   const switchToUseCaseForm = (next: FormId): void => {
     void navigate({
-      search: (prev) => ({ ...prev, form: next, lang: 'en' }),
+      search: ({ url: _url, ...rest }) => ({ ...rest, form: next, lang: 'en' }),
     })
   }
 
