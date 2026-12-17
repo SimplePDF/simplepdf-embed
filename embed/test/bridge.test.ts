@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attachEmbed } from '../src/bridge'
 import { type BridgeLogger, NOOP_LOGGER } from '../src/logger'
-import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput, Embed, IframeActions } from '../src/types'
+import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput } from '../src/types'
 
 const EDITOR_ORIGIN = 'https://tenant.simplepdf.com'
 
