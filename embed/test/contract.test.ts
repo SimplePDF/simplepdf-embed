@@ -63,7 +63,7 @@ describe('the BUILD_PDF output contract', () => {
     expect(currentValidator.safeParse(job).success).toBe(true)
   })
 
-  it('the pinned manifest rejects an unknown member inside lint', () => {
+  it('the pinned manifest rejects an unknown member on a complete report', () => {
     expect(currentValidator.safeParse({ ...succeededJob, lint: { ...lint, pages: [] } }).success).toBe(false)
   })
 
