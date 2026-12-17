@@ -179,9 +179,16 @@ describe('rate_limit chat admission against a failing Redis', () => {
           detail: expect.stringContaining('Command timed out'),
         },
       })
-      await vi.waitFor(() => expect(redis.connections.length === 2 && limiter.isReady()).toBe(true), {
-        timeout: 5_000,
-      })
+      await vi.waitFor(
+        () =>
+          expect({ connections: redis.connections.length, ready: limiter.isReady() }).toEqual({
+            connections: 2,
+            ready: true,
+          }),
+        {
+          timeout: 5_000,
+        },
+      )
       expect(await limiter.admitChatRequest(turn)).toEqual({
         charged: true,
         decision: { allowed: true, remaining: 1 },
@@ -200,10 +207,18 @@ describe('rate_limit chat admission against a failing Redis', () => {
     try {
       const limiter = await importInstance({ url: redis.url })
       const dropped = limiter.admitChatRequest(turn)
-      await vi.waitFor(() => expect(redis.connections.length === 2 && limiter.isReady()).toBe(true), {
-        timeout: 5_000,
-      })
-      // The dropped admission settles at its command deadline; a timer armed for that deadline fires right after.
+      await vi.waitFor(
+        () =>
+          expect({ connections: redis.connections.length, ready: limiter.isReady() }).toEqual({
+            connections: 2,
+            ready: true,
+          }),
+        {
+          timeout: 5_000,
+        },
+      )
+      // The dropped admission settles at its command deadline; ioredis' socketTimeout, if it came back, would fire
+      // right after and destroy the client's current stream, by then the replacement.
       expect(await dropped).toMatchObject({
         charged: true,
         decision: { allowed: false, reason: 'system_failure' },
