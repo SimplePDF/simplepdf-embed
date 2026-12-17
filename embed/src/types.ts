@@ -110,6 +110,7 @@ export type BridgeOwnedErrorCode =
   | 'unexpected:timeout'
   | 'unexpected:iframe_not_mounted'
   | 'unexpected:bridge_disposed'
+  | 'unexpected:editor_reloaded'
   | 'unexpected:malformed_result'
   | 'unexpected:unknown'
 
