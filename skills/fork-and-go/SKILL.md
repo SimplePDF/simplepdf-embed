@@ -245,7 +245,7 @@ Open `src/server/language_model.ts`. The current dispatch handles Anthropic and 
 - **OpenAI:** for demo mode set `DEMO_CHAT_API_KEY` (OpenAI key). Then wire the provider in `src/lib/demo/demo_model.ts`: add the new key to the `DemoModelSchema` enum (which defines `DemoModel`) (the env value is validated against it — an unknown key silently drops the deployment to BYOK-only), plus its `DEMO_MODELS` entry. Add an `openai` case to `src/server/language_model.ts` (`@ai-sdk/openai` is already installed; the `satisfies never` guard fails the build until the case exists). Finally set `DEMO_CHAT_MODEL` to the new key.
 - **DeepSeek:** for demo mode set `DEMO_CHAT_API_KEY` (DeepSeek key) + `DEMO_CHAT_MODEL=deepseek_v4_flash`. Already wired.
 - **Custom OpenAI-compatible:** the browser-direct BYOK path in `src/lib/byok/` already supports any OpenAI-compatible endpoint. Defaults are in `src/lib/byok/providers.ts` (Ollama URL + a default model name). Update if you want different defaults.
-- **BYOK only:** nothing to wire on the server. Leave the `DEMO_CHAT_*` + `DEMO_STT_OPENAI_API_KEY` vars unset in `.env` so the deployment stays out of demo mode. Visitors will see the Model Picker on first load.
+- **BYOK only:** nothing to wire on the server. Leave the `DEMO_CHAT_*` + `DEMO_STT_OPENAI_API_KEY` vars unset in `.env` so the deployment stays out of demo mode. Visitors see the **Use your own AI** prompt on first load, which opens the Model Picker.
 
 After the wiring, restart `npm run dev` and send a chat message. Expected: the AI responds, and any tool calls (focus a field, set a value) reflect in the editor.
 
@@ -398,7 +398,7 @@ npx vitest run
 npm run dev
 ```
 
-Open `http://localhost:3001`. Expected: the chat sidebar shows the BYOK Model Picker (demo vars unset) or is ready to send on your key (demo vars set), the editor loads your replacement PDF from step 6b, no welcome modal, no info modal trigger, no Cerfa easter egg.
+Open `http://localhost:3001`. Expected, in a fresh browser profile: the chat sidebar shows the **Use your own AI** prompt, which opens the Model Picker (demo vars unset), or is ready to send on your key (demo vars set), the editor loads your replacement PDF from step 6b, no welcome modal, no info modal trigger, no Cerfa easter egg.
 
 If `tsc` or runtime fails: the most common cause is a stale import to a deleted file. Run `grep -rnE "from '.*(demo|easter-eggs)" src/`: any hit on a DELETED path is something missed in 6b-6g (hits on `lib/demo/demo_model`, `lib/demo/forms` and `server/demo/` are expected: those files still exist).
 

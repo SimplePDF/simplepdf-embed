@@ -209,7 +209,7 @@ type ReplyEnd = 'finished' | 'unexplained' | 'stream_failed' | 'timed_out' | 'ou
 type CutOffReport = 'always' | 'with_calls' | 'when_unfinished'
 
 // What each end means for the calls it left: the reason an unfinished call gets,
-// when the reply is reported as cut off and the event that counts it, whether a
+// when the reply is reported as cut off and the diagnostic it emits, whether a
 // call the provider closed with partial arguments is unfinished too (after a
 // normal end the model gets it back to correct it), and whether the turn stops
 // sending on its own even when no call is unfinished.
@@ -275,7 +275,7 @@ const reportsCutOff = (
     case 'always':
       return true
     case 'with_calls':
-      return hasCalls || hasUnfinishedCalls
+      return hasCalls
     case 'when_unfinished':
       return hasUnfinishedCalls
     default:

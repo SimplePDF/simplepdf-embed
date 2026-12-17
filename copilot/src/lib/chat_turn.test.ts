@@ -8,7 +8,7 @@ import {
 } from 'ai'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatLLMMessage } from '../components/chat/chat_llm_message'
 import { replyNotice } from '../components/chat/chat_reply'
 import type { DemoGate } from '../routes/index'
@@ -195,6 +195,9 @@ const providerConfig = (): ByokConfig => {
 
 beforeAll(() => new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve)))
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())))
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 beforeEach(() => {
   providerRequests.length = 0
   replies.length = 0
@@ -725,7 +728,6 @@ describe('a call the provider closed before its arguments were complete', () => 
     expect(JSON.stringify(nextRequest)).not.toContain(CALLS.truncated.slice(-6))
     expect(JSON.stringify(nextRequest)).not.toContain('JSON parsing failed')
     expect(warn).toHaveBeenCalledWith(event, payload)
-    warn.mockRestore()
   })
 
   // A provider that reports a normal end closed a complete call whose JSON the
@@ -739,7 +741,6 @@ describe('a call the provider closed before its arguments were complete', () => 
     expect(JSON.stringify(nextRequest)).not.toContain(CALLS.truncated.slice(-6))
     expect(JSON.stringify(nextRequest)).not.toContain('JSON parsing failed')
     expect(warn).not.toHaveBeenCalledWith('chat.reply_interrupted', expect.anything())
-    warn.mockRestore()
   })
 })
 
