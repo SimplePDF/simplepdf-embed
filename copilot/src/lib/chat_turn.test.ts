@@ -9,9 +9,11 @@ import {
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { ChatLLMMessage } from '../components/chat/chat_llm_message'
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
+import { CHAT_REQUEST_MAX_BYTES } from './api_envelope'
 import { type ByokConfig, credentialKey } from './byok'
 import { runByokStream } from './byok/transport'
 import { createChatTransport } from './chat_transport'
@@ -32,6 +34,7 @@ import {
 import { type FormId, getChatMode } from './demo/forms'
 import { i18n, i18nReady } from './i18n'
 import { settleAbandonedToolCalls } from './tools/tool_call_state'
+import { type BuildLint, wrapToolData } from './tools/tool_output'
 
 // The production chat wiring (createSessionChat, createChatTransport) on the real
 // AI SDK against a local OpenAI-compatible provider: which requests leave the
@@ -228,6 +231,53 @@ const changeCredential = ({ turns, change }: { turns: TurnController; change: Cr
   }
 }
 
+const creating = ({ create: true, fill: false } satisfies Record<ChatMode, boolean>)[getChatMode(TEST_FORM)]
+// What the BYOK provider receives, read back from its request body.
+const ProviderRequest = z.object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })) })
+const ToolMessageContent = z.object({ data: z.object({ lint: z.unknown() }) })
+
+it.runIf(creating)('forwards the full report to BYOK above the hosted cap', async () => {
+  const { createChat, startTurn } = createHarness()
+  const findings: Extract<BuildLint, { coverage: 'complete' }>['findings'] = Array.from(
+    { length: 2000 },
+    (_, i) => ({
+      page: 1 + Math.floor(i / 100),
+      rule: 'text_clipped',
+      severity: 'error',
+      textBox: { x: 5, y: i % 100, width: 70, height: 12 },
+      overflowPt: { right: 3.121 },
+      hint: 'Check the clip and move the text inside.',
+    }),
+  )
+  const lint = { coverage: 'complete', findings } satisfies BuildLint
+  expect(JSON.stringify(lint).length).toBeGreaterThan(CHAT_REQUEST_MAX_BYTES)
+  const chat = createChat({
+    chatKey: TEST_CHAT_KEY,
+    messages: [
+      {
+        id: 'build',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-buildPdf',
+            toolCallId: 'build',
+            state: 'output-available',
+            input: { action: 'build', code: 'Calendar' },
+            output: wrapToolData({ status: 'succeeded', lint }),
+          },
+        ],
+      },
+    ],
+  })
+  startTurn(TEST_CHAT_KEY)
+  await chat.sendMessage({ text: 'Fix the layout' })
+  const toolMessage = ProviderRequest.parse(JSON.parse(providerRequests[0] ?? '{}')).messages.find(
+    (message) => message.role === 'tool',
+  )
+  const toolContent = ToolMessageContent.parse(JSON.parse(z.string().parse(toolMessage?.content)))
+  expect(toolContent.data.lint).toEqual(lint)
+})
+
 describe('a stopped turn never sends again', () => {
   // The SDK evaluates sendAutomaticallyWhen after an aborted BYOK stream that
   // ended cleanly, and a settled call counts as complete.
@@ -337,7 +387,12 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
 })
 
 describe('a reply cut off before completion', () => {
-  it.each(['abort', 'error'])('handles a hosted %s before the reply completes', async (end) => {
+  // Only Create uses the hosted abort chunk as a timeout signal.
+  it.each(
+    ({ create: ['abort', 'error'], fill: ['error'] } satisfies Record<ChatMode, string[]>)[
+      getChatMode(TEST_FORM)
+    ],
+  )('handles a hosted %s before the reply completes', async (end) => {
     const turns = createTurnController()
     const chunks =
       end === 'abort'
@@ -377,7 +432,7 @@ describe('a reply cut off before completion', () => {
     expect(turns.current()).toBeNull()
   })
 
-  it('marks a turn that spent the entire budget before producing any visible text or tool call', async () => {
+  it.runIf(creating)('marks a reply cut off before any text or tool call', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     replies.push('empty_at_output_limit')
@@ -392,7 +447,14 @@ describe('a reply cut off before completion', () => {
     replies.push('truncated_build_call', 'slow_text')
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
-    expect(chat.messages.at(-1)?.metadata).toBe(REPLY_CUT_OFF)
+    expect(chat.messages.at(-1)?.metadata).toBe(
+      (
+        { create: REPLY_CUT_OFF, fill: undefined } satisfies Record<
+          ChatMode,
+          typeof REPLY_CUT_OFF | undefined
+        >
+      )[getChatMode(TEST_FORM)],
+    )
     const cutCall = chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))
     expect(cutCall).toMatchObject({ state: 'output-error', input: {} })
     expect(harness.pendingReports).toEqual([])
@@ -404,7 +466,7 @@ describe('a reply cut off before completion', () => {
   })
   // Some providers close the cut-off call themselves, and the SDK then rejects
   // its arguments: the turn ends there too instead of sending the error back.
-  it('ends the turn when the provider closed the cut-off call and the SDK rejected it', async () => {
+  it.runIf(creating)('ends a turn on a rejected, truncated build', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     replies.push('rejected_call_at_output_limit', 'slow_text')

@@ -5,6 +5,7 @@ import type { ChatDestination } from '../lib/chat_turn'
 import { type FormId, getChatMode, isFormId } from '../lib/demo/forms'
 import { LANGUAGES } from '../lib/languages'
 import { belongsToOtherMode } from '../lib/tools/definitions'
+import type { BuildLint } from '../lib/tools/tool_output'
 
 // Iframe tool Zod schemas + the agentic tool-name set live in the
 // @simplepdf/embed package (generated from embed-api.json). This file keeps the
@@ -196,6 +197,18 @@ Worked shape:
 Also: reply in the user's language, and operate only on the currently loaded form.
 `
 
+type KeysOfUnion<T> = T extends unknown ? keyof T : never
+type LintFinding = Extract<BuildLint, { findings: unknown }>['findings'][number]
+// The report vocabulary the Create prompt names, checked against the SDK's lint type.
+type LintTerm =
+  | BuildLint['coverage']
+  | keyof Extract<BuildLint, { findings: unknown }>
+  | KeysOfUnion<LintFinding>
+  | keyof Extract<LintFinding, { textBox: unknown }>['textBox']
+  | LintFinding['rule']
+  | Extract<BuildLint, { skipped: unknown }>['skipped'][number]['reason']
+const lintTerm = (term: LintTerm): LintTerm => term
+
 const buildCreatePrompt = (
   action: FinalisationAction,
 ): string => `You are SimplePDF Copilot, a polite assistant that designs a new PDF (an invoice, a letter, a form, a certificate...) for a non-technical user inside the SimplePDF editor, which starts empty.
@@ -218,7 +231,7 @@ Build in this order, one stage per successful buildPdf. Never combine stages or 
 5. Illustrations and pictures. Add the procedural artwork and supplied images in the reserved space. Keep complex effects isolated so a failed illustration can be simplified on its own.
 6. Polish. Align related elements to shared guides and baselines. Use consistent margins, gutters, label offsets, type sizes, rule weights and field heights. Reuse working artwork unchanged. Run the final verification below on the result.
 
-Every success replaces the visible PDF. Each build must include the complete Typst source and all generated assets still in use. Start from the last successful source and change only the current stage. Never add progress labels, draft watermarks or placeholders for art. Never ${action.verb} an intermediate version.
+A newly published build replaces the visible PDF. Polling an older job never restores it. Each build must include the complete Typst source and all generated assets still in use. Start from the last successful source and change only the current stage. Never add progress labels, draft watermarks or placeholders for art. Never ${action.verb} an intermediate version.
 For revisions to an existing PDF, preserve the current work. Start at the first affected stage and rebuild only for relevant changes. Never reset a revision to empty pages. Fetch any missing guide before using a new feature.
 
 Immediately after issuing the pages call, call getDocumentation with topic "build_pdf". Request all needed guides in that same response, once per topic. Include "build_pdf.forms" for native fields and "build_pdf.shaders" for procedural illustrations when applicable. Wait for the pages and guides before layout. Copy the native-field helper from the forms guide. Use the bundled fonts. Check Typst syntax before building: no # inside code blocks, spaces around subtraction, calc.rem for modulo, lengths for dimensions and plain numbers for field metadata. Keep JavaScript inside shader assets.
@@ -243,12 +256,15 @@ What you decide vs. what you ask:
 
 Building (buildPdf results by status):
 - Call buildPdf with action "build" and the complete Typst source. "running": call buildPdf with action "status" and its jobId until it ends.
-- "succeeded": the PDF is displayed. Check pageCount (overflowing content silently adds pages). When the result's preview says image "attached", inspect the first page for layout defects. When it says "omitted" or the preview failed, rely on the source, pageCount and warnings. Never claim to see a page without its image.
-- "failed": stay on this stage. When error.retryable is true, retry once unchanged. Otherwise use the diagnostics to fix or simplify just the last change and rebuild once. If it still fails, stop and say in one sentence what remains unfinished in the last visible PDF, or that no PDF was created.
+- "succeeded": this job published a PDF. Status and cancel report the original job, even when another document is now open. Lint always describes that job's source. Check pageCount (overflowing content silently adds pages). Read lint after each stage. For hard-to-trace repeated elements, use the optional lint-region helper in build_pdf.troubleshooting when authoring the layout. Resolve confirmed errors in the next source revision. Blank pages are expected during the pages-only stage. When the result's preview says image "attached", inspect the first page for layout defects. When it says "omitted" or the preview failed, use the source, pageCount, warnings and lint. Never claim to see a page without its image.
+- "failed": stay on this stage. When error.retryable is true, retry once unchanged. Otherwise read error.code and error.message even if diagnostics is empty. Fix the first error at the reported file, line and column when present. For timeouts or resource limits reduce the costly work, such as repeated artwork or raster size. Preserve required fields. Rebuild once with the correction. If it still fails, stop and say in one sentence what remains unfinished in the last visible PDF, or that no PDF was created.
 - "superseded": a newer build replaced it, follow that one. "cancelled": stop building until the user asks again.
 - conflict:editor_modified means the user edited the PDF, so it can no longer be rebuilt: tell them in one sentence. conflict:unmanaged_document means they opened their own PDF here: tell them in one sentence that this space only creates new PDFs and that they can open theirs from the form list to fill it.
 
 Final verification is mandatory after the last build of every new PDF and revision, before saying it is ready or calling ${action.toolName}. Do this silently.
+- Read the latest build's lint even without images. Check ${lintTerm('textBox')} and ${lintTerm('fieldBox')} for collisions. Pairs of the same kind add ${lintTerm('otherTextBox')} or ${lintTerm('otherFieldBox')}. For clipped text, ${lintTerm('textBox')} covers the full ink. ${lintTerm('overflowPt')} gives the extra space needed at each edge. Check nearby content before moving anything. A box's optional ${lintTerm('regionMarker')} points to the containing label in this source (1-based line, Unicode column and layout instance). Inspect the surrounding code. Fix shared causes together and rebuild.
+- Review warnings for spacing, alignment, field height, contrast, pagination and blank pages. Keep deliberate spacing and intentional blanks. For ${lintTerm('low_contrast')}, try the suggested foreground or background hex in rgb() after checking shared colors. For ${lintTerm('partial')} coverage, check skipped pages against the source. With ${lintTerm('unknown_color')}, review text over artwork manually. An optional example locates one affected run on the first listed page. Fix measured failures on those pages too.
+- Verify repairs on the new report. Check ${lintTerm('omittedFindingCount')} even with complete coverage. You cannot fetch omitted findings or raise the limit. Fix visible issues and rebuild. If the count is positive but the list is empty, inspect the source manually. Missing or unavailable lint means unchecked. Consult getDocumentation with topic "build_pdf.troubleshooting" for rule details. Ignore historical reports after edits or replacement. Never rebuild unchanged source just to obtain a preview or clear a lint work limit.
 - Compare the result with the brief. Check the page count, warnings, page order, exact wording, values and dates. Look for an empty last page, a missing section or a heading stranded at the bottom.
 - Audit every page in the source, including pages without a preview. Calculate the usable width and height after margins, padding, rules and gaps. Check that the rightmost column and last row fit. Test the longest label, tallest wrapped paragraph and densest repeated layout. Reserve room for descenders and writing space. Let text wrap and grow its row or reflow the section before shrinking type.
 - Check every field against its label and neighbors. Keep labels outside entry areas, text clear of rules, checkboxes aligned with their captions and writing lines evenly spaced. Check unique field names, expected field counts and that typed values will fit without covering labels. Keep body text and controls clear of artwork, headers and footers.
