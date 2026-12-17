@@ -334,12 +334,12 @@ const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | und
   if (typeof options !== 'object' || options === null) {
     return options;
   }
-  const { enabled } = options;
   if (!('exclude' in options)) {
-    return { ...options, enabled };
+    const { enabled, ...rest } = options;
+    return { ...rest, enabled };
   }
-  const { exclude } = options;
-  return { ...options, enabled, exclude: isExcludeList(exclude) ? exclude.slice() : exclude };
+  const { enabled, exclude, ...rest } = options;
+  return { ...rest, enabled, exclude: isExcludeList(exclude) ? exclude.slice() : exclude };
 };
 
 // setConfig returns the live config: the editor being opened keeps the settings of the call, each read once
@@ -351,14 +351,8 @@ const snapshotEditorConfig = (
   try {
     const { baseDomain, companyIdentifier, locale, webMCP } = current;
     return { success: true, data: { baseDomain, companyIdentifier, locale, webMCP: snapshotWebMCP(webMCP) } };
-  } catch (e) {
-    return {
-      success: false,
-      error: {
-        code: 'unreadable_config',
-        message: `the configuration could not be read: ${e instanceof Error ? `${e.name}:${e.message}` : String(e)}`,
-      },
-    };
+  } catch {
+    return { success: false, error: { code: 'unreadable_config', message: 'the configuration could not be read' } };
   }
 };
 

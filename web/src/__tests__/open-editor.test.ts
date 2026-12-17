@@ -195,6 +195,38 @@ describe('openEditor with untyped configuration', () => {
     expect(registeredTools).not.toContain('simplepdf_embed_submit');
   });
 
+  it('reads each WebMCP option once', async () => {
+    const reads: string[] = [];
+    const options = Object.defineProperty({ enabled: false }, 'exclude', {
+      enumerable: true,
+      get: (): MethodName[] => {
+        reads.push('exclude');
+        return ['submit'];
+      },
+    });
+    Object.assign(window.simplePDF?.config ?? {}, { webMCP: options });
+
+    await openAndSettle();
+
+    expect(reads).toEqual(['exclude']);
+  });
+
+  it('reports a getter that throws a value without a string form, instead of throwing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unprintable = Object.defineProperty({ enabled: true }, 'exclude', {
+      enumerable: true,
+      get: () => {
+        throw Object.create(null);
+      },
+    });
+    Object.assign(window.simplePDF?.config ?? {}, { webMCP: unprintable });
+
+    await expect(openAndSettle()).resolves.toBeUndefined();
+
+    expect(document.getElementById('simplePDF_modal')).toBeNull();
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('could not be read'));
+  });
+
   it('reports WebMCP options that cannot be read and opens nothing, instead of throwing', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const unreadable = Object.defineProperty({ enabled: true }, 'exclude', {
