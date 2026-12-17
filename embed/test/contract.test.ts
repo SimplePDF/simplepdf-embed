@@ -4,15 +4,12 @@ import pinnedManifest from '../embed-api.json'
 
 // The editor's own strict output schema, as a consumer validating results against the
 // manifest would compile it (the SDK's generated zod validators cover inputs only).
-const Manifest = z
-  .object({ operations: z.array(z.object({ request_type: z.string(), output_schema: z.record(z.string(), z.unknown()) }).loose()) })
-  .loose()
 const JobArms = z
   .object({ anyOf: z.array(z.object({ properties: z.object({ status: z.object({ const: z.string() }).loose() }).catchall(z.unknown()) }).loose()) })
   .loose()
 
 const buildPdfOutputSchema = ((): Record<string, unknown> => {
-  const buildPdf = Manifest.parse(pinnedManifest).operations.find((operation) => operation.request_type === 'BUILD_PDF')
+  const buildPdf = pinnedManifest.operations.find((operation) => operation.request_type === 'BUILD_PDF')
   if (buildPdf === undefined) {
     throw new Error('the manifest has no BUILD_PDF operation')
   }
@@ -47,7 +44,7 @@ const lint = {
     {
       rule: 'widget_overlap',
       severity: 'error',
-      page: 2,
+      page: 1,
       field_box: { x: 48, y: 212, width: 220, height: 28 },
       other_field_box: { x: 48, y: 237, width: 220, height: 28, region_marker: { line: 12, column: 3, instance: 1 } },
       hint: 'Overlapping fields. Increase vertical separation by at least 3 pt.',
@@ -59,17 +56,21 @@ const lint = {
 
 describe('the BUILD_PDF output contract', () => {
   it.each([
-    { verdict: 'accepts', result: 'a result from an older editor, without lint', job: succeededJob, accepted: true },
-    { verdict: 'accepts', result: 'a result with lint', job: { ...succeededJob, lint }, accepted: true },
-    { verdict: 'accepts', result: 'an unavailable report', job: { ...succeededJob, lint: { coverage: 'unavailable', reason: 'time_limit' } }, accepted: true },
-    { verdict: 'rejects', result: 'an unknown member inside lint', job: { ...succeededJob, lint: { ...lint, pages: [] } }, accepted: false },
-  ])('the pinned manifest $verdict $result', ({ job, accepted }) => {
-    expect(currentValidator.safeParse(job).success).toBe(accepted)
+    { result: 'a result from an older editor, without lint', job: succeededJob },
+    { result: 'a result with lint', job: { ...succeededJob, lint } },
+    { result: 'an unavailable report', job: { ...succeededJob, lint: { coverage: 'unavailable', reason: 'time_limit' } } },
+  ])('the pinned manifest accepts $result', ({ job }) => {
+    expect(currentValidator.safeParse(job).success).toBe(true)
+  })
+
+  it('the pinned manifest rejects an unknown member inside lint', () => {
+    expect(currentValidator.safeParse({ ...succeededJob, lint: { ...lint, pages: [] } }).success).toBe(false)
   })
 
   // A strict consumer compiled from an older manifest rejects the report: it is additive only
   // for consumers that tolerate a member they do not know.
   it('rejects a result with lint under the strict schema editors served before it', () => {
+    expect(olderValidator.safeParse(succeededJob).success).toBe(true)
     expect(olderValidator.safeParse({ ...succeededJob, lint }).success).toBe(false)
   })
 })
