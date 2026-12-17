@@ -1,6 +1,6 @@
 import { attachEmbed } from './bridge'
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
-import type { Embed } from './types'
+import type { Embed, IframeActions } from './types'
 import { METHOD_NAMES } from './generated/bridge-vocabulary'
 import type { Locale } from './generated/contract'
 import type { WebMCPOptions } from './webmcp-shared'
@@ -454,10 +454,10 @@ const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
 // Loads `document` into the editor; the bridge holds LOAD_DOCUMENT until the editor
 // answers. `onHostFetchFail` is the create path's ?open fallback (re-navigate the
 // iframe we own); the attach path passes none, because it must never touch an iframe
-// the consumer rendered. A load ended by dispose or by a caller's own load is not a failure:
-// nothing is logged.
+// the consumer rendered. A load ended by dispose or by a caller's own load is not a
+// failure: nothing is logged.
 const loadInitialDocument = async (params: {
-  loadDocumentAtMount: ReturnType<typeof attachEmbed>['loadDocumentAtMount']
+  loadDocumentAtMount: IframeActions['loadDocument']
   embedDocument: EmbedDocument
   signal: AbortSignal
   safeLogger: BridgeLogger
@@ -481,7 +481,7 @@ const loadInitialDocument = async (params: {
     })
     return
   }
-  const result = await loadDocumentAtMount({ input: { dataUrl, name, page }, signal })
+  const result = await loadDocumentAtMount({ dataUrl, name, page })
   const failedOnItsOwn = !result.success && !signal.aborted
   if (failedOnItsOwn) {
     safeLogger.error('load_document_failed', { code: result.error.code, message: result.error.message })
@@ -529,23 +529,19 @@ const attachToIframe = (
       `the iframe at this target points at ${iframeOrigin}, but the editor origin derived from companyIdentifier is ${editorOrigin}. Point the iframe at ${editorOrigin}, or fix the companyIdentifier.`,
     )
   }
-  const initialLoadController = new AbortController()
   const safeLogger = makeSafeLogger(logger)
-  // The consumer owns this iframe, so dispose() does NOT remove it; it only aborts
-  // the initial document load, as does a caller's own loadDocument.
-  const { embed, loadDocumentAtMount } = attachEmbed({
+  // The consumer owns this iframe, so dispose() does NOT remove it.
+  const { embed, loadDocumentAtMount, initialLoadSignal } = attachEmbed({
     getIframe: () => iframe,
     editorOrigin,
     logger: safeLogger,
-    onDispose: () => initialLoadController.abort(),
-    onInitialDocumentSuperseded: () => initialLoadController.abort(),
     webMCP,
   })
   if (embedDocument !== undefined) {
     void loadInitialDocument({
       loadDocumentAtMount,
       embedDocument,
-      signal: initialLoadController.signal,
+      signal: initialLoadSignal,
       safeLogger,
       onHostFetchFail: undefined,
     })
@@ -621,21 +617,13 @@ const mountIntoContainer = (
         })
   container.appendChild(iframe)
 
-  // Ends the initial document load (host fetch, ?open re-navigation, held
-  // LOAD_DOCUMENT) once the embed is disposed or a caller loads a document itself, so
-  // the initial document never lands over theirs.
-  const initialLoadController = new AbortController()
   // createEmbed's own logging must be just as throw-isolated as the bridge's.
   const safeLogger = makeSafeLogger(logger)
-  const { embed, loadDocumentAtMount, markEditorReloading } = attachEmbed({
+  const { embed, loadDocumentAtMount, initialLoadSignal, markEditorReloading } = attachEmbed({
     getIframe: () => iframe,
     editorOrigin,
     logger: safeLogger,
-    onDispose: () => {
-      initialLoadController.abort()
-      iframe.remove()
-    },
-    onInitialDocumentSuperseded: () => initialLoadController.abort(),
+    onDispose: () => iframe.remove(),
     webMCP,
   })
 
@@ -646,7 +634,7 @@ const mountIntoContainer = (
     void loadInitialDocument({
       loadDocumentAtMount,
       embedDocument: mountDocument,
-      signal: initialLoadController.signal,
+      signal: initialLoadSignal,
       safeLogger,
       // Host-fetch failed (CORS/size/network): re-navigate the iframe we own
       // through the editor's ?open loader, which fetches the URL (as given at

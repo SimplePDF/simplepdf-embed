@@ -29,8 +29,6 @@ export type AttachEmbedArgs = {
   onDispose?: () => void
   // Expose the editor operations as WebMCP tools on the host page (see ./webmcp).
   webMCP?: WebMCPOptions | undefined
-  // createEmbed stops its initial document load when a caller loads one before it was posted.
-  onInitialDocumentSuperseded?: () => void
 }
 
 // One uniform request/response timeout, counted from the call: time held while the
@@ -151,7 +149,7 @@ type Request = {
   // The mount's own LOAD_DOCUMENT. It gets a fresh 60 s once posted, so a slow boot does
   // not eat its load time (every other request's 60 s run from the call; either way a
   // request still held at 60 s times out unposted), and a caller's LOAD_DOCUMENT
-  // supersedes it until it is posted.
+  // supersedes it while it is held.
   fromMount: boolean
   startedAtMs: number
   deadlineMs: number
@@ -240,16 +238,20 @@ export const attachEmbed = ({
   logger: providedLogger = NOOP_LOGGER,
   onDispose,
   webMCP,
-  onInitialDocumentSuperseded,
 }: AttachEmbedArgs): {
   embed: Embed
-  loadDocumentAtMount: (params: { input: Parameters<IframeActions['loadDocument']>[0]; signal: AbortSignal }) => ReturnType<IframeActions['loadDocument']>
+  loadDocumentAtMount: IframeActions['loadDocument']
+  // Ends createEmbed's initial document load (host fetch, ?open fallback, held
+  // LOAD_DOCUMENT) on dispose or when a caller's own load supersedes it.
+  initialLoadSignal: AbortSignal
   markEditorReloading: () => void
 } => {
   const logger = makeSafeLogger(providedLogger)
   const requests = new Map<string, Request>()
-  // Set once the mount's own LOAD_DOCUMENT leaves the held phase (posted or settled): a
-  // caller's document then supersedes nothing, and that load's own outcome stands.
+  const initialLoadController = new AbortController()
+  // Set once the mount's own LOAD_DOCUMENT leaves the held phase (posted, settled, or
+  // refused before it was held): a caller's document then supersedes nothing, and that
+  // load's own outcome stands.
   let mountLoadLeftHold = false
   let state: BridgeState = { kind: 'booting' }
   let disposed = false
@@ -607,6 +609,9 @@ export const attachEmbed = ({
       const requestId = generateRequestId()
       const outbound = serializeRequest({ wireType, requestId, data, payloadShape })
       if (!outbound.success) {
+        if (fromMount) {
+          mountLoadLeftHold = true
+        }
         logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: outbound.error.code })
         resolve(outbound)
         return
@@ -657,12 +662,12 @@ export const attachEmbed = ({
       }
     })
     // A caller's document supersedes the initial one at the call, whatever became of the
-    // call (held, posted, or refused before posting). The hook can run consumer code (an
-    // abort log), so it runs once the call's own handling is done: anything that code
-    // calls queues after it.
+    // call (held, posted, or refused before posting). The abort can run consumer code (the
+    // held mount load's abort log), so it runs once the call's own handling is done:
+    // anything that code calls queues after it.
     const supersedesMountLoad = !params.fromMount && supersedesInitialDocument(params.wireType) && !mountLoadLeftHold
     if (supersedesMountLoad) {
-      onInitialDocumentSuperseded?.()
+      initialLoadController.abort()
     }
     return pendingRequest
   }
@@ -992,6 +997,7 @@ export const attachEmbed = ({
     for (const channel of Object.values(channels)) {
       channel.clear()
     }
+    initialLoadController.abort()
     onDispose?.()
   }
 
@@ -1002,7 +1008,9 @@ export const attachEmbed = ({
   }
   return {
     embed,
-    loadDocumentAtMount: ({ input, signal }) => postRequest({ wireType: 'LOAD_DOCUMENT', data: input, payloadShape: 'sdk', signal, fromMount: true }),
+    loadDocumentAtMount: (input) =>
+      postRequest({ wireType: 'LOAD_DOCUMENT', data: input, payloadShape: 'sdk', signal: initialLoadController.signal, fromMount: true }),
+    initialLoadSignal: initialLoadController.signal,
     markEditorReloading,
   }
 }

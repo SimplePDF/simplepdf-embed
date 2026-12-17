@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attachEmbed } from '../src/bridge'
 import { type BridgeLogger, NOOP_LOGGER } from '../src/logger'
-import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput, IframeActions } from '../src/types'
+import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput } from '../src/types'
 
 const EDITOR_ORIGIN = 'https://tenant.simplepdf.com'
 
 type Posted = { type: string; request_id: string; data: unknown }
-type Harness = Pick<ReturnType<typeof attachEmbed>, 'embed' | 'markEditorReloading'> & {
-  loadDocumentAtMount: IframeActions['loadDocument']
+type Harness = Pick<ReturnType<typeof attachEmbed>, 'embed' | 'loadDocumentAtMount' | 'initialLoadSignal' | 'markEditorReloading'> & {
   posted: Posted[]
   reply: (message: unknown) => void
   lastRequestId: () => string
@@ -36,16 +35,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
       posted.push(JSON.parse(message))
     }
   })
-  // Wired as createEmbed wires it: a caller's LOAD_DOCUMENT ends the mount's own load.
-  const mountLoad = new AbortController()
-  const attached = attachEmbed({
-    getIframe: () => iframe,
-    editorOrigin: EDITOR_ORIGIN,
-    logger: options?.logger ?? NOOP_LOGGER,
-    onInitialDocumentSuperseded: () => mountLoad.abort(),
-  })
-  const { embed, markEditorReloading } = attached
-  const loadDocumentAtMount: IframeActions['loadDocument'] = (input) => attached.loadDocumentAtMount({ input, signal: mountLoad.signal })
+  const { embed, loadDocumentAtMount, initialLoadSignal, markEditorReloading } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
   const reply = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -58,7 +48,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
     }
     return last.request_id
   }
-  const harness: Harness = { embed, loadDocumentAtMount, markEditorReloading, posted, reply, lastRequestId, contentWindow }
+  const harness: Harness = { embed, loadDocumentAtMount, initialLoadSignal, markEditorReloading, posted, reply, lastRequestId, contentWindow }
   harnesses.push(harness)
   if (options?.booting !== true) {
     replyResult(harness, lastRequestId(), NO_DOCUMENT_RESULT)
@@ -513,6 +503,7 @@ describe(attachEmbed.name, () => {
     const harness = makeHarness({ booting: true })
     const mountLoad = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
     void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(harness.initialLoadSignal.aborted).toBe(true)
     expect(await mountLoad).toMatchObject({ success: false })
     harness.reply({ type: 'EDITOR_READY', data: {} })
     expect(postedActions(harness)).toMatchObject([{ type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } }])
@@ -522,6 +513,7 @@ describe(attachEmbed.name, () => {
     const harness = makeHarness()
     const mountLoad = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
     const callerLoad = harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(harness.initialLoadSignal.aborted).toBe(false)
     const [initial, own] = postedActions(harness)
     expect([initial, own]).toMatchObject([
       { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,AAAA' } },
