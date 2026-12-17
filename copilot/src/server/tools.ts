@@ -76,18 +76,6 @@ export const ChatRequestSchema = z
   })
 export type ChatRequest = z.infer<typeof ChatRequestSchema>
 
-export const SummarizePageSchema = z.object({
-  page: z.number(),
-  content: z.string(),
-})
-export type SummarizePage = z.infer<typeof SummarizePageSchema>
-
-export const SummarizeRequestSchema = z.object({
-  name: z.string().nullable().optional(),
-  pages: z.array(SummarizePageSchema),
-  language_label: LanguageLabelSchema.optional(),
-})
-
 // The finalisation tool name + verb depend on deployment mode. The demo
 // (companyIdentifier === 'spdf-copilot') exposes only `download`; a SimplePDF
 // customer fork exposes only `submit` and routes through the SimplePDF

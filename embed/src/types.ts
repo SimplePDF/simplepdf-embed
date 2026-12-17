@@ -110,6 +110,7 @@ export type BridgeOwnedErrorCode =
   | 'unexpected:timeout'
   | 'unexpected:iframe_not_mounted'
   | 'unexpected:bridge_disposed'
+  | 'unexpected:editor_reloaded'
   | 'unexpected:malformed_result'
   | 'unexpected:unknown'
 
@@ -136,7 +137,7 @@ export type BridgeResult<TData = null> =
 
 // Strictly forward: booting -> editorReady -> documentLoaded (with a drop back to
 // editorReady when the iframe re-mounts for a fresh document). INTERNAL to the bridge
-// (readiness probing + createEmbed's load-when-ready gate); not on the public handle —
+// (readiness probing + holding requests made while booting); not on the public handle:
 // readiness is observable via the EDITOR_READY / DOCUMENT_LOADED editor events.
 export type BridgeState =
   | { kind: 'booting' }

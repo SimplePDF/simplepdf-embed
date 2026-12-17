@@ -1,12 +1,22 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
+import { getFormsForLocale } from '../src/lib/demo/forms'
 import { MAX_IMAGES } from '../src/lib/tools/build_images'
 
 const origin = 'http://localhost:3001'
+const probeUrl = `${origin}/v1/chat/completions`
 test.use({
   viewport: { width: 390, height: 844 },
-  launchOptions: { executablePath: process.env.CHROMIUM_PATH },
+  // A fake microphone, so the voice journeys record without hardware or a permission prompt.
+  launchOptions: {
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+  },
   permissions: ['clipboard-read', 'clipboard-write'],
 })
+
+// The PDF actions stay hidden on Chat, and while disabled on a phone, so the queries include hidden elements.
+const pdfAction = (page: Page, name: string): Locator =>
+  page.getByRole('button', { name, exact: true, includeHidden: true })
 
 test.beforeEach(async ({ page }) => {
   await page.goto(`${origin}/?form=create&lang=en`, { waitUntil: 'domcontentloaded' })
@@ -74,9 +84,13 @@ test('a Create draft survives language changes and stays out of Fill', async ({ 
 
 test('Download saves the open PDF on the first click and leaves Share in place', async ({ page }) => {
   await page.goto(`${origin}/?form=w9&lang=en`)
-  await page.getByRole('button', { name: 'PDF', exact: true }).click()
-  const download = page.getByRole('button', { name: 'Download', exact: true })
+  // The PDF tab renders before it handles taps: an enabled Download proves hydration and the loaded document.
+  const download = pdfAction(page, 'Download')
   const share = page.getByRole('button', { name: 'Share', exact: true })
+  await expect(download).toBeEnabled({ timeout: 30_000 })
+  const pdfTab = page.getByRole('button', { name: 'PDF', exact: true })
+  await pdfTab.click()
+  await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
   await expect(download).toBeVisible()
   const position = await share.boundingBox()
   const actions = await download.boundingBox()
@@ -108,6 +122,83 @@ test('one excess file gives one visible warning and leaves valid pictures sendab
   await expect(page.locator('form img')).toHaveCount(MAX_IMAGES)
   await expect(page.locator('form [role="alert"]')).toContainText('Image limit')
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+})
+
+const englishForms = getFormsForLocale('en').forms
+
+test('a linked document keeps the PDF tools off while a language switch reloads the editor', async ({
+  page,
+}) => {
+  await page.goto(`${origin}/?url=${encodeURIComponent(englishForms.w9.pdfUrl)}&lang=en`)
+  await expect(pdfAction(page, 'Download')).toBeEnabled({ timeout: 30_000 })
+  const pdfTab = page.getByRole('button', { name: 'PDF', exact: true })
+  await pdfTab.click()
+  await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByText('English', { exact: true }).click()
+  await page.getByText('French').click()
+  await expect(page).toHaveURL(/lang=fr/)
+  await expect(pdfAction(page, 'Télécharger')).toBeDisabled()
+  await expect(pdfAction(page, 'Télécharger')).toBeEnabled({ timeout: 30_000 })
+  await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a sample picked in the info modal replaces the linked document', async ({ page }) => {
+  await page.goto(`${origin}/?url=${encodeURIComponent(englishForms.w4.pdfUrl)}&lang=en&show=info`)
+  const samplePdf = page.waitForRequest(englishForms.i9.pdfUrl)
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /HR onboarding/ })
+    .click()
+  await samplePdf
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(/form=i9/)
+  await expect(page).not.toHaveURL(/[?&]url=/)
+  await expect(pdfAction(page, 'Download')).toBeEnabled({ timeout: 30_000 })
+})
+
+test('editing custom instructions during a key check cancels the check and keeps the edit', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('custom')
+  await page.locator('#custom-base-url').fill(`${origin}/v1`)
+  await page.getByText('Advanced: custom instructions', { exact: true }).click()
+  const apply = page.getByRole('button', { name: 'Use this AI', exact: true })
+  const instructions = page.locator('#settings textarea')
+  // A finished check's error is about the endpoint: an instructions edit keeps it.
+  await apply.click()
+  const endpointError = page.getByText(/Model not found on this server/)
+  await expect(endpointError).toBeVisible()
+  await instructions.fill('Answer briefly.')
+  await page.getByText('Replace entirely', { exact: true }).click()
+  await expect(endpointError).toBeVisible()
+  const network = await page.context().newCDPSession(page)
+  await network.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 20_000,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  })
+  // A running check would save the pre-edit draft: each edit (text, then mode) cancels it at once.
+  for (const edit of [
+    () => instructions.fill('Answer in short sentences.'),
+    () => page.getByText('Append to default', { exact: true }).click(),
+  ]) {
+    const probe = page.waitForRequest(probeUrl)
+    await apply.click()
+    await probe
+    const cancelled = page.waitForEvent('requestfailed', {
+      predicate: (request) => request.url() === probeUrl,
+      timeout: 3_000,
+    })
+    await edit()
+    await cancelled
+    await expect(apply).toBeEnabled()
+  }
+  await expect(instructions).toHaveValue('Answer in short sentences.')
+  await expect(page.getByRole('radio', { name: /Append to default/ })).toBeChecked()
+  await network.detach()
 })
 
 test('editing a custom destination clears the previous Chat and Speech keys', async ({ page }) => {
@@ -156,7 +247,7 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
     downloadThroughput: -1,
     uploadThroughput: -1,
   })
-  const probe = page.waitForRequest(`${origin}/v1/chat/completions`)
+  const probe = page.waitForRequest(probeUrl)
   await apply.click()
   await probe
   await page.getByRole('tab', { name: 'Speech-to-Text' }).click()
@@ -243,4 +334,48 @@ Can you use ${urls[19]}?`
   await expect(draft).toHaveValue(/logo.*badge/)
   await expect(draft).toHaveValue(/Click here/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)
+})
+
+test.describe('voice input at the recording limit', () => {
+  test.use({ permissions: ['microphone'] })
+
+  // copilot/README.md: audio is sent only when the visitor confirms the recording, never automatically.
+  test('stops at the limit and sends nothing until the visitor confirms', async ({ page }) => {
+    await page.clock.install()
+    await page.goto(`${origin}/?form=w9&lang=en`)
+    const transcriptions: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/transcribe')) transcriptions.push(request.url())
+    })
+    // The live region repeats the label for screen readers: the journey asserts the visible one.
+    const limitReached = page
+      .getByText('Recording limit reached', { exact: true })
+      .and(page.locator(':not([aria-live])'))
+    const recordToLimit = async (): Promise<void> => {
+      await page.getByRole('button', { name: 'Record a voice message' }).click()
+      await expect(page.getByRole('button', { name: 'Stop recording' })).toBeEnabled()
+      await page.clock.runFor('01:59')
+      await expect(page.getByRole('button', { name: 'Stop recording' })).toBeEnabled()
+      await page.clock.runFor('00:02')
+      await expect(limitReached).toBeVisible()
+      await expect(page.getByRole('img', { name: 'Microphone input level' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Send recording' })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Discard recording' })).toBeEnabled()
+      await page.clock.runFor('00:10')
+    }
+    await recordToLimit()
+    await page.getByRole('button', { name: 'Discard recording' }).click()
+    await expect(page.getByRole('button', { name: 'Record a voice message' })).toBeVisible()
+    expect(transcriptions).toEqual([])
+    await recordToLimit()
+    expect(transcriptions).toEqual([])
+    await page.getByRole('button', { name: 'Send recording' }).click()
+    await expect.poll(() => transcriptions).toHaveLength(1)
+    // The placeholder key makes the demo transcription fail: the composer comes back usable with the error.
+    await expect(
+      page.getByText('Voice transcription is temporarily unavailable. Please try again.'),
+    ).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Ask SimplePDF Copilot' })).toBeEditable()
+    expect(transcriptions).toHaveLength(1)
+  })
 })

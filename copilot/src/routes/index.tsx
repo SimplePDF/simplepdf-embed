@@ -248,25 +248,68 @@ function Home() {
     return undefined
   })()
   const editorLocale = isEditorLocale(lang) ? lang : undefined
-  const editorResetKey = url ?? `${currentForm.id}:${lang}`
+  const editorRoute = editorLocale ?? 'en'
+  const documentKey = url ?? `${currentForm.id}:${lang}`
+  // An editor locale change remounts the editor: a new editor instance, possibly on the same document.
+  const editorResetKey = `${documentKey}:${editorRoute}`
   // Start in Chat, including a direct visit to ?form=custom. An explicit upload opens the file picker.
   const requiresUserUpload = url === undefined && form === 'custom'
   const initialEditor = {
     key: editorResetKey,
+    documentKey,
     documentLoaded: false,
     tab: 'chat',
   } as const
   const [editor, setEditor] = useState<{
     key: string
+    documentKey: string
     documentLoaded: boolean
     tab: Exclude<MobileTab, 'settings'>
   }>(initialEditor)
+  const documentChanged = editor.documentKey !== documentKey
   if (editor.key !== editorResetKey) {
-    setEditor(requiresUserUpload ? { ...initialEditor, tab: 'pdf' } : initialEditor)
+    setEditor(
+      ((): typeof editor => {
+        if (!documentChanged) {
+          return { ...initialEditor, tab: editor.tab }
+        }
+        return requiresUserUpload ? { ...initialEditor, tab: 'pdf' } : initialEditor
+      })(),
+    )
   }
   const tab = show === 'model' ? 'settings' : editor.tab
   const [notice, setNotice] = useState<ChatNotice>(null)
-  if (notice && ((tab === 'chat' && notice !== 'building') || editor.key !== editorResetKey)) setNotice(null)
+  // Reading the chat clears a reply notice; a running build stays announced until it ends.
+  const noticeIsStale = ((): boolean => {
+    if (notice === null) {
+      return false
+    }
+    if (documentChanged) {
+      return true
+    }
+    switch (tab) {
+      case 'chat':
+        switch (notice) {
+          case 'building':
+            return false
+          case 'info':
+          case 'error':
+            return true
+          default:
+            notice satisfies never
+            return true
+        }
+      case 'pdf':
+      case 'settings':
+        return false
+      default:
+        tab satisfies never
+        return false
+    }
+  })()
+  if (noticeIsStale) {
+    setNotice(null)
+  }
   const handleDocumentLoaded = useCallback(() => {
     setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
   }, [editorResetKey])
@@ -377,7 +420,7 @@ function Home() {
                 className="block h-full w-full border-0"
                 allow="clipboard-read; clipboard-write; web-share"
                 referrerPolicy="no-referrer-when-downgrade"
-                src={`${EDITOR_ORIGIN}/${editorLocale ?? 'en'}/editor?loadingPlaceholder=true&loadingPlaceholderType=build`}
+                src={`${EDITOR_ORIGIN}/${editorRoute}/editor?loadingPlaceholder=true&loadingPlaceholderType=build`}
               />
             ) : (
               <EmbedPDF

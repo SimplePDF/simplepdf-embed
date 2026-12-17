@@ -24,7 +24,7 @@ export const transcribePostHandler = async ({ request }: { request: Request }): 
   if (preflight.kind === 'response') {
     return preflight.response
   }
-  const { ipHash, resolution } = preflight
+  const { ipHash, resolution, visitorSignal } = preflight
 
   const keyResult = readTranscriptionKey()
   if (!keyResult.success) {
@@ -97,7 +97,7 @@ export const transcribePostHandler = async ({ request }: { request: Request }): 
     // The client posts the recording with its container content-type; forward
     // it so the upstream upload is named for the real format (Safari MP4).
     mimeType: request.headers.get('content-type') ?? '',
-    requestSignal: request.signal,
+    requestSignal: visitorSignal,
     timeoutMs: TRANSCRIBE_TIMEOUT_MS,
     ipHash,
     startedAt,

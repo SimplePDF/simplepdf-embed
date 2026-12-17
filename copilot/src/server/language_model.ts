@@ -11,7 +11,7 @@ export const buildLanguageModel = ({
 }: {
   model: DemoModel
   apiKey: string
-  mode?: ChatMode
+  mode: ChatMode
 }): LanguageModel => {
   const config = DEMO_MODELS[model]
   switch (config.provider) {
