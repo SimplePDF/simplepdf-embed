@@ -76,9 +76,15 @@ test('a Create draft survives language changes and stays out of Fill', async ({ 
 
 test('Download saves the open PDF on the first click and leaves Share in place', async ({ page }) => {
   await page.goto(`${origin}/?form=w9&lang=en`)
-  await page.getByRole('button', { name: 'PDF', exact: true }).click()
   const download = page.getByRole('button', { name: 'Download', exact: true })
   const share = page.getByRole('button', { name: 'Share', exact: true })
+  // A tap before hydration is lost: the tab is tapped once the loaded document has enabled Download.
+  await expect(page.getByRole('button', { name: 'Download', exact: true, includeHidden: true })).toBeEnabled({
+    timeout: 30_000,
+  })
+  const pdfTab = page.getByRole('button', { name: 'PDF', exact: true })
+  await pdfTab.click()
+  await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
   await expect(download).toBeVisible()
   const position = await share.boundingBox()
   const actions = await download.boundingBox()
