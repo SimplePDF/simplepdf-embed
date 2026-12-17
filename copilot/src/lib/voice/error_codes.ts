@@ -14,7 +14,7 @@ export type TranscribeErrorCode =
   | 'unsupported_media_type'
 
 // The transcribe client's full result-error union. `cancelled` is a
-// client-only outcome (fetch AbortError) and is deliberately NOT a
+// client-only outcome (the visitor's own abort) and is deliberately NOT a
 // ServerErrorBody code, so it must be modelled explicitly rather than cast.
 export type TranscribeClientErrorCode = TranscribeErrorCode | 'cancelled'
 
@@ -33,8 +33,7 @@ export type TranscribeFnResult =
   | { success: true; data: { text: string } }
   | { success: false; error: { code: TranscribeClientErrorCode; message: string } }
 
-// Shared classification for a thrown fetch/transport error in the client
-// transcribe paths (BYOK browser-direct + demo relay): an AbortError (caller
-// signal / timeout) is a silent cancel; anything else is a transport failure.
-export const classifyFetchError = (error: unknown): TranscribeClientErrorCode =>
-  error instanceof Error && error.name === 'AbortError' ? 'cancelled' : 'service_unavailable'
+// A transport interruption is the visitor's cancel only when their own signal aborted; anything else (a deadline
+// included) is a failure they see.
+export const interruptionCode = (visitorAborted: boolean): TranscribeClientErrorCode =>
+  visitorAborted ? 'cancelled' : 'service_unavailable'

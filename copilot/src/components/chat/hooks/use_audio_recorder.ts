@@ -13,14 +13,52 @@ const LEVEL_DISPLAY_GAIN = 6
 // high-frequency detail the transcription model relies on; 128 kbps keeps
 // speech crisp without bloating the upload (well under TRANSCRIBE_MAX_BYTES).
 const RECORDER_AUDIO_BITS_PER_SECOND = 128_000
+// A permission already granted or denied answers within a frame or two; only a
+// prompt left open by the visitor switches the composer to `acquiring`, so the
+// fast paths show no extra view.
+const ACQUIRING_VIEW_DELAY_MS = 200
+// Bounds the whole transcription (audio conversion, the credential lock, the
+// provider call or the demo relay), above the BYOK provider's 60 s deadline and
+// the demo relay's 30 s upstream deadline.
+const TRANSCRIPTION_DEADLINE_MS = 90_000
 
-export type VoiceStatus = 'idle' | 'recording' | 'transcribing'
+// Stopping an inactive recorder throws InvalidStateError in real browsers.
+const stopIfActive = (recorder: MediaRecorder): void => {
+  switch (recorder.state) {
+    case 'recording':
+    case 'paused':
+      recorder.stop()
+      return
+    case 'inactive':
+      return
+    default:
+      recorder.state satisfies never
+  }
+}
+
+// A discarded or failed recorder can still deliver its last data, error or
+// stop: none of them may reach the next recording.
+const detachRecorder = (recorder: MediaRecorder): void => {
+  recorder.ondataavailable = null
+  recorder.onerror = null
+  recorder.onstop = null
+}
+
+// `acquiring`: the microphone permission prompt is open. `limit_reached` / `interrupted`: capture stopped at the
+// duration cap / on its own (the microphone went away), and the audio waits for the visitor's ✓.
+// CF: copilot/README.md (audio is sent only when you confirm the recording)
+export type VoiceStatus =
+  | 'idle'
+  | 'acquiring'
+  | 'recording'
+  | 'limit_reached'
+  | 'interrupted'
+  | 'transcribing'
 
 type TranscribeFn = (args: {
   blob: Blob
   signal: AbortSignal
-  // Called with the full transcript-so-far as streaming deltas arrive (the
-  // non-streaming demo path simply never calls it).
+  // Called with the full transcript-so-far as streaming deltas arrive.
   onDelta: (textSoFar: string) => void
 }) => Promise<TranscribeFnResult>
 
@@ -95,6 +133,7 @@ export const useAudioRecorder = ({
   const samplerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const startedAtRef = useRef<number>(0)
   const abortRef = useRef<AbortController | null>(null)
+  const heldBlobRef = useRef<Blob | null>(null)
   const levelBufferRef = useRef<number[]>([])
   // Bumped by cancel/unmount (and each new record) so a record() whose
   // `getUserMedia` was still pending can detect it was superseded and stop the
@@ -154,7 +193,58 @@ export const useAudioRecorder = ({
     }
   }, [])
 
-  const finishRecording = useCallback(async (): Promise<void> => {
+  const transcribeBlob = useCallback(
+    async (blob: Blob): Promise<void> => {
+      setStatus('transcribing')
+      const controller = new AbortController()
+      abortRef.current = controller
+      const transcription = (async (): Promise<TranscribeFnResult> => {
+        try {
+          return await transcribeRef.current({
+            blob,
+            signal: controller.signal,
+            // Drop late deltas after cancel/unmount/new-record so a superseded
+            // recording can't keep writing to the draft.
+            onDelta: (textSoFar) => {
+              if (!controller.signal.aborted) {
+                onTranscriptDeltaRef.current(textSoFar)
+              }
+            },
+          })
+        } catch {
+          return { success: false, error: { code: 'service_unavailable', message: 'transcription threw' } }
+        }
+      })()
+      // The transcription never rejects (its catch settles it), so the deadline is the only other outcome.
+      const result = await new Promise<TranscribeFnResult>((resolve) => {
+        const deadline = setTimeout(() => {
+          resolve({
+            success: false,
+            error: { code: 'service_unavailable', message: 'transcription deadline' },
+          })
+        }, TRANSCRIPTION_DEADLINE_MS)
+        void transcription.then((settled) => {
+          clearTimeout(deadline)
+          resolve(settled)
+        })
+      })
+      // A late result after cancel / unmount / a new recording must never touch
+      // the draft or error state.
+      if (controller.signal.aborted) {
+        return
+      }
+      // Whatever settled first, the transcription is stopped here, so a late delta never reaches the draft.
+      controller.abort()
+      abortRef.current = null
+      setStatus('idle')
+      applyResult(result)
+    },
+    [applyResult],
+  )
+
+  // Collects the captured audio and releases the microphone. An empty capture
+  // lands on idle with `encoding_failed`.
+  const endCapture = useCallback((): Blob | null => {
     stopSampler()
     const mimeType = recorderRef.current?.mimeType ?? ''
     const blob = new Blob(chunksRef.current, mimeType !== '' ? { type: mimeType } : undefined)
@@ -162,31 +252,29 @@ export const useAudioRecorder = ({
     if (blob.size === 0) {
       setStatus('idle')
       setLastError('encoding_failed')
+      return null
+    }
+    return blob
+  }, [stopSampler, teardownMedia])
+
+  const finishRecording = useCallback((): void => {
+    const blob = endCapture()
+    if (blob !== null) {
+      void transcribeBlob(blob)
+    }
+  }, [endCapture, transcribeBlob])
+
+  // Every stop the visitor did not confirm (the duration cap, the microphone
+  // going away) holds the audio until ✓.
+  const holdRecording = useCallback((): void => {
+    const blob = endCapture()
+    if (blob === null) {
       return
     }
-    setStatus('transcribing')
-    const controller = new AbortController()
-    abortRef.current = controller
-    const result = await transcribeRef.current({
-      blob,
-      signal: controller.signal,
-      // Drop late deltas after cancel/unmount/new-record so a superseded
-      // recording can't keep writing to the draft.
-      onDelta: (textSoFar) => {
-        if (!controller.signal.aborted) {
-          onTranscriptDeltaRef.current(textSoFar)
-        }
-      },
-    })
-    // A late result after cancel / unmount / a new recording must never touch
-    // the draft or error state.
-    if (controller.signal.aborted) {
-      return
-    }
-    abortRef.current = null
-    setStatus('idle')
-    applyResult(result)
-  }, [applyResult, stopSampler, teardownMedia])
+    heldBlobRef.current = blob
+    const reachedLimit = Date.now() - startedAtRef.current >= maxDurationMsRef.current
+    setStatus(reachedLimit ? 'limit_reached' : 'interrupted')
+  }, [endCapture])
 
   const sample = useCallback((): void => {
     const analyser = analyserRef.current
@@ -203,12 +291,10 @@ export const useAudioRecorder = ({
     const elapsed = Date.now() - startedAtRef.current
     setElapsedMs(elapsed)
     if (elapsed >= maxDurationMsRef.current) {
-      // UX auto-stop: behave exactly as if Stop was pressed. Guard the state so
-      // a sampler tick that fires before onstop processes can't call stop() on
-      // an already-inactive recorder (throws InvalidStateError in real browsers).
+      // A sampler tick can fire after the stop, before onstop processes.
       const recorder = recorderRef.current
-      if (recorder !== null && recorder.state !== 'inactive') {
-        recorder.stop()
+      if (recorder !== null) {
+        stopIfActive(recorder)
       }
     }
   }, [])
@@ -222,6 +308,14 @@ export const useAudioRecorder = ({
       setLastError('recording_failed')
       return
     }
+    levelBufferRef.current = []
+    setElapsedMs(0)
+    setLevel([])
+    const acquiringView = setTimeout(() => {
+      if (generation === recordGenerationRef.current) {
+        setStatus('acquiring')
+      }
+    }, ACQUIRING_VIEW_DELAY_MS)
     const acquired = await (async (): Promise<
       { ok: true; stream: MediaStream } | { ok: false; code: VoiceInputErrorCode }
     > => {
@@ -238,19 +332,23 @@ export const useAudioRecorder = ({
         return { ok: false, code: mapGetUserMediaError(error) }
       }
     })()
-    if (!acquired.ok) {
-      setStatus('idle')
-      setLastError(acquired.code)
-      return
-    }
+    clearTimeout(acquiringView)
     // cancel()/unmount (or a newer record()) may have fired while the
     // getUserMedia permission prompt was open. Teardown ran while the refs were
     // still null (no-op), so stop the just-acquired track here and bail rather
-    // than starting a recording on a torn-down/unmounted component.
+    // than starting a recording on a torn-down/unmounted component; a
+    // superseded failure is dropped the same way.
     if (generation !== recordGenerationRef.current) {
-      for (const track of acquired.stream.getTracks()) {
-        track.stop()
+      if (acquired.ok) {
+        for (const track of acquired.stream.getTracks()) {
+          track.stop()
+        }
       }
+      return
+    }
+    if (!acquired.ok) {
+      setStatus('idle')
+      setLastError(acquired.code)
       return
     }
     const setup = ((): { ok: true } | { ok: false; code: VoiceInputErrorCode } => {
@@ -265,10 +363,9 @@ export const useAudioRecorder = ({
             chunksRef.current.push(event.data)
           }
         }
-        recorder.onstop = () => {
-          void finishRecording()
-        }
+        recorder.onstop = holdRecording
         recorder.onerror = () => {
+          detachRecorder(recorder)
           recorderRef.current = null
           teardownMedia()
           setStatus('idle')
@@ -297,31 +394,36 @@ export const useAudioRecorder = ({
       return
     }
     startedAtRef.current = Date.now()
-    levelBufferRef.current = []
-    setElapsedMs(0)
-    setLevel([])
     samplerRef.current = setInterval(sample, SAMPLE_INTERVAL_MS)
     setStatus('recording')
-  }, [finishRecording, sample, teardownMedia])
+  }, [holdRecording, sample, teardownMedia])
 
+  // The visitor's confirmation (✓): ends a live capture, or sends the audio
+  // held after a stop the visitor did not ask for.
   const stop = useCallback((): void => {
     const recorder = recorderRef.current
-    if (recorder !== null && recorder.state !== 'inactive') {
-      recorder.stop()
+    if (recorder !== null) {
+      // A capture still finalizing (its stop already under way) is confirmed too.
+      recorder.onstop = finishRecording
+      stopIfActive(recorder)
+      return
     }
-  }, [])
+    const held = heldBlobRef.current
+    if (held !== null) {
+      heldBlobRef.current = null
+      void transcribeBlob(held)
+    }
+  }, [finishRecording, transcribeBlob])
 
   const cancel = useCallback((): void => {
     recordGenerationRef.current += 1
     abortRef.current?.abort()
     abortRef.current = null
+    heldBlobRef.current = null
     const recorder = recorderRef.current
     if (recorder !== null) {
-      // Detach onstop so stopping does NOT transcribe the discarded audio.
-      recorder.onstop = null
-      if (recorder.state !== 'inactive') {
-        recorder.stop()
-      }
+      detachRecorder(recorder)
+      stopIfActive(recorder)
     }
     teardownMedia()
     setStatus('idle')
@@ -340,12 +442,11 @@ export const useAudioRecorder = ({
     return () => {
       recordGenerationRef.current += 1
       abortRef.current?.abort()
+      heldBlobRef.current = null
       const recorder = recorderRef.current
       if (recorder !== null) {
-        recorder.onstop = null
-        if (recorder.state !== 'inactive') {
-          recorder.stop()
-        }
+        detachRecorder(recorder)
+        stopIfActive(recorder)
       }
       teardownMedia()
     }

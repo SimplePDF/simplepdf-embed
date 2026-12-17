@@ -1,6 +1,6 @@
 import type { ServerErrorBody } from '../api_envelope'
 import {
-  classifyFetchError,
+  interruptionCode,
   type TranscribeClientErrorCode,
   type TranscribeErrorCode,
   type TranscribeFnResult,
@@ -42,8 +42,8 @@ const failure = (code: TranscribeClientErrorCode, message: string): TranscribeFn
 // server-side, so no entitlement token rides on the request). On success the
 // route streams a `text/event-stream` of transcript deltas (P070-02 Phase 5)
 // drained by the shared owner — `onDelta` fills the composer as text arrives,
-// same as the BYOK path. AbortError → 'cancelled' (the hook treats it as a
-// silent discard); every other failure routes through the sanitized
+// same as the BYOK path. The visitor's own abort → 'cancelled' (the hook treats
+// it as a silent discard); every other failure routes through the sanitized
 // server-error parser + exhaustive code map.
 export const transcribeClient = async ({
   blob,
@@ -66,8 +66,8 @@ export const transcribeClient = async ({
         headers: { 'content-type': blob.type },
       })
       return { ok: true, response }
-    } catch (error) {
-      return { ok: false, code: classifyFetchError(error) }
+    } catch {
+      return { ok: false, code: interruptionCode(signal.aborted) }
     }
   })()
   if (!fetched.ok) {
@@ -81,6 +81,7 @@ export const transcribeClient = async ({
       body: fetched.response.body,
       onDelta,
       isAborted: () => signal.aborted,
+      source: 'relay',
     })
     if (!drained.ok) {
       return failure(drained.code, `transcribe stream failed: ${drained.code}`)

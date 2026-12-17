@@ -157,13 +157,12 @@ export type TurnController = {
 }
 
 export const createTurnController = (): TurnController => {
-  const state: { live: ChatTurn | null; continues: boolean } = { live: null, continues: false }
+  const state: { live: { turn: ChatTurn; continues: boolean } | null } = { live: null }
   const lastTurns = new Map<string, LastTurn>()
   return {
     start: (turn) => {
       const started: ChatTurn = { ...turn }
-      state.live = started
-      state.continues = true
+      state.live = { turn: started, continues: true }
       rememberConversation(lastTurns, {
         chatKey: started.chatKey,
         value: { destination: identityOf(started.destination), documentId: started.documentId },
@@ -173,11 +172,11 @@ export const createTurnController = (): TurnController => {
     end: () => {
       state.live = null
     },
-    current: () => state.live,
+    current: () => state.live?.turn ?? null,
     stopContinuing: () => {
-      state.continues = false
+      if (state.live !== null) state.live = { ...state.live, continues: false }
     },
-    continues: () => state.live !== null && state.continues,
+    continues: () => state.live?.continues ?? false,
     lastTurn: (chatKey) => lastTurns.get(chatKey) ?? null,
     revoke: (credential) => {
       for (const [chatKey, lastTurn] of lastTurns) {
