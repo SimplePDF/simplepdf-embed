@@ -5,6 +5,7 @@ import type {
   DocumentContentPage,
   DocumentContentResult,
   FieldRecord,
+  SubmissionSentPayload,
 } from '@simplepdf/embed'
 import { OVERLAY_TOOL_TYPES } from '@simplepdf/embed/protocol'
 import type { EmbedActions } from '@simplepdf/react-embed-pdf'
@@ -167,6 +168,8 @@ type ChatPaneProps = {
   // the chat panel). See the `pointerenter` / `pointerleave` hookup in
   // routes/index.tsx for the rationale and the "workaround" comment.
   isCursorOverEditor: boolean
+  // The editor's latest SUBMISSION_SENT, which confirms a submission whose reply never came.
+  lastSubmission: SubmissionSentPayload | null
 }
 
 // In-memory chat store keyed by the conversation key: the editor (a bundled
@@ -469,6 +472,51 @@ const FAILED_FINALISATION = {
   'unexpected:unknown': 'failed',
 } as const satisfies Record<BridgeError['code'], Exclude<FinalisationState, 'pending'>>
 
+// The editor's reply settles only a finalisation still pending: a SUBMISSION_SENT
+// may have settled it first.
+const settleFinalisation =
+  (outcome: FinalisationState) =>
+  (state: FinalisationState): FinalisationState => {
+    switch (state) {
+      case 'pending':
+        return outcome
+      case 'idle':
+      case 'failed':
+      case 'required':
+      case 'unconfirmed':
+        return state
+      default:
+        state satisfies never
+        return state
+    }
+  }
+
+// A SUBMISSION_SENT confirms the submission in flight or one that timed out,
+// whichever reply comes or came; with neither, it concerns nothing on screen.
+const confirmSubmission = (state: FinalisationState): FinalisationState => {
+  switch (FINALISATION_ACTION.toolName) {
+    case 'download':
+      return state
+    case 'submit':
+      break
+    default:
+      FINALISATION_ACTION.toolName satisfies never
+      return state
+  }
+  switch (state) {
+    case 'pending':
+    case 'unconfirmed':
+      return 'idle'
+    case 'idle':
+    case 'failed':
+    case 'required':
+      return state
+    default:
+      state satisfies never
+      return state
+  }
+}
+
 const keepPendingFinalisation = (state: FinalisationState): FinalisationState => {
   switch (state) {
     case 'pending':
@@ -550,6 +598,7 @@ export const ChatPane = ({
   form,
   demoGate,
   isCursorOverEditor,
+  lastSubmission,
 }: ChatPaneProps) => {
   const { t, i18n } = useTranslation()
   const navigate = homeRoute.useNavigate()
@@ -853,6 +902,11 @@ export const ChatPane = ({
   const finalisationRequest = useRef<Promise<BridgeResult> | null>(null)
   // A finalisation belongs to its editor: a language switch on the same editor
   // keeps it pending, another editor starts with none.
+  const [seenSubmission, setSeenSubmission] = useState(lastSubmission)
+  if (seenSubmission !== lastSubmission) {
+    setSeenSubmission(lastSubmission)
+    if (lastSubmission !== null) setFinalisationState(confirmSubmission)
+  }
   const finalisationEditorRef = useRef(resetKey)
   if (finalisationEditorRef.current !== resetKey) {
     finalisationEditorRef.current = resetKey
@@ -872,11 +926,11 @@ export const ChatPane = ({
     if (finalisationRequest.current === request) {
       finalisationRequest.current = null
       if (result.success) {
-        setFinalisationState('idle')
+        setFinalisationState(settleFinalisation('idle'))
       } else {
         monitoring.warn('chat.finalisation_failed', { code: result.error.code })
         // The bridge also passes newer codes of known categories through.
-        setFinalisationState(FAILED_FINALISATION[result.error.code] ?? 'failed')
+        setFinalisationState(settleFinalisation(FAILED_FINALISATION[result.error.code] ?? 'failed'))
       }
     }
     return result

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { BridgeResult, FieldRecord } from '@simplepdf/embed'
+import type { BridgeResult, FieldRecord, SubmissionSentPayload } from '@simplepdf/embed'
 import { type EmbedActions, useEmbed } from '@simplepdf/react-embed-pdf'
 import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
 import {
@@ -199,10 +199,17 @@ const Home = (): ReactElement => {
   const tools = useEmbedTools(embedRef)
   const resetKey = url ?? `${form}:${lang}`
   const [loadedDocument, setLoadedDocument] = useState<string | null>(null)
+  const [lastSubmission, setLastSubmission] = useState<SubmissionSentPayload | null>(null)
   return (
     <>
       <button type="button" onClick={() => setLoadedDocument(resetKey)}>
         load document
+      </button>
+      <button
+        type="button"
+        onClick={() => setLastSubmission({ document_id: 'doc_1', submission_id: `sub_${Date.now()}` })}
+      >
+        editor confirms a submission
       </button>
       <ChatPane
         tools={tools}
@@ -217,6 +224,7 @@ const Home = (): ReactElement => {
         form={form}
         demoGate={{ kind: 'demo', model: 'anthropic_haiku_4_5' }}
         isCursorOverEditor
+        lastSubmission={lastSubmission}
       />
     </>
   )
@@ -246,6 +254,9 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
     }),
   })
   const view = render(<RouterProvider router={router} />)
+  const openLink = async (next: string): Promise<void> => {
+    await act(() => router.navigate({ to: '/', search: { form, lang, url: next } }))
+  }
   const openLanguage = async (next: string): Promise<void> => {
     await act(() =>
       router.navigate({ to: '/', search: { form, lang: next, ...(url === undefined ? {} : { url }) } }),
@@ -256,6 +267,9 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
   }
   const loadDocument = (): void => {
     fireEvent.click(view.getByRole('button', { name: 'load document' }))
+  }
+  const confirmSubmission = (): void => {
+    fireEvent.click(view.getByRole('button', { name: 'editor confirms a submission' }))
   }
   const send = async (text: string): Promise<void> => {
     const input = await waitFor(() => {
@@ -276,7 +290,7 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
     fireEvent.click(textTool)
   }
   await waitFor(() => expect(view.getByRole('button', { name: 'load document' })).toBeDefined())
-  return { view, openForm, openLanguage, loadDocument, send, pickTextTool }
+  return { view, openForm, openLink, openLanguage, loadDocument, confirmSubmission, send, pickTextTool }
 }
 
 // The field poll runs every 200 ms while its gates are open: waiting for a few
@@ -547,6 +561,97 @@ describe('finalisation', () => {
     expect(finaliseButton(home)).toHaveProperty('disabled', false)
   })
 
+  // Only a submission settles a timed-out finalisation: a download that timed out
+  // shows its retry message, which the editor's submission event never changes.
+  const afterConfirmation = ((): 'success' | 'unchanged' => {
+    switch (FINALISATION_ACTION.toolName) {
+      case 'download':
+        return 'unchanged'
+      case 'submit':
+        return 'success'
+      default:
+        FINALISATION_ACTION.toolName satisfies never
+        return 'unchanged'
+    }
+  })()
+
+  const timeOut = async (home: Awaited<ReturnType<typeof renderHome>>): Promise<void> => {
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    act(() =>
+      editorFinalisations[0]?.({
+        success: false,
+        error: { code: 'unexpected:timeout', message: 'No reply' },
+      }),
+    )
+    await waitFor(() => expect(home.view.queryByRole('alert')).not.toBeNull())
+  }
+
+  it('settles a timed-out submission as sent once the editor confirms it', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'el' })
+    home.loadDocument()
+    await timeOut(home)
+    home.confirmSubmission()
+    switch (afterConfirmation) {
+      case 'success':
+        await waitFor(() => expect(home.view.queryByRole('alert')).toBeNull())
+        break
+      case 'unchanged':
+        expect(home.view.getByRole('alert').textContent).toContain(i18n.t('download.failed'))
+        break
+      default:
+        afterConfirmation satisfies never
+    }
+  })
+
+  it('settles a submission as sent when the editor confirms it before replying, whatever the reply', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'vi' })
+    home.loadDocument()
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    home.confirmSubmission()
+    act(() =>
+      editorFinalisations[0]?.({
+        success: false,
+        error: { code: 'unexpected:timeout', message: 'No reply' },
+      }),
+    )
+    await act(async () => {})
+    switch (afterConfirmation) {
+      case 'success':
+        expect(home.view.queryByRole('alert')).toBeNull()
+        break
+      case 'unchanged':
+        expect(home.view.getByRole('alert').textContent).toContain(i18n.t('download.failed'))
+        break
+      default:
+        afterConfirmation satisfies never
+    }
+    expect(finalisationCalls).toHaveLength(1)
+  })
+
+  it('never shows a timed-out submission as sent on a confirmation that came before it', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'tr' })
+    home.loadDocument()
+    home.confirmSubmission()
+    await timeOut(home)
+    await act(async () => {})
+    expect(home.view.getByRole('alert').textContent).toContain(i18n.t(expectedMessageKey('unconfirmed')))
+    home.confirmSubmission()
+    switch (afterConfirmation) {
+      case 'success':
+        await waitFor(() => expect(home.view.queryByRole('alert')).toBeNull())
+        break
+      case 'unchanged':
+        expect(home.view.getByRole('alert')).not.toBeNull()
+        break
+      default:
+        afterConfirmation satisfies never
+    }
+  })
+
   it('clears a shown failure when the conversation switches language', async () => {
     const home = await renderHome({
       form: 'w9',
@@ -580,5 +685,46 @@ describe('finalisation', () => {
     )
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     expect(home.view.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('linked documents', () => {
+  // The conversation key holds the document's URL: it names the conversation and
+  // never leaves the browser.
+  it('restores each linked document its own conversation and sends no URL', async () => {
+    const documentA = 'https://demo.simplepdf.com/documents/a?link=private-a'
+    const documentB = 'https://demo.simplepdf.com/documents/b?link=private-b'
+    const home = await renderHome({ form: 'w9', lang: 'en', url: documentA })
+    home.loadDocument()
+    await home.send('Document A belongs to Ada')
+    await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+    await home.openLink(documentB)
+    home.loadDocument()
+    expect(home.view.queryByText('Document A belongs to Ada')).toBeNull()
+    await home.send('Document B belongs to Grace')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    await home.openLink(documentA)
+    await waitFor(() => expect(home.view.getByText('Document A belongs to Ada')).toBeDefined())
+    expect(home.view.queryByText('Document B belongs to Grace')).toBeNull()
+    expect(hostedRequests[1]).not.toContain('Ada')
+    for (const body of hostedRequests) {
+      expect(body).not.toContain('private-a')
+      expect(body).not.toContain('private-b')
+    }
+  })
+})
+
+describe('leaving during a build', () => {
+  it('sends nothing more when the pane unmounts while the editor builds', async () => {
+    const home = await renderHome({ form: 'create', lang: 'sk' })
+    hosted.reply = 'build_then_finalise'
+    await home.send('Create an invoice')
+    await waitFor(() => expect(editorBuilds).toHaveLength(1))
+    hosted.reply = 'quick'
+    home.view.unmount()
+    act(() => editorBuilds[0]?.())
+    await act(async () => {})
+    expect(hostedRequests).toHaveLength(1)
+    expect(editorFinalisations).toHaveLength(0)
   })
 })
