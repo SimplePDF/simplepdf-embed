@@ -77,7 +77,7 @@
   "operations": [
     {
       "request_type": "BUILD_PDF",
-      "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a first-page preview. Edits block rebuilding. No sharing.",
+      "description": "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete scans can omit findings. No pagination or higher limit. Fix visible issues and rebuild. Check skipped areas. Missing lint means unchecked. Edits block rebuilds. No sharing.",
       "input_schema": {
         "anyOf": [
           {
@@ -198,7 +198,7 @@
             "additionalProperties": false
           }
         ],
-        "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a first-page preview. Edits block rebuilding. No sharing."
+        "description": "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete scans can omit findings. No pagination or higher limit. Fix visible issues and rebuild. Check skipped areas. Missing lint means unchecked. Edits block rebuilds. No sharing."
       },
       "output_schema": {
         "anyOf": [
@@ -259,6 +259,1536 @@
                   "additionalProperties": false
                 }
               },
+              "lint": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "coverage": {
+                        "type": "string",
+                        "const": "complete"
+                      },
+                      "findings": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "widget_overlap"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "field_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "other_field_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "field_box",
+                                "other_field_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "text_overlap"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "other_text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box",
+                                "other_text_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "text_field_overlap"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "field_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box",
+                                "field_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "text_clipped"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "overflow_pt": {
+                                  "type": "object",
+                                  "properties": {
+                                    "left": {
+                                      "type": "number"
+                                    },
+                                    "top": {
+                                      "type": "number"
+                                    },
+                                    "right": {
+                                      "type": "number"
+                                    },
+                                    "bottom": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box",
+                                "overflow_pt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "field_misalignment",
+                                    "uneven_spacing",
+                                    "field_too_small"
+                                  ]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "field_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "field_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "enum": ["orphan_heading", "page_overflow"]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "low_contrast"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "foreground": {
+                                  "type": "string"
+                                },
+                                "background": {
+                                  "type": "string"
+                                },
+                                "ratio": {
+                                  "type": "number"
+                                },
+                                "minimum": {
+                                  "type": "number",
+                                  "enum": [4.5, 3]
+                                },
+                                "suggestion": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "foreground": {
+                                          "type": "string"
+                                        },
+                                        "ratio": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": ["foreground", "ratio"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "background": {
+                                          "type": "string"
+                                        },
+                                        "ratio": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": ["background", "ratio"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box",
+                                "foreground",
+                                "background",
+                                "ratio",
+                                "minimum",
+                                "suggestion"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "blank_page"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                }
+                              },
+                              "required": ["page", "hint", "rule", "severity"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "omitted_finding_count": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["coverage", "findings"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "coverage": {
+                        "type": "string",
+                        "const": "partial"
+                      },
+                      "findings": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "widget_overlap"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "field_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "other_field_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "field_box",
+                                "other_field_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "text_overlap"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "other_text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box",
+                                "other_text_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "text_field_overlap"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "field_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box",
+                                "field_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "text_clipped"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "error"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "overflow_pt": {
+                                  "type": "object",
+                                  "properties": {
+                                    "left": {
+                                      "type": "number"
+                                    },
+                                    "top": {
+                                      "type": "number"
+                                    },
+                                    "right": {
+                                      "type": "number"
+                                    },
+                                    "bottom": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box",
+                                "overflow_pt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "field_misalignment",
+                                    "uneven_spacing",
+                                    "field_too_small"
+                                  ]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "field_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "field_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "enum": ["orphan_heading", "page_overflow"]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "low_contrast"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                },
+                                "text_box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                },
+                                "foreground": {
+                                  "type": "string"
+                                },
+                                "background": {
+                                  "type": "string"
+                                },
+                                "ratio": {
+                                  "type": "number"
+                                },
+                                "minimum": {
+                                  "type": "number",
+                                  "enum": [4.5, 3]
+                                },
+                                "suggestion": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "foreground": {
+                                          "type": "string"
+                                        },
+                                        "ratio": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": ["foreground", "ratio"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "background": {
+                                          "type": "string"
+                                        },
+                                        "ratio": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": ["background", "ratio"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "hint",
+                                "rule",
+                                "severity",
+                                "text_box",
+                                "foreground",
+                                "background",
+                                "ratio",
+                                "minimum",
+                                "suggestion"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "hint": {
+                                  "type": "string"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "const": "blank_page"
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "const": "warning"
+                                }
+                              },
+                              "required": ["page", "hint", "rule", "severity"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "omitted_finding_count": {
+                        "type": "integer"
+                      },
+                      "skipped": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "widget_overlap",
+                                    "text_overlap",
+                                    "text_field_overlap",
+                                    "text_clipped",
+                                    "field_misalignment",
+                                    "uneven_spacing",
+                                    "field_too_small",
+                                    "orphan_heading",
+                                    "page_overflow",
+                                    "low_contrast",
+                                    "blank_page"
+                                  ]
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "const": "work_limit"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unsupported_layout"
+                                    }
+                                  ]
+                                },
+                                "pages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              "required": ["rule", "reason", "pages"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "const": "low_contrast"
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "const": "unknown_color"
+                                },
+                                "pages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "example": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "region_marker": {
+                                      "type": "object",
+                                      "properties": {
+                                        "line": {
+                                          "type": "integer"
+                                        },
+                                        "column": {
+                                          "type": "integer"
+                                        },
+                                        "instance": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "line",
+                                        "column",
+                                        "instance"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["x", "y", "width", "height"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": ["rule", "reason", "pages"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": ["coverage", "findings", "skipped"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "coverage": {
+                        "type": "string",
+                        "const": "unavailable"
+                      },
+                      "reason": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "work_limit"
+                          },
+                          {
+                            "type": "string",
+                            "const": "time_limit"
+                          },
+                          {
+                            "type": "string",
+                            "const": "internal_error"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["coverage", "reason"],
+                    "additionalProperties": false
+                  }
+                ],
+                "description": "Advisory layout checks on the published source. Pages start at 1. Boxes use points from the top left. Boxes locate text or fields. A region marker points to a containing label. Complete means supported checks ran. The omitted finding count includes detected issues left out of the report. Check skipped for unchecked content. Missing lint means unchecked. See build_pdf.troubleshooting."
+              },
               "preview": {
                 "anyOf": [
                   {
@@ -277,7 +1807,7 @@
                           },
                           "image_data_url": {
                             "type": "string",
-                            "description": "PNG render of the page as a data URL, with every field outlined and a numbered badge drawn inside it on the right, or just to its left when the field is too small to hold it."
+                            "description": "First-page PNG with no field highlights or numbered badges."
                           },
                           "image_width": {
                             "type": "integer",
@@ -292,7 +1822,7 @@
                             "additionalProperties": {
                               "type": "string"
                             },
-                            "description": "Badge number (as drawn on the render) to field_id, for every field on the page."
+                            "description": "Always empty for an automatic preview."
                           }
                         },
                         "required": [
@@ -514,7 +2044,7 @@
       ],
       "tool": {
         "name": "simplepdf_embed_build_pdf",
-        "description": "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a first-page preview. Edits block rebuilding. No sharing.",
+        "description": "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete scans can omit findings. No pagination or higher limit. Fix visible issues and rebuild. Check skipped areas. Missing lint means unchecked. Edits block rebuilds. No sharing.",
         "input_schema": {
           "anyOf": [
             {
