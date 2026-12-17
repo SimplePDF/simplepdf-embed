@@ -17,6 +17,7 @@
 // gating decision in one file.
 
 import type { BridgeError, BridgeLogger, LogPayload } from '@simplepdf/embed'
+import type { FinishReason } from 'ai'
 import type { ChatMode } from '../server/tools'
 
 type RateLimitReason = 'lifetime' | 'system_failure'
@@ -89,6 +90,7 @@ export type EventPayloads = {
   'chat.tool_result_discarded': { tool_name: string; elapsed_ms: number }
   'chat.field_hint_dropped': Record<string, never>
   'chat.reply_cut_off': { tool_names: string[] }
+  'chat.reply_interrupted': { tool_names: string[]; finish_reason: FinishReason | null }
   'chat.send_without_destination_dropped': Record<string, never>
   'chat.preview_dropped_for_cap': { request_bytes: number }
   'chat.turn_start': Record<string, never>

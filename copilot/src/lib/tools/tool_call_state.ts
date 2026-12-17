@@ -1,4 +1,11 @@
-import { type DynamicToolUIPart, getToolName, isToolUIPart, type ToolUIPart, type UIMessage } from 'ai'
+import {
+  type DynamicToolUIPart,
+  getToolName,
+  isStaticToolUIPart,
+  isToolUIPart,
+  type ToolUIPart,
+  type UIMessage,
+} from 'ai'
 
 type MessagePart = UIMessage['parts'][number]
 type ToolCallPart = ToolUIPart | DynamicToolUIPart
@@ -84,12 +91,12 @@ export const hasOutstandingToolCalls = (messages: UIMessage[]): boolean =>
   false
 
 const toErrorResult = (part: ToolCallPart, errorText: string): ToolCallPart => {
-  if (part.type === 'dynamic-tool') {
-    const { type, toolName, toolCallId, input } = part
-    return { type, toolName, toolCallId, state: 'output-error', input, errorText }
+  if (isStaticToolUIPart(part)) {
+    const { type, toolCallId, input } = part
+    return { type, toolCallId, state: 'output-error', input, errorText }
   }
-  const { type, toolCallId, input } = part
-  return { type, toolCallId, state: 'output-error', input, errorText }
+  const { type, toolName, toolCallId, input } = part
+  return { type, toolName, toolCallId, state: 'output-error', input, errorText }
 }
 
 const isUnsettled = (part: MessagePart): boolean =>
@@ -105,7 +112,9 @@ export const settleAbandonedToolCalls = (
   messages: UIMessage[],
   { reason }: { reason: string },
 ): UIMessage[] => {
-  if (!messages.some((message) => message.parts.some(isUnsettled))) {
+  const needsSettling = (part: MessagePart): boolean =>
+    isUnsettled(part) || (isToolUIPart(part) && hasPartialArguments(part))
+  if (!messages.some((message) => message.parts.some(needsSettling))) {
     return messages
   }
   return messages.map((message) => ({
@@ -124,7 +133,7 @@ export const settleAbandonedToolCalls = (
         case 'awaiting_result':
           return [toErrorResult(part, reason)]
         case 'settled':
-          return [part]
+          return hasPartialArguments(part) ? [toErrorResult({ ...part, input: {} }, reason)] : [part]
         default:
           phase satisfies never
           return [part]
@@ -147,31 +156,65 @@ const isStreamingArguments = (part: ToolCallPart): boolean => {
   }
 }
 
-// A reply that ended while a call was still streaming its arguments (the
-// provider's output limit cut it off) leaves a call that can never run: it gets
-// an error result, without its partial arguments, so it stops showing as running
-// and the model learns why. Calls waiting for their editor result are untouched.
-export const settleTruncatedToolCalls = (
+const isJson = (text: string): boolean => {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Arguments the provider closed before they were complete: the SDK rejects the
+// call and keeps the partial text, which the next request would send back.
+const hasPartialArguments = (part: ToolCallPart): boolean => {
+  switch (part.state) {
+    case 'output-error': {
+      const rawArguments = part.input ?? ('rawInput' in part ? part.rawInput : undefined)
+      return typeof rawArguments === 'string' && !isJson(rawArguments)
+    }
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+    case 'output-available':
+    case 'output-denied':
+      return false
+    default:
+      part satisfies never
+      return false
+  }
+}
+
+// A reply can leave calls that can never run: one still streaming its arguments
+// when the reply ended, and one the provider closed with partial arguments. Each
+// gets an error result without those arguments or the SDK's error (which quotes
+// them), so it stops showing as running and no later request carries the text.
+// Calls waiting for their editor result are untouched; an earlier step's calls
+// were settled when that step ended.
+export const settleUnrunnableToolCalls = (
   messages: UIMessage[],
-  { reason }: { reason: string },
-): { messages: UIMessage[]; truncatedToolNames: string[] } => {
-  const truncatedToolNames = messages.flatMap((message) =>
-    message.parts.flatMap((part) =>
-      isToolUIPart(part) && isStreamingArguments(part) ? [getToolName(part)] : [],
-    ),
-  )
-  if (truncatedToolNames.length === 0) {
-    return { messages, truncatedToolNames }
+  { truncatedReason, malformedReason }: { truncatedReason: string; malformedReason: string },
+): { messages: UIMessage[]; truncatedToolNames: string[]; malformedToolNames: string[] } => {
+  const reply = messages.at(-1)
+  const toolParts = reply?.parts.filter(isToolUIPart) ?? []
+  const truncatedToolNames = toolParts.filter(isStreamingArguments).map((part) => getToolName(part))
+  const malformedToolNames = toolParts.filter(hasPartialArguments).map((part) => getToolName(part))
+  if (reply === undefined || truncatedToolNames.length + malformedToolNames.length === 0) {
+    return { messages, truncatedToolNames, malformedToolNames }
   }
-  return {
-    truncatedToolNames,
-    messages: messages.map((message) => ({
-      ...message,
-      parts: message.parts.map((part) =>
-        isToolUIPart(part) && isStreamingArguments(part)
-          ? toErrorResult({ ...part, input: {} }, reason)
-          : part,
-      ),
-    })),
+  const settle = (part: MessagePart): MessagePart => {
+    if (!isToolUIPart(part)) {
+      return part
+    }
+    if (isStreamingArguments(part)) {
+      return toErrorResult({ ...part, input: {} }, truncatedReason)
+    }
+    if (hasPartialArguments(part)) {
+      return toErrorResult({ ...part, input: {} }, malformedReason)
+    }
+    return part
   }
+  const settledReply: UIMessage = { ...reply, parts: reply.parts.map(settle) }
+  return { truncatedToolNames, malformedToolNames, messages: [...messages.slice(0, -1), settledReply] }
 }

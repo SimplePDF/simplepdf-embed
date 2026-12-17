@@ -7,8 +7,8 @@ import {
   type ToolUIPart,
   type UIMessage,
 } from 'ai'
-import { REPLY_CUT_OFF, REPLY_TIMEOUT } from '../../lib/chat_turn'
-import { ABANDONED_REPLY } from '../../lib/tools/tool_call_state'
+import { REPLY_CUT_OFF, REPLY_INTERRUPTED, REPLY_STREAM_FAILED, REPLY_TIMEOUT } from '../../lib/chat_turn'
+import { ABANDONED_REPLY, hasOutstandingToolCalls } from '../../lib/tools/tool_call_state'
 import { BUILD_PDF_TOOL_NAME, readBuildStatus } from '../../lib/tools/tool_output'
 import type { ToolInvocationPart } from './tool_invocation_card'
 
@@ -62,7 +62,13 @@ const buildStatus = (part: ToolUIPart | DynamicToolUIPart) => {
   }
 }
 
-export type BuildStatus = ReturnType<typeof buildStatus> | 'limit' | 'replyTimeout' | 'reviewing' | 'draft'
+export type BuildStatus =
+  | ReturnType<typeof buildStatus>
+  | 'limit'
+  | 'replyTimeout'
+  | 'interrupted'
+  | 'reviewing'
+  | 'draft'
 
 export const isBuildFailure = (status: BuildStatus): boolean => {
   switch (status) {
@@ -73,6 +79,7 @@ export const isBuildFailure = (status: BuildStatus): boolean => {
     case 'failed':
     case 'limit':
     case 'replyTimeout':
+    case 'interrupted':
       return true
     case 'succeeded':
     case 'running':
@@ -83,6 +90,46 @@ export const isBuildFailure = (status: BuildStatus): boolean => {
       return false
     default:
       return status satisfies never
+  }
+}
+
+// A build that returned a running job never gets its status poll: a cut-off
+// notice takes its card.
+const awaitsStatusPoll = (status: BuildStatus): boolean => {
+  switch (status) {
+    case 'running':
+      return true
+    case 'succeeded':
+    case 'unknown':
+    case 'draft':
+    case 'reviewing':
+    case 'stopped':
+    case 'layout':
+    case 'timeout':
+    case 'load':
+    case 'conflict':
+    case 'failed':
+    case 'limit':
+    case 'replyTimeout':
+    case 'interrupted':
+      return false
+    default:
+      return status satisfies never
+  }
+}
+
+// The notice of a reply that ended before its calls were complete.
+export const cutOffStatus = (metadata: unknown): BuildStatus | null => {
+  switch (metadata) {
+    case REPLY_CUT_OFF:
+      return 'limit'
+    case REPLY_TIMEOUT:
+      return 'replyTimeout'
+    case REPLY_INTERRUPTED:
+    case REPLY_STREAM_FAILED:
+      return 'interrupted'
+    default:
+      return null
   }
 }
 
@@ -129,11 +176,13 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
       blocks.push({ kind: 'tool-group', key, parts: [entry] })
     }
   })
-  if (message.metadata === REPLY_CUT_OFF || message.metadata === REPLY_TIMEOUT) {
-    const status = message.metadata === REPLY_TIMEOUT ? 'replyTimeout' : 'limit'
-    const last = blocks.at(-1)
-    if (last?.kind === 'build' && last.status === 'running') {
-      last.status = status
+  // The notice waits until every complete call has reported, then takes the card
+  // of a build still running, wherever it sits.
+  const status = cutOffStatus(message.metadata)
+  if (status !== null && !hasOutstandingToolCalls([message])) {
+    const build = blocks[buildIndex]
+    if (build?.kind === 'build' && awaitsStatusPoll(build.status)) {
+      build.status = status
     } else {
       blocks.push({ kind: 'build', key: message.id, status })
     }

@@ -9,6 +9,7 @@ export type {
 export {
   credentialKey,
   EMPTY_VAULT,
+  isSameCredential,
   loadVault,
   removeCredential,
   removeSttCredential,
