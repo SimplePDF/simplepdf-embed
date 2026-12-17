@@ -558,7 +558,7 @@ describe(attachEmbed.name, () => {
     expect(warn).not.toHaveBeenCalledWith('iframe.request_lost_to_reload', expect.anything())
   })
 
-  // The old page stays live until the navigation commits: nothing it sends before the iframe's load may release a call.
+  // The old page stays live until the navigation commits: no answer it sends before the iframe's load may release a call.
   // Consumer code runs during the reload (the lost-request log, the old page's events still
   // reaching listeners), and an action it calls goes to the reloaded page.
   it("holds an action consumer code calls during the reload, from the lost-request log or the old page's readiness event, until the reloaded page loads and answers a probe", async () => {
@@ -568,7 +568,8 @@ describe(attachEmbed.name, () => {
         calledDuringReload.push(harness.embed.actions.getDocumentation())
       }
     })
-    const harness = makeHarness({ logger: { ...NOOP_LOGGER, warn } })
+    const info = vi.fn<BridgeLogger['info']>()
+    const harness = makeHarness({ logger: { ...NOOP_LOGGER, warn, info } })
     void harness.embed.actions.submit({ downloadCopy: false })
     harness.embed.events.on('EDITOR_READY', () => {
       calledDuringReload.push(harness.embed.actions.getDocumentation())
@@ -577,6 +578,7 @@ describe(attachEmbed.name, () => {
     const probesAtReload = probeCount(harness)
     harness.reply({ type: 'EDITOR_READY', data: {} })
     expect(calledDuringReload).toHaveLength(2)
+    expect(info.mock.calls.filter(([event]) => event === 'iframe.request_held_until_ready')).toHaveLength(2)
     expect(postedActions(harness).map((message) => message.type)).toEqual(['SUBMIT'])
     expect(probeCount(harness)).toBe(probesAtReload)
     harness.iframe.dispatchEvent(new Event('load'))
@@ -593,18 +595,24 @@ describe(attachEmbed.name, () => {
   })
 
   // The reloaded editor can report its document before its iframe's load event fires.
-  it('posts an action a DOCUMENT_LOADED listener calls while the editor reloads, without waiting for the load event', async () => {
+  it('releases held actions, and posts one a DOCUMENT_LOADED listener calls, on DOCUMENT_LOADED while the editor reloads', async () => {
     const harness = makeHarness()
     harness.markEditorReloading()
-    const calledOnLoaded: ReturnType<Harness['embed']['actions']['getDocumentation']>[] = []
+    const called = [harness.embed.actions.getDocumentation()]
     harness.embed.events.on('DOCUMENT_LOADED', () => {
-      calledOnLoaded.push(harness.embed.actions.getDocumentation())
+      called.push(harness.embed.actions.getDocumentation({ topic: 'fields' }))
     })
+    expect(postedActions(harness)).toEqual([])
     harness.reply({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc_reloaded' } })
-    const request = postedActions(harness)
-    expect(request.map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
-    replyResult(harness, request[0]?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })
-    expect(await Promise.all(calledOnLoaded)).toEqual([{ success: true, data: { kind: 'index', topics: [] } }])
+    const requests = postedActions(harness)
+    expect(requests.map((message) => message.data)).toEqual([{}, { topic: 'fields' }])
+    for (const request of requests) {
+      replyResult(harness, request.request_id, { success: true, data: { kind: 'index', topics: [] } })
+    }
+    expect(await Promise.all(called)).toEqual([
+      { success: true, data: { kind: 'index', topics: [] } },
+      { success: true, data: { kind: 'index', topics: [] } },
+    ])
   })
 
   it('ignores a reply to a probe sent before the reload, whether it arrives before or after the reloaded page loads', () => {
@@ -623,16 +631,39 @@ describe(attachEmbed.name, () => {
     expect(postedActions(harness).map((message) => message.type)).toEqual(['SUBMIT'])
   })
 
-  it('warns 30 s after mount that the editor never answered, through a reload', () => {
+  it.each([
+    { editor: 'never answers', answer: (): void => {}, warnings: 1 },
+    { editor: 'answered before the reload', answer: (harness: Harness): void => harness.reply({ type: 'EDITOR_READY', data: {} }), warnings: 0 },
+  ])('warns 30 s after mount, through a reload, only when the editor $editor', ({ answer, warnings }) => {
     vi.useFakeTimers()
     const warn = vi.fn<BridgeLogger['warn']>()
     const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
     vi.advanceTimersByTime(1_000)
+    answer(harness)
     harness.markEditorReloading()
-    vi.advanceTimersByTime(28_999)
+    vi.advanceTimersByTime(29_000)
+    expect(warn.mock.calls.filter(([event]) => event === 'editor.ready_fallback_timeout')).toHaveLength(warnings)
+  })
+
+  it('does not warn that the editor never answered when it answers during a reload', () => {
+    vi.useFakeTimers()
+    const warn = vi.fn<BridgeLogger['warn']>()
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
+    harness.markEditorReloading()
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    vi.advanceTimersByTime(30_000)
     expect(warn).not.toHaveBeenCalledWith('editor.ready_fallback_timeout', expect.anything())
-    vi.advanceTimersByTime(1)
-    expect(warn).toHaveBeenCalledWith('editor.ready_fallback_timeout', { timeout_ms: 30_000 })
+  })
+
+  it('sends no probe when the reloaded page loads after the probe window with nothing held', () => {
+    vi.useFakeTimers()
+    const harness = makeHarness({ booting: true })
+    harness.markEditorReloading()
+    vi.advanceTimersByTime(35_000)
+    const probesBeforeLoad = probeCount(harness)
+    harness.iframe.dispatchEvent(new Event('load'))
+    vi.advanceTimersByTime(1_000)
+    expect(probeCount(harness)).toBe(probesBeforeLoad)
   })
 
   it('stays down when disposed while the editor reloads', () => {

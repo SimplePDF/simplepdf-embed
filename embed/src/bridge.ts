@@ -662,6 +662,8 @@ export const attachEmbed = ({
       case 'editorReady':
         return
       case 'reloading':
+        // The editor answered: no ready-fallback warning is due, and the tools register now.
+        clearReadyTimeout()
         startWebMCP()
         return
       default:
@@ -724,9 +726,9 @@ export const attachEmbed = ({
 
   // Probing outlives the window while a request is held: an editor live only later
   // may push no EDITOR_READY, so a probe answer is what releases the request.
+  const probingWanted = (): boolean => readyTimeout !== null || hasHeldRequests()
   const probeTick = (): void => {
-    const probeWindowOpen = readyTimeout !== null
-    if (!probeWindowOpen && !hasHeldRequests()) {
+    if (!probingWanted()) {
       stopProbing()
       return
     }
@@ -772,7 +774,9 @@ export const attachEmbed = ({
         // The mount's probe window runs on: the WebMCP deadline counts from the mount, and
         // past it probing continues only while a call is held.
         state = { kind: 'booting' }
-        ensureProbing()
+        if (probingWanted()) {
+          ensureProbing()
+        }
         return
       case 'booting':
       case 'editorReady':
@@ -785,13 +789,27 @@ export const attachEmbed = ({
 
   // createEmbed re-navigates the iframe it owns (the ?open fallback). Until the navigation
   // commits, the old page can still answer through the same window, so calls stay held
-  // with no probe sent. They are released by a DOCUMENT_LOADED (the old page never got the
-  // mount's document), or by a probe answer after the iframe's next load event. In Chromium
-  // that load can be the old document's, if it finishes loading first, and the old page's
-  // answer then releases the held calls into it.
+  // with no probe sent. They are released by a DOCUMENT_LOADED, which only the reloaded
+  // editor sends (a caller's own load cancels the fallback), or by any answer once the
+  // iframe's next load event has fired. In Chromium that load can be the old document's,
+  // if it finishes loading first, and the old page's answer then releases the held calls
+  // into it.
+  // CF: embed/src/mount.ts (loadInitialDocument)
   // Every affected request settles, against one reload time, before any log line runs
   // consumer code; a call that code makes is held.
   const markEditorReloading = (): void => {
+    switch (state.kind) {
+      case 'booting':
+      case 'reloading':
+        break
+      case 'editorReady':
+      case 'documentLoaded':
+        // The editor answered: no ready-fallback warning is due, and the tools are registered.
+        clearReadyTimeout()
+        break
+      default:
+        state satisfies never
+    }
     state = { kind: 'reloading' }
     stopProbing()
     getIframe()?.addEventListener('load', onReloaded, { once: true })
