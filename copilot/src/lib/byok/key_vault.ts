@@ -26,7 +26,13 @@
 
 import { z } from 'zod'
 import { monitoring, normalizeError } from '../monitoring'
-import { type ByokConfig, ByokConfigSchema, type ByokSttConfig, ByokSttConfigSchema } from './providers'
+import {
+  type ByokConfig,
+  ByokConfigSchema,
+  type ByokSttConfig,
+  ByokSttConfigSchema,
+  type CustomInstructions,
+} from './providers'
 
 // Kept as `form-copilot-vault` after the rename so existing users don't lose
 // their stored BYOK credentials on first reload.
@@ -79,12 +85,21 @@ type ConfigField<TConfig> = TConfig extends unknown ? keyof TConfig : never
 
 // One comparison per configuration field: a field added to ByokConfig fails to
 // compile here until it says whether it makes another credential.
+const SAME_INSTRUCTION = {
+  mode: (first, second) => first?.mode === second?.mode,
+  text: (first, second) => first?.text === second?.text,
+} satisfies Record<
+  keyof CustomInstructions,
+  (first: CustomInstructions | null, second: CustomInstructions | null) => boolean
+>
+
 const SAME_FIELD = {
   apiKey: (first, second) => first.apiKey === second.apiKey,
   baseUrl: (first, second) => endpointOf(first) === endpointOf(second),
   customInstructions: (first, second) =>
-    first.customInstructions?.mode === second.customInstructions?.mode &&
-    first.customInstructions?.text === second.customInstructions?.text,
+    Object.values(SAME_INSTRUCTION).every((same) =>
+      same(first.customInstructions, second.customInstructions),
+    ),
   model: (first, second) => first.model === second.model,
   provider: (first, second) => first.provider === second.provider,
 } satisfies Record<ConfigField<ByokConfig>, SameField>
