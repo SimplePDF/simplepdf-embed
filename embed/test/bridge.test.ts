@@ -601,10 +601,12 @@ describe(attachEmbed.name, () => {
   })
 
   it('keeps a held request across an editor reload and posts it once the editor answers', async () => {
-    const harness = makeHarness({ booting: true })
+    const warn = vi.fn<BridgeLogger['warn']>()
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
     const pending = harness.embed.actions.getDocumentation()
     harness.markEditorReloading()
     expect(postedActions(harness)).toEqual([])
+    expect(warn).not.toHaveBeenCalledWith('iframe.request_lost_to_reload', expect.anything())
     harness.iframe.dispatchEvent(new Event('load'))
     harness.reply({ type: 'EDITOR_READY', data: {} })
     const request = postedActions(harness)

@@ -473,7 +473,8 @@ describe(createEmbed.name, () => {
   })
 
   // jsdom cannot fail a cross-origin fetch, so the failure is injected; nor does it load the
-  // re-navigated page, so its load event is dispatched by hand.
+  // re-navigated page, so its load event is dispatched by hand (and, unlike a browser, it
+  // gives the navigated iframe a new window object).
   it('holds an action called right after the ?open fallback until the reloaded editor answers', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
     document.body.innerHTML = '<div id="root"></div>'
@@ -482,19 +483,22 @@ describe(createEmbed.name, () => {
     if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
       throw new Error('expected an iframe with a contentWindow')
     }
-    const contentWindow = iframe.contentWindow
+    window.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: iframe.contentWindow }),
+    )
+    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/cors-blocked.pdf'))
+    const reloadedWindow = iframe.contentWindow
+    if (reloadedWindow === null) {
+      throw new Error('expected the reloaded iframe to have a contentWindow')
+    }
     const posted: { type: string; request_id: string }[] = []
-    vi.spyOn(contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+    vi.spyOn(reloadedWindow, 'postMessage').mockImplementation((message: unknown) => {
       if (typeof message === 'string') {
         posted.push(JSON.parse(message))
       }
     })
-    window.dispatchEvent(
-      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: contentWindow }),
-    )
-    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/cors-blocked.pdf'))
     void embed.actions.getFields()
-    expect(posted.filter((message) => message.type === 'GET_FIELDS')).toEqual([])
+    expect(posted).toEqual([])
     iframe.dispatchEvent(new Event('load'))
     const probe = posted.find((message) => message.type === 'GET_FIELDS')
     if (probe === undefined) {
@@ -504,7 +508,7 @@ describe(createEmbed.name, () => {
       new MessageEvent('message', {
         data: JSON.stringify({ type: 'REQUEST_RESULT', data: { request_id: probe.request_id, result: { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } } } }),
         origin: 'https://acme.simplepdf.com',
-        source: contentWindow,
+        source: reloadedWindow,
       }),
     )
     expect(posted.filter((message) => message.type === 'GET_FIELDS')).toHaveLength(2)
