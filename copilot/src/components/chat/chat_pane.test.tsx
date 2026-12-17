@@ -101,15 +101,25 @@ const unsupportedResult: BridgeResult<never> = {
   success: false,
   error: { code: 'bad_request:invalid_input', message: 'Not in this test' },
 }
-// The editor ends a build when the test releases it.
-const editorBuilds: Array<() => void> = []
+type BuildResult = Awaited<ReturnType<EmbedActions['buildPdf']>>
+// The editor ends a build when the test answers it.
+const editorBuilds: Array<(result: BuildResult) => void> = []
+const BUILT: BuildResult = {
+  success: true,
+  data: {
+    jobId: 'job_1',
+    status: 'succeeded',
+    pageCount: 1,
+    warnings: [],
+    preview: { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No preview' } },
+  },
+}
 
 const unsupported = (): Promise<BridgeResult<never>> => Promise.resolve(unsupportedResult)
 
 const editor = {
   batchSetFieldValues: unsupported,
-  buildPdf: (): Promise<BridgeResult<never>> =>
-    new Promise((resolve) => editorBuilds.push(() => resolve(unsupportedResult))),
+  buildPdf: (): Promise<BuildResult> => new Promise((resolve) => editorBuilds.push(resolve)),
   createField: unsupported,
   deleteFields: unsupported,
   deletePages: unsupported,
@@ -501,7 +511,7 @@ describe('leaving during a build', () => {
     await waitFor(() => expect(editorBuilds).toHaveLength(1))
     hosted.reply = 'quick'
     home.view.unmount()
-    act(() => editorBuilds[0]?.())
+    act(() => editorBuilds[0]?.(BUILT))
     await act(async () => {})
     expect(hostedRequests).toHaveLength(1)
     expect(editorFinalisations).toHaveLength(0)
