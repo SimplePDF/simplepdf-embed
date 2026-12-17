@@ -37,9 +37,10 @@ const LOCAL_PROVIDER_PREFIX = 'http://127.0.0.1:'
 const providerChats: string[] = []
 // quick: the reply ends at once; open: it streams until Stop; held: it ends
 // when the test calls release; build_then_finalise: the model builds, then
-// downloads or submits the form.
+// downloads or submits the form; finalise_at_limit: the model downloads or
+// submits, and the reply ends at its output limit.
 const hosted: {
-  reply: 'quick' | 'open' | 'held' | 'build_then_finalise'
+  reply: 'quick' | 'open' | 'held' | 'build_then_finalise' | 'finalise_at_limit'
   release: () => void
 } = {
   reply: 'quick',
@@ -68,11 +69,11 @@ const buildEvents = [
   },
 ]
 
-const buildThenFinaliseEvents = (): string =>
+const finaliseEvents = (options: { afterBuild: boolean; finishReason: 'tool-calls' | 'length' }): string =>
   [
     { type: 'start' },
     { type: 'start-step' },
-    ...buildEvents,
+    ...(options.afterBuild ? buildEvents : []),
     { type: 'tool-input-start', toolCallId: 'call_finalise', toolName: FINALISATION_ACTION.toolName },
     {
       type: 'tool-input-available',
@@ -81,20 +82,18 @@ const buildThenFinaliseEvents = (): string =>
       input: finalisationInput,
     },
     { type: 'finish-step' },
-    { type: 'finish', finishReason: 'tool-calls' },
+    { type: 'finish', finishReason: options.finishReason },
   ]
     .map((part) => `data: ${JSON.stringify(part)}\n\n`)
     .join('')
     .concat('data: [DONE]\n\n')
 // failing: how many of the next field reads fail.
 const editorPolls = { count: 0, failing: 0 }
-// How many finalisations the editor received (the demo's download, a fork's
-// submit), left unanswered.
-const editorFinalisations = { count: 0 }
-const holdFinalisation = (): Promise<BridgeResult> => {
-  editorFinalisations.count += 1
-  return new Promise(() => {})
-}
+// The finalisations the editor received (the demo's download, a fork's submit),
+// answered when the test calls one.
+const editorFinalisations: Array<(result: BridgeResult) => void> = []
+const holdFinalisation = (): Promise<BridgeResult> =>
+  new Promise((resolve) => editorFinalisations.push(resolve))
 const unsupportedResult: BridgeResult<never> = {
   success: false,
   error: { code: 'bad_request:invalid_input', message: 'Not in this test' },
@@ -172,7 +171,13 @@ const hostedReply = (init: RequestInit | undefined): Response => {
     case 'held':
       return heldReplyStream()
     case 'build_then_finalise':
-      return new Response(buildThenFinaliseEvents(), { headers: STREAM_HEADERS })
+      return new Response(finaliseEvents({ afterBuild: true, finishReason: 'tool-calls' }), {
+        headers: STREAM_HEADERS,
+      })
+    case 'finalise_at_limit':
+      return new Response(finaliseEvents({ afterBuild: false, finishReason: 'length' }), {
+        headers: STREAM_HEADERS,
+      })
     default:
       hosted.reply satisfies never
       return new Response(replyEvents(), { headers: STREAM_HEADERS })
@@ -337,7 +342,7 @@ beforeEach(() => {
   hosted.release = () => {}
   editorPolls.count = 0
   editorPolls.failing = 0
-  editorFinalisations.count = 0
+  editorFinalisations.length = 0
   editorBuilds.length = 0
   const realFetch = window.fetch.bind(window)
   vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
@@ -495,12 +500,30 @@ describe('leaving during a build', () => {
     act(() => editorBuilds[0]?.())
     await act(async () => {})
     expect(hostedRequests).toHaveLength(1)
-    expect(editorFinalisations.count).toBe(0)
+    expect(editorFinalisations).toHaveLength(0)
   })
 })
 
 // The real credential vault: IndexedDB in memory, Node's Web Locks and jsdom's
 // Web Crypto, which jsdom alone lacks the first two of.
+// Operator decision (2026-12-17): a cut-off reply waits for the visitor, for every
+// tool; the demo's Download or a fork's Submit still runs its one editor action.
+describe('a cut-off reply that finalises', () => {
+  it('runs the editor action once and sends nothing more when the editor answers after the cut-off', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'sl' })
+    home.loadDocument()
+    hosted.reply = 'finalise_at_limit'
+    await home.send('Finish it')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    hosted.reply = 'quick'
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    act(() => editorFinalisations[0]?.({ success: true, data: null }))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(editorFinalisations).toHaveLength(1)
+    expect(hostedRequests).toHaveLength(1)
+  })
+})
+
 describe('a credential saved in this browser', () => {
   const chunk = (delta: unknown, finishReason: string | null): string =>
     `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'local', choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`
