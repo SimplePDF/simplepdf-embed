@@ -219,7 +219,7 @@ export const useAudioRecorder = ({
       if (controller.signal.aborted) {
         return
       }
-      // Past the deadline, the transcription is stopped and its late deltas dropped.
+      // Whatever settled first, the transcription is stopped here, so a late delta never reaches the draft.
       controller.abort()
       abortRef.current = null
       setStatus('idle')

@@ -179,6 +179,50 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     })
   })
 
+  it('relays a done event the upstream ends without its trailing newline', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(sseResponse(['data: {"type":"transcript.text.done","text":"Hello"}'])),
+    )
+    const result = await call()
+    if (!result.ok || result.response.body === null) {
+      throw new Error('The relay did not start')
+    }
+    const drained = await drainTranscriptSse({
+      body: result.response.body,
+      onDelta: () => {},
+      isAborted: () => false,
+      source: 'relay',
+    })
+    expect(drained).toEqual({ ok: true, text: 'Hello' })
+  })
+
+  it('a discard that also fails the upstream read is still only a cancel', async () => {
+    const encoder = new TextEncoder()
+    const upstream: { fail: (error: Error) => void } = { fail: () => {} }
+    const pending = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n'))
+        upstream.fail = (error) => controller.error(error)
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(pending, { status: 200 })))
+    using errors = vi.spyOn(monitoring, 'error')
+    const result = await call()
+    if (!result.ok || result.response.body === null) {
+      throw new Error('The relay did not start')
+    }
+    const reader = result.response.body.getReader()
+    await reader.read()
+    const inFlight = reader.read().catch(() => null)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    upstream.fail(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+    await reader.cancel()
+    await inFlight
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(errors).not.toHaveBeenCalled()
+  })
+
   it('does not relay an upstream copy of its own failure event, and ends once', async () => {
     vi.stubGlobal(
       'fetch',

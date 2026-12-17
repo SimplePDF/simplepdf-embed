@@ -123,6 +123,30 @@ const buildSanitizedRelay = ({
   let done: string | null = null
   // Set when the visitor discards the transcription: the upstream read then ends, and that is no upstream fault.
   const visitor = { left: false }
+  // Relays one upstream line as a sanitized event; returns whether anything was enqueued.
+  const relayLine = (controller: ReadableStreamDefaultController<Uint8Array>, line: string): boolean => {
+    const event = parseTranscriptDataLine(line)
+    if (event === null) {
+      // Dropped (provider error event / unknown shape) — never relayed.
+      return false
+    }
+    switch (event.kind) {
+      case 'delta':
+        accumulated += event.text
+        break
+      case 'done':
+        done = event.text
+        break
+      case 'failed':
+        // The relay's own event: an upstream copy is not relayed (the relay ends the stream itself).
+        return false
+      default:
+        event satisfies never
+        return false
+    }
+    controller.enqueue(encoder.encode(sanitizedSse(event)))
+    return true
+  }
   return new ReadableStream<Uint8Array>({
     // Each pull reads upstream until it has at least one sanitized event to
     // enqueue, or the upstream closes — never resolving empty (dropped events
@@ -135,6 +159,8 @@ const buildSanitizedRelay = ({
             return
           }
           if (chunk.done) {
+            // An upstream may end its last event without the trailing newline.
+            relayLine(controller, buffer)
             if (done === null) {
               monitoring.error('transcribe.failed', { ip_hash: ipHash, detail: 'stream_ended_without_done' })
               controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
@@ -156,29 +182,7 @@ const buildSanitizedRelay = ({
           buffer += decoder.decode(chunk.value, { stream: true })
           const lines = buffer.split('\n')
           buffer = lines.pop() ?? ''
-          let enqueuedAny = false
-          for (const line of lines) {
-            const event = parseTranscriptDataLine(line)
-            if (event === null) {
-              // Dropped (provider error event / unknown shape) — never relayed.
-              continue
-            }
-            switch (event.kind) {
-              case 'delta':
-                accumulated += event.text
-                break
-              case 'done':
-                done = event.text
-                break
-              case 'failed':
-                // The relay's own event: an upstream copy is not relayed (the relay ends the stream itself).
-                continue
-              default:
-                event satisfies never
-            }
-            controller.enqueue(encoder.encode(sanitizedSse(event)))
-            enqueuedAny = true
-          }
+          const enqueuedAny = lines.map((line) => relayLine(controller, line)).includes(true)
           if (accumulated.length > MAX_TRANSCRIPT_CHARS || (done?.length ?? 0) > MAX_TRANSCRIPT_CHARS) {
             // Defense-in-depth: an upstream that never stops streaming would
             // otherwise grow the buffer unbounded.
@@ -200,7 +204,7 @@ const buildSanitizedRelay = ({
         // provider text).
         monitoring.error('transcribe.failed', {
           ip_hash: ipHash,
-          detail: `stream:${error instanceof Error ? error.name : 'unknown'}`,
+          detail: `stream:${error instanceof Error ? normalizeError(error) : 'unknown'}`,
         })
         controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
         controller.close()
