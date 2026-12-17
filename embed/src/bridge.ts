@@ -29,8 +29,6 @@ export type AttachEmbedArgs = {
   onDispose?: () => void
   // Expose the editor operations as WebMCP tools on the host page (see ./webmcp).
   webMCP?: WebMCPOptions | undefined
-  // createEmbed stops its initial document load when a caller loads one before it was posted.
-  onInitialDocumentSuperseded?: () => void
 }
 
 // One uniform request/response timeout, counted from the call: time held while the
@@ -57,6 +55,17 @@ const bridgeDisposed = (): BridgeFailure => ({
 const iframeNotMounted = (): BridgeFailure => ({
   success: false,
   error: { code: 'unexpected:iframe_not_mounted', message: 'Editor iframe is not mounted' },
+})
+const timedOut = (wireType: WireType): BridgeFailure => ({
+  success: false,
+  error: { code: 'unexpected:timeout', message: `Editor request '${wireType}' timed out after ${REQUEST_TIMEOUT_MS}ms` },
+})
+const editorReloaded = (wireType: WireType): BridgeFailure => ({
+  success: false,
+  error: {
+    code: 'unexpected:editor_reloaded',
+    message: `Editor request '${wireType}' got no reply before the editor reloaded (it may or may not have run)`,
+  },
 })
 const abortedBeforePost = (wireType: WireType): BridgeFailure => ({
   success: false,
@@ -140,7 +149,7 @@ type Request = {
   // The mount's own LOAD_DOCUMENT. It gets a fresh 60 s once posted, so a slow boot does
   // not eat its load time (every other request's 60 s run from the call; either way a
   // request still held at 60 s times out unposted), and a caller's LOAD_DOCUMENT
-  // supersedes it until it is posted.
+  // supersedes it while it is held.
   fromMount: boolean
   startedAtMs: number
   deadlineMs: number
@@ -154,6 +163,7 @@ type RequestEvent =
   | { kind: 'deadline' }
   | { kind: 'abort' }
   | { kind: 'dispose' }
+  | { kind: 'reload'; overdue: boolean }
 
 // Validates + returns the editor's outbound event payload VERBATIM (snake_case):
 // these are forwarded to onEmbedEvent unchanged, so they keep the wire shape (the
@@ -228,15 +238,20 @@ export const attachEmbed = ({
   logger: providedLogger = NOOP_LOGGER,
   onDispose,
   webMCP,
-  onInitialDocumentSuperseded,
 }: AttachEmbedArgs): {
   embed: Embed
-  loadDocumentAtMount: (params: { input: Parameters<IframeActions['loadDocument']>[0]; signal: AbortSignal }) => ReturnType<IframeActions['loadDocument']>
+  loadDocumentAtMount: IframeActions['loadDocument']
+  // Ends createEmbed's initial document load (host fetch, ?open fallback, held
+  // LOAD_DOCUMENT) on dispose or when a caller's own load supersedes it.
+  initialLoadSignal: AbortSignal
+  markEditorReloading: () => void
 } => {
   const logger = makeSafeLogger(providedLogger)
   const requests = new Map<string, Request>()
-  // Set once the mount's own LOAD_DOCUMENT leaves the held phase (posted or settled): a
-  // caller's document then supersedes nothing, and that load's own outcome stands.
+  const initialLoadController = new AbortController()
+  // Set once the mount's own LOAD_DOCUMENT leaves the held phase (posted, settled, or
+  // refused before it was held): a caller's document then supersedes nothing, and that
+  // load's own outcome stands.
   let mountLoadLeftHold = false
   let state: BridgeState = { kind: 'booting' }
   let disposed = false
@@ -379,17 +394,20 @@ export const attachEmbed = ({
     request.resolve(result)
   }
 
-  const expire = (requestId: string, request: Request): void => {
-    settle(requestId, request, {
-      success: false,
-      error: { code: 'unexpected:timeout', message: `Editor request '${request.wireType}' timed out after ${REQUEST_TIMEOUT_MS}ms` },
-    })
+  const isOverdueAt = (request: Request, atMs: number): boolean => atMs >= request.deadlineMs
+
+  const logTimedOut = (requestId: string, request: Request, settledAtMs: number): void => {
     logger.error('iframe.request_timed_out', {
       request_id: requestId,
       type: request.wireType,
-      elapsed_ms: Date.now() - request.startedAtMs,
+      elapsed_ms: settledAtMs - request.startedAtMs,
       held: isHeld(request),
     })
+  }
+
+  const expire = (requestId: string, request: Request): void => {
+    settle(requestId, request, timedOut(request.wireType))
+    logTimedOut(requestId, request, Date.now())
   }
 
   const abort = (requestId: string, request: Request): void => {
@@ -490,16 +508,32 @@ export const attachEmbed = ({
     }
   }
 
+  // A posted request is never re-sent: the previous page may have run it (a SUBMIT must
+  // not run twice). Logging is left to markEditorReloading, once every affected request
+  // has settled.
+  const reload = (requestId: string, request: Request, overdue: boolean): void => {
+    switch (request.phase.kind) {
+      case 'posted':
+        settle(requestId, request, overdue ? timedOut(request.wireType) : editorReloaded(request.wireType))
+        return
+      case 'held':
+        // Not reached: markEditorReloading sends only posted requests; a held one stays held.
+        return
+      default:
+        request.phase satisfies never
+    }
+  }
+
   // The single owner of a request's transitions. A settled request ignores every event
   // (a logger callback can dispose the bridge mid-flow). Posting, an abort and a dispose
   // check the deadline first, as they can be handled before an overdue timer runs; a
-  // reply does not, since it proves the editor ran the operation.
+  // reload carries the check made at the reload time; a reply does not check, since it
+  // proves the editor ran the operation.
   const advance = (requestId: string, event: RequestEvent): void => {
     const request = requests.get(requestId)
     if (request === undefined) {
       return
     }
-    const overdue = Date.now() >= request.deadlineMs
     switch (event.kind) {
       case 'reply':
         reply(requestId, request, event.result)
@@ -508,25 +542,28 @@ export const attachEmbed = ({
         expire(requestId, request)
         return
       case 'post':
-        if (overdue) {
+        if (isOverdueAt(request, Date.now())) {
           expire(requestId, request)
           return
         }
         post(requestId, request, event.afterHold)
         return
       case 'abort':
-        if (overdue) {
+        if (isOverdueAt(request, Date.now())) {
           expire(requestId, request)
           return
         }
         abort(requestId, request)
         return
       case 'dispose':
-        if (overdue) {
+        if (isOverdueAt(request, Date.now())) {
           expire(requestId, request)
           return
         }
         settle(requestId, request, bridgeDisposed())
+        return
+      case 'reload':
+        reload(requestId, request, event.overdue)
         return
       default:
         event satisfies never
@@ -572,6 +609,9 @@ export const attachEmbed = ({
       const requestId = generateRequestId()
       const outbound = serializeRequest({ wireType, requestId, data, payloadShape })
       if (!outbound.success) {
+        if (fromMount) {
+          mountLoadLeftHold = true
+        }
         logger.warn('iframe.request_not_posted', { request_id: requestId, type: wireType, code: outbound.error.code })
         resolve(outbound)
         return
@@ -622,12 +662,12 @@ export const attachEmbed = ({
       }
     })
     // A caller's document supersedes the initial one at the call, whatever became of the
-    // call (held, posted, or refused before posting). The hook can run consumer code (an
-    // abort log), so it runs once the call's own handling is done: anything that code
-    // calls queues after it.
+    // call (held, posted, or refused before posting). The abort can run consumer code (the
+    // held mount load's abort log), so it runs once the call's own handling is done:
+    // anything that code calls queues after it.
     const supersedesMountLoad = !params.fromMount && supersedesInitialDocument(params.wireType) && !mountLoadLeftHold
     if (supersedesMountLoad) {
-      onInitialDocumentSuperseded?.()
+      initialLoadController.abort()
     }
     return pendingRequest
   }
@@ -770,6 +810,25 @@ export const attachEmbed = ({
   }, EDITOR_READY_PROBE_WINDOW_MS)
 
   ensureProbing()
+
+  // createEmbed re-navigates the iframe it owns (the ?open fallback). Every affected
+  // request settles, against one reload time, before any log line runs consumer code.
+  const markEditorReloading = (): void => {
+    const atMs = Date.now()
+    const lost = [...requests]
+      .filter(([, request]) => !isHeld(request))
+      .map(([requestId, request]) => ({ requestId, request, overdue: isOverdueAt(request, atMs) }))
+    for (const { requestId, overdue } of lost) {
+      advance(requestId, { kind: 'reload', overdue })
+    }
+    for (const { requestId, request, overdue } of lost) {
+      if (overdue) {
+        logTimedOut(requestId, request, atMs)
+      } else {
+        logger.warn('iframe.request_lost_to_reload', { request_id: requestId, type: request.wireType })
+      }
+    }
+  }
 
   const onMessage = (event: MessageEvent<string>): void => {
     if (event.origin !== editorOrigin) {
@@ -938,6 +997,7 @@ export const attachEmbed = ({
     for (const channel of Object.values(channels)) {
       channel.clear()
     }
+    initialLoadController.abort()
     onDispose?.()
   }
 
@@ -948,6 +1008,9 @@ export const attachEmbed = ({
   }
   return {
     embed,
-    loadDocumentAtMount: ({ input, signal }) => postRequest({ wireType: 'LOAD_DOCUMENT', data: input, payloadShape: 'sdk', signal, fromMount: true }),
+    loadDocumentAtMount: (input) =>
+      postRequest({ wireType: 'LOAD_DOCUMENT', data: input, payloadShape: 'sdk', signal: initialLoadController.signal, fromMount: true }),
+    initialLoadSignal: initialLoadController.signal,
+    markEditorReloading,
   }
 }

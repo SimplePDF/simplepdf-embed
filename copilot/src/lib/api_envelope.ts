@@ -5,7 +5,7 @@ import { z } from 'zod'
 export const CHAT_REQUEST_MAX_BYTES = 256 * 1024
 
 // Shared shape of the JSON body the server returns for every non-2xx
-// response from /api/chat, /api/summarize, /api/transcribe, and the demo
+// response from /api/chat, /api/transcribe, and the demo
 // preflight gate. The server emits values of this exact union via
 // `Response.json(...)`, and the client classifier parses incoming error
 // messages against it.

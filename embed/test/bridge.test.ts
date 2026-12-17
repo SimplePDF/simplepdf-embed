@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attachEmbed } from '../src/bridge'
 import { type BridgeLogger, NOOP_LOGGER } from '../src/logger'
-import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput, Embed, IframeActions } from '../src/types'
+import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput } from '../src/types'
 
 const EDITOR_ORIGIN = 'https://tenant.simplepdf.com'
 
 type Posted = { type: string; request_id: string; data: unknown }
-type Harness = {
-  embed: Embed
-  loadDocumentAtMount: IframeActions['loadDocument']
+type Harness = Pick<ReturnType<typeof attachEmbed>, 'embed' | 'loadDocumentAtMount' | 'initialLoadSignal' | 'markEditorReloading'> & {
   posted: Posted[]
   reply: (message: unknown) => void
   lastRequestId: () => string
@@ -37,16 +35,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
       posted.push(JSON.parse(message))
     }
   })
-  // Wired as createEmbed wires it: a caller's LOAD_DOCUMENT ends the mount's own load.
-  const mountLoad = new AbortController()
-  const attached = attachEmbed({
-    getIframe: () => iframe,
-    editorOrigin: EDITOR_ORIGIN,
-    logger: options?.logger ?? NOOP_LOGGER,
-    onInitialDocumentSuperseded: () => mountLoad.abort(),
-  })
-  const { embed } = attached
-  const loadDocumentAtMount: IframeActions['loadDocument'] = (input) => attached.loadDocumentAtMount({ input, signal: mountLoad.signal })
+  const { embed, loadDocumentAtMount, initialLoadSignal, markEditorReloading } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
   const reply = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -59,7 +48,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
     }
     return last.request_id
   }
-  const harness: Harness = { embed, loadDocumentAtMount, posted, reply, lastRequestId, contentWindow }
+  const harness: Harness = { embed, loadDocumentAtMount, initialLoadSignal, markEditorReloading, posted, reply, lastRequestId, contentWindow }
   harnesses.push(harness)
   if (options?.booting !== true) {
     replyResult(harness, lastRequestId(), NO_DOCUMENT_RESULT)
@@ -514,6 +503,7 @@ describe(attachEmbed.name, () => {
     const harness = makeHarness({ booting: true })
     const mountLoad = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
     void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(harness.initialLoadSignal.aborted).toBe(true)
     expect(await mountLoad).toMatchObject({ success: false })
     harness.reply({ type: 'EDITOR_READY', data: {} })
     expect(postedActions(harness)).toMatchObject([{ type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } }])
@@ -523,6 +513,7 @@ describe(attachEmbed.name, () => {
     const harness = makeHarness()
     const mountLoad = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
     const callerLoad = harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(harness.initialLoadSignal.aborted).toBe(false)
     const [initial, own] = postedActions(harness)
     expect([initial, own]).toMatchObject([
       { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,AAAA' } },
@@ -583,6 +574,76 @@ describe(attachEmbed.name, () => {
     void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
     harness.reply({ type: 'EDITOR_READY', data: {} })
     expect(postedActions(harness).map((message) => message.type)).toEqual(['LOAD_DOCUMENT', 'GET_DOCUMENTATION'])
+  })
+
+  // A SUBMIT the previous page may have run must not run twice.
+  it('settles a request posted to a reloaded editor at once with unexpected:editor_reloaded, never re-sending it', async () => {
+    const harness = makeHarness()
+    const pending = harness.embed.actions.submit({ downloadCopy: false })
+    const submit = postedActions(harness)[0]
+    expect(submit?.type).toBe('SUBMIT')
+    harness.markEditorReloading()
+    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
+    replyResult(harness, submit?.request_id ?? '', { success: true })
+    harness.reply({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc_reloaded' } })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['SUBMIT'])
+  })
+
+  // A logger is consumer code: disposing on the first reload log must not change another lost request's outcome.
+  it('settles every request lost to a reload as editor_reloaded before logging any of them', async () => {
+    const disposeOnLostLog = vi.fn<BridgeLogger['warn']>((event): void => {
+      if (event === 'iframe.request_lost_to_reload') {
+        harness.embed.lifecycle.dispose()
+      }
+    })
+    const harness = makeHarness({ logger: { ...NOOP_LOGGER, warn: disposeOnLostLog } })
+    const documentation = harness.embed.actions.getDocumentation()
+    const submit = harness.embed.actions.submit({ downloadCopy: false })
+    harness.markEditorReloading()
+    for (const result of await Promise.all([documentation, submit])) {
+      expect(result).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
+    }
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['GET_DOCUMENTATION', 'SUBMIT'])
+    const lostLogs = disposeOnLostLog.mock.calls.filter(([event]) => event === 'iframe.request_lost_to_reload')
+    expect(lostLogs.map(([, payload]) => payload)).toMatchObject([{ type: 'GET_DOCUMENTATION' }, { type: 'SUBMIT' }])
+  })
+
+  it('times out a request already past its deadline when the editor reloads before its timer ran', async () => {
+    vi.useFakeTimers()
+    const warn = vi.fn<BridgeLogger['warn']>()
+    // A slow logger: the clock moves on inside the first timeout log.
+    const error = vi.fn<BridgeLogger['error']>((event): void => {
+      if (event === 'iframe.request_timed_out' && error.mock.calls.length === 1) {
+        vi.setSystemTime(Date.now() + 5_000)
+      }
+    })
+    const harness = makeHarness({ logger: { ...NOOP_LOGGER, warn, error } })
+    const documentation = harness.embed.actions.getDocumentation()
+    const submit = harness.embed.actions.submit({ downloadCopy: false })
+    vi.setSystemTime(Date.now() + 60_000)
+    harness.markEditorReloading()
+    for (const result of await Promise.all([documentation, submit])) {
+      expect(result).toMatchObject({ success: false, error: { code: 'unexpected:timeout' } })
+    }
+    const timeoutLogs = error.mock.calls.filter(([event]) => event === 'iframe.request_timed_out')
+    expect(timeoutLogs.map(([, payload]) => payload)).toMatchObject([
+      { type: 'GET_DOCUMENTATION', elapsed_ms: 60_000 },
+      { type: 'SUBMIT', elapsed_ms: 60_000 },
+    ])
+    expect(warn).not.toHaveBeenCalledWith('iframe.request_lost_to_reload', expect.anything())
+  })
+
+  it('keeps a held request across an editor reload and posts it once the editor answers', async () => {
+    const harness = makeHarness({ booting: true })
+    const pending = harness.embed.actions.getDocumentation()
+    harness.markEditorReloading()
+    expect(postedActions(harness)).toEqual([])
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    const request = postedActions(harness)
+    expect(request.map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
+    replyResult(harness, request[0]?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })
+    expect(await pending).toEqual({ success: true, data: { kind: 'index', topics: [] } })
   })
 
   it('counts the time spent serializing against the request timeout', async () => {
@@ -692,6 +753,7 @@ describe(attachEmbed.name, () => {
     const warn = vi.fn()
     const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
     replyResult(harness, harness.lastRequestId(), { success: true, data: { fields: [] } })
+    expect(vi.getTimerCount()).toBe(0)
     const probesAtLoad = probeCount(harness)
     vi.advanceTimersByTime(31_000)
     expect(probeCount(harness)).toBe(probesAtLoad)
