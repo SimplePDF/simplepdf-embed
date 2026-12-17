@@ -51,7 +51,6 @@ const finalisationInput = ((): Record<string, unknown> => {
     case 'download':
       return {}
     case 'submit':
-      // The model cannot ask for a downloaded copy: pinCopilotFlags pins it.
       return { downloadCopy: true }
     default:
       FINALISATION_ACTION.toolName satisfies never
@@ -89,12 +88,11 @@ const buildThenFinaliseEvents = (): string =>
     .concat('data: [DONE]\n\n')
 // failing: how many of the next field reads fail.
 const editorPolls = { count: 0, failing: 0 }
-type FinalisationCall = { action: 'download' | 'submit'; downloadCopy: boolean | null }
-// Each finalisation the editor received (the demo's download, a fork's submit),
-// left unanswered.
-const editorFinalisations: FinalisationCall[] = []
-const holdFinalisation = (call: FinalisationCall): Promise<BridgeResult> => {
-  editorFinalisations.push(call)
+// How many finalisations the editor received (the demo's download, a fork's
+// submit), left unanswered.
+const editorFinalisations = { count: 0 }
+const holdFinalisation = (): Promise<BridgeResult> => {
+  editorFinalisations.count += 1
   return new Promise(() => {})
 }
 const unsupportedResult: BridgeResult<never> = {
@@ -114,7 +112,7 @@ const editor = {
   deleteFields: unsupported,
   deletePages: unsupported,
   detectFields: unsupported,
-  download: () => holdFinalisation({ action: 'download', downloadCopy: null }),
+  download: holdFinalisation,
   focusField: unsupported,
   getAnnotatedPage: unsupported,
   getDocumentation: unsupported,
@@ -133,8 +131,7 @@ const editor = {
   rotatePage: unsupported,
   selectTool: unsupported,
   setFieldValue: unsupported,
-  submit: (input) =>
-    holdFinalisation({ action: 'submit', downloadCopy: 'downloadCopy' in input ? input.downloadCopy : null }),
+  submit: holdFinalisation,
 } satisfies EmbedActions
 
 const replyEvents = (): string =>
@@ -346,7 +343,7 @@ beforeEach(() => {
   hosted.release = () => {}
   editorPolls.count = 0
   editorPolls.failing = 0
-  editorFinalisations.length = 0
+  editorFinalisations.count = 0
   editorBuilds.length = 0
   const realFetch = window.fetch.bind(window)
   vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
@@ -504,7 +501,7 @@ describe('leaving during a build', () => {
     act(() => editorBuilds[0]?.())
     await act(async () => {})
     expect(hostedRequests).toHaveLength(1)
-    expect(editorFinalisations).toHaveLength(0)
+    expect(editorFinalisations.count).toBe(0)
   })
 })
 

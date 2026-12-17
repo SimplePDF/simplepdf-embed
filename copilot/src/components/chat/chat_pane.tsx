@@ -611,7 +611,7 @@ export const ChatPane = ({
         return true
     }
   })()
-  const chatCapability = resolveChat({ vault: byokVault, demoGate })
+  const chatCapability = useMemo(() => resolveChat({ vault: byokVault, demoGate }), [byokVault, demoGate])
   const byokConfig = ((): ByokConfig | null => {
     switch (chatCapability.kind) {
       case 'byok':
