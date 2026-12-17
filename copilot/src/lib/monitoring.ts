@@ -37,7 +37,8 @@ export type EventPayloads = {
   'rate_limit.redis_error': { detail: string }
 
   // chat.ts (server)
-  'chat.aborted': { ip_hash: string; elapsed_ms: number; by: 'timeout' | 'visitor' }
+  'chat.aborted': { ip_hash: string; elapsed_ms: number }
+  'chat.timed_out': { ip_hash: string; elapsed_ms: number }
   'chat.blocked_system_failure': { ip_hash: string | null; detail: string }
   'chat.rate_limited': { ip_hash: string; reason: RateLimitReason }
   'chat.finished': {

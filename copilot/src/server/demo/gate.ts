@@ -3,10 +3,11 @@ import { getClientIp, hashIp, isSameOrigin, looksLikeBrowserFetch } from '../rat
 import { type DemoResolution, resolveDemoConfig } from './demo_config'
 import { isMisbehaving, markMisbehavior } from './misbehavior'
 
-// Demo-only preflight gate shared by /api/chat and /api/transcribe. Bundles the request-level checks specific to the demo:
-// misbehavior detection, same-origin enforcement (paired with the Sec-Fetch-*
-// second-chance lane), and the single demo-config lookup that produces the
-// model + API key + per-IP bucket the rate limiter needs.
+// Demo-only preflight gate shared by /api/chat and /api/transcribe. Bundles
+// the request-level checks specific to the demo: misbehavior detection,
+// same-origin enforcement (paired with the Sec-Fetch-* second-chance lane),
+// and the single demo-config lookup that produces the model + API key +
+// per-IP bucket the rate limiter needs.
 //
 // Demo mode is config-driven (`isDemo`): the deployment is "in demo mode" iff
 // the operator configured both a chat key/model/turn-cap and a transcription

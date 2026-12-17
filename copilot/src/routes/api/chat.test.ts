@@ -254,7 +254,10 @@ describe('/api/chat visitor disconnect', () => {
       await reader.cancel()
       await upstreamClosed
       await vi.waitFor(() =>
-        expect(logs).toHaveBeenCalledWith('chat.aborted', expect.objectContaining({ by: 'visitor' })),
+        expect(logs).toHaveBeenCalledWith(
+          'chat.aborted',
+          expect.objectContaining({ ip_hash: expect.any(String) }),
+        ),
       )
     } finally {
       vi.unstubAllEnvs()

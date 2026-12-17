@@ -335,6 +335,8 @@ import { hashIp, getClientIp, isSameOrigin, looksLikeBrowserFetch } from '../../
 import type { DemoModel } from '../../lib/demo/demo_model'
 
 // inside the POST handler, replace the preflight block with:
+// srvx only watches for the visitor leaving from the first read of request.signal: read it before any await
+const visitorSignal = request.signal
 const ip = getClientIp(request)
 const ipHash = await hashIp(ip)
 const resolution: { apiKey: string; bucket: string; lifetime: number; model: DemoModel } = {

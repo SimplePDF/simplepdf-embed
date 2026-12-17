@@ -206,11 +206,13 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
     tools,
     abortSignal: AbortSignal.any([visitorSignal, AbortSignal.timeout(hostedTimeoutMs)]),
     onAbort: () => {
-      monitoring.info('chat.aborted', {
-        ip_hash: ipHash,
-        elapsed_ms: Date.now() - streamStartedAt,
-        by: visitorSignal.aborted ? 'visitor' : 'timeout',
-      })
+      const cut = { ip_hash: ipHash, elapsed_ms: Date.now() - streamStartedAt }
+      // A visitor leaving is routine; a turn cut by its deadline is a degradation nobody reports.
+      if (visitorSignal.aborted) {
+        monitoring.info('chat.aborted', cut)
+      } else {
+        monitoring.error('chat.timed_out', cut)
+      }
     },
     onFinish: ({ usage }) => {
       monitoring.info('chat.finished', {
