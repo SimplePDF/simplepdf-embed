@@ -249,11 +249,22 @@ export const ModelPicker = ({
   })()
   const isUpdatingExisting = draftCredentialKey !== null && credentials[draftCredentialKey] !== undefined
 
+  // A running key check would save the pre-edit instructions
+  const cancelValidationForEdit = (): void => {
+    if (!isValidating) {
+      return
+    }
+    cancelPendingAction()
+    setValidation({ kind: 'idle' })
+  }
+
   const handleInstructionsTextChange = (raw: string): void => {
+    cancelValidationForEdit()
     setCustomInstructionsText(raw.slice(0, CUSTOM_INSTRUCTIONS_MAX_CHARS))
   }
 
   const handleModeChange = (mode: 'append' | 'replace'): void => {
+    cancelValidationForEdit()
     setCustomInstructionsMode(mode)
   }
 
