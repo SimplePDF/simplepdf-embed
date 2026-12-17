@@ -196,18 +196,30 @@ describe('openEditor with untyped configuration', () => {
 
   it('reads each WebMCP option once', async () => {
     const reads: string[] = [];
-    const options = Object.defineProperty({ enabled: false }, 'exclude', {
-      enumerable: true,
-      get: (): MethodName[] => {
-        reads.push('exclude');
-        return ['submit'];
+    const options = Object.defineProperties(
+      {},
+      {
+        enabled: {
+          enumerable: true,
+          get: (): boolean => {
+            reads.push('enabled');
+            return false;
+          },
+        },
+        exclude: {
+          enumerable: true,
+          get: (): MethodName[] => {
+            reads.push('exclude');
+            return ['submit'];
+          },
+        },
       },
-    });
+    );
     Object.assign(window.simplePDF?.config ?? {}, { webMCP: options });
 
     await openAndSettle();
 
-    expect(reads).toEqual(['exclude']);
+    expect([...reads].sort()).toEqual(['enabled', 'exclude']);
   });
 
   it('reports a getter that throws a value without a string form, instead of throwing', async () => {
