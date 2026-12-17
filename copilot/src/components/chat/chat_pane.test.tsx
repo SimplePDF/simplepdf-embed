@@ -2,7 +2,7 @@
 
 import { createServer, type Server } from 'node:http'
 import * as workerThreads from 'node:worker_threads'
-import type { BridgeResult, FieldRecord, SubmissionSentPayload } from '@simplepdf/embed'
+import type { BridgeError, BridgeResult, FieldRecord, SubmissionSentPayload } from '@simplepdf/embed'
 import { type EmbedActions, useEmbed } from '@simplepdf/react-embed-pdf'
 import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
 import {
@@ -15,7 +15,7 @@ import {
 } from '@tanstack/react-router'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { IDBFactory } from 'fake-indexeddb'
-import { type ReactElement, useState } from 'react'
+import { type ReactElement, useEffect, useState } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type ByokConfig, saveCredential } from '../../lib/byok'
 import { DEFAULT_FORM_ID, type FormId, isFormId } from '../../lib/demo/forms'
@@ -39,9 +39,17 @@ const providerChats: string[] = []
 // quick: the reply ends at once; open: it streams until Stop; held: it ends
 // when the test calls release; finalise: the model downloads or submits the form;
 // follows_fill_prompt: it finalises, then tries once more after a failed
-// finalisation unless the error says not to, as the Fill prompt asks.
+// finalisation unless the error says not to, as the Fill prompt asks;
+// ignores_fill_prompt: it tries once more after any failed finalisation.
 const hosted: {
-  reply: 'quick' | 'open' | 'held' | 'finalise' | 'build_then_finalise' | 'follows_fill_prompt'
+  reply:
+    | 'quick'
+    | 'open'
+    | 'held'
+    | 'finalise'
+    | 'build_then_finalise'
+    | 'follows_fill_prompt'
+    | 'ignores_fill_prompt'
   release: () => void
 } = {
   reply: 'quick',
@@ -100,12 +108,23 @@ const holdFinalisation = (call: FinalisationCall): Promise<BridgeResult> =>
 const finalisationCalls = (): FinalisationCall[] =>
   editorFinalisations.map(({ action, downloadCopy }) => ({ action, downloadCopy }))
 const FINALISED: BridgeResult = { success: true, data: null }
-// The editor's failure as the bridge delivers it: a code newer than the typed
-// set passes through when its category is known.
-const editorFailure = (code: string): BridgeResult => {
-  const failure: BridgeResult = { success: false, error: { code: 'unexpected:unknown', message: 'Not done' } }
-  if (!failure.success) Reflect.set(failure.error, 'code', code)
+const editorFailure = (code: Exclude<BridgeError, { details: unknown }>['code']): BridgeResult => ({
+  success: false,
+  error: { code, message: 'Not done' },
+})
+// The bridge passes an editor's code newer than the typed set through when its
+// category is known: the type cannot spell it, so it is set at runtime.
+const newerEditorFailure = (): BridgeResult => {
+  const failure = editorFailure('unexpected:unknown')
+  if (!failure.success) Reflect.set(failure.error, 'code', 'bad_request:newer_editor_error')
   return failure
+}
+// The editor going away (an editor-locale switch) settles what it still holds,
+// as the SDK's dispose does.
+const disposeEditor = (): void => {
+  for (const finalisation of editorFinalisations) {
+    finalisation.answer(editorFailure('unexpected:bridge_disposed'))
+  }
 }
 
 const unsupportedResult: BridgeResult<never> = {
@@ -187,14 +206,12 @@ const heldReplyStream = (): Response =>
     { headers: STREAM_HEADERS },
   )
 
-const followFillPrompt = (body: string): string => {
+const recoveringModel = (body: string, options: { obeysDoNotResubmit: boolean }): string => {
   if (!body.includes('"toolCallId":"call_finalise"')) {
     return finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise' })
   }
-  const triesAgain =
-    body.includes('"state":"output-error"') &&
-    !body.includes('do not resubmit') &&
-    !body.includes('call_retry')
+  const told = options.obeysDoNotResubmit && body.includes('do not resubmit')
+  const triesAgain = body.includes('"state":"output-error"') && !told && !body.includes('call_retry')
   return triesAgain ? finalisationEvents({ afterBuild: false, toolCallId: 'call_retry' }) : replyEvents()
 }
 
@@ -215,9 +232,15 @@ const hostedReply = (init: RequestInit | undefined): Response => {
         headers: STREAM_HEADERS,
       })
     case 'follows_fill_prompt':
-      return new Response(followFillPrompt(typeof init?.body === 'string' ? init.body : ''), {
-        headers: STREAM_HEADERS,
-      })
+      return new Response(
+        recoveringModel(typeof init?.body === 'string' ? init.body : '', { obeysDoNotResubmit: true }),
+        { headers: STREAM_HEADERS },
+      )
+    case 'ignores_fill_prompt':
+      return new Response(
+        recoveringModel(typeof init?.body === 'string' ? init.body : '', { obeysDoNotResubmit: false }),
+        { headers: STREAM_HEADERS },
+      )
     default:
       hosted.reply satisfies never
       return new Response(replyEvents(), { headers: STREAM_HEADERS })
@@ -241,6 +264,12 @@ const openReplyStream = (signal: AbortSignal | null | undefined): Response =>
 
 type HomeSearch = { form: FormId; lang: string; url?: string; show?: 'model' }
 
+// The editor iframe, remounted per editor as the route keys EmbedPDF.
+const EditorLifetime = (): null => {
+  useEffect(() => disposeEditor, [])
+  return null
+}
+
 const Home = (): ReactElement => {
   const { form, lang, url } = homeRoute.useSearch()
   const { embedRef, actions } = useEmbed()
@@ -251,6 +280,7 @@ const Home = (): ReactElement => {
   const [lastSubmission, setLastSubmission] = useState<SubmissionSentPayload | null>(null)
   return (
     <>
+      <EditorLifetime key={resetKey} />
       <button type="button" onClick={() => setLoadedDocument(resetKey)}>
         load document
       </button>
@@ -545,7 +575,7 @@ const expectedMessageKey = (outcome: 'unconfirmed' | 'failed'): string => {
 }
 
 describe('finalisation', () => {
-  const expectedFinalisation = ((): { action: 'download' | 'submit'; downloadCopy: boolean | null } => {
+  const expectedFinalisation = ((): FinalisationCall => {
     switch (FINALISATION_ACTION.toolName) {
       case 'download':
         return { action: 'download', downloadCopy: null }
@@ -577,17 +607,21 @@ describe('finalisation', () => {
     expect(finalisationCalls()).toEqual([expectedFinalisation])
   })
 
-  it("sends one request for a click while the model's own is still running", async () => {
+  it("answers the model's call with the visitor's request still running, sending one request", async () => {
     const home = await renderHome({ form: 'i9', lang: 'pt' })
     home.loadDocument()
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     hosted.reply = 'finalise'
     await home.send('Finish it')
-    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    await waitFor(() =>
+      expect(home.view.getByText(i18n.t('toolInvocation.states.input-available'))).toBeDefined(),
+    )
     hosted.reply = 'quick'
-    expectPending(home)
-    fireEvent.click(finaliseButton(home))
     act(() => editorFinalisations[0]?.answer(FINALISED))
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(hostedRequests[1]).toContain('"state":"output-available"')
     expect(finalisationCalls()).toEqual([expectedFinalisation])
   })
 
@@ -608,6 +642,7 @@ describe('finalisation', () => {
     fireEvent.click(finaliseButton(home))
     act(() => editorFinalisations[0]?.answer(FINALISED))
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(hostedRequests[1]).toContain('"status":"succeeded"')
     expect(finalisationCalls()).toEqual([expectedFinalisation])
   })
 
@@ -631,11 +666,21 @@ describe('finalisation', () => {
   })
 
   it.each([
-    { answer: 'unexpected:timeout', outcome: 'unconfirmed', lang: 'ar' },
-    { answer: 'unexpected:internal_error', outcome: 'failed', lang: 'he' },
-    { answer: 'bad_request:newer_editor_error', outcome: 'failed', lang: 'hi' },
+    {
+      answer: 'unexpected:timeout',
+      result: editorFailure('unexpected:timeout'),
+      outcome: 'unconfirmed',
+      lang: 'ar',
+    },
+    {
+      answer: 'unexpected:internal_error',
+      result: editorFailure('unexpected:internal_error'),
+      outcome: 'failed',
+      lang: 'he',
+    },
+    { answer: 'a newer editor code', result: newerEditorFailure(), outcome: 'failed', lang: 'hi' },
   ] as const)('shows the $outcome message when the editor answers $answer', async ({
-    answer,
+    result,
     outcome,
     lang,
   }) => {
@@ -644,7 +689,7 @@ describe('finalisation', () => {
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     fireEvent.click(finaliseButton(home))
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
-    act(() => editorFinalisations[0]?.answer(editorFailure(answer)))
+    act(() => editorFinalisations[0]?.answer(result))
     const alert = await waitFor(() => home.view.getByRole('alert'))
     expect(alert.textContent).toContain(i18n.t(expectedMessageKey(outcome)))
     expect(finaliseButton(home)).toHaveProperty('disabled', false)
@@ -771,6 +816,40 @@ describe('finalisation', () => {
         ).toBeDefined()
         expect(home.view.queryByRole('alert')).toBeNull()
         expect(finalisationCalls()).toEqual([expectedFinalisation])
+        // A late confirmation reaches the toolbar only: what the model was told stays true.
+        hosted.reply = 'quick'
+        await home.send('Did it go through?')
+        await waitFor(() => expect(hostedRequests).toHaveLength(3))
+        expect(hostedRequests[2]).toContain(confirmedFirst ? '"state":"output-available"' : 'do not resubmit')
+        break
+      default:
+        FINALISATION_ACTION.toolName satisfies never
+    }
+  })
+
+  // A model that ignores "do not resubmit" retries on its own: the unconfirmed
+  // submission answers that retry itself, and the visitor's own click still goes
+  // through. A download that timed out is simply retried.
+  it("holds a model retry of an unconfirmed submission, never the visitor's own click", async () => {
+    const home = await renderHome({ form: 'w4', lang: 'lt' })
+    home.loadDocument()
+    hosted.reply = 'ignores_fill_prompt'
+    await home.send('Submit it')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    act(() => editorFinalisations[0]?.answer(editorFailure('unexpected:timeout')))
+    switch (FINALISATION_ACTION.toolName) {
+      case 'download':
+        await waitFor(() => expect(editorFinalisations).toHaveLength(2))
+        act(() => editorFinalisations[1]?.answer(FINALISED))
+        await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+        expect(finalisationCalls()).toEqual([expectedFinalisation, expectedFinalisation])
+        break
+      case 'submit':
+        await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+        expect(hostedRequests[2]).toContain('call_retry')
+        expect(finalisationCalls()).toEqual([expectedFinalisation])
+        fireEvent.click(finaliseButton(home))
+        await waitFor(() => expect(editorFinalisations).toHaveLength(2))
         break
       default:
         FINALISATION_ACTION.toolName satisfies never
@@ -807,14 +886,10 @@ describe('finalisation', () => {
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     await home.openLanguage('et')
     home.loadDocument()
-    act(() =>
-      editorFinalisations[0]?.answer({
-        success: false,
-        error: { code: 'unexpected:bridge_disposed', message: 'The editor was replaced' },
-      }),
-    )
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     expect(home.view.queryByRole('alert')).toBeNull()
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(2))
   })
 })
 

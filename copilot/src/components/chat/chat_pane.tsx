@@ -537,25 +537,44 @@ const requestFinalisation = (actions: EmbedActions): Promise<BridgeResult> => {
   }
 }
 
-// A submission the editor never answered may have landed: every caller, the model
-// included, is told so instead of being invited to retry.
-const toFinalisationResult = (result: BridgeResult): BridgeResult => {
-  if (result.success || FAILED_FINALISATION[result.error.code] !== 'unconfirmed') return result
+// A submission the editor never answered may have landed; a download is simply retried.
+const isUnconfirmedSubmission = (result: BridgeResult): boolean => {
+  if (result.success) return false
   switch (FINALISATION_ACTION.toolName) {
     case 'download':
-      return result
+      return false
     case 'submit':
-      return {
-        success: false,
-        error: {
-          ...result.error,
-          message:
-            'The editor did not confirm the submission in time. It may have gone through: do not resubmit.',
-        },
-      }
+      break
     default:
       FINALISATION_ACTION.toolName satisfies never
-      return result
+      return false
+  }
+  // The bridge also passes newer codes of known categories through.
+  const outcome = FAILED_FINALISATION[result.error.code] ?? 'failed'
+  switch (outcome) {
+    case 'unconfirmed':
+      return true
+    case 'idle':
+    case 'failed':
+    case 'required':
+      return false
+    default:
+      outcome satisfies never
+      return false
+  }
+}
+
+// Every caller, the model included, is told an unconfirmed submission may have
+// landed instead of being invited to retry.
+const toFinalisationResult = (result: BridgeResult): BridgeResult => {
+  if (result.success || !isUnconfirmedSubmission(result)) return result
+  return {
+    success: false,
+    error: {
+      ...result.error,
+      message:
+        'The editor did not confirm the submission in time. It may have gone through: do not resubmit.',
+    },
   }
 }
 
@@ -915,21 +934,17 @@ export const ChatPane = ({
   const [finalisationState, setFinalisationState] = useState<FinalisationState>('idle')
   const finalisationRequest = useRef<Promise<BridgeResult> | null>(null)
   const confirmPendingSubmission = useRef<(() => void) | null>(null)
-  // A finalisation belongs to its editor: a language switch on the same editor
-  // keeps it pending, another editor starts with none.
-  const finalisationEditorRef = useRef(resetKey)
-  if (finalisationEditorRef.current !== resetKey) {
-    finalisationEditorRef.current = resetKey
-    finalisationRequest.current = null
-    confirmPendingSubmission.current = null
-    setFinalisationState('idle')
-  }
+  // An unconfirmed submission answers the model's next submit itself until the
+  // editor confirms it or the visitor acts (a click on Submit, a message): a model
+  // retrying on its own never sends a second SUBMIT.
+  const heldSubmission = useRef<BridgeResult | null>(null)
   useEffect(() => {
     if (lastSubmission === null) return
     switch (FINALISATION_ACTION.toolName) {
       case 'download':
         return
       case 'submit':
+        heldSubmission.current = null
         setFinalisationState(confirmSubmission)
         confirmPendingSubmission.current?.()
         return
@@ -952,6 +967,7 @@ export const ChatPane = ({
     const request = Promise.race([reply, confirmation]).then(toFinalisationResult)
     finalisationRequest.current = request
     const result = await request
+    if (isUnconfirmedSubmission(result)) heldSubmission.current = result
     if (finalisationRequest.current === request) {
       finalisationRequest.current = null
       confirmPendingSubmission.current = null
@@ -965,6 +981,15 @@ export const ChatPane = ({
     }
     return result
   }, [actions])
+  const finaliseForModel = useCallback(
+    (): Promise<BridgeResult> =>
+      heldSubmission.current === null ? finalise() : Promise.resolve(heldSubmission.current),
+    [finalise],
+  )
+  const finaliseForVisitor = useCallback((): void => {
+    heldSubmission.current = null
+    void finalise()
+  }, [finalise])
 
   const openInfoModal = useCallback((): void => {
     void navigate({
@@ -1065,7 +1090,7 @@ export const ChatPane = ({
   // ref. The local image bindings belong to this conversation only.
   const runToolCall = useMemo((): ((context: MiddlewareContext) => Promise<BridgeResult<unknown>>) => {
     const executor = (toolName: SimplePDFToolName, input: ToolInput): Promise<BridgeResult<unknown>> => {
-      if (toolName === FINALISATION_ACTION.toolName) return finalise()
+      if (toolName === FINALISATION_ACTION.toolName) return finaliseForModel()
       const tool = tools[toolName]
       if (tool === undefined) {
         return Promise.resolve({
@@ -1086,7 +1111,7 @@ export const ChatPane = ({
       }),
     ]
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
-  }, [tools, finalise, turns, images])
+  }, [tools, finaliseForModel, turns, images])
 
   // Runs a call of the live turn through the editor and reports its result; the
   // turn wiring (who may run, who may report) lives in createSessionChat.
@@ -1393,6 +1418,7 @@ export const ChatPane = ({
 
   const sendUserMessage = useCallback(
     (text: string, id = generateId()): void => {
+      heldSubmission.current = null
       const sent = sendVisitorMessage({
         turns,
         chat: sessionChat,
@@ -1514,7 +1540,7 @@ export const ChatPane = ({
         onShare={() => void navigate({ search: (prev) => ({ ...prev, show: 'share' }) })}
         finalisationState={finalisationState}
         onDismissError={() => setFinalisationState('idle')}
-        onFinalisation={finalise}
+        onFinalisation={finaliseForVisitor}
       />
       <PiiWarningBanner visible={hasUserMessage && byokConfig === null} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto">

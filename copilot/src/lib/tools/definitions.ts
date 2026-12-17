@@ -173,10 +173,10 @@ export const buildCopilotToolDefinitions = ({
 export const isCopilotToolName = (value: unknown, { mode }: { mode: ChatMode }): value is SimplePDFToolName =>
   typeof value === 'string' && toolNamesFor(mode).some((name) => name === value)
 
-// Copilot pins the flags its UX depends on, whatever the model sends: the agent
-// never also downloads a copy on submit, and a single setFieldValue always types
-// its text out so the person watching follows the field being filled. A batch
-// (bulk mode) has no such flag: the editor sets its values at once.
+// Copilot pins the flags its UX depends on, whatever the model sends: a single
+// setFieldValue always types its text out so the person watching follows the
+// field being filled. A batch (bulk mode) has no such flag: the editor sets its
+// values at once. Submit's flags belong to the finalisation owner in chat_pane.tsx.
 export const pinCopilotFlags = (toolName: SimplePDFToolName, input: ToolInput): ToolInput => {
   switch (toolName) {
     case 'setFieldValue':
