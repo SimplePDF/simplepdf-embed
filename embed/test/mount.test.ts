@@ -497,10 +497,11 @@ describe(createEmbed.name, () => {
         posted.push(JSON.parse(message))
       }
     })
-    void embed.actions.getFields()
+    void embed.actions.getDocumentation()
     expect(posted).toEqual([])
     iframe.dispatchEvent(new Event('load'))
-    const probe = posted.find((message) => message.type === 'GET_FIELDS')
+    expect(posted.map((message) => message.type)).toEqual(['GET_FIELDS'])
+    const probe = posted[0]
     if (probe === undefined) {
       throw new Error('expected a readiness probe once the reloaded page loaded')
     }
@@ -511,7 +512,7 @@ describe(createEmbed.name, () => {
         source: reloadedWindow,
       }),
     )
-    expect(posted.filter((message) => message.type === 'GET_FIELDS')).toHaveLength(2)
+    expect(posted.map((message) => message.type)).toEqual(['GET_FIELDS', 'GET_DOCUMENTATION'])
   })
 
   // jsdom has no cross-origin fetch to fail for real, so the host-fetch failure (CORS) is injected.

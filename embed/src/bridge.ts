@@ -125,8 +125,9 @@ type Request = {
   phase: RequestPhase
 }
 
-// The public lifecycle plus `reloading`: createEmbed re-navigated the iframe, and until
-// the new page loads, anything the old one sends is ignored and every call is held.
+// The public lifecycle plus `reloading`: createEmbed re-navigated the iframe. Until the
+// new page loads, no message moves the state or answers a probe, and every call is held;
+// events still reach listeners, so an action one calls is held for the new page.
 type LifecycleState = BridgeState | { kind: 'reloading' }
 
 type RequestEvent =
@@ -223,7 +224,7 @@ export const attachEmbed = ({
   // Per-type channels for the editor's outbound events, forwarded verbatim (the
   // established EmbedEvent contract). A throwing listener can't stop the others or break cleanup.
   // The lifecycle state machine below is INTERNAL (readiness probing + holding requests
-  // made while booting), not an event: consumers observe readiness via the
+  // made while booting or reloading), not an event: consumers observe readiness via the
   // EDITOR_READY / DOCUMENT_LOADED events.
   type Channel<T> = {
     subscribe: (listener: (payload: T) => void) => () => void
@@ -606,6 +607,7 @@ export const attachEmbed = ({
           logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
           return
         case 'reloading':
+          // No probe until the new page loads: the old one could answer it.
           logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
           return
         case 'editorReady':
@@ -761,13 +763,13 @@ export const attachEmbed = ({
     }
   }
   const startProbeWindow = (): void => {
+    clearReadyTimeout()
     readyTimeout = setTimeout(endProbeWindow, EDITOR_READY_PROBE_WINDOW_MS)
     ensureProbing()
   }
 
   startProbeWindow()
 
-  // The re-navigated iframe has loaded the new page: boot it like the first one.
   const onReloaded = (): void => {
     switch (state.kind) {
       case 'reloading':
@@ -793,7 +795,6 @@ export const attachEmbed = ({
   const markEditorReloading = (): void => {
     state = { kind: 'reloading' }
     stopProbing()
-    clearReadyTimeout()
     getIframe()?.addEventListener('load', onReloaded, { once: true })
     const atMs = Date.now()
     const lost = [...requests]

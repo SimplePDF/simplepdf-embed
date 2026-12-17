@@ -558,14 +558,19 @@ describe(attachEmbed.name, () => {
     expect(warn).not.toHaveBeenCalledWith('iframe.request_lost_to_reload', expect.anything())
   })
 
-  // The old page stays live until the navigation commits: nothing it sends may release a call.
-  it('holds a call made right after a reload until the reloaded page loads and answers a probe', async () => {
+  // The old page stays live until the navigation commits: nothing it sends may release a call,
+  // and its events still reach listeners, so an action one calls goes to the reloaded page.
+  it("holds an action a listener calls on the old page's readiness event until the reloaded page loads and answers a probe", async () => {
     const harness = makeHarness()
     harness.markEditorReloading()
     const probesAtReload = probeCount(harness)
-    const pending = harness.embed.actions.getDocumentation()
+    const calledOnReady: ReturnType<Harness['embed']['actions']['getDocumentation']>[] = []
+    harness.embed.events.on('EDITOR_READY', () => {
+      calledOnReady.push(harness.embed.actions.getDocumentation())
+    })
     harness.reply({ type: 'EDITOR_READY', data: {} })
     harness.reply({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc_old' } })
+    expect(calledOnReady).toHaveLength(1)
     expect(postedActions(harness)).toEqual([])
     expect(probeCount(harness)).toBe(probesAtReload)
     harness.iframe.dispatchEvent(new Event('load'))
@@ -573,17 +578,20 @@ describe(attachEmbed.name, () => {
     const request = postedActions(harness)
     expect(request.map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
     replyResult(harness, request[0]?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })
-    expect(await pending).toEqual({ success: true, data: { kind: 'index', topics: [] } })
+    expect(await Promise.all(calledOnReady)).toEqual([{ success: true, data: { kind: 'index', topics: [] } }])
   })
 
-  it('ignores a reply to a probe sent before the reload', () => {
+  it('ignores a reply to a probe sent before the reload, whether it arrives before or after the reloaded page loads', () => {
+    vi.useFakeTimers()
     const harness = makeHarness({ booting: true })
-    const probeBeforeReload = harness.lastRequestId()
+    const firstProbe = harness.lastRequestId()
+    vi.advanceTimersByTime(500)
+    const secondProbe = harness.lastRequestId()
     void harness.embed.actions.submit({ downloadCopy: false })
     harness.markEditorReloading()
-    replyResult(harness, probeBeforeReload, NO_DOCUMENT_RESULT)
+    replyResult(harness, firstProbe, NO_DOCUMENT_RESULT)
     harness.iframe.dispatchEvent(new Event('load'))
-    replyResult(harness, probeBeforeReload, NO_DOCUMENT_RESULT)
+    replyResult(harness, secondProbe, NO_DOCUMENT_RESULT)
     expect(postedActions(harness)).toEqual([])
     replyResult(harness, harness.lastRequestId(), NO_DOCUMENT_RESULT)
     expect(postedActions(harness).map((message) => message.type)).toEqual(['SUBMIT'])
@@ -600,6 +608,19 @@ describe(attachEmbed.name, () => {
     expect(probeCount(harness)).toBe(probesAtDispose)
   })
 
+  it('gives the reloaded page a full probe window', () => {
+    vi.useFakeTimers()
+    const warn = vi.fn<BridgeLogger['warn']>()
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
+    vi.advanceTimersByTime(10_000)
+    harness.markEditorReloading()
+    harness.iframe.dispatchEvent(new Event('load'))
+    vi.advanceTimersByTime(29_999)
+    expect(warn).not.toHaveBeenCalledWith('editor.ready_fallback_timeout', expect.anything())
+    vi.advanceTimersByTime(1)
+    expect(warn).toHaveBeenCalledWith('editor.ready_fallback_timeout', expect.anything())
+  })
+
   it('keeps a held request across an editor reload and posts it once the editor answers', async () => {
     const warn = vi.fn<BridgeLogger['warn']>()
     const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
@@ -608,7 +629,7 @@ describe(attachEmbed.name, () => {
     expect(postedActions(harness)).toEqual([])
     expect(warn).not.toHaveBeenCalledWith('iframe.request_lost_to_reload', expect.anything())
     harness.iframe.dispatchEvent(new Event('load'))
-    harness.reply({ type: 'EDITOR_READY', data: {} })
+    harness.reply({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc_reloaded' } })
     const request = postedActions(harness)
     expect(request.map((message) => message.type)).toEqual(['GET_DOCUMENTATION'])
     replyResult(harness, request[0]?.request_id ?? '', { success: true, data: { kind: 'index', topics: [] } })

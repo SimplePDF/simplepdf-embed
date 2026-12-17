@@ -135,10 +135,11 @@ export type BridgeResult<TData = null> =
 
 // --- Lifecycle -------------------------------------------------------------
 
-// Strictly forward: booting -> editorReady -> documentLoaded (with a drop back to
-// editorReady when the iframe re-mounts for a fresh document). INTERNAL to the bridge
-// (readiness probing + holding requests made while booting); not on the public handle:
-// readiness is observable via the EDITOR_READY / DOCUMENT_LOADED editor events.
+// booting -> editorReady -> documentLoaded (with a drop back to editorReady when the
+// iframe re-mounts for a fresh document). INTERNAL to the bridge, whose own machine adds
+// `reloading` and boots again after createEmbed reloads the editor; not on the public
+// handle: readiness is observable via the EDITOR_READY / DOCUMENT_LOADED editor events.
+// CF: embed/src/bridge.ts (LifecycleState)
 export type BridgeState =
   | { kind: 'booting' }
   | { kind: 'editorReady' }
