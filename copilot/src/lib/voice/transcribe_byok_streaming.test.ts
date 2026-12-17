@@ -88,29 +88,35 @@ describe('transcribeByokStreaming', () => {
     const deadline = new AbortController()
     using _timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
     const encoder = new TextEncoder()
-    const pulls: string[] = []
-    const draining = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        pulls.push('pull')
-        if (pulls.length === 1) {
-          controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"partial"}\n\n'))
-          return
-        }
-        deadline.abort(new DOMException('The deadline passed.', 'TimeoutError'))
-        controller.error(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))
-      },
+    // The body fails only when the request's own signal aborts, as a real fetch body does.
+    const fetchMock = vi.fn(async (_url: string, init: { signal: AbortSignal }): Promise<Response> => {
+      const pulls: string[] = []
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulls.push('pull')
+          if (pulls.length === 1) {
+            controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"partial"}\n\n'))
+            return
+          }
+          return new Promise<void>((_resolve, reject) => {
+            init.signal.addEventListener('abort', () =>
+              reject(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })),
+            )
+          })
+        },
+      })
+      return new Response(body, { status: 200 })
     })
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(draining, { status: 200 })))
+    vi.stubGlobal('fetch', fetchMock)
     const visitor = new AbortController()
-    const deltas: string[] = []
     const result = await transcribeByokStreaming({
       audioBytes: bytes,
       mimeType: 'audio/webm',
       signal: visitor.signal,
       config: openai,
-      onDelta: (text) => deltas.push(text),
+      onDelta: () => deadline.abort(new DOMException('The deadline passed.', 'TimeoutError')),
     })
-    expect(deltas).toEqual(['partial'])
+    expect(fetchMock.mock.calls[0]?.[1]?.signal.aborted).toBe(true)
     expect(visitor.signal.aborted).toBe(false)
     expect(result).toMatchObject({ success: false, error: { code: 'service_unavailable' } })
   })

@@ -260,14 +260,26 @@ test.describe('voice input at the recording limit', () => {
     page.on('request', (request) => {
       if (request.url().endsWith('/api/transcribe')) transcriptions.push(request.url())
     })
-    await page.getByRole('button', { name: 'Record a voice message' }).click()
-    await expect(page.getByRole('button', { name: 'Stop recording' })).toBeEnabled()
-    await page.clock.runFor('02:01')
-    await expect(page.getByText('Recording limit reached', { exact: true }).first()).toBeVisible()
-    await page.clock.runFor('00:10')
+    const limitReached = page.getByText('Recording limit reached', { exact: true }).first()
+    const recordToLimit = async (): Promise<void> => {
+      await page.getByRole('button', { name: 'Record a voice message' }).click()
+      await expect(page.getByRole('button', { name: 'Stop recording' })).toBeEnabled()
+      await page.clock.runFor('01:59')
+      await expect(page.getByRole('button', { name: 'Stop recording' })).toBeEnabled()
+      await page.clock.runFor('00:02')
+      await expect(limitReached).toBeVisible()
+      await page.clock.runFor('00:10')
+    }
+    await recordToLimit()
+    await page.getByRole('button', { name: 'Discard recording' }).click()
+    await expect(page.getByRole('button', { name: 'Record a voice message' })).toBeVisible()
     expect(transcriptions).toEqual([])
-    const sent = page.waitForRequest((request) => request.url().endsWith('/api/transcribe'))
+    await recordToLimit()
+    expect(transcriptions).toEqual([])
     await page.getByRole('button', { name: 'Send recording' }).click()
-    await sent
+    await expect.poll(() => transcriptions).toHaveLength(1)
+    // The placeholder key makes the demo transcription fail: the composer comes back usable with the error.
+    await expect(page.getByRole('textbox', { name: 'Ask SimplePDF Copilot' })).toBeEditable()
+    expect(transcriptions).toHaveLength(1)
   })
 })

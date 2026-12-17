@@ -255,7 +255,7 @@ describe('useAudioRecorder', () => {
     // The browser answers a remembered denial after an IPC round trip, a few milliseconds.
     getUserMedia.mockReturnValueOnce(
       new Promise<MediaStream>((_resolve, reject) => {
-        setTimeout(() => reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })), 30)
+        setTimeout(() => reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })), 150)
       }),
     )
     const rendered: string[] = []
@@ -274,7 +274,11 @@ describe('useAudioRecorder', () => {
       recordings.push(result.current.record())
     })
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(500)
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(result.current.status).toBe('idle')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400)
       await recordings[0]
     })
     expect(rendered).not.toContain('acquiring')
@@ -378,7 +382,15 @@ describe('useAudioRecorder', () => {
   it('a transcription that never settles ends at the deadline with an error, and its late deltas are dropped', async () => {
     vi.useFakeTimers()
     transcribe.mockReturnValue(new Promise<TranscribeFnResult>(() => {}))
-    const { result } = renderRecorder()
+    const drafts: string[] = []
+    const { result } = renderHook(() =>
+      useAudioRecorder({
+        transcribe,
+        onTranscript,
+        onTranscriptDelta: (text) => drafts.push(text),
+        maxDurationMs: 120_000,
+      }),
+    )
     await act(async () => {
       await result.current.record()
     })
@@ -391,8 +403,27 @@ describe('useAudioRecorder', () => {
     })
     expect(result.current.status).toBe('idle')
     expect(result.current.lastError).toBe('service_unavailable')
-    const sentSignal = transcribe.mock.calls[0]?.[0]?.signal
-    expect(sentSignal instanceof AbortSignal && sentSignal.aborted).toBe(true)
+    const sent = transcribe.mock.calls[0]?.[0]
+    expect(sent?.signal instanceof AbortSignal && sent.signal.aborted).toBe(true)
+    act(() => sent?.onDelta('late words'))
+    expect(drafts).toEqual([])
+  })
+
+  it('a discard before the acquiring view appears keeps the composer idle', async () => {
+    vi.useFakeTimers()
+    getUserMedia.mockReturnValueOnce(new Promise<MediaStream>(() => {}))
+    const { result } = renderRecorder()
+    act(() => {
+      void result.current.record()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    act(() => result.current.cancel())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(result.current.status).toBe('idle')
   })
 
   it('dismissError() clears lastError', async () => {

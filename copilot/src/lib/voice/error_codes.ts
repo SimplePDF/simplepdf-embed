@@ -14,7 +14,7 @@ export type TranscribeErrorCode =
   | 'unsupported_media_type'
 
 // The transcribe client's full result-error union. `cancelled` is a
-// client-only outcome (fetch AbortError) and is deliberately NOT a
+// client-only outcome (the visitor's own abort) and is deliberately NOT a
 // ServerErrorBody code, so it must be modelled explicitly rather than cast.
 export type TranscribeClientErrorCode = TranscribeErrorCode | 'cancelled'
 

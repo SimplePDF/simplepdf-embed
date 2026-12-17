@@ -206,10 +206,11 @@ const buildSanitizedRelay = ({
         controller.close()
       }
     },
-    cancel() {
+    // The upstream read may already have failed (the runtime aborts the upstream fetch first): its cancel rejects then.
+    cancel: () => {
       visitor.left = true
       monitoring.info('transcribe.cancelled', { ip_hash: ipHash })
-      void reader.cancel()
+      return reader.cancel().catch(() => undefined)
     },
   })
 }

@@ -89,7 +89,7 @@ export const transcribePostHandler = async ({ request }: { request: Request }): 
   // failure (auth/timeout/abort/upstream status) comes back as a sanitized JSON
   // error with the right status. The empty / no-speech case can no longer be a
   // 400 (status 200 is committed before the first byte), so the client maps an
-  // empty final transcript to bad_request — the relay logs transcribe.empty / .done.
+  // empty stream to bad_request — the relay logs transcribe.empty / .done.
   const startedAt = Date.now()
   const streamed = await streamTranscription({
     apiKey: keyResult.data,

@@ -61,10 +61,10 @@ describe('VoiceInputBar', () => {
     expect(getByRole('button', { name: 'voice.sendLabel' })).toHaveProperty('disabled', false)
   })
 
-  it('acquiring: the recording view with confirm disabled until the microphone opens', () => {
-    const { getByRole, getByText } = renderBar('acquiring')
-    expect(getByRole('img')).toBeTruthy()
-    expect(getByText('voice.statusAcquiring')).toBeTruthy()
+  it('acquiring: says it waits for the microphone, with confirm disabled until the microphone opens', () => {
+    const { getByRole, getAllByText, queryByRole } = renderBar('acquiring')
+    expect(queryByRole('img')).toBeNull()
+    expect(getAllByText('voice.statusAcquiring').length).toBeGreaterThan(0)
     expect(getByRole('button', { name: 'voice.stopLabel' })).toHaveProperty('disabled', true)
   })
 

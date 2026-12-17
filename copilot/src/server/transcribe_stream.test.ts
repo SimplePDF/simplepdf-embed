@@ -151,12 +151,12 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     if (body === null) {
       return
     }
-    const drained = await drainTranscriptSse({
-      body,
-      onDelta: () => {},
-      isAborted: () => false,
-      source: 'relay',
-    })
+    const [toWire, toClient] = body.tee()
+    const [wire, drained] = await Promise.all([
+      readWire(toWire),
+      drainTranscriptSse({ body: toClient, onDelta: () => {}, isAborted: () => false, source: 'relay' }),
+    ])
+    expect(wire).toContain('"type":"transcript.failed"')
     expect(drained).toEqual({ ok: false, code: 'service_unavailable' })
   })
 
@@ -212,6 +212,10 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
         }
         return new Promise<void>(() => {})
       },
+      // The runtime aborts the upstream fetch before cancelling the relay: the upstream's own cancel then rejects.
+      cancel() {
+        throw new Error('The upstream request was already aborted')
+      },
     })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(pending, { status: 200 })))
     using errors = vi.spyOn(monitoring, 'error')
@@ -222,7 +226,11 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     }
     const reader = result.response.body.getReader()
     await reader.read()
+    // A consumer keeps reading (as the runtime does): the relay's next pull is in flight at the discard.
+    const inFlight = reader.read().catch(() => null)
+    await new Promise((resolve) => setTimeout(resolve, 0))
     await reader.cancel()
+    await inFlight
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(infos).toHaveBeenCalledWith('transcribe.cancelled', { ip_hash: 'iphash' })
     expect(errors).not.toHaveBeenCalled()

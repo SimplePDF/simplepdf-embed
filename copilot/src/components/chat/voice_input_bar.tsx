@@ -90,13 +90,13 @@ export const VoiceInputBar = ({
     </button>
   )
 
-  const captureRow = ({ confirmDisabled }: { confirmDisabled: boolean }): ReactElement => (
+  const captureRow = (): ReactElement => (
     <>
       <div className="flex flex-1 items-center text-slate-600">
         <VoiceWaveform level={level} elapsedMs={elapsedMs} ariaLabel={t('voice.waveformLabel')} />
       </div>
       {cancelButton}
-      {confirmButton({ labelKey: 'voice.stopLabel', disabled: confirmDisabled })}
+      {confirmButton({ labelKey: 'voice.stopLabel', disabled: false })}
     </>
   )
 
@@ -111,9 +111,17 @@ export const VoiceInputBar = ({
   const actionRow = ((): ReactElement => {
     switch (status) {
       case 'acquiring':
-        return captureRow({ confirmDisabled: true })
+        return (
+          <>
+            <span className="flex flex-1 items-center text-sm text-slate-500">
+              {t('voice.statusAcquiring')}
+            </span>
+            {cancelButton}
+            {confirmButton({ labelKey: 'voice.stopLabel', disabled: true })}
+          </>
+        )
       case 'recording':
-        return captureRow({ confirmDisabled: false })
+        return captureRow()
       case 'limit_reached':
         return heldRow({ messageKey: 'voice.limitReached' })
       case 'interrupted':

@@ -37,8 +37,8 @@ const failure = (code: TranscribeClientErrorCode, message: string): TranscribeFn
 // server-side, so no entitlement token rides on the request). On success the
 // route streams a `text/event-stream` of transcript deltas (P070-02 Phase 5)
 // drained by the shared owner — `onDelta` fills the composer as text arrives,
-// same as the BYOK path. AbortError → 'cancelled' (the hook treats it as a
-// silent discard); every other failure routes through the sanitized
+// same as the BYOK path. The visitor's own abort → 'cancelled' (the hook treats
+// it as a silent discard); every other failure routes through the sanitized
 // server-error parser + exhaustive code map.
 export const transcribeClient = async ({
   blob,

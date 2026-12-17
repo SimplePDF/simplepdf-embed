@@ -18,7 +18,8 @@ const RECORDER_AUDIO_BITS_PER_SECOND = 128_000
 // fast paths show no extra view.
 const ACQUIRING_VIEW_DELAY_MS = 200
 // Bounds the whole transcription (audio conversion, the credential lock, the
-// provider call or the demo relay), above the providers' own 60 s deadlines.
+// provider call or the demo relay), above the BYOK provider's 60 s deadline and
+// the demo relay's 30 s upstream deadline.
 const TRANSCRIPTION_DEADLINE_MS = 90_000
 
 // A discarded or failed recorder can still deliver its last data, error or
@@ -43,8 +44,7 @@ export type VoiceStatus =
 type TranscribeFn = (args: {
   blob: Blob
   signal: AbortSignal
-  // Called with the full transcript-so-far as streaming deltas arrive (the
-  // non-streaming demo path simply never calls it).
+  // Called with the full transcript-so-far as streaming deltas arrive.
   onDelta: (textSoFar: string) => void
 }) => Promise<TranscribeFnResult>
 
@@ -296,7 +296,6 @@ export const useAudioRecorder = ({
       setLastError('recording_failed')
       return
     }
-    startedAtRef.current = Date.now()
     levelBufferRef.current = []
     setElapsedMs(0)
     setLevel([])
