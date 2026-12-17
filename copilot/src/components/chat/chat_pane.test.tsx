@@ -385,6 +385,9 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
   const openLink = async (next: string): Promise<void> => {
     await act(() => router.navigate({ to: '/', search: { form, lang, url: next } }))
   }
+  const closeLink = async (): Promise<void> => {
+    await act(() => router.navigate({ to: '/', search: { form, lang } }))
+  }
   const openLanguage = async (next: string): Promise<void> => {
     await act(() =>
       router.navigate({ to: '/', search: { form, lang: next, ...(url === undefined ? {} : { url }) } }),
@@ -422,6 +425,7 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
     view,
     openForm,
     openLink,
+    closeLink,
     openLanguage,
     openSettings,
     loadDocument,
@@ -994,11 +998,11 @@ describe('finalisation', () => {
     act(() => editorFinalisations[0]?.answer(editorFailure('unexpected:timeout')))
     await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
     hosted.reply = 'quick'
-    await home.openForm('i9')
+    await home.openLink('https://demo.simplepdf.com/documents/another')
     home.loadDocument()
     await home.send('Hello')
     await waitFor(() => expect(hostedRequests).toHaveLength(4))
-    await home.openForm('w4')
+    await home.closeLink()
     home.loadDocument()
     await home.pickTextTool()
     await afterEditorPolls(2)
