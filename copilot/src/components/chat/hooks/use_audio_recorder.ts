@@ -22,8 +22,6 @@ const ACQUIRING_VIEW_DELAY_MS = 200
 // the demo relay's 30 s upstream deadline.
 const TRANSCRIPTION_DEADLINE_MS = 90_000
 
-// A discarded or failed recorder can still deliver its last data, error or
-// stop: none of them may reach the next recording.
 // Stopping an inactive recorder throws InvalidStateError in real browsers.
 const stopIfActive = (recorder: MediaRecorder): void => {
   switch (recorder.state) {
@@ -38,6 +36,8 @@ const stopIfActive = (recorder: MediaRecorder): void => {
   }
 }
 
+// A discarded or failed recorder can still deliver its last data, error or
+// stop: none of them may reach the next recording.
 const detachRecorder = (recorder: MediaRecorder): void => {
   recorder.ondataavailable = null
   recorder.onerror = null

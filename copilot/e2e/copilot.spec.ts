@@ -260,7 +260,10 @@ test.describe('voice input at the recording limit', () => {
     page.on('request', (request) => {
       if (request.url().endsWith('/api/transcribe')) transcriptions.push(request.url())
     })
-    const limitReached = page.getByText('Recording limit reached', { exact: true }).first()
+    // The live region repeats the label for screen readers: the journey asserts the visible one.
+    const limitReached = page
+      .getByText('Recording limit reached', { exact: true })
+      .and(page.locator(':not([aria-live])'))
     const recordToLimit = async (): Promise<void> => {
       await page.getByRole('button', { name: 'Record a voice message' }).click()
       await expect(page.getByRole('button', { name: 'Stop recording' })).toBeEnabled()

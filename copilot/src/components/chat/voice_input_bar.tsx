@@ -90,42 +90,48 @@ export const VoiceInputBar = ({
     </button>
   )
 
-  const captureRow = (): ReactElement => (
+  const messageRow = (params: {
+    messageKey: string
+    confirmLabelKey: string
+    confirmDisabled: boolean
+  }): ReactElement => (
     <>
-      <div className="flex flex-1 items-center text-slate-600">
-        <VoiceWaveform level={level} elapsedMs={elapsedMs} ariaLabel={t('voice.waveformLabel')} />
-      </div>
+      <span className="flex flex-1 items-center text-sm text-slate-500">{t(params.messageKey)}</span>
       {cancelButton}
-      {confirmButton({ labelKey: 'voice.stopLabel', disabled: false })}
-    </>
-  )
-
-  const heldRow = ({ messageKey }: { messageKey: string }): ReactElement => (
-    <>
-      <span className="flex flex-1 items-center text-sm text-slate-500">{t(messageKey)}</span>
-      {cancelButton}
-      {confirmButton({ labelKey: 'voice.sendLabel', disabled: false })}
+      {confirmButton({ labelKey: params.confirmLabelKey, disabled: params.confirmDisabled })}
     </>
   )
 
   const actionRow = ((): ReactElement => {
     switch (status) {
       case 'acquiring':
+        return messageRow({
+          messageKey: 'voice.statusAcquiring',
+          confirmLabelKey: 'voice.stopLabel',
+          confirmDisabled: true,
+        })
+      case 'recording':
         return (
           <>
-            <span className="flex flex-1 items-center text-sm text-slate-500">
-              {t('voice.statusAcquiring')}
-            </span>
+            <div className="flex flex-1 items-center text-slate-600">
+              <VoiceWaveform level={level} elapsedMs={elapsedMs} ariaLabel={t('voice.waveformLabel')} />
+            </div>
             {cancelButton}
-            {confirmButton({ labelKey: 'voice.stopLabel', disabled: true })}
+            {confirmButton({ labelKey: 'voice.stopLabel', disabled: false })}
           </>
         )
-      case 'recording':
-        return captureRow()
       case 'limit_reached':
-        return heldRow({ messageKey: 'voice.limitReached' })
+        return messageRow({
+          messageKey: 'voice.limitReached',
+          confirmLabelKey: 'voice.sendLabel',
+          confirmDisabled: false,
+        })
       case 'interrupted':
-        return heldRow({ messageKey: 'voice.interrupted' })
+        return messageRow({
+          messageKey: 'voice.interrupted',
+          confirmLabelKey: 'voice.sendLabel',
+          confirmDisabled: false,
+        })
       case 'transcribing':
         return (
           <>

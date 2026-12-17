@@ -297,7 +297,7 @@
     "statusAcquiring": "Odotetaan mikrofonin käyttöoikeutta",
     "statusRecording": "Tallennetaan",
     "statusTranscribing": "Litteroidaan tallennustasi",
-    "limitReached": "Tallennuksen enimmäispituus saavutettu",
+    "limitReached": "Enimmäiskesto saavutettu",
     "interrupted": "Tallennus pysähtyi",
     "waveformLabel": "Mikrofonin tulotaso",
     "dismissError": "Sulje",

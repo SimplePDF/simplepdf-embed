@@ -104,6 +104,8 @@ const sanitizedSse = (event: TranscriptEvent): string => {
   return `data: ${JSON.stringify(payload)}\n\n`
 }
 
+type LineOutcome = 'dropped' | 'relayed' | 'over_cap'
+
 const buildSanitizedRelay = ({
   upstream,
   requestSignal,
@@ -121,24 +123,22 @@ const buildSanitizedRelay = ({
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
   let buffer = ''
-  let accumulated = ''
+  let accumulatedChars = 0
   let done: string | null = null
+  // One terminal outcome per relay: the first of finished, failed or the visitor leaving is the only one logged.
+  const relay: { state: 'open' | 'finished' | 'failed' | 'visitor_left' } = { state: 'open' }
   // The visitor leaving (the request aborts, or the response is cancelled) ends the upstream read: no upstream fault.
-  const visitor = { left: false }
   const markVisitorLeft = (): void => {
-    if (visitor.left) {
+    if (relay.state !== 'open') {
       return
     }
-    visitor.left = true
+    relay.state = 'visitor_left'
     monitoring.info('transcribe.cancelled', { ip_hash: ipHash })
   }
   // The upstream may already have failed by then (the runtime aborts the upstream fetch first): its cancel rejects.
   const releaseUpstream = (): Promise<void> => reader.cancel().catch(() => undefined)
   // Relays one upstream line as a sanitized event, checked against the cap before anything is enqueued.
-  const relayLine = (
-    controller: ReadableStreamDefaultController<Uint8Array>,
-    line: string,
-  ): 'dropped' | 'relayed' | 'over_cap' => {
+  const relayLine = (controller: ReadableStreamDefaultController<Uint8Array>, line: string): LineOutcome => {
     const event = parseTranscriptDataLine(line)
     if (event === null) {
       // Dropped (provider error event / unknown shape) — never relayed.
@@ -146,10 +146,10 @@ const buildSanitizedRelay = ({
     }
     switch (event.kind) {
       case 'delta':
-        if (accumulated.length + event.text.length > MAX_TRANSCRIPT_CHARS) {
+        if (accumulatedChars + event.text.length > MAX_TRANSCRIPT_CHARS) {
           return 'over_cap'
         }
-        accumulated += event.text
+        accumulatedChars += event.text.length
         break
       case 'done':
         if (event.text.length > MAX_TRANSCRIPT_CHARS) {
@@ -171,7 +171,7 @@ const buildSanitizedRelay = ({
   const relayLines = (
     controller: ReadableStreamDefaultController<Uint8Array>,
     lines: string[],
-  ): 'dropped' | 'relayed' | 'over_cap' => {
+  ): LineOutcome => {
     const relayed = { any: false }
     for (const line of lines) {
       const outcome = relayLine(controller, line)
@@ -193,12 +193,14 @@ const buildSanitizedRelay = ({
     return relayed.any ? 'relayed' : 'dropped'
   }
   const failRelay = (controller: ReadableStreamDefaultController<Uint8Array>, detail: string): void => {
+    relay.state = 'failed'
     monitoring.error('transcribe.failed', { ip_hash: ipHash, detail })
     controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
     controller.close()
     void releaseUpstream()
   }
   const finishRelay = (controller: ReadableStreamDefaultController<Uint8Array>, finalText: string): void => {
+    relay.state = 'finished'
     if (finalText.trim() === '') {
       monitoring.warn('transcribe.empty', { ip_hash: ipHash, bytes: bytes.byteLength })
     } else {
@@ -211,6 +213,21 @@ const buildSanitizedRelay = ({
     controller.close()
     void releaseUpstream()
   }
+  // Ends the relay once the transcript is final or the upstream closed; returns whether it ended.
+  const endIfFinal = (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    upstreamEnded: boolean,
+  ): boolean => {
+    if (done !== null) {
+      finishRelay(controller, done)
+      return true
+    }
+    if (upstreamEnded) {
+      failRelay(controller, 'stream_ended_without_done')
+      return true
+    }
+    return false
+  }
   return new ReadableStream<Uint8Array>({
     // Each pull reads upstream until it has at least one sanitized event to
     // enqueue, or the upstream closes — never resolving empty (dropped events
@@ -219,42 +236,36 @@ const buildSanitizedRelay = ({
       try {
         while (true) {
           const chunk = await reader.read()
-          if (visitor.left) {
+          if (relay.state !== 'open') {
             return
           }
-          if (chunk.done) {
-            // An upstream may end its last event without the trailing newline.
-            if (relayLine(controller, buffer) === 'over_cap') {
+          // An upstream may end its last event without the trailing newline.
+          const lines = chunk.done
+            ? [buffer]
+            : (buffer + decoder.decode(chunk.value, { stream: true })).split('\n')
+          buffer = chunk.done ? '' : (lines.pop() ?? '')
+          const relayed = relayLines(controller, lines)
+          switch (relayed) {
+            case 'over_cap':
+              // Defense-in-depth: an upstream that never stops streaming would
+              // otherwise grow the transcript unbounded.
               failRelay(controller, 'transcript_cap_exceeded')
               return
-            }
-            if (done === null) {
-              failRelay(controller, 'stream_ended_without_done')
+            case 'relayed':
+              endIfFinal(controller, chunk.done)
               return
-            }
-            finishRelay(controller, done)
-            return
-          }
-          buffer += decoder.decode(chunk.value, { stream: true })
-          const lines = buffer.split('\n')
-          buffer = lines.pop() ?? ''
-          const relayed = relayLines(controller, lines)
-          // Defense-in-depth: an upstream that never stops streaming would
-          // otherwise grow the transcript unbounded.
-          if (relayed === 'over_cap') {
-            failRelay(controller, 'transcript_cap_exceeded')
-            return
-          }
-          if (done !== null) {
-            finishRelay(controller, done)
-            return
-          }
-          if (relayed === 'relayed') {
-            return
+            case 'dropped':
+              if (endIfFinal(controller, chunk.done)) {
+                return
+              }
+              break
+            default:
+              relayed satisfies never
+              return
           }
         }
       } catch (error) {
-        if (visitor.left) {
+        if (relay.state !== 'open') {
           return
         }
         if (requestSignal.aborted) {

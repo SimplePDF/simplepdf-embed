@@ -310,7 +310,7 @@
     "statusAcquiring": "En attente de l’accès au micro",
     "statusRecording": "Enregistrement en cours",
     "statusTranscribing": "Transcription de votre enregistrement",
-    "limitReached": "Durée maximale d’enregistrement atteinte",
+    "limitReached": "Durée limite atteinte",
     "interrupted": "Enregistrement interrompu",
     "waveformLabel": "Niveau d’entrée du microphone",
     "dismissError": "Ignorer",

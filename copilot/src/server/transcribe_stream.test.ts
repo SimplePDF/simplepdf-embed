@@ -133,33 +133,6 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     expect(wire).toContain('transcript.text.done')
   })
 
-  it('caps an over-long transcript (defense-in-depth) — the client drains it to a sanitized failure', async () => {
-    const huge = 'x'.repeat(MAX_TRANSCRIPT_CHARS + 1)
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(sseResponse([`data: {"type":"transcript.text.delta","delta":"${huge}"}\n\n`])),
-    )
-    const result = await call()
-    expect(result.ok).toBe(true)
-    if (!result.ok) {
-      return
-    }
-    const body = result.response.body
-    expect(body).not.toBeNull()
-    if (body === null) {
-      return
-    }
-    const [toWire, toClient] = body.tee()
-    const [wire, drained] = await Promise.all([
-      readWire(toWire),
-      drainTranscriptSse({ body: toClient, onDelta: () => {}, isAborted: () => false, source: 'relay' }),
-    ])
-    expect(wire).toContain('"type":"transcript.failed"')
-    expect(drained).toEqual({ ok: false, code: 'service_unavailable' })
-  })
-
   it('an upstream that ends without the done event is relayed and logged as a failure', async () => {
     vi.stubGlobal(
       'fetch',
@@ -308,14 +281,47 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     if (!result.ok || result.response.body === null) {
       throw new Error('The relay did not start')
     }
-    const wire = await readWire(result.response.body)
+    const [toWire, toClient] = result.response.body.tee()
+    const [wire, drained] = await Promise.all([
+      readWire(toWire),
+      drainTranscriptSse({ body: toClient, onDelta: () => {}, isAborted: () => false, source: 'relay' }),
+    ])
     expect(wire).not.toContain('transcript.text')
     expect(wire.match(/transcript\.failed/g)).toHaveLength(1)
+    expect(drained).toEqual({ ok: false, code: 'service_unavailable' })
     expect(errors).toHaveBeenCalledExactlyOnceWith('transcribe.failed', {
       ip_hash: 'iphash',
       detail: 'transcript_cap_exceeded',
     })
     expect(infos).not.toHaveBeenCalledWith('transcribe.done', expect.anything())
+  })
+
+  it.each([
+    ['a finished', '"short"', 'transcribe.done'],
+    ['a failed', `"${'x'.repeat(MAX_TRANSCRIPT_CHARS + 1)}"`, 'transcribe.failed'],
+  ])('%s relay cancelled while its last events are still queued logs no cancel', async (_case, doneText, outcome) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse([
+            `data: {"type":"transcript.text.delta","delta":"Hi"}\n\ndata: {"type":"transcript.text.done","text":${doneText}}\n\n`,
+          ]),
+        ),
+    )
+    using errors = vi.spyOn(monitoring, 'error')
+    using infos = vi.spyOn(monitoring, 'info')
+    const result = await call()
+    if (!result.ok || result.response.body === null) {
+      throw new Error('The relay did not start')
+    }
+    const reader = result.response.body.getReader()
+    await reader.read()
+    await reader.cancel()
+    const logged = [...infos.mock.calls, ...errors.mock.calls].map(([event]) => event)
+    expect(logged).toContain(outcome)
+    expect(logged).not.toContain('transcribe.cancelled')
   })
 
   it('does not relay an upstream copy of its own failure event, and ends once', async () => {
