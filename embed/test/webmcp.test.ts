@@ -260,11 +260,14 @@ describe('attachEmbed({ webMCP })', () => {
     },
   )
 
-  it('registers when the reloaded editor reports its document before its page load event', async () => {
+  it.each([
+    { message: 'EDITOR_READY', send: (harness: Harness): void => harness.markEditorReady() },
+    { message: 'DOCUMENT_LOADED', send: (harness: Harness): void => harness.markDocumentLoaded() },
+  ])('registers on an editor $message while it reloads, before its page load event', async ({ send }) => {
     const modelContext = installModelContext(document)
     const harness = makeHarness({ webMCP: { enabled: true } })
     harness.markEditorReloading()
-    harness.markDocumentLoaded()
+    send(harness)
     await waitForTools(modelContext, TOOL_COUNT)
   })
 

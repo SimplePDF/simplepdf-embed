@@ -125,10 +125,7 @@ type Request = {
   phase: RequestPhase
 }
 
-// The public lifecycle plus `reloading`: createEmbed re-navigated the iframe. Until the
-// new page loads, no message moves the state or counts as a probe answer, and every call is held;
-// events still reach listeners, so an action one calls is held for the new page, and the
-// WebMCP tools still register on an editor message or at the mount's probe-window end.
+// The public lifecycle plus `reloading`, entered by markEditorReloading.
 type LifecycleState = BridgeState | { kind: 'reloading' }
 
 type RequestEvent =
@@ -791,10 +788,14 @@ export const attachEmbed = ({
     }
   }
 
-  // createEmbed re-navigates the iframe it owns (the ?open fallback). Until the new page
-  // loads, the old one can still answer a probe, so the bridge waits for the iframe's
-  // load event rather than for an answer. Every affected request settles, against one
-  // reload time, before any log line runs consumer code; a call that code makes is held.
+  // createEmbed re-navigates the iframe it owns (the ?open fallback). Until the navigation
+  // commits, the old page can still answer a probe through the same window, so calls stay
+  // held and no message moves the state until the iframe's next load event; events still
+  // reach listeners. That load is the new page's unless the old one finishes loading first
+  // (Chromium then fires the old document's load): its answer then releases the held calls
+  // into it, where they time out as they did before this state existed.
+  // Every affected request settles, against one reload time, before any log line runs
+  // consumer code; a call that code makes is held.
   const markEditorReloading = (): void => {
     state = { kind: 'reloading' }
     stopProbing()

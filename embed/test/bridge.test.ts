@@ -558,7 +558,7 @@ describe(attachEmbed.name, () => {
     expect(warn).not.toHaveBeenCalledWith('iframe.request_lost_to_reload', expect.anything())
   })
 
-  // The old page stays live until the navigation commits: nothing it sends may release a call.
+  // The old page stays live until the navigation commits: nothing it sends before the iframe's load may release a call.
   // Consumer code runs during the reload (the lost-request log, the old page's events still
   // reaching listeners), and an action it calls goes to the reloaded page.
   it("holds an action consumer code calls during the reload, from the lost-request log or the old page's readiness event, until the reloaded page loads and answers a probe", async () => {
