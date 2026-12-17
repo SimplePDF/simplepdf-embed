@@ -90,10 +90,6 @@ describe('system prompt per mode', () => {
     const fillPrompt = buildSystemPrompt({ action, mode: 'fill' })
     expect(fillPrompt).toContain('fills a PDF form')
     expect(fillPrompt).not.toContain('buildPdf')
-    expect(fillPrompt).not.toContain('may have gone through')
-    expect(buildSystemPrompt({ action: { toolName: 'submit', verb: 'submit' }, mode: 'fill' })).toContain(
-      'A timed-out submit may have gone through',
-    )
   })
 
   it('keeps the injection guard in both prompts', () => {

@@ -229,8 +229,6 @@
   },
   "download": {
     "failed": "Download failed. Try again.",
-    "submitFailed": "Submission failed. Try again.",
-    "submitUnconfirmed": "We couldn’t confirm your submission. Check before submitting again.",
     "required": "Fill in the required fields first.",
     "upsellHeading": "Collect completed forms online",
     "upsellLink": "Share a link or embed your form on your website.",

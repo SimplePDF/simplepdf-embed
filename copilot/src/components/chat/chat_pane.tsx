@@ -1,12 +1,5 @@
 import { type Chat, useChat } from '@ai-sdk/react'
-import type {
-  BridgeError,
-  BridgeResult,
-  DocumentContentPage,
-  DocumentContentResult,
-  FieldRecord,
-  SubmissionSentPayload,
-} from '@simplepdf/embed'
+import type { BridgeResult, DocumentContentPage, DocumentContentResult, FieldRecord } from '@simplepdf/embed'
 import { OVERLAY_TOOL_TYPES } from '@simplepdf/embed/protocol'
 import type { EmbedActions } from '@simplepdf/react-embed-pdf'
 import type { EmbedTools, SimplePDFToolName } from '@simplepdf/react-embed-pdf/ai-sdk'
@@ -74,12 +67,7 @@ import {
   MAX_TOTAL_BYTES,
   pastedImages,
 } from '../../lib/tools/build_images'
-import {
-  FINALISATION_ACTION,
-  isCopilotToolName,
-  pinCopilotFlags,
-  readsToolResultImages,
-} from '../../lib/tools/definitions'
+import { isCopilotToolName, pinCopilotFlags, readsToolResultImages } from '../../lib/tools/definitions'
 import {
   composeMiddleware,
   type MiddlewareContext,
@@ -125,7 +113,7 @@ import { useVoiceInputSupport } from './hooks/use_voice_input_support'
 import { ModelPicker } from './model_picker'
 import { ChatExamples, ModeCards, SuggestedPrompts } from './suggested_prompts'
 import { ThinkingIndicator } from './thinking_indicator'
-import { type FinalisationState, TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
+import { type DownloadState, TOOLBAR_OPTIONS, Toolbar, type ToolbarTool } from './toolbar'
 import { VoiceInputBar } from './voice_input_bar'
 
 // Client-side UX cap on recording length. Paid cost is bounded by the
@@ -168,9 +156,6 @@ type ChatPaneProps = {
   // the chat panel). See the `pointerenter` / `pointerleave` hookup in
   // routes/index.tsx for the rationale and the "workaround" comment.
   isCursorOverEditor: boolean
-  // The editor's latest SUBMISSION_SENT: it confirms the submission still pending or
-  // left unconfirmed, before or after the editor's reply.
-  lastSubmission: SubmissionSentPayload | null
 }
 
 // In-memory chat store keyed by the conversation key: the editor (a bundled
@@ -429,136 +414,6 @@ const SWITCHED_EDITOR_REASON = 'Cancelled: the user moved to another document be
 const STOPPED_REASON = 'Cancelled: the user stopped this turn.'
 const PROVIDER_CHANGED_REASON = 'Cancelled: the user changed the AI provider before this finished.'
 
-// What a failed finalisation shows: the fields it still needs, nothing when there
-// was no editor or document to finalise (the model still gets the error), an
-// unconfirmed outcome when the editor never answered, else a retry message.
-const FAILED_FINALISATION = {
-  'bad_request:batch_validation_failed': 'failed',
-  'bad_request:download_blocked': 'failed',
-  'bad_request:editor_not_ready': 'idle',
-  'bad_request:event_not_allowed': 'failed',
-  'bad_request:failed_to_load_document': 'failed',
-  'bad_request:field_not_found': 'failed',
-  'bad_request:invalid_dimensions': 'failed',
-  'bad_request:invalid_event_type': 'failed',
-  'bad_request:invalid_field_ids': 'failed',
-  'bad_request:invalid_field_type': 'failed',
-  'bad_request:invalid_input': 'failed',
-  'bad_request:invalid_page': 'failed',
-  'bad_request:invalid_signature_url': 'failed',
-  'bad_request:invalid_tool': 'failed',
-  'bad_request:invalid_value': 'failed',
-  'bad_request:missing_required_fields': 'required',
-  'bad_request:no_document_loaded': 'idle',
-  'bad_request:page_not_found': 'failed',
-  'bad_request:page_out_of_range': 'failed',
-  'bad_request:plan_upgrade_required': 'failed',
-  'bad_request:read_only': 'failed',
-  'bad_request:signup_required': 'failed',
-  'conflict:editor_modified': 'failed',
-  'conflict:inspection_state_changed': 'failed',
-  'conflict:unmanaged_document': 'failed',
-  'forbidden:editing_not_allowed': 'failed',
-  'forbidden:origin_not_whitelisted': 'failed',
-  'forbidden:recipient_link_used': 'failed',
-  'forbidden:whitelist_required': 'failed',
-  'not_found:job': 'failed',
-  'not_found:job_expired': 'failed',
-  'resource:session_limit': 'failed',
-  'unexpected:bridge_disposed': 'idle',
-  'unexpected:iframe_not_mounted': 'idle',
-  'unexpected:internal_error': 'failed',
-  'unexpected:malformed_result': 'failed',
-  'unexpected:timeout': 'unconfirmed',
-  'unexpected:unknown': 'failed',
-} as const satisfies Record<BridgeError['code'], Exclude<FinalisationState, 'pending'>>
-
-// The editor's reply settles only a finalisation still pending: a SUBMISSION_SENT
-// may have settled it first.
-const settleFinalisation =
-  (outcome: FinalisationState) =>
-  (state: FinalisationState): FinalisationState => {
-    switch (state) {
-      case 'pending':
-        return outcome
-      case 'idle':
-      case 'failed':
-      case 'required':
-      case 'unconfirmed':
-        return state
-      default:
-        state satisfies never
-        return state
-    }
-  }
-
-// A SUBMISSION_SENT confirms the submission in flight or one that timed out,
-// whichever reply comes or came; with neither, it concerns nothing on screen.
-const confirmSubmission = (state: FinalisationState): FinalisationState => {
-  switch (state) {
-    case 'pending':
-    case 'unconfirmed':
-      return 'idle'
-    case 'idle':
-    case 'failed':
-    case 'required':
-      return state
-    default:
-      state satisfies never
-      return state
-  }
-}
-
-const keepPendingFinalisation = (state: FinalisationState): FinalisationState => {
-  switch (state) {
-    case 'pending':
-      return 'pending'
-    case 'idle':
-    case 'failed':
-    case 'required':
-    case 'unconfirmed':
-      return 'idle'
-    default:
-      state satisfies never
-      return 'idle'
-  }
-}
-
-// The deployment's finalisation: the demo downloads, a customer's fork submits.
-const requestFinalisation = (actions: EmbedActions): Promise<BridgeResult> => {
-  switch (FINALISATION_ACTION.toolName) {
-    case 'download':
-      return actions.download()
-    case 'submit':
-      return actions.submit({ downloadCopy: false })
-    default:
-      FINALISATION_ACTION.toolName satisfies never
-      return actions.download()
-  }
-}
-
-// A submission the editor never answered may have landed: every caller, the model
-// included, is told so instead of being invited to retry.
-const toFinalisationResult = (result: BridgeResult): BridgeResult => {
-  if (result.success || FAILED_FINALISATION[result.error.code] !== 'unconfirmed') return result
-  switch (FINALISATION_ACTION.toolName) {
-    case 'download':
-      return result
-    case 'submit':
-      return {
-        success: false,
-        error: {
-          ...result.error,
-          message:
-            'The editor did not confirm the submission in time. It may have gone through: do not resubmit.',
-        },
-      }
-    default:
-      FINALISATION_ACTION.toolName satisfies never
-      return result
-  }
-}
-
 const toUnexpectedToolResult = (error: unknown): BridgeResult<null> => {
   const errorMessage = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
   return {
@@ -612,7 +467,6 @@ export const ChatPane = ({
   form,
   demoGate,
   isCursorOverEditor,
-  lastSubmission,
 }: ChatPaneProps) => {
   const { t, i18n } = useTranslation()
   const navigate = homeRoute.useNavigate()
@@ -912,55 +766,22 @@ export const ChatPane = ({
     })
   }, [navigate])
 
-  const [finalisationState, setFinalisationState] = useState<FinalisationState>('idle')
-  const finalisationRequest = useRef<Promise<BridgeResult> | null>(null)
-  const confirmPendingSubmission = useRef<(() => void) | null>(null)
-  // A finalisation belongs to its editor: a language switch on the same editor
-  // keeps it pending, another editor starts with none.
-  const finalisationEditorRef = useRef(resetKey)
-  if (finalisationEditorRef.current !== resetKey) {
-    finalisationEditorRef.current = resetKey
-    finalisationRequest.current = null
-    confirmPendingSubmission.current = null
-    setFinalisationState('idle')
-  }
-  useEffect(() => {
-    if (lastSubmission === null) return
-    switch (FINALISATION_ACTION.toolName) {
-      case 'download':
-        return
-      case 'submit':
-        setFinalisationState(confirmSubmission)
-        confirmPendingSubmission.current?.()
-        return
-      default:
-        FINALISATION_ACTION.toolName satisfies never
-    }
-  }, [lastSubmission])
-  // The demo's Download or a customer's Submit, one at a time: a toolbar click
-  // and a model call can overlap, and both await the same editor request,
-  // answered by the editor's reply or its confirmation, whichever comes first.
-  const finalise = useCallback(async (): Promise<BridgeResult> => {
-    if (finalisationRequest.current) return finalisationRequest.current
-    setFinalisationState('pending')
-    const confirmation = new Promise<BridgeResult>((resolve) => {
-      confirmPendingSubmission.current = () => resolve({ success: true, data: null })
-    })
-    const reply = Promise.resolve()
-      .then(() => requestFinalisation(actions))
-      .catch(toUnexpectedToolResult)
-    const request = Promise.race([reply, confirmation]).then(toFinalisationResult)
-    finalisationRequest.current = request
+  const [downloadState, setDownloadState] = useState<DownloadState>('idle')
+  const downloadRequest = useRef<Promise<BridgeResult> | null>(null)
+  // A toolbar click and a model call can overlap. Both await the same editor save.
+  const download = useCallback(async () => {
+    if (downloadRequest.current) return downloadRequest.current
+    setDownloadState('pending')
+    const request = Promise.resolve().then(actions.download).catch(toUnexpectedToolResult)
+    downloadRequest.current = request
     const result = await request
-    if (finalisationRequest.current === request) {
-      finalisationRequest.current = null
-      confirmPendingSubmission.current = null
+    if (downloadRequest.current === request) {
+      downloadRequest.current = null
       if (result.success) {
-        setFinalisationState(settleFinalisation('idle'))
+        setDownloadState('idle')
       } else {
-        monitoring.warn('chat.finalisation_failed', { code: result.error.code })
-        // The bridge also passes newer codes of known categories through.
-        setFinalisationState(settleFinalisation(FAILED_FINALISATION[result.error.code] ?? 'failed'))
+        monitoring.warn('chat.download_failed', { code: result.error.code })
+        setDownloadState(result.error.code === 'bad_request:missing_required_fields' ? 'required' : 'failed')
       }
     }
     return result
@@ -1065,7 +886,7 @@ export const ChatPane = ({
   // ref. The local image bindings belong to this conversation only.
   const runToolCall = useMemo((): ((context: MiddlewareContext) => Promise<BridgeResult<unknown>>) => {
     const executor = (toolName: SimplePDFToolName, input: ToolInput): Promise<BridgeResult<unknown>> => {
-      if (toolName === FINALISATION_ACTION.toolName) return finalise()
+      if (toolName === 'download' && isReady) return download()
       const tool = tools[toolName]
       if (tool === undefined) {
         return Promise.resolve({
@@ -1086,7 +907,7 @@ export const ChatPane = ({
       }),
     ]
     return composeMiddleware(middleware, ({ toolName, input }) => executor(toolName, input))
-  }, [tools, finalise, turns, images])
+  }, [tools, download, isReady, turns, images])
 
   // Runs a call of the live turn through the editor and reports its result; the
   // turn wiring (who may run, who may report) lives in createSessionChat.
@@ -1150,9 +971,7 @@ export const ChatPane = ({
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
     if (sessionChatRef.current !== null) {
       setBuildPreview({})
-      // A shown failure belongs to the editor that may have been replaced; a
-      // pending request keeps its own outcome.
-      setFinalisationState(keepPendingFinalisation)
+      setDownloadState('idle')
     }
     sessionChatRef.current = {
       key: conversationKey,
@@ -1383,6 +1202,7 @@ export const ChatPane = ({
   // pending calls settled.
   useLayoutEffect(
     () => () => {
+      downloadRequest.current = null
       turns.end()
       void sessionChat.stop()
     },
@@ -1512,9 +1332,9 @@ export const ChatPane = ({
         disabled={!isReady}
         finalisationPrimary={messages.length >= 5}
         onShare={() => void navigate({ search: (prev) => ({ ...prev, show: 'share' }) })}
-        finalisationState={finalisationState}
-        onDismissError={() => setFinalisationState('idle')}
-        onFinalisation={finalise}
+        downloadState={downloadState}
+        onDismissError={() => setDownloadState('idle')}
+        onFinalisation={IS_DEMO_MODE ? download : () => actions.submit({ downloadCopy: false })}
       />
       <PiiWarningBanner visible={hasUserMessage && byokConfig === null} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto">

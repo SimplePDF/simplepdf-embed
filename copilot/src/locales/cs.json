@@ -215,8 +215,6 @@
   },
   "download": {
     "failed": "Stažení se nezdařilo. Zkuste to znovu.",
-    "submitFailed": "Odeslání se nezdařilo. Zkuste to znovu.",
-    "submitUnconfirmed": "Odeslání se nepodařilo potvrdit. Než odešlete znovu, zkontrolujte to.",
     "required": "Nejprve vyplňte povinná pole.",
     "upsellHeading": "Sbírejte vyplněné formuláře online",
     "upsellLink": "Sdílejte odkaz nebo vložte formulář na svůj web.",

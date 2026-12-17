@@ -213,8 +213,6 @@
   },
   "download": {
     "failed": "Error de descarga. Vuelve a intentarlo.",
-    "submitFailed": "No se pudo enviar. Inténtalo de nuevo.",
-    "submitUnconfirmed": "No pudimos confirmar tu envío. Compruébalo antes de volver a enviarlo.",
     "required": "Completa primero los campos obligatorios.",
     "upsellHeading": "Recibe formularios completados en línea",
     "upsellLink": "Comparte un enlace o inserta el formulario en tu web.",
