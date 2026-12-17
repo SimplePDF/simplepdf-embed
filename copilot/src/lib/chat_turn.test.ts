@@ -57,6 +57,7 @@ type ProviderReply =
   | 'valid_call_at_output_limit'
   | 'valid_call_and_text_at_content_filter'
   | 'valid_call_without_finish_reason'
+  | 'text_at_content_filter'
   | 'valid_and_lookup_calls_at_output_limit'
   | 'valid_and_truncated_other_mode_calls'
   | 'slow_text'
@@ -128,6 +129,11 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'valid_call_and_text_at_content_filter':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({ content: 'I am still reviewing the layout and' })}${chunk({}, 'content_filter')}data: [DONE]\n\n`,
+      )
+      return
+    case 'text_at_content_filter':
+      response.end(
+        `${chunk({ role: 'assistant', content: 'Here is what I' }, 'content_filter')}data: [DONE]\n\n`,
       )
       return
     case 'valid_call_without_finish_reason':
@@ -835,6 +841,32 @@ describe('a reply interrupted after a complete call', () => {
     }
   })
 
+  // A provider stopping a reply on purpose leaves it unfinished, with or without a call.
+  it('reports a content filter on a reply with no call as stopped early', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push('text_at_content_filter')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    await vi.waitFor(() => expect(harness.turns.current()).toBeNull())
+    const reply = chat.messages.at(-1)
+    if (reply === undefined) throw new Error('Missing reply')
+    await i18nReady
+    const html = renderToStaticMarkup(createElement(ChatLLMMessage, { message: reply, active: false }))
+    const mode = getChatMode(TEST_FORM)
+    switch (mode) {
+      case 'create':
+        expect(html).toContain(i18n.t('toolInvocation.build.interrupted'))
+        break
+      case 'fill':
+        expect(html).not.toContain(i18n.t('toolInvocation.build.interrupted'))
+        break
+      default:
+        mode satisfies never
+    }
+    expect(providerRequests).toHaveLength(1)
+  })
+
   // Some providers never send a finish reason: their complete calls go back to
   // the model as after a normal end.
   it('continues after a complete call when the provider sends no finish reason', async () => {
@@ -989,13 +1021,20 @@ describe('a reply whose stream fails after a complete call', () => {
       toolName: CALLS.toolName,
       input: JSON.parse(CALLS.valid),
     },
+    { type: 'text-start', id: 'progress' },
+    { type: 'text-delta', id: 'progress', delta: 'I am still reviewing the layout and' },
+    { type: 'text-end', id: 'progress' },
     { type: 'error', errorText: 'Connection lost' },
   ]
-
-  it.each([
-    ['before', false],
-    ['after', true],
-  ])('sends nothing more when the call finishes %s the stream fails', async (_order, holdCalls) => {
+  const failedText = [
+    { type: 'start' },
+    { type: 'start-step' },
+    { type: 'text-start', id: 'reply' },
+    { type: 'text-delta', id: 'reply', delta: 'Here is what I' },
+    { type: 'text-end', id: 'reply' },
+    { type: 'error', errorText: 'Connection lost' },
+  ]
+  const hostedChat = ({ stream, holdCalls }: { stream: unknown[]; holdCalls: boolean }) => {
     const turns = createTurnController()
     const bodies: string[] = []
     const pendingReports: Array<() => Promise<void>> = []
@@ -1010,7 +1049,7 @@ describe('a reply whose stream fails after a complete call', () => {
         fetchHosted: (_input, init) => {
           bodies.push(typeof init?.body === 'string' ? init.body : '')
           return Promise.resolve(
-            new Response([...failedAfterCall.map(event), 'data: [DONE]\n\n'].join(''), {
+            new Response([...stream.map(event), 'data: [DONE]\n\n'].join(''), {
               headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
             }),
           )
@@ -1034,6 +1073,23 @@ describe('a reply whose stream fails after a complete call', () => {
       chatKey: TEST_CHAT_KEY,
       documentId: TEST_CHAT_KEY,
     })
+    return { turns, bodies, pendingReports, chat }
+  }
+  const rendered = async (chat: Chat<UIMessage>): Promise<{ html: string; reply: UIMessage }> => {
+    const reply = chat.messages.at(-1)
+    if (reply === undefined) throw new Error('Missing reply')
+    await i18nReady
+    return {
+      html: renderToStaticMarkup(createElement(ChatLLMMessage, { message: reply, active: false })),
+      reply,
+    }
+  }
+
+  it.each([
+    ['before', false],
+    ['after', true],
+  ])('sends nothing more and leaves the PDF a draft when the call finishes %s the stream fails', async (_order, holdCalls) => {
+    const { turns, bodies, pendingReports, chat } = hostedChat({ stream: failedAfterCall, holdCalls })
     await chat.sendMessage({ text: 'Create an invoice' })
     if (holdCalls) {
       await vi.waitFor(() => expect(pendingReports).toHaveLength(1))
@@ -1043,6 +1099,31 @@ describe('a reply whose stream fails after a complete call', () => {
     expect(chat.messages.at(-1)?.parts.find(isToolUIPart)?.state).toBe('output-available')
     expect(bodies).toHaveLength(1)
     expect(chat.error?.message).toContain('Connection lost')
+    const { html, reply } = await rendered(chat)
+    const mode = getChatMode(TEST_FORM)
+    switch (mode) {
+      case 'create':
+        expect(html).toContain(i18n.t('toolInvocation.build.draft'))
+        expect(html).toContain(i18n.t('toolInvocation.build.interrupted'))
+        expect(html).not.toContain(i18n.t('toolInvocation.build.succeeded'))
+        expect(replyNotice(reply)).toBe('error')
+        break
+      case 'fill':
+        expect(html).not.toContain(i18n.t('toolInvocation.build.interrupted'))
+        break
+      default:
+        mode satisfies never
+    }
+  })
+
+  // A failed stream with no call already has its error banner: no second notice.
+  it('adds no notice to a reply with no call', async () => {
+    const { turns, chat } = hostedChat({ stream: failedText, holdCalls: false })
+    await chat.sendMessage({ text: 'Create an invoice' })
+    await vi.waitFor(() => expect(turns.current()).toBeNull())
+    expect(chat.error?.message).toContain('Connection lost')
+    const { html } = await rendered(chat)
+    expect(html).not.toContain(i18n.t('toolInvocation.build.interrupted'))
   })
 })
 

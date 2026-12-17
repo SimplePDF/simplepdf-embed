@@ -2,6 +2,7 @@ import { Chat } from '@ai-sdk/react'
 import {
   type ChatTransport,
   type FinishReason,
+  isToolUIPart,
   lastAssistantMessageIsCompleteWithToolCalls,
   type UIMessage,
 } from 'ai'
@@ -200,53 +201,58 @@ const MALFORMED_ARGUMENTS =
 // (some providers never send a finish reason), or a cut-off.
 type ReplyEnd = 'finished' | 'unexplained' | 'stream_failed' | 'timed_out' | 'output_limit' | 'interrupted'
 
+// When a reply that ended this way is reported as cut off: always (a limit can
+// leave no call or visible text at all, and a provider stopping a reply on
+// purpose leaves it unfinished), once it holds a call (a failed stream already
+// has its error banner; only a PDF it left unfinished needs the notice), or only
+// when one of its calls is left unfinished.
+type CutOffReport = 'always' | 'with_calls' | 'when_unfinished'
+
 // What each end means for the calls it left: the reason an unfinished call gets,
-// whether a limit ended it (a limit can leave no call or visible text at all),
-// whether the reply is reported as cut off even when every call is complete,
-// whether a call the provider closed with partial arguments is unfinished too
-// (after a normal end the model gets it back to correct it), and whether the
-// turn stops sending on its own even when no call is unfinished.
+// when the reply is reported as cut off and the event that counts it, whether a
+// call the provider closed with partial arguments is unfinished too (after a
+// normal end the model gets it back to correct it), and whether the turn stops
+// sending on its own even when no call is unfinished.
 const END_POLICIES = {
   finished: {
     reason: REPLY_INTERRUPTED,
-    atLimit: false,
-    cutOff: false,
+    report: 'when_unfinished',
+    event: 'chat.reply_interrupted',
     partialArgumentsUnfinished: false,
     endsTurn: false,
   },
   unexplained: {
     reason: REPLY_INTERRUPTED,
-    atLimit: false,
-    cutOff: false,
+    report: 'when_unfinished',
+    event: 'chat.reply_interrupted',
     partialArgumentsUnfinished: true,
     endsTurn: false,
   },
   interrupted: {
     reason: REPLY_INTERRUPTED,
-    atLimit: false,
-    cutOff: true,
+    report: 'always',
+    event: 'chat.reply_interrupted',
     partialArgumentsUnfinished: true,
     endsTurn: true,
   },
   output_limit: {
     reason: REPLY_CUT_OFF,
-    atLimit: true,
-    cutOff: true,
+    report: 'always',
+    event: 'chat.reply_cut_off',
     partialArgumentsUnfinished: true,
     endsTurn: true,
   },
-  // The error banner already reports a failed stream.
   stream_failed: {
     reason: REPLY_STREAM_FAILED,
-    atLimit: false,
-    cutOff: false,
+    report: 'with_calls',
+    event: 'chat.reply_interrupted',
     partialArgumentsUnfinished: true,
     endsTurn: true,
   },
   timed_out: {
     reason: REPLY_TIMEOUT,
-    atLimit: true,
-    cutOff: true,
+    report: 'always',
+    event: 'chat.reply_cut_off',
     partialArgumentsUnfinished: true,
     endsTurn: true,
   },
@@ -254,12 +260,29 @@ const END_POLICIES = {
   ReplyEnd,
   {
     reason: string
-    atLimit: boolean
-    cutOff: boolean
+    report: CutOffReport
+    event: 'chat.reply_cut_off' | 'chat.reply_interrupted'
     partialArgumentsUnfinished: boolean
     endsTurn: boolean
   }
 >
+
+const reportsCutOff = (
+  report: CutOffReport,
+  { hasCalls, hasUnfinishedCalls }: { hasCalls: boolean; hasUnfinishedCalls: boolean },
+): boolean => {
+  switch (report) {
+    case 'always':
+      return true
+    case 'with_calls':
+      return hasCalls || hasUnfinishedCalls
+    case 'when_unfinished':
+      return hasUnfinishedCalls
+    default:
+      report satisfies never
+      return hasUnfinishedCalls
+  }
+}
 
 // The sendAutomaticallyWhen of the chat identified by chatKey: it sends the next
 // step only while a turn of that very chat is live, so a stopped turn, another
@@ -406,14 +429,24 @@ export const createSessionChat = ({
         }
         return
       }
-      const showsNotice = policy.cutOff || hasUnfinishedCalls
-      if (policy.atLimit) {
-        monitoring.warn('chat.reply_cut_off', { tool_names: unfinishedToolNames })
-      } else if (showsNotice) {
-        monitoring.warn('chat.reply_interrupted', {
-          tool_names: unfinishedToolNames,
-          finish_reason: finishReason ?? null,
-        })
+      const showsNotice = reportsCutOff(policy.report, {
+        hasCalls: message.parts.some(isToolUIPart),
+        hasUnfinishedCalls,
+      })
+      if (showsNotice) {
+        switch (policy.event) {
+          case 'chat.reply_cut_off':
+            monitoring.warn('chat.reply_cut_off', { tool_names: unfinishedToolNames })
+            break
+          case 'chat.reply_interrupted':
+            monitoring.warn('chat.reply_interrupted', {
+              tool_names: unfinishedToolNames,
+              finish_reason: finishReason ?? null,
+            })
+            break
+          default:
+            policy satisfies never
+        }
       }
       if (turn?.chatKey === chatKey) {
         if (hasOutstandingToolCalls(settled.messages)) {
