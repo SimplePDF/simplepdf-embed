@@ -26,22 +26,27 @@ import { finalisationLabelKey } from './toolbar'
 
 // ChatPane as the home route mounts it, on the real AI SDK and the production
 // chat wiring. Two stand-ins: the editor is a cross-origin iframe jsdom cannot
-// load (it answers get_fields from a list the test grows), and the hosted chat
-// route answers with a scripted streamed reply. What leaves the browser is only
-// observable at that route; e2e cannot script the provider's reply, and never
-// mocks.
+// load (it answers get_fields from a list the test grows, and builds and
+// finalisations when the test answers them), and the hosted chat route answers
+// with a scripted streamed reply. A provider the visitor brought runs on this
+// machine. What leaves the browser is only observable at those routes; e2e
+// cannot script the provider's reply, and never mocks.
 const editorFields: FieldRecord[] = []
 const hostedRequests: string[] = []
 // A provider the visitor brought (a Custom endpoint), on this machine.
 const LOCAL_PROVIDER_PREFIX = 'http://127.0.0.1:'
 const providerChats: string[] = []
 // quick: the reply ends at once; open: it streams until Stop; held: it ends
-// when the test calls release; finalise: the model downloads or submits the form.
-const hosted: { reply: 'quick' | 'open' | 'held' | 'finalise' | 'build_then_finalise'; release: () => void } =
-  {
-    reply: 'quick',
-    release: () => {},
-  }
+// when the test calls release; finalise: the model downloads or submits the form;
+// follows_fill_prompt: it finalises, then tries once more after a failed
+// finalisation unless the error says not to, as the Fill prompt asks.
+const hosted: {
+  reply: 'quick' | 'open' | 'held' | 'finalise' | 'build_then_finalise' | 'follows_fill_prompt'
+  release: () => void
+} = {
+  reply: 'quick',
+  release: () => {},
+}
 
 const finalisationInput = ((): Record<string, unknown> => {
   switch (FINALISATION_ACTION.toolName) {
@@ -66,15 +71,15 @@ const buildEvents = [
   },
 ]
 
-const finalisationEvents = (options: { afterBuild: boolean }): string =>
+const finalisationEvents = (options: { afterBuild: boolean; toolCallId: string }): string =>
   [
     { type: 'start' },
     { type: 'start-step' },
     ...(options.afterBuild ? buildEvents : []),
-    { type: 'tool-input-start', toolCallId: 'call_finalise', toolName: FINALISATION_ACTION.toolName },
+    { type: 'tool-input-start', toolCallId: options.toolCallId, toolName: FINALISATION_ACTION.toolName },
     {
       type: 'tool-input-available',
-      toolCallId: 'call_finalise',
+      toolCallId: options.toolCallId,
       toolName: FINALISATION_ACTION.toolName,
       input: finalisationInput,
     },
@@ -86,29 +91,46 @@ const finalisationEvents = (options: { afterBuild: boolean }): string =>
     .concat('data: [DONE]\n\n')
 // failing: how many of the next field reads fail.
 const editorPolls = { count: 0, failing: 0 }
-// The editor answers a finalisation (the demo's download, a fork's submit)
-// when the test releases it.
-const editorFinalisations: Array<(result: BridgeResult) => void> = []
-const finalisationCalls: Array<{ action: 'download' | 'submit'; downloadCopy: boolean | null }> = []
-const holdFinalisation = (call: { action: 'download' | 'submit'; downloadCopy: boolean | null }) => {
-  finalisationCalls.push(call)
-  return new Promise<BridgeResult>((resolve) => editorFinalisations.push(resolve))
-}
+type FinalisationCall = { action: 'download' | 'submit'; downloadCopy: boolean | null }
+// Each finalisation the editor received (the demo's download, a fork's submit),
+// answered when the test calls answer.
+const editorFinalisations: Array<FinalisationCall & { answer: (result: BridgeResult) => void }> = []
+const holdFinalisation = (call: FinalisationCall): Promise<BridgeResult> =>
+  new Promise((resolve) => editorFinalisations.push({ ...call, answer: resolve }))
+const finalisationCalls = (): FinalisationCall[] =>
+  editorFinalisations.map(({ action, downloadCopy }) => ({ action, downloadCopy }))
 const FINALISED: BridgeResult = { success: true, data: null }
+// The editor's failure as the bridge delivers it: a code newer than the typed
+// set passes through when its category is known.
+const editorFailure = (code: string): BridgeResult => {
+  const failure: BridgeResult = { success: false, error: { code: 'unexpected:unknown', message: 'Not done' } }
+  if (!failure.success) Reflect.set(failure.error, 'code', code)
+  return failure
+}
 
 const unsupportedResult: BridgeResult<never> = {
   success: false,
   error: { code: 'bad_request:invalid_input', message: 'Not in this test' },
 }
-// The editor ends a build when the test releases it.
-const editorBuilds: Array<() => void> = []
+type BuildResult = Awaited<ReturnType<EmbedActions['buildPdf']>>
+// The editor ends a build when the test answers it.
+const editorBuilds: Array<(result: BuildResult) => void> = []
+const BUILT: BuildResult = {
+  success: true,
+  data: {
+    jobId: 'job_1',
+    status: 'succeeded',
+    pageCount: 1,
+    warnings: [],
+    preview: { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No preview' } },
+  },
+}
 
 const unsupported = (): Promise<BridgeResult<never>> => Promise.resolve(unsupportedResult)
 
 const editor = {
   batchSetFieldValues: unsupported,
-  buildPdf: (): Promise<BridgeResult<never>> =>
-    new Promise((resolve) => editorBuilds.push(() => resolve(unsupportedResult))),
+  buildPdf: (): Promise<BuildResult> => new Promise((resolve) => editorBuilds.push(resolve)),
   createField: unsupported,
   deleteFields: unsupported,
   deletePages: unsupported,
@@ -165,18 +187,37 @@ const heldReplyStream = (): Response =>
     { headers: STREAM_HEADERS },
   )
 
-const hostedReply = (signal: AbortSignal | null | undefined): Response => {
+const followFillPrompt = (body: string): string => {
+  if (!body.includes('"toolCallId":"call_finalise"')) {
+    return finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise' })
+  }
+  const triesAgain =
+    body.includes('"state":"output-error"') &&
+    !body.includes('do not resubmit') &&
+    !body.includes('call_retry')
+  return triesAgain ? finalisationEvents({ afterBuild: false, toolCallId: 'call_retry' }) : replyEvents()
+}
+
+const hostedReply = (init: RequestInit | undefined): Response => {
   switch (hosted.reply) {
     case 'quick':
       return new Response(replyEvents(), { headers: STREAM_HEADERS })
     case 'open':
-      return openReplyStream(signal)
+      return openReplyStream(init?.signal)
     case 'held':
       return heldReplyStream()
     case 'finalise':
-      return new Response(finalisationEvents({ afterBuild: false }), { headers: STREAM_HEADERS })
+      return new Response(finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise' }), {
+        headers: STREAM_HEADERS,
+      })
     case 'build_then_finalise':
-      return new Response(finalisationEvents({ afterBuild: true }), { headers: STREAM_HEADERS })
+      return new Response(finalisationEvents({ afterBuild: true, toolCallId: 'call_finalise' }), {
+        headers: STREAM_HEADERS,
+      })
+    case 'follows_fill_prompt':
+      return new Response(followFillPrompt(typeof init?.body === 'string' ? init.body : ''), {
+        headers: STREAM_HEADERS,
+      })
     default:
       hosted.reply satisfies never
       return new Response(replyEvents(), { headers: STREAM_HEADERS })
@@ -360,7 +401,6 @@ beforeEach(() => {
   editorPolls.count = 0
   editorPolls.failing = 0
   editorFinalisations.length = 0
-  finalisationCalls.length = 0
   editorBuilds.length = 0
   const realFetch = window.fetch.bind(window)
   vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
@@ -370,7 +410,7 @@ beforeEach(() => {
       return realFetch(input, { ...init, signal: undefined })
     }
     hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
-    return Promise.resolve(hostedReply(init?.signal))
+    return Promise.resolve(hostedReply(init))
   })
 })
 
@@ -519,6 +559,10 @@ describe('finalisation', () => {
 
   const finaliseButton = (home: Awaited<ReturnType<typeof renderHome>>): HTMLElement =>
     home.view.getByRole('button', { name: i18n.t(finalisationLabelKey) })
+  const expectPending = (home: Awaited<ReturnType<typeof renderHome>>): void => {
+    expect(finaliseButton(home)).toHaveProperty('disabled', true)
+    expect(finaliseButton(home).getAttribute('aria-busy')).toBe('true')
+  }
 
   it('sends one request for a double click', async () => {
     const home = await renderHome({ form: 'w4', lang: 'nl' })
@@ -527,9 +571,10 @@ describe('finalisation', () => {
     fireEvent.click(finaliseButton(home))
     fireEvent.click(finaliseButton(home))
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
-    act(() => editorFinalisations[0]?.(FINALISED))
+    expectPending(home)
+    act(() => editorFinalisations[0]?.answer(FINALISED))
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
-    expect(finalisationCalls).toEqual([expectedFinalisation])
+    expect(finalisationCalls()).toEqual([expectedFinalisation])
   })
 
   it("sends one request for a click while the model's own is still running", async () => {
@@ -539,10 +584,11 @@ describe('finalisation', () => {
     await home.send('Finish it')
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     hosted.reply = 'quick'
+    expectPending(home)
     fireEvent.click(finaliseButton(home))
-    act(() => editorFinalisations[0]?.(FINALISED))
+    act(() => editorFinalisations[0]?.answer(FINALISED))
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
-    expect(finalisationCalls).toEqual([expectedFinalisation])
+    expect(finalisationCalls()).toEqual([expectedFinalisation])
   })
 
   it.each([
@@ -555,13 +601,14 @@ describe('finalisation', () => {
     await waitFor(() => expect(editorBuilds).toHaveLength(1))
     hosted.reply = 'quick'
     if (readyFirst) home.loadDocument()
-    act(() => editorBuilds[0]?.())
+    act(() => editorBuilds[0]?.(BUILT))
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     if (!readyFirst) home.loadDocument()
+    await waitFor(() => expectPending(home))
     fireEvent.click(finaliseButton(home))
-    act(() => editorFinalisations[0]?.(FINALISED))
+    act(() => editorFinalisations[0]?.answer(FINALISED))
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
-    expect(finalisationCalls).toEqual([expectedFinalisation])
+    expect(finalisationCalls()).toEqual([expectedFinalisation])
   })
 
   it('keeps a pending request across a language switch on the same linked document', async () => {
@@ -576,8 +623,9 @@ describe('finalisation', () => {
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     hosted.reply = 'quick'
     await home.openLanguage('da')
+    expectPending(home)
     fireEvent.click(finaliseButton(home))
-    act(() => editorFinalisations[0]?.(FINALISED))
+    act(() => editorFinalisations[0]?.answer(FINALISED))
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     expect(editorFinalisations).toHaveLength(1)
   })
@@ -585,6 +633,7 @@ describe('finalisation', () => {
   it.each([
     { answer: 'unexpected:timeout', outcome: 'unconfirmed', lang: 'ar' },
     { answer: 'unexpected:internal_error', outcome: 'failed', lang: 'he' },
+    { answer: 'bad_request:newer_editor_error', outcome: 'failed', lang: 'hi' },
   ] as const)('shows the $outcome message when the editor answers $answer', async ({
     answer,
     outcome,
@@ -595,7 +644,7 @@ describe('finalisation', () => {
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     fireEvent.click(finaliseButton(home))
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
-    act(() => editorFinalisations[0]?.({ success: false, error: { code: answer, message: 'Not answered' } }))
+    act(() => editorFinalisations[0]?.answer(editorFailure(answer)))
     const alert = await waitFor(() => home.view.getByRole('alert'))
     expect(alert.textContent).toContain(i18n.t(expectedMessageKey(outcome)))
     expect(finaliseButton(home)).toHaveProperty('disabled', false)
@@ -620,30 +669,13 @@ describe('finalisation', () => {
     fireEvent.click(finaliseButton(home))
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     act(() =>
-      editorFinalisations[0]?.({
+      editorFinalisations[0]?.answer({
         success: false,
         error: { code: 'unexpected:timeout', message: 'No reply' },
       }),
     )
     await waitFor(() => expect(home.view.queryByRole('alert')).not.toBeNull())
   }
-
-  it('settles a timed-out submission as sent once the editor confirms it', async () => {
-    const home = await renderHome({ form: 'w4', lang: 'el' })
-    home.loadDocument()
-    await timeOut(home)
-    home.confirmSubmission()
-    switch (afterConfirmation) {
-      case 'success':
-        await waitFor(() => expect(home.view.queryByRole('alert')).toBeNull())
-        break
-      case 'unchanged':
-        expect(home.view.getByRole('alert').textContent).toContain(i18n.t('download.failed'))
-        break
-      default:
-        afterConfirmation satisfies never
-    }
-  })
 
   it('settles a submission as sent when the editor confirms it before replying, whatever the reply', async () => {
     const home = await renderHome({ form: 'w4', lang: 'vi' })
@@ -653,7 +685,7 @@ describe('finalisation', () => {
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     home.confirmSubmission()
     act(() =>
-      editorFinalisations[0]?.({
+      editorFinalisations[0]?.answer({
         success: false,
         error: { code: 'unexpected:timeout', message: 'No reply' },
       }),
@@ -669,7 +701,7 @@ describe('finalisation', () => {
       default:
         afterConfirmation satisfies never
     }
-    expect(finalisationCalls).toHaveLength(1)
+    expect(editorFinalisations).toHaveLength(1)
   })
 
   it('never shows a timed-out submission as sent on a confirmation that came before it', async () => {
@@ -692,6 +724,59 @@ describe('finalisation', () => {
     }
   })
 
+  // A model following the Fill prompt tries a failed call once more. A submission
+  // the editor confirmed reaches it as sent, one never answered as possibly sent:
+  // neither is resubmitted. A download that timed out is simply retried.
+  it.each([
+    { order: 'before', confirmedFirst: true, lang: 'id' },
+    { order: 'after', confirmedFirst: false, lang: 'ms' },
+  ])("sends the model's submission once when the editor confirms it $order a timeout", async ({
+    confirmedFirst,
+    lang,
+  }) => {
+    const home = await renderHome({ form: 'w4', lang })
+    home.loadDocument()
+    hosted.reply = 'follows_fill_prompt'
+    await home.send('Submit it')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    if (confirmedFirst) {
+      home.confirmSubmission()
+      await act(async () => {})
+    }
+    act(() =>
+      editorFinalisations[0]?.answer({
+        success: false,
+        error: { code: 'unexpected:timeout', message: 'No reply' },
+      }),
+    )
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    if (!confirmedFirst) home.confirmSubmission()
+    const toolResult = hostedRequests[1]
+    switch (FINALISATION_ACTION.toolName) {
+      case 'download':
+        await waitFor(() => expect(editorFinalisations).toHaveLength(2))
+        act(() => editorFinalisations[1]?.answer(FINALISED))
+        await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+        expect(toolResult).toContain('No reply')
+        expect(finalisationCalls()).toEqual([expectedFinalisation, expectedFinalisation])
+        break
+      case 'submit':
+        await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+        expect(toolResult).not.toContain('No reply')
+        expect(toolResult).toContain(confirmedFirst ? '"state":"output-available"' : 'do not resubmit')
+        expect(
+          home.view.getByText(
+            i18n.t(`toolInvocation.states.${confirmedFirst ? 'output-available' : 'output-error'}`),
+          ),
+        ).toBeDefined()
+        expect(home.view.queryByRole('alert')).toBeNull()
+        expect(finalisationCalls()).toEqual([expectedFinalisation])
+        break
+      default:
+        FINALISATION_ACTION.toolName satisfies never
+    }
+  })
+
   it('clears a shown failure when the conversation switches language', async () => {
     const home = await renderHome({
       form: 'w9',
@@ -703,7 +788,10 @@ describe('finalisation', () => {
     fireEvent.click(finaliseButton(home))
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
     act(() =>
-      editorFinalisations[0]?.({ success: false, error: { code: 'unexpected:timeout', message: 'Late' } }),
+      editorFinalisations[0]?.answer({
+        success: false,
+        error: { code: 'unexpected:internal_error', message: 'Late' },
+      }),
     )
     await waitFor(() => expect(home.view.queryByRole('alert')).not.toBeNull())
     await home.openLanguage('fr')
@@ -717,8 +805,10 @@ describe('finalisation', () => {
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     fireEvent.click(finaliseButton(home))
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    await home.openLanguage('et')
+    home.loadDocument()
     act(() =>
-      editorFinalisations[0]?.({
+      editorFinalisations[0]?.answer({
         success: false,
         error: { code: 'unexpected:bridge_disposed', message: 'The editor was replaced' },
       }),
@@ -762,7 +852,7 @@ describe('leaving during a build', () => {
     await waitFor(() => expect(editorBuilds).toHaveLength(1))
     hosted.reply = 'quick'
     home.view.unmount()
-    act(() => editorBuilds[0]?.())
+    act(() => editorBuilds[0]?.(BUILT))
     await act(async () => {})
     expect(hostedRequests).toHaveLength(1)
     expect(editorFinalisations).toHaveLength(0)
@@ -798,7 +888,7 @@ describe('a credential saved in this browser', () => {
       response.end(`${chunk({ role: 'assistant', content: 'Noted.' }, 'stop')}data: [DONE]\n\n`)
     })
   })
-  const providerConfig = (): ByokConfig => {
+  const providerConfig = (): Extract<ByokConfig, { provider: 'custom' }> => {
     const address = provider.address()
     if (address === null || typeof address === 'string') throw new Error('Local provider is not listening')
     return {
@@ -874,7 +964,7 @@ describe('a credential saved in this browser', () => {
       if (!(input instanceof HTMLInputElement)) throw new Error('Missing base URL')
       return input
     })
-    fireEvent.change(baseUrl, { target: { value: config.provider === 'custom' ? config.baseUrl : '' } })
+    fireEvent.change(baseUrl, { target: { value: config.baseUrl } })
     const modelName = document.querySelector('#custom-model-name')
     if (!(modelName instanceof HTMLInputElement)) throw new Error('Missing model name')
     fireEvent.change(modelName, { target: { value: config.model } })

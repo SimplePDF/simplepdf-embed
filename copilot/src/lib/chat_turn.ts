@@ -352,8 +352,10 @@ export const createSessionChat = ({
     transport,
     sendAutomaticallyWhen: continueWithinLiveTurn({ turns, chatKey }),
     onError,
-    // Runs before the SDK decides whether to continue: a reply the output limit
-    // cut off ends the turn unless the editor still runs a complete call of it.
+    // Runs before the SDK decides whether to continue: how the reply ended (the
+    // output limit, an interruption, a stream failure, a timeout) decides whether
+    // the turn stops; it ends outright unless the editor still runs a complete
+    // call of it.
     onFinish: ({ message, messages: finishedMessages, isAbort, isError, finishReason }) => {
       if (isAbort) {
         return

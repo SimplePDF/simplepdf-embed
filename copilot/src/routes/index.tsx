@@ -267,7 +267,8 @@ function Home() {
   const tab = show === 'model' ? 'settings' : editor.tab
   const [notice, setNotice] = useState<ChatNotice>(null)
   if (notice && ((tab === 'chat' && notice !== 'building') || editor.key !== editorResetKey)) setNotice(null)
-  // The editor's confirmation of the latest submission: it settles one whose reply never came.
+  // The editor's confirmation of the latest submission: it settles the one pending or left
+  // unconfirmed, before or after the editor's reply.
   const [lastSubmission, setLastSubmission] = useState<SubmissionSentPayload | null>(null)
   const handleDocumentLoaded = useCallback(() => {
     setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
@@ -407,9 +408,7 @@ function Home() {
                 baseDomain={BASE_DOMAIN}
                 locale={editorLocale}
                 document={editorDocument}
-                onEmbedEvent={(event) => {
-                  handleEditorEvent(event)
-                }}
+                onEmbedEvent={handleEditorEvent}
                 logger={bridgeLogger}
                 className="h-full w-full"
               />

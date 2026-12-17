@@ -55,6 +55,7 @@ type ProviderReply =
   | 'valid_and_invalid_calls'
   | 'valid_and_truncated_calls'
   | 'valid_call_at_output_limit'
+  | 'valid_and_lookup_calls_at_output_limit'
   | 'valid_and_truncated_other_mode_calls'
   | 'slow_text'
   | 'text'
@@ -120,6 +121,11 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'valid_call_at_output_limit':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
+      )
+      return
+    case 'valid_and_lookup_calls_at_output_limit':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid), toolCall(1, 'call_lookup', CALLS.lookupArguments, CALLS.lookupToolName)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
       )
       return
     case 'valid_and_truncated_other_mode_calls':
@@ -774,20 +780,30 @@ describe('a cut-off reply with a complete call', () => {
 // turn will never send: the reply's notice must still explain why it stopped.
 describe('a cut-off reply whose complete call reported a running job', () => {
   it.each([
-    ['before', false],
-    ['after', true],
-  ])('explains the cut-off when the call reports %s the reply ends', async (_order, holdCalls) => {
+    { order: 'before', holdCalls: false, reply: 'valid_call_at_output_limit', calls: 1 },
+    { order: 'after', holdCalls: true, reply: 'valid_call_at_output_limit', calls: 1 },
+    {
+      order: 'after, a lookup following it,',
+      holdCalls: true,
+      reply: 'valid_and_lookup_calls_at_output_limit',
+      calls: 2,
+    },
+  ] as const)('explains the cut-off once when the call reports $order the reply ends', async ({
+    holdCalls,
+    reply: providerReply,
+    calls,
+  }) => {
     const harness = createHarness()
     const chat = harness.createChat({
       chatKey: TEST_CHAT_KEY,
       holdCalls,
       output: wrapToolData({ status: 'running', jobId: 'job_1' }),
     })
-    replies.push('valid_call_at_output_limit')
+    replies.push(providerReply)
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
     if (holdCalls) {
-      await vi.waitFor(() => expect(harness.pendingReports).toHaveLength(1))
+      await vi.waitFor(() => expect(harness.pendingReports).toHaveLength(calls))
     }
     await Promise.all(harness.pendingReports.map((report) => report()))
     await vi.waitFor(() => expect(harness.turns.current()).toBeNull())
@@ -798,7 +814,7 @@ describe('a cut-off reply whose complete call reported a running job', () => {
     const mode = getChatMode(TEST_FORM)
     switch (mode) {
       case 'create':
-        expect(html).toContain(i18n.t('toolInvocation.build.limit'))
+        expect(html.split(i18n.t('toolInvocation.build.limit'))).toHaveLength(2)
         expect(html).not.toContain(i18n.t('toolInvocation.build.unknown'))
         expect(replyNotice(reply)).toBe('error')
         break

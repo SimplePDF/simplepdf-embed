@@ -15,6 +15,8 @@ const CALL_FIXTURES = {
     valid: '{"action":"build","code":"= Hi"}',
     invalid: '{"action":"explode"}',
     truncated: '{"action":"build","code":"= Inv',
+    lookupToolName: 'getDocumentation',
+    lookupArguments: '{"topic":"build_pdf"}',
     otherModeToolName: 'getFields',
     otherModeArguments: '{}',
   },
@@ -23,14 +25,26 @@ const CALL_FIXTURES = {
     valid: '{"fieldId":"name","value":"Ada"}',
     invalid: '{"fieldId":42}',
     truncated: '{"fieldId":"name","value":"Ad',
+    lookupToolName: 'getFields',
+    lookupArguments: '{}',
     otherModeToolName: 'buildPdf',
     otherModeArguments: '{"action":"build","code":"= Hi"}',
   },
 } as const satisfies Record<
   ChatMode,
-  Record<'toolName' | 'valid' | 'invalid' | 'truncated' | 'otherModeToolName' | 'otherModeArguments', string>
+  Record<
+    | 'toolName'
+    | 'valid'
+    | 'invalid'
+    | 'truncated'
+    | 'lookupToolName'
+    | 'lookupArguments'
+    | 'otherModeToolName'
+    | 'otherModeArguments',
+    string
+  >
 >
 
 // The tool calls of TEST_FORM's mode: a valid one, one the SDK rejects, one cut
-// off mid-arguments, and a call of the other mode's tools.
+// off mid-arguments, a lookup, and a call of the other mode's tools.
 export const CALLS = CALL_FIXTURES[getChatMode(TEST_FORM)]

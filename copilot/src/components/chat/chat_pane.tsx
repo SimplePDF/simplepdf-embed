@@ -168,7 +168,8 @@ type ChatPaneProps = {
   // the chat panel). See the `pointerenter` / `pointerleave` hookup in
   // routes/index.tsx for the rationale and the "workaround" comment.
   isCursorOverEditor: boolean
-  // The editor's latest SUBMISSION_SENT, which confirms a submission whose reply never came.
+  // The editor's latest SUBMISSION_SENT: it confirms the submission still pending or
+  // left unconfirmed, before or after the editor's reply.
   lastSubmission: SubmissionSentPayload | null
 }
 
@@ -494,15 +495,6 @@ const settleFinalisation =
 // A SUBMISSION_SENT confirms the submission in flight or one that timed out,
 // whichever reply comes or came; with neither, it concerns nothing on screen.
 const confirmSubmission = (state: FinalisationState): FinalisationState => {
-  switch (FINALISATION_ACTION.toolName) {
-    case 'download':
-      return state
-    case 'submit':
-      break
-    default:
-      FINALISATION_ACTION.toolName satisfies never
-      return state
-  }
   switch (state) {
     case 'pending':
     case 'unconfirmed':
@@ -542,6 +534,28 @@ const requestFinalisation = (actions: EmbedActions): Promise<BridgeResult> => {
     default:
       FINALISATION_ACTION.toolName satisfies never
       return actions.download()
+  }
+}
+
+// A submission the editor never answered may have landed: every caller, the model
+// included, is told so instead of being invited to retry.
+const toFinalisationResult = (result: BridgeResult): BridgeResult => {
+  if (result.success || FAILED_FINALISATION[result.error.code] !== 'unconfirmed') return result
+  switch (FINALISATION_ACTION.toolName) {
+    case 'download':
+      return result
+    case 'submit':
+      return {
+        success: false,
+        error: {
+          ...result.error,
+          message:
+            'The editor did not confirm the submission in time. It may have gone through: do not resubmit.',
+        },
+      }
+    default:
+      FINALISATION_ACTION.toolName satisfies never
+      return result
   }
 }
 
@@ -900,31 +914,47 @@ export const ChatPane = ({
 
   const [finalisationState, setFinalisationState] = useState<FinalisationState>('idle')
   const finalisationRequest = useRef<Promise<BridgeResult> | null>(null)
+  const confirmPendingSubmission = useRef<(() => void) | null>(null)
   // A finalisation belongs to its editor: a language switch on the same editor
   // keeps it pending, another editor starts with none.
-  const [seenSubmission, setSeenSubmission] = useState(lastSubmission)
-  if (seenSubmission !== lastSubmission) {
-    setSeenSubmission(lastSubmission)
-    if (lastSubmission !== null) setFinalisationState(confirmSubmission)
-  }
   const finalisationEditorRef = useRef(resetKey)
   if (finalisationEditorRef.current !== resetKey) {
     finalisationEditorRef.current = resetKey
     finalisationRequest.current = null
+    confirmPendingSubmission.current = null
     setFinalisationState('idle')
   }
+  useEffect(() => {
+    if (lastSubmission === null) return
+    switch (FINALISATION_ACTION.toolName) {
+      case 'download':
+        return
+      case 'submit':
+        setFinalisationState(confirmSubmission)
+        confirmPendingSubmission.current?.()
+        return
+      default:
+        FINALISATION_ACTION.toolName satisfies never
+    }
+  }, [lastSubmission])
   // The demo's Download or a customer's Submit, one at a time: a toolbar click
-  // and a model call can overlap, and both await the same editor request.
-  const finalise = useCallback(async () => {
+  // and a model call can overlap, and both await the same editor request,
+  // answered by the editor's reply or its confirmation, whichever comes first.
+  const finalise = useCallback(async (): Promise<BridgeResult> => {
     if (finalisationRequest.current) return finalisationRequest.current
     setFinalisationState('pending')
-    const request = Promise.resolve()
+    const confirmation = new Promise<BridgeResult>((resolve) => {
+      confirmPendingSubmission.current = () => resolve({ success: true, data: null })
+    })
+    const reply = Promise.resolve()
       .then(() => requestFinalisation(actions))
       .catch(toUnexpectedToolResult)
+    const request = Promise.race([reply, confirmation]).then(toFinalisationResult)
     finalisationRequest.current = request
     const result = await request
     if (finalisationRequest.current === request) {
       finalisationRequest.current = null
+      confirmPendingSubmission.current = null
       if (result.success) {
         setFinalisationState(settleFinalisation('idle'))
       } else {
