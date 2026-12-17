@@ -59,18 +59,6 @@ export type EventPayloads = {
   // misbehavior.ts (server)
   'misbehavior.flagged': { ip_hash: string; reason: 'non_browser_origin' }
 
-  // summarize.ts (server)
-  'summarize.blocked_system_failure': { ip_hash: string | null; detail: string }
-  'summarize.rate_limit_threw': { ip_hash: string; detail: string }
-  'summarize.aborted': { ip_hash: string }
-  'summarize.failed': { ip_hash: string; detail: string }
-  'summarize.done': {
-    ip_hash: string
-    input_chars: number
-    output_chars: number
-    language: string
-  }
-
   // transcribe.ts (server)
   'transcribe.missing_key': { ip_hash: string }
   'transcribe.blocked_system_failure': { ip_hash: string | null; detail: string }
