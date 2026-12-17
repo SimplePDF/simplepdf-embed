@@ -69,9 +69,9 @@ type Harness = {
   embed: Embed
   posted: Posted[]
   reply: (request: Posted, result: unknown) => void
-  // Registration waits for the editor to be alive; these are the editor's lifecycle announcements.
+  // The editor's lifecycle announcements.
   markEditorReady: () => void
-  markDocumentLoaded: () => void
+  markDocumentLoaded: (documentId?: string) => void
 }
 
 const harnesses: Harness[] = []
@@ -89,7 +89,7 @@ const makeHarness = (args: Pick<AttachEmbedArgs, 'webMCP' | 'logger'>): Harness 
       posted.push(JSON.parse(message))
     }
   })
-  const embed = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, ...args })
+  const { embed } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, ...args })
   const receive = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -100,7 +100,7 @@ const makeHarness = (args: Pick<AttachEmbedArgs, 'webMCP' | 'logger'>): Harness 
     posted,
     reply: (request, result) => receive({ type: 'REQUEST_RESULT', data: { request_id: request.request_id, result } }),
     markEditorReady: () => receive({ type: 'EDITOR_READY', data: {} }),
-    markDocumentLoaded: () => receive({ type: 'DOCUMENT_LOADED', data: { document_id: 'doc1' } }),
+    markDocumentLoaded: (documentId) => receive({ type: 'DOCUMENT_LOADED', data: { document_id: documentId ?? 'doc1' } }),
   }
   harnesses.push(harness)
   return harness
@@ -150,6 +150,7 @@ describe('attachEmbed({ webMCP })', () => {
     restoreModelContext(document, originalDocumentModelContext)
     restoreModelContext(navigator, originalNavigatorModelContext)
     vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   it('registers every operation on document.modelContext as the manifest tool record: prefixed name, description, snake_case input schema and behavior hints', async () => {
@@ -191,7 +192,7 @@ describe('attachEmbed({ webMCP })', () => {
     })
   })
 
-  it('waits for the editor to be ready before registering, so an early tool call cannot post into a listener-less iframe', async () => {
+  it('registers within the probe window only once the editor answers', async () => {
     const modelContext = installModelContext(document)
     const booting = makeHarness({ webMCP: { enabled: true } })
     // Control: a ready embed on the same context proves the lazy path had time to run;
@@ -205,6 +206,185 @@ describe('attachEmbed({ webMCP })', () => {
     booting.markEditorReady()
     await waitForTools(modelContext, TOOL_COUNT * 2)
     expect(modelContext.liveToolNames()).toHaveLength(TOOL_COUNT)
+  })
+
+  // A blank editor pushes no EDITOR_READY: past the probe window, only a tool call can find it.
+  it('registers at the end of the probe window for a silent editor, holding a tool call until the editor answers', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const pendingResult = findTool(modelContext, toolName('getDocumentation')).execute({})
+    expect(harness.posted.some((message) => message.type === 'GET_DOCUMENTATION')).toBe(false)
+    const probe = harness.posted.filter((message) => message.type === 'GET_FIELDS').at(-1)
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe for the held tool call')
+    }
+    harness.reply(probe, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
+    const request = await waitForRequest(harness, 'GET_DOCUMENTATION')
+    harness.reply(request, { success: true, data: { kind: 'index', topics: [] } })
+    expect((await pendingResult).isError).not.toBe(true)
+  })
+
+  it('settles a held tool call as soon as the runtime aborts it, and never posts it', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const controller = new AbortController()
+    const pendingResult = findTool(modelContext, toolName('submit')).execute({ download_copy: false }, { signal: controller.signal })
+    controller.abort()
+    expect((await pendingResult).isError).toBe(true)
+    const probe = harness.posted.filter((message) => message.type === 'GET_FIELDS').at(-1)
+    if (probe === undefined) {
+      throw new Error('expected a readiness probe for the held tool call')
+    }
+    harness.reply(probe, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
+    expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
+  })
+
+  // The editor has no cancel frame: once posted, a call runs there and its reply settles it.
+  it('lets a held tool call aborted after it was posted resolve with the editor reply', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    const info = vi.fn()
+    const harness = makeHarness({ webMCP: { enabled: true }, logger: { ...makeLogger(), info } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const controller = new AbortController()
+    const pendingResult = findTool(modelContext, toolName('getDocumentation')).execute({}, { signal: controller.signal })
+    harness.markEditorReady()
+    controller.abort()
+    const request = await waitForRequest(harness, 'GET_DOCUMENTATION')
+    harness.reply(request, { success: true, data: { kind: 'index', topics: [] } })
+    expect((await pendingResult).isError).not.toBe(true)
+    expect(info).not.toHaveBeenCalledWith('iframe.request_aborted', expect.anything())
+  })
+
+  it('does not look for a model context after a logger disposed the embed mid-transition', () => {
+    const disposeOnRelease = (event: string): void => {
+      if (event === 'iframe.request_released') {
+        harness.embed.lifecycle.dispose()
+      }
+    }
+    const harness = makeHarness({ webMCP: { enabled: true }, logger: { ...makeLogger(), info: disposeOnRelease } })
+    const modelContextReads = vi.fn()
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      get: () => {
+        modelContextReads()
+        return undefined
+      },
+    })
+    void harness.embed.actions.getDocumentation()
+    harness.markEditorReady()
+    expect(modelContextReads).not.toHaveBeenCalled()
+  })
+
+  // A runtime's modelContext accessor can throw; readiness must still release held calls.
+  it('posts a held action when the editor answers even if the page modelContext accessor throws', () => {
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    void harness.embed.actions.getDocumentation()
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      get: () => {
+        throw new Error('runtime broke')
+      },
+    })
+    harness.markEditorReady()
+    expect(harness.posted.some((message) => message.type === 'GET_DOCUMENTATION')).toBe(true)
+  })
+
+  it.each([
+    { path: 'once the editor answered', answered: true },
+    { path: 'while held', answered: false },
+  ])('never posts a tool call whose input getter aborted it $path', async ({ answered }) => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    if (answered) {
+      harness.markEditorReady()
+    } else {
+      await vi.advanceTimersByTimeAsync(30_000)
+    }
+    await waitForTools(modelContext, TOOL_COUNT)
+    const controller = new AbortController()
+    const abortingInput = {
+      get download_copy(): boolean {
+        controller.abort()
+        return false
+      },
+    }
+    const result = await findTool(modelContext, toolName('submit')).execute(abortingInput, { signal: controller.signal })
+    expect(result.isError).toBe(true)
+    harness.markEditorReady()
+    expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
+  })
+
+  it('times out a held tool call aborted after its deadline, before its timer ran', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    makeHarness({ webMCP: { enabled: true } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const controller = new AbortController()
+    const pendingResult = findTool(modelContext, toolName('submit')).execute({ download_copy: false }, { signal: controller.signal })
+    vi.setSystemTime(Date.now() + 60_000)
+    controller.abort()
+    expect(JSON.stringify(await pendingResult)).toContain('unexpected:timeout')
+  })
+
+  it('never posts a tool call aborted by a logger callback just before it is posted', async () => {
+    const modelContext = installModelContext(document)
+    const controller = new AbortController()
+    const abortOnSend = (event: string): void => {
+      if (event === 'iframe.request_sent') {
+        controller.abort()
+      }
+    }
+    const harness = mountReady({ webMCP: { enabled: true }, logger: { ...makeLogger(), info: abortOnSend } })
+    await waitForTools(modelContext, TOOL_COUNT)
+    const result = await findTool(modelContext, toolName('submit')).execute({ download_copy: false }, { signal: controller.signal })
+    expect(result.isError).toBe(true)
+    expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
+  })
+
+  it('never posts a held tool call whose abort event a runtime listener stopped', async () => {
+    vi.useFakeTimers()
+    const modelContext = installModelContext(document)
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitForTools(modelContext, TOOL_COUNT)
+    const controller = new AbortController()
+    controller.signal.addEventListener('abort', (event) => event.stopImmediatePropagation())
+    const pendingResult = findTool(modelContext, toolName('submit')).execute({ download_copy: false }, { signal: controller.signal })
+    controller.abort()
+    harness.markEditorReady()
+    expect((await pendingResult).isError).toBe(true)
+    expect(harness.posted.some((message) => message.type === 'SUBMIT')).toBe(false)
+  })
+
+  // A model context can be installed after the first lifecycle transition; a new document retries.
+  it.each([
+    {
+      sequence: 'a probe answer reports a document',
+      loadFirstDocument: (harness: Harness): void => {
+        const probe = harness.posted.find((message) => message.type === 'GET_FIELDS')
+        if (probe === undefined) {
+          throw new Error('expected a readiness probe')
+        }
+        harness.reply(probe, { success: true, data: { fields: [] } })
+      },
+    },
+    { sequence: 'a first DOCUMENT_LOADED arrives', loadFirstDocument: (harness: Harness): void => harness.markDocumentLoaded('doc1') },
+  ])('registers on a later DOCUMENT_LOADED when the model context appears after $sequence', async ({ loadFirstDocument }) => {
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    loadFirstDocument(harness)
+    const modelContext = installModelContext(document)
+    harness.markDocumentLoaded('doc2')
+    await waitForTools(modelContext, TOOL_COUNT)
   })
 
   it('withholds the excluded operations and registers the rest', async () => {

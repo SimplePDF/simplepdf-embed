@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test'
+import { getFormsForLocale } from '../src/lib/demo/forms'
 import { MAX_IMAGES } from '../src/lib/tools/build_images'
 
 const origin = 'http://localhost:3001'
+const probeUrl = `${origin}/v1/chat/completions`
 test.use({
   viewport: { width: 390, height: 844 },
   // A fake microphone, so the voice journeys record without hardware or a permission prompt.
@@ -114,6 +116,87 @@ test('one excess file gives one visible warning and leaves valid pictures sendab
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
 })
 
+const englishForms = getFormsForLocale('en').forms
+
+test('a linked document keeps the PDF tools off while a language switch reloads the editor', async ({
+  page,
+}) => {
+  // The PDF actions are hidden while disabled on a phone, so the queries include hidden elements.
+  const pdfAction = (name: string) => page.getByRole('button', { name, exact: true, includeHidden: true })
+  await page.goto(`${origin}/?url=${encodeURIComponent(englishForms.w9.pdfUrl)}&lang=en`)
+  await expect(pdfAction('Download')).toBeEnabled({ timeout: 30_000 })
+  const pdfTab = page.getByRole('button', { name: 'PDF', exact: true })
+  await pdfTab.click()
+  await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByText('English', { exact: true }).click()
+  await page.getByText('French').click()
+  await expect(page).toHaveURL(/lang=fr/)
+  await expect(pdfAction('Télécharger')).toBeDisabled()
+  await expect(pdfAction('Télécharger')).toBeEnabled({ timeout: 30_000 })
+  await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a sample picked in the info modal replaces the linked document', async ({ page }) => {
+  await page.goto(`${origin}/?url=${encodeURIComponent(englishForms.w4.pdfUrl)}&lang=en&show=info`)
+  const samplePdf = page.waitForRequest(englishForms.i9.pdfUrl)
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /HR onboarding/ })
+    .click()
+  await samplePdf
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(/form=i9/)
+  await expect(page).not.toHaveURL(/[?&]url=/)
+  await expect(page.getByRole('button', { name: 'Download', exact: true, includeHidden: true })).toBeEnabled({
+    timeout: 30_000,
+  })
+})
+
+test('editing custom instructions during a key check cancels the check and keeps the edit', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('custom')
+  await page.locator('#custom-base-url').fill(`${origin}/v1`)
+  await page.getByText('Advanced: custom instructions', { exact: true }).click()
+  const apply = page.getByRole('button', { name: 'Use this AI', exact: true })
+  const instructions = page.locator('#settings textarea')
+  // A finished check's error is about the endpoint: an instructions edit keeps it.
+  await apply.click()
+  const endpointError = page.getByText(/Model not found on this server/)
+  await expect(endpointError).toBeVisible()
+  await instructions.fill('Answer briefly.')
+  await page.getByText('Replace entirely', { exact: true }).click()
+  await expect(endpointError).toBeVisible()
+  const network = await page.context().newCDPSession(page)
+  await network.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 20_000,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  })
+  // A running check would save the pre-edit draft: each edit (text, then mode) cancels it at once.
+  for (const edit of [
+    () => instructions.fill('Answer in short sentences.'),
+    () => page.getByText('Append to default', { exact: true }).click(),
+  ]) {
+    const probe = page.waitForRequest(probeUrl)
+    await apply.click()
+    await probe
+    const cancelled = page.waitForEvent('requestfailed', {
+      predicate: (request) => request.url() === probeUrl,
+      timeout: 3_000,
+    })
+    await edit()
+    await cancelled
+    await expect(apply).toBeEnabled()
+  }
+  await expect(instructions).toHaveValue('Answer in short sentences.')
+  await expect(page.getByRole('radio', { name: /Append to default/ })).toBeChecked()
+  await network.detach()
+})
+
 test('editing a custom destination clears the previous Chat and Speech keys', async ({ page }) => {
   const settings = page.getByRole('button', { name: 'Settings', exact: true })
   await settings.click()
@@ -160,7 +243,7 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
     downloadThroughput: -1,
     uploadThroughput: -1,
   })
-  const probe = page.waitForRequest(`${origin}/v1/chat/completions`)
+  const probe = page.waitForRequest(probeUrl)
   await apply.click()
   await probe
   await page.getByRole('tab', { name: 'Speech-to-Text' }).click()

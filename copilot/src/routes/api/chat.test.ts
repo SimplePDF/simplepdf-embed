@@ -1,7 +1,8 @@
-import { createServer, type Server } from 'node:http'
+import { createServer, type Server, type ServerResponse } from 'node:http'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { runByokStream } from '../../lib/byok/transport'
+import { monitoring } from '../../lib/monitoring'
 import { FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { chatPostHandler } from './chat'
 
@@ -17,6 +18,32 @@ const providerRequests: Array<z.infer<typeof ProviderRequest>> = []
 
 const sse = (event: string, data: unknown): string => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 
+const openingEvents = (text: string): string =>
+  [
+    sse('message_start', {
+      type: 'message_start',
+      message: {
+        id: 'm',
+        type: 'message',
+        role: 'assistant',
+        model: 'local',
+        content: [],
+        stop_reason: null,
+        usage: { input_tokens: 1, output_tokens: 1 },
+      },
+    }),
+    sse('content_block_start', {
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'text', text: '' },
+    }),
+    sse('content_block_delta', {
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text },
+    }),
+  ].join('')
+
 const server: Server = createServer((request, response) => {
   const chunks: Buffer[] = []
   request.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -25,28 +52,7 @@ const server: Server = createServer((request, response) => {
     response.writeHead(200, { 'content-type': 'text/event-stream' })
     response.end(
       [
-        sse('message_start', {
-          type: 'message_start',
-          message: {
-            id: 'm',
-            type: 'message',
-            role: 'assistant',
-            model: 'local',
-            content: [],
-            stop_reason: null,
-            usage: { input_tokens: 1, output_tokens: 1 },
-          },
-        }),
-        sse('content_block_start', {
-          type: 'content_block_start',
-          index: 0,
-          content_block: { type: 'text', text: '' },
-        }),
-        sse('content_block_delta', {
-          type: 'content_block_delta',
-          index: 0,
-          delta: { type: 'text_delta', text: 'Hello' },
-        }),
+        openingEvents('Hello'),
         sse('content_block_stop', { type: 'content_block_stop', index: 0 }),
         sse('message_delta', {
           type: 'message_delta',
@@ -185,5 +191,78 @@ describe('/api/chat demo admission', () => {
       429,
     )
     expect(providerRequests).toHaveLength(2)
+  })
+})
+
+describe('/api/chat visitor disconnect', () => {
+  // The provider sends one delta then stalls, as a long Create turn does mid-generation.
+  // The upstream connection closing proves the provider request was cancelled.
+  it('closes the provider connection when the visitor disconnects mid-stream', async () => {
+    const stalledProvider = createServer((request, response) => {
+      request.resume()
+      request.on('end', () => {
+        response.writeHead(200, { 'content-type': 'text/event-stream' })
+        response.write(openingEvents('Drafting'))
+      })
+    })
+    await new Promise<void>((resolve, reject) => {
+      stalledProvider.once('error', reject)
+      stalledProvider.listen(0, '127.0.0.1', resolve)
+    })
+    const address = stalledProvider.address()
+    if (address === null || typeof address === 'string') {
+      throw new Error('Stalled provider is not listening on a port')
+    }
+    vi.stubEnv('ANTHROPIC_BASE_URL', `http://127.0.0.1:${address.port}/v1`)
+    const upstreamArrived = new Promise<ServerResponse>((resolve) =>
+      stalledProvider.once('request', (_request, response) => resolve(response)),
+    )
+    const visitor = new AbortController()
+    using logs = vi.spyOn(monitoring, 'info')
+    try {
+      const response = await chatPostHandler({
+        request: new Request('http://localhost/api/chat', {
+          method: 'POST',
+          headers: {
+            host: 'localhost',
+            origin: 'http://localhost',
+            'x-real-ip': '10.1.0.5',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ messages: [userMessage], form: 'create' }),
+          signal: visitor.signal,
+        }),
+      })
+      const reader = response.body?.getReader()
+      if (reader === undefined) {
+        throw new Error('The chat response has no body')
+      }
+      const readUntilDelta = async (received: string): Promise<void> => {
+        if (received.includes('Drafting')) {
+          return
+        }
+        const chunk = await reader.read()
+        if (chunk.done) {
+          throw new Error('The chat stream ended before the provider delta')
+        }
+        return readUntilDelta(received + new TextDecoder().decode(chunk.value))
+      }
+      await readUntilDelta('')
+      const upstream = await upstreamArrived
+      const upstreamClosed = new Promise<void>((resolve) => upstream.once('close', () => resolve()))
+      visitor.abort()
+      await reader.cancel()
+      await upstreamClosed
+      await vi.waitFor(() =>
+        expect(logs).toHaveBeenCalledWith(
+          'chat.aborted',
+          expect.objectContaining({ ip_hash: expect.any(String) }),
+        ),
+      )
+    } finally {
+      vi.unstubAllEnvs()
+      stalledProvider.closeAllConnections()
+      await new Promise<void>((resolve) => stalledProvider.close(() => resolve()))
+    }
   })
 })
