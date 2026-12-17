@@ -1,4 +1,4 @@
-import { createEmbed, type EmbedDocument, type MethodName, type WebMCPOptions } from '@simplepdf/embed';
+import { createEmbed, type EmbedDocument, type WebMCPOptions } from '@simplepdf/embed';
 import type { ConfigSetter, EditorConfig, EditorContext, Locale } from './types.js';
 
 const MODAL_ID = 'simplePDF_modal' as const;
@@ -329,9 +329,6 @@ const MODAL_HTML = `
 
 const isArrayValue = (value: unknown): value is readonly unknown[] => Array.isArray(value);
 
-const isExcludeList = (value: readonly MethodName[] | undefined): value is readonly MethodName[] =>
-  Array.isArray(value);
-
 const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | undefined => {
   if (typeof options !== 'object' || options === null || isArrayValue(options)) {
     return options;
@@ -343,7 +340,7 @@ const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | und
     return Object.assign(carried, { enabled: options.enabled });
   }
   const { enabled, exclude } = options;
-  return Object.assign(carried, { enabled, exclude: isExcludeList(exclude) ? exclude.slice() : exclude });
+  return Object.assign(carried, { enabled, exclude: isArrayValue(exclude) ? exclude.slice() : exclude });
 };
 
 // setConfig returns the live config: the editor being opened keeps the settings of the call, each read once
