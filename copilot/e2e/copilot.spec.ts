@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import { getFormsForLocale } from '../src/lib/demo/forms'
 import { MAX_IMAGES } from '../src/lib/tools/build_images'
 
@@ -9,6 +9,10 @@ test.use({
   launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   permissions: ['clipboard-read', 'clipboard-write'],
 })
+
+// The PDF actions stay hidden on Chat, and while disabled on a phone, so the queries include hidden elements.
+const pdfAction = (page: Page, name: string): Locator =>
+  page.getByRole('button', { name, exact: true, includeHidden: true })
 
 test.beforeEach(async ({ page }) => {
   await page.goto(`${origin}/?form=create&lang=en`, { waitUntil: 'domcontentloaded' })
@@ -76,9 +80,13 @@ test('a Create draft survives language changes and stays out of Fill', async ({ 
 
 test('Download saves the open PDF on the first click and leaves Share in place', async ({ page }) => {
   await page.goto(`${origin}/?form=w9&lang=en`)
-  await page.getByRole('button', { name: 'PDF', exact: true }).click()
-  const download = page.getByRole('button', { name: 'Download', exact: true })
+  // The PDF tab renders before it handles taps: an enabled Download proves hydration and the loaded document.
+  const download = pdfAction(page, 'Download')
   const share = page.getByRole('button', { name: 'Share', exact: true })
+  await expect(download).toBeEnabled({ timeout: 30_000 })
+  const pdfTab = page.getByRole('button', { name: 'PDF', exact: true })
+  await pdfTab.click()
+  await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
   await expect(download).toBeVisible()
   const position = await share.boundingBox()
   const actions = await download.boundingBox()
@@ -117,10 +125,8 @@ const englishForms = getFormsForLocale('en').forms
 test('a linked document keeps the PDF tools off while a language switch reloads the editor', async ({
   page,
 }) => {
-  // The PDF actions are hidden while disabled on a phone, so the queries include hidden elements.
-  const pdfAction = (name: string) => page.getByRole('button', { name, exact: true, includeHidden: true })
   await page.goto(`${origin}/?url=${encodeURIComponent(englishForms.w9.pdfUrl)}&lang=en`)
-  await expect(pdfAction('Download')).toBeEnabled({ timeout: 30_000 })
+  await expect(pdfAction(page, 'Download')).toBeEnabled({ timeout: 30_000 })
   const pdfTab = page.getByRole('button', { name: 'PDF', exact: true })
   await pdfTab.click()
   await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
@@ -128,8 +134,8 @@ test('a linked document keeps the PDF tools off while a language switch reloads 
   await page.getByText('English', { exact: true }).click()
   await page.getByText('French').click()
   await expect(page).toHaveURL(/lang=fr/)
-  await expect(pdfAction('Télécharger')).toBeDisabled()
-  await expect(pdfAction('Télécharger')).toBeEnabled({ timeout: 30_000 })
+  await expect(pdfAction(page, 'Télécharger')).toBeDisabled()
+  await expect(pdfAction(page, 'Télécharger')).toBeEnabled({ timeout: 30_000 })
   await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -144,9 +150,7 @@ test('a sample picked in the info modal replaces the linked document', async ({ 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page).toHaveURL(/form=i9/)
   await expect(page).not.toHaveURL(/[?&]url=/)
-  await expect(page.getByRole('button', { name: 'Download', exact: true, includeHidden: true })).toBeEnabled({
-    timeout: 30_000,
-  })
+  await expect(pdfAction(page, 'Download')).toBeEnabled({ timeout: 30_000 })
 })
 
 test('editing custom instructions during a key check cancels the check and keeps the edit', async ({
