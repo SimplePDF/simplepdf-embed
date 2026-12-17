@@ -83,8 +83,6 @@ type SameField = (first: ByokConfig, second: ByokConfig) => boolean
 // Every field of every configuration arm, not only the ones they share.
 type ConfigField<TConfig> = TConfig extends unknown ? keyof TConfig : never
 
-// One comparison per configuration field: a field added to ByokConfig fails to
-// compile here until it says whether it makes another credential.
 const SAME_INSTRUCTION = {
   mode: (first, second) => first?.mode === second?.mode,
   text: (first, second) => first?.text === second?.text,
@@ -93,6 +91,9 @@ const SAME_INSTRUCTION = {
   (first: CustomInstructions | null, second: CustomInstructions | null) => boolean
 >
 
+// One comparison per configuration field, and per custom-instructions field: a
+// field added to either fails to compile here until it says whether it makes
+// another credential.
 const SAME_FIELD = {
   apiKey: (first, second) => first.apiKey === second.apiKey,
   baseUrl: (first, second) => endpointOf(first) === endpointOf(second),
