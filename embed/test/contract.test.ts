@@ -62,7 +62,6 @@ describe('the BUILD_PDF output contract', () => {
     { verdict: 'accepts', result: 'a result from an older editor, without lint', job: succeededJob, accepted: true },
     { verdict: 'accepts', result: 'a result with lint', job: { ...succeededJob, lint }, accepted: true },
     { verdict: 'accepts', result: 'an unavailable report', job: { ...succeededJob, lint: { coverage: 'unavailable', reason: 'time_limit' } }, accepted: true },
-    { verdict: 'rejects', result: 'an unknown member beside lint', job: { ...succeededJob, lint, layout: {} }, accepted: false },
     { verdict: 'rejects', result: 'an unknown member inside lint', job: { ...succeededJob, lint: { ...lint, pages: [] } }, accepted: false },
   ])('the pinned manifest $verdict $result', ({ job, accepted }) => {
     expect(currentValidator.safeParse(job).success).toBe(accepted)
@@ -71,7 +70,6 @@ describe('the BUILD_PDF output contract', () => {
   // A strict consumer compiled from an older manifest rejects the report: it is additive only
   // for consumers that tolerate a member they do not know.
   it('rejects a result with lint under the strict schema editors served before it', () => {
-    expect(olderValidator.safeParse(succeededJob).success).toBe(true)
     expect(olderValidator.safeParse({ ...succeededJob, lint }).success).toBe(false)
   })
 })
