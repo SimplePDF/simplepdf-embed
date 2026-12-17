@@ -191,7 +191,7 @@ const openReplyStream = (signal: AbortSignal | null | undefined): Response =>
         signal?.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')))
       },
     }),
-    { headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' } },
+    { headers: STREAM_HEADERS },
   )
 
 type HomeSearch = { form: FormId; lang: string; url?: string; show?: 'model' }
@@ -262,11 +262,6 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
   const openLink = async (next: string): Promise<void> => {
     await act(() => router.navigate({ to: '/', search: { form, lang, url: next } }))
   }
-  const openLanguage = async (next: string): Promise<void> => {
-    await act(() =>
-      router.navigate({ to: '/', search: { form, lang: next, ...(url === undefined ? {} : { url }) } }),
-    )
-  }
   const openForm = async (next: FormId): Promise<void> => {
     await act(() => router.navigate({ to: '/', search: { form: next, lang } }))
   }
@@ -296,7 +291,6 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
     view,
     openForm,
     openLink,
-    openLanguage,
     openSettings,
     loadDocument,
     send,
@@ -304,7 +298,7 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
   }
 }
 
-// The field poll runs every 200 ms while its gates are open: waiting for a few
+// The field poll runs every POLL_INTERVAL_MS while its gates are open: waiting for a few
 // more polls is waiting for the editor to have been read after an action.
 const afterEditorPolls = async (polls: number): Promise<void> => {
   const target = editorPolls.count + polls

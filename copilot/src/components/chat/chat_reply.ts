@@ -176,8 +176,8 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
       blocks.push({ kind: 'tool-group', key, parts: [entry] })
     }
   })
-  // A call still awaiting its editor result is complete: the notice follows it,
-  // or takes the card of a running build, wherever that card sits.
+  // The notice waits until every complete call has reported, then takes the card
+  // of a build still running, wherever it sits.
   const status = cutOffStatus(message.metadata)
   if (status !== null && !hasOutstandingToolCalls([message])) {
     const build = blocks[buildIndex]

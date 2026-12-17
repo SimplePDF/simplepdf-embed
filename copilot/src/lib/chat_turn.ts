@@ -228,7 +228,7 @@ const END_POLICIES = {
 // The sendAutomaticallyWhen of the chat identified by chatKey: it sends the next
 // step only while a turn of that very chat is live, so a stopped turn, another
 // chat's late completion or a restored history never sends on its own. It judges
-// the history the next request carries: a call the SDK rejected for invalid
+// the reply as the next request carries it: a call the SDK rejected for invalid
 // arguments goes back to the model with its error like any result, while a
 // rejected call of the other mode's tools is dropped from it, so a step made only
 // of those would resend the same history and get the same answer. A reply cut

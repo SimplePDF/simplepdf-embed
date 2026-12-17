@@ -28,12 +28,11 @@ const LanguageLabelSchema = z
 // converts it without checking it. The role check is a SECURITY boundary, not
 // cosmetics: convertToModelMessages promotes a `role:'system'` body message into
 // a system-role model message that Anthropic merges into the system prompt, so
-// an un-allowlisted body could inject
-// instructions at system authority and defeat the prompt-injection guard. The
-// real DefaultChatTransport only ever sends user/assistant, so rejecting
-// anything else (→ 400) costs no legitimate client. Each part must at least be
-// an object with a string `type`, which the SDK predicates below rely on: a
-// malformed part is a 400, never an exception.
+// an un-allowlisted body could inject instructions at system authority and
+// defeat the prompt-injection guard. The real DefaultChatTransport only ever
+// sends user/assistant, so rejecting anything else (→ 400) costs no legitimate
+// client. Each part must at least be an object with a string `type`, which the
+// SDK predicates below rely on: a malformed part is a 400, never an exception.
 const hasTypedParts = (value: object): boolean =>
   'parts' in value &&
   Array.isArray(value.parts) &&
