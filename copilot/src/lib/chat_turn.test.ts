@@ -33,7 +33,7 @@ import {
 import { type FormId, getChatMode } from './demo/forms'
 import { i18n, i18nReady } from './i18n'
 import { settleAbandonedToolCalls } from './tools/tool_call_state'
-import { wrapToolData } from './tools/tool_output'
+import { type BuildLint, wrapToolData } from './tools/tool_output'
 
 // The production chat wiring (createSessionChat, createChatTransport) on the real
 // AI SDK against a local OpenAI-compatible provider: which requests leave the
@@ -234,15 +234,18 @@ const creating = getChatMode(TEST_FORM) === 'create'
 
 it.runIf(creating)('forwards the full report to BYOK above the hosted cap', async () => {
   const { createChat, startTurn } = createHarness()
-  const findings = Array.from({ length: 2000 }, (_, i) => ({
-    page: 1 + Math.floor(i / 100),
-    rule: 'text_clipped',
-    severity: 'error',
-    textBox: { x: 5, y: i % 100, width: 70, height: 12 },
-    overflowPt: { right: 3.121 },
-    hint: 'Check the clip and move the text inside.',
-  }))
-  const lint = { coverage: 'complete', findings }
+  const findings: Extract<BuildLint, { coverage: 'complete' }>['findings'] = Array.from(
+    { length: 2000 },
+    (_, i) => ({
+      page: 1 + Math.floor(i / 100),
+      rule: 'text_clipped',
+      severity: 'error',
+      textBox: { x: 5, y: i % 100, width: 70, height: 12 },
+      overflowPt: { right: 3.121 },
+      hint: 'Check the clip and move the text inside.',
+    }),
+  )
+  const lint = { coverage: 'complete', findings } satisfies BuildLint
   expect(JSON.stringify(lint).length).toBeGreaterThan(CHAT_REQUEST_MAX_BYTES)
   const chat = createChat({
     chatKey: TEST_CHAT_KEY,

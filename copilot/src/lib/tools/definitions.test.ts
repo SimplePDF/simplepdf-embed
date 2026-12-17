@@ -9,7 +9,7 @@ import {
   pinCopilotFlags,
   withoutRejectedCallsOfOtherMode,
 } from './definitions'
-import { wrapToolData } from './tool_output'
+import { type BuildLint, wrapToolData } from './tool_output'
 
 describe('copilot tool catalogue', () => {
   const toolNames = (mode: ChatMode): string[] =>
@@ -105,7 +105,6 @@ describe(pinCopilotFlags.name, () => {
 // A successful build through the real AI SDK message conversion: no model call
 // reveals what the provider receives, so the converted tool result is the observable.
 describe('build preview in the model view', () => {
-  // The published SDK predates lint. Check that the entire additive payload survives conversion.
   const lint = {
     coverage: 'partial',
     skipped: [
@@ -144,7 +143,7 @@ describe('build preview in the model view', () => {
         hint: 'Use the suggested background for at least 4.5:1 contrast. Check other uses before changing a shared color.',
       },
     ],
-  }
+  } satisfies BuildLint
   const buildMessages = (imageDataUrl: string): UIMessage[] => [
     { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Create an invoice' }] },
     {

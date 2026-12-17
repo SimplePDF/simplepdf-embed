@@ -6,7 +6,7 @@ import { createChatTransport } from './chat_transport'
 import { createSessionChat, createTurnController } from './chat_turn'
 import type { DemoModel } from './demo/demo_model'
 import { type FormId, getChatMode } from './demo/forms'
-import { wrapToolData } from './tools/tool_output'
+import { type BuildLint, wrapToolData } from './tools/tool_output'
 
 // A single-form fork sets TEST_FORM to its own form id; the rejected call below
 // is a tool of the other mode.
@@ -63,7 +63,7 @@ describe('hosted chat request body', () => {
 
   const createTest = it.runIf(getChatMode(TEST_FORM) === 'create')
   createTest('retains one current report across revisions and stale polls', async () => {
-    const lint = { coverage: 'complete', findings: [] }
+    const lint = { coverage: 'complete', findings: [] } satisfies BuildLint
     const warnings = (jobId: string) => [{ severity: 'warning', code: 'typst', message: jobId + ' warning' }]
     const call = (jobId: string, action: 'build' | 'status', status: 'running' | 'succeeded'): UIMessage => ({
       id: action + jobId,
@@ -130,19 +130,22 @@ describe('hosted chat request body', () => {
   createTest.each(['deepseek_v4_flash', 'anthropic_haiku_5_5'] as const)(
     'fits whole findings into the hosted request for %s',
     async (model) => {
-      const findings = Array.from({ length: 2400 }, (_, i) => ({
-        rule: 'field_too_small',
-        page: 1 + Math.floor(i / 100),
-        severity: 'warning',
-        fieldBox: { x: 10, y: i % 100, width: 40, height: 8 },
-        hint: 'Field is 8 pt high. Allow at least 12 pt for its font.',
-      }))
+      const findings: Extract<BuildLint, { coverage: 'partial' }>['findings'] = Array.from(
+        { length: 2400 },
+        (_, i) => ({
+          rule: 'field_too_small',
+          page: 1 + Math.floor(i / 100),
+          severity: 'warning',
+          fieldBox: { x: 10, y: i % 100, width: 40, height: 8 },
+          hint: 'Field is 8 pt high. Allow at least 12 pt for its font.',
+        }),
+      )
       const lint = {
         coverage: 'partial',
         skipped: [{ rule: 'text_overlap', reason: 'work_limit', pages: [2] }],
         findings,
         omittedFindingCount: 7,
-      }
+      } satisfies BuildLint
       const messages: UIMessage[] = [
         {
           id: 'build',

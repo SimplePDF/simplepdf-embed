@@ -165,6 +165,8 @@ export const toBuildPdfModelOutput = ({
   }
 }
 
+export type BuildLint = NonNullable<Extract<BuildPdfOutput, { status: 'succeeded' }>['lint']>
+
 const buildOutput = (part: UIMessage['parts'][number]) => {
   if (!isToolUIPart(part) || getToolName(part) !== BUILD_PDF_TOOL_NAME) return null
   const output = readToolOutput(part)?.output
@@ -175,6 +177,11 @@ const buildOutput = (part: UIMessage['parts'][number]) => {
 const encoder = new TextEncoder()
 const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength
 
+// History holds each job as untyped JSON: the SDK types the members this copy rewrites.
+type TrimmedFindings = Pick<Extract<BuildLint, { findings: unknown }>, 'omittedFindingCount'> & {
+  findings: unknown[]
+}
+
 // The hosted request has already lost its preview. Preserve the longest ordered
 // prefix that fits, including the updated omission count. Never edit local history.
 const fitLint = (lint: unknown, excessBytes: number) => {
@@ -182,9 +189,12 @@ const fitLint = (lint: unknown, excessBytes: number) => {
   const { findings } = lint
   const total =
     findings.length + (typeof lint.omittedFindingCount === 'number' ? lint.omittedFindingCount : 0)
+  const keepFindings = (count: number) => ({
+    ...lint,
+    ...({ findings: findings.slice(0, count), omittedFindingCount: total - count } satisfies TrimmedFindings),
+  })
   const budget = jsonBytes(lint) - excessBytes
-  const empty = { ...lint, findings: [], omittedFindingCount: total }
-  const emptyBytes = jsonBytes(empty)
+  const emptyBytes = jsonBytes(keepFindings(0))
   if (total === 0 || emptyBytes > budget) return undefined
   let used = emptyBytes - String(total).length
   let count = 0
@@ -193,7 +203,7 @@ const fitLint = (lint: unknown, excessBytes: number) => {
     if (used + String(total - count - 1).length > budget) break
     count++
   }
-  return { ...lint, findings: findings.slice(0, count), omittedFindingCount: total - count }
+  return keepFindings(count)
 }
 
 // A late status for an old job can follow a newer build. Keep detailed feedback
