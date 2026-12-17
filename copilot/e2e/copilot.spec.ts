@@ -6,7 +6,11 @@ const origin = 'http://localhost:3001'
 const probeUrl = `${origin}/v1/chat/completions`
 test.use({
   viewport: { width: 390, height: 844 },
-  launchOptions: { executablePath: process.env.CHROMIUM_PATH },
+  // A fake microphone, so the voice journeys record without hardware or a permission prompt.
+  launchOptions: {
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+  },
   permissions: ['clipboard-read', 'clipboard-write'],
 })
 
@@ -330,4 +334,48 @@ Can you use ${urls[19]}?`
   await expect(draft).toHaveValue(/logo.*badge/)
   await expect(draft).toHaveValue(/Click here/)
   await expect(page.getByRole('button', { name: 'Keep link as text' })).toHaveCount(urls.length)
+})
+
+test.describe('voice input at the recording limit', () => {
+  test.use({ permissions: ['microphone'] })
+
+  // copilot/README.md: audio is sent only when the visitor confirms the recording, never automatically.
+  test('stops at the limit and sends nothing until the visitor confirms', async ({ page }) => {
+    await page.clock.install()
+    await page.goto(`${origin}/?form=w9&lang=en`)
+    const transcriptions: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/transcribe')) transcriptions.push(request.url())
+    })
+    // The live region repeats the label for screen readers: the journey asserts the visible one.
+    const limitReached = page
+      .getByText('Recording limit reached', { exact: true })
+      .and(page.locator(':not([aria-live])'))
+    const recordToLimit = async (): Promise<void> => {
+      await page.getByRole('button', { name: 'Record a voice message' }).click()
+      await expect(page.getByRole('button', { name: 'Stop recording' })).toBeEnabled()
+      await page.clock.runFor('01:59')
+      await expect(page.getByRole('button', { name: 'Stop recording' })).toBeEnabled()
+      await page.clock.runFor('00:02')
+      await expect(limitReached).toBeVisible()
+      await expect(page.getByRole('img', { name: 'Microphone input level' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Send recording' })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Discard recording' })).toBeEnabled()
+      await page.clock.runFor('00:10')
+    }
+    await recordToLimit()
+    await page.getByRole('button', { name: 'Discard recording' }).click()
+    await expect(page.getByRole('button', { name: 'Record a voice message' })).toBeVisible()
+    expect(transcriptions).toEqual([])
+    await recordToLimit()
+    expect(transcriptions).toEqual([])
+    await page.getByRole('button', { name: 'Send recording' }).click()
+    await expect.poll(() => transcriptions).toHaveLength(1)
+    // The placeholder key makes the demo transcription fail: the composer comes back usable with the error.
+    await expect(
+      page.getByText('Voice transcription is temporarily unavailable. Please try again.'),
+    ).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Ask SimplePDF Copilot' })).toBeEditable()
+    expect(transcriptions).toHaveLength(1)
+  })
 })

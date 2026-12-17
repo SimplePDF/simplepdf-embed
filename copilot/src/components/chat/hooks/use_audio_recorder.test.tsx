@@ -24,6 +24,8 @@ class FakeAudioContext {
   }
 }
 
+const recorders: FakeMediaRecorder[] = []
+// Like a browser, `stop()` turns the recorder inactive at once and delivers the last data and the stop event later.
 class FakeMediaRecorder {
   static isTypeSupported = (): boolean => true
   state: 'inactive' | 'recording' | 'paused' = 'inactive'
@@ -33,14 +35,19 @@ class FakeMediaRecorder {
   onerror: (() => void) | null = null
   constructor(_stream: MediaStream, options: { mimeType: string }) {
     this.mimeType = options.mimeType
+    recorders.push(this)
   }
   start(): void {
     this.state = 'recording'
   }
   stop(): void {
     this.state = 'inactive'
-    this.ondataavailable?.({ data: new Blob(['audio-bytes'], { type: this.mimeType }) })
-    this.onstop?.()
+    queueMicrotask(() => {
+      this.ondataavailable?.({
+        data: new Blob([`audio-${recorders.indexOf(this)}`], { type: this.mimeType }),
+      })
+      this.onstop?.()
+    })
   }
 }
 
@@ -54,6 +61,7 @@ const renderRecorder = (maxDurationMs = 120_000) =>
 beforeEach(() => {
   track.stop.mockClear()
   audioContexts.length = 0
+  recorders.length = 0
   getUserMedia = vi.fn().mockResolvedValue(fakeStream)
   transcribe = vi
     .fn()
@@ -165,7 +173,8 @@ describe('useAudioRecorder', () => {
     expect(result.current.lastError).toBeNull()
   })
 
-  it('auto-stops at maxDurationMs and transcribes as if Stop was pressed', async () => {
+  // copilot/README.md: audio is sent only when the visitor confirms the recording, never automatically.
+  it('stops capturing at maxDurationMs and sends nothing until the visitor confirms', async () => {
     vi.useFakeTimers()
     const { result } = renderRecorder(1_000)
     await act(async () => {
@@ -173,9 +182,270 @@ describe('useAudioRecorder', () => {
     })
     expect(result.current.status).toBe('recording')
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_100)
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(result.current.status).toBe('limit_reached')
+    expect(track.stop).toHaveBeenCalled()
+    expect(transcribe).not.toHaveBeenCalled()
+    await act(async () => {
+      result.current.stop()
     })
     expect(transcribe).toHaveBeenCalledTimes(1)
+    expect(onTranscript).toHaveBeenCalledWith('hello world')
+    expect(result.current.status).toBe('idle')
+  })
+
+  it('discarding at the limit sends nothing', async () => {
+    vi.useFakeTimers()
+    const { result } = renderRecorder(1_000)
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100)
+    })
+    act(() => result.current.cancel())
+    act(() => result.current.stop())
+    expect(transcribe).not.toHaveBeenCalled()
+    expect(result.current.status).toBe('idle')
+  })
+
+  it('a transcription that throws lands on idle with an error instead of staying on transcribing', async () => {
+    transcribe.mockRejectedValue(new Error('lock request failed'))
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      result.current.stop()
+    })
+    expect(result.current.status).toBe('idle')
+    expect(result.current.lastError).toBe('service_unavailable')
+  })
+
+  it('is acquiring while the permission prompt stays open, and a prompt answered after cancel changes nothing', async () => {
+    vi.useFakeTimers()
+    const answers: Array<(reason: unknown) => void> = []
+    getUserMedia.mockReturnValueOnce(
+      new Promise<MediaStream>((_resolve, reject) => {
+        answers.push(reject)
+      }),
+    )
+    const { result } = renderRecorder()
+    const recordings: Promise<void>[] = []
+    act(() => {
+      recordings.push(result.current.record())
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(result.current.status).toBe('acquiring')
+    act(() => result.current.cancel())
+    await act(async () => {
+      answers[0]?.(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
+      await recordings[0]
+    })
+    expect(result.current.status).toBe('idle')
+    expect(result.current.lastError).toBeNull()
+  })
+
+  // A permission already answered must not flash the recording view (focus would leave the mic button).
+  it('a denied permission answered at once goes straight from idle to the error', async () => {
+    vi.useFakeTimers()
+    // The browser answers a remembered denial after an IPC round trip, a few milliseconds.
+    getUserMedia.mockReturnValueOnce(
+      new Promise<MediaStream>((_resolve, reject) => {
+        setTimeout(() => reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })), 150)
+      }),
+    )
+    const rendered: string[] = []
+    const { result } = renderHook(() => {
+      const recorder = useAudioRecorder({
+        transcribe,
+        onTranscript,
+        onTranscriptDelta: () => {},
+        maxDurationMs: 120_000,
+      })
+      rendered.push(recorder.status)
+      return recorder
+    })
+    const recordings: Promise<void>[] = []
+    act(() => {
+      recordings.push(result.current.record())
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(result.current.status).toBe('idle')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400)
+      await recordings[0]
+    })
+    expect(rendered).not.toContain('acquiring')
+    expect(result.current.lastError).toBe('permission_denied')
+  })
+
+  it("a new recording opens on a fresh timer and waveform, not the previous recording's", async () => {
+    vi.useFakeTimers()
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45_000)
+    })
+    await act(async () => {
+      result.current.stop()
+    })
+    getUserMedia.mockReturnValueOnce(new Promise<MediaStream>(() => {}))
+    act(() => {
+      void result.current.record()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(result.current.status).toBe('acquiring')
+    expect(result.current.elapsedMs).toBe(0)
+    expect(result.current.level).toEqual([])
+  })
+
+  // Injected browser events: a recorder also stops when its microphone track ends, with no ✓.
+  it('a stop the visitor did not confirm holds the audio until ✓', async () => {
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      recorders[0]?.stop()
+    })
+    expect(result.current.status).toBe('interrupted')
+    expect(transcribe).not.toHaveBeenCalled()
+    await act(async () => {
+      result.current.stop()
+    })
+    expect(transcribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('a recorder error followed by its last data and stop sends nothing', async () => {
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    const recorder = recorders[0]
+    await act(async () => {
+      recorder?.onerror?.()
+      recorder?.stop()
+    })
+    expect(result.current.status).toBe('idle')
+    expect(result.current.lastError).toBe('recording_failed')
+    expect(transcribe).not.toHaveBeenCalled()
+  })
+
+  it('a ✓ while a stop is already under way sends the capture once', async () => {
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      recorders[0]?.stop()
+      result.current.stop()
+    })
+    expect(transcribe).toHaveBeenCalledTimes(1)
+    expect(result.current.status).toBe('idle')
+  })
+
+  it("a discarded recording's late data and error never reach the next recording", async () => {
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    const discarded = recorders[0]
+    act(() => result.current.cancel())
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      discarded?.ondataavailable?.({ data: new Blob(['discarded-audio']) })
+      discarded?.onerror?.()
+    })
+    expect(result.current.status).toBe('recording')
+    await act(async () => {
+      result.current.stop()
+    })
+    const sent = transcribe.mock.calls[0]?.[0]?.blob
+    if (!(sent instanceof Blob)) {
+      throw new Error('Nothing was sent for the second recording')
+    }
+    expect(await sent.text()).toBe('audio-1')
+  })
+
+  it('a transcription that never settles ends at the deadline with an error, and its late deltas are dropped', async () => {
+    vi.useFakeTimers()
+    transcribe.mockReturnValue(new Promise<TranscribeFnResult>(() => {}))
+    const drafts: string[] = []
+    const { result } = renderHook(() =>
+      useAudioRecorder({
+        transcribe,
+        onTranscript,
+        onTranscriptDelta: (text) => drafts.push(text),
+        maxDurationMs: 120_000,
+      }),
+    )
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      result.current.stop()
+    })
+    expect(result.current.status).toBe('transcribing')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_000)
+    })
+    expect(result.current.status).toBe('idle')
+    expect(result.current.lastError).toBe('service_unavailable')
+    const sent = transcribe.mock.calls[0]?.[0]
+    expect(sent?.signal instanceof AbortSignal && sent.signal.aborted).toBe(true)
+    act(() => sent?.onDelta('late words'))
+    expect(drafts).toEqual([])
+  })
+
+  it('a discard before the acquiring view appears keeps the composer idle', async () => {
+    vi.useFakeTimers()
+    getUserMedia.mockReturnValueOnce(new Promise<MediaStream>(() => {}))
+    const { result } = renderRecorder()
+    act(() => {
+      void result.current.record()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    act(() => result.current.cancel())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(result.current.status).toBe('idle')
+  })
+
+  it('a permission granted after a discard releases the microphone and starts nothing', async () => {
+    const grants: Array<(stream: typeof fakeStream) => void> = []
+    getUserMedia.mockReturnValueOnce(
+      new Promise<typeof fakeStream>((resolve) => {
+        grants.push(resolve)
+      }),
+    )
+    const { result } = renderRecorder()
+    const recordings: Promise<void>[] = []
+    act(() => {
+      recordings.push(result.current.record())
+    })
+    act(() => result.current.cancel())
+    await act(async () => {
+      grants[0]?.(fakeStream)
+      await recordings[0]
+    })
+    expect(track.stop).toHaveBeenCalled()
+    expect(recorders).toHaveLength(0)
+    expect(result.current.status).toBe('idle')
   })
 
   it('dismissError() clears lastError', async () => {
