@@ -83,16 +83,50 @@ describe('transcribeByokStreaming', () => {
     expect(result).toEqual({ success: true, data: { text: 'partial' } })
   })
 
-  // The 60 s deadline aborts the body read with no visitor action: the visitor sees an error, not a silent discard.
-  it('a stream interrupted without the caller aborting is a failure, not a cancellation', async () => {
+  // The 60 s deadline is injected: it fires while the body drains, with no visitor action.
+  it('a deadline during the drain is a failure the visitor sees, not a silent cancellation', async () => {
+    const deadline = new AbortController()
+    using _timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
     const encoder = new TextEncoder()
-    const interrupted = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"partial"}\n\n'))
+    const pulls: string[] = []
+    const draining = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls.push('pull')
+        if (pulls.length === 1) {
+          controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"partial"}\n\n'))
+          return
+        }
+        deadline.abort(new DOMException('The deadline passed.', 'TimeoutError'))
         controller.error(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))
       },
     })
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(interrupted, { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(draining, { status: 200 })))
+    const visitor = new AbortController()
+    const deltas: string[] = []
+    const result = await transcribeByokStreaming({
+      audioBytes: bytes,
+      mimeType: 'audio/webm',
+      signal: visitor.signal,
+      config: openai,
+      onDelta: (text) => deltas.push(text),
+    })
+    expect(deltas).toEqual(['partial'])
+    expect(visitor.signal.aborted).toBe(false)
+    expect(result).toMatchObject({ success: false, error: { code: 'service_unavailable' } })
+  })
+
+  it('ignores a relay failure event from a provider stream, which may send deltas only', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse([
+            'data: {"type":"transcript.text.delta","delta":"partial"}\n\n',
+            'data: {"type":"transcript.failed"}\n\n',
+          ]),
+        ),
+    )
     const result = await transcribeByokStreaming({
       audioBytes: bytes,
       mimeType: 'audio/webm',
@@ -100,7 +134,7 @@ describe('transcribeByokStreaming', () => {
       config: openai,
       onDelta: () => {},
     })
-    expect(result).toMatchObject({ success: false, error: { code: 'service_unavailable' } })
+    expect(result).toEqual({ success: true, data: { text: 'partial' } })
   })
 
   it('maps a 401 to a sanitized unauthorized failure', async () => {

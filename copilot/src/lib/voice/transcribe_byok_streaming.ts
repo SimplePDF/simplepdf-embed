@@ -85,7 +85,7 @@ export const transcribeByokStreaming = async ({
     body: fetched.response.body,
     onDelta,
     isAborted: () => signal.aborted,
-    requireDone: false,
+    source: 'provider',
   })
   if (!drained.ok) {
     return failure(drained.code)

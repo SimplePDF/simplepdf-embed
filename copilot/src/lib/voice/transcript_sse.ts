@@ -5,7 +5,7 @@ import type { TranscribeClientErrorCode } from './error_codes'
 // `transcript.text.delta` / `transcript.text.done` events:
 //   - BYOK browser-direct: straight from the user's provider.
 //   - Demo server: `/api/transcribe` relays OpenAI's stream, re-emitting these
-//     EXACT event shapes after sanitizing them.
+//     EXACT event shapes after sanitizing them, plus its own `transcript.failed`.
 // Because the wire shape is identical, the client consumer (`drainTranscriptSse`)
 // is shared by both, and the server relay reuses the same line parser to
 // sanitize — so the two can never drift.
@@ -74,8 +74,8 @@ export const parseTranscriptDataLine = (line: string): TranscriptEvent | null =>
 // Drain a transcription SSE body to its final transcript, emitting the
 // accumulated text on every delta. `isAborted` reports the caller's own
 // cancellation: any other interruption (a deadline included) is a failure the
-// visitor sees. `requireDone` treats a stream that ends without the done event
-// as broken; a BYOK endpoint may legitimately send deltas only. An empty final
+// visitor sees. The demo `relay` always ends with `done` or `transcript.failed`;
+// a BYOK `provider` may legitimately send deltas only. An empty final
 // transcript is reported as `bad_request` (no speech), matching the JSON
 // route's old empty-text → 400, so both streaming callers surface "no speech"
 // identically.
@@ -83,13 +83,24 @@ export const drainTranscriptSse = async ({
   body,
   onDelta,
   isAborted,
-  requireDone,
+  source,
 }: {
   body: ReadableStream<Uint8Array>
   onDelta: (textSoFar: string) => void
   isAborted: () => boolean
-  requireDone: boolean
+  source: 'relay' | 'provider'
 }): Promise<{ ok: true; text: string } | { ok: false; code: TranscribeClientErrorCode }> => {
+  const isRelay = ((): boolean => {
+    switch (source) {
+      case 'relay':
+        return true
+      case 'provider':
+        return false
+      default:
+        source satisfies never
+        return true
+    }
+  })()
   const reader = body.getReader()
   const decoder = new TextDecoder()
   const drained = await (async (): Promise<
@@ -100,28 +111,28 @@ export const drainTranscriptSse = async ({
     let done: string | null = null
     // Applies one SSE line: accumulates a delta (emitting it only if still under
     // the cap, so an over-cap string is never pushed to the UI) or records the
-    // done text. Returns 'broken' to abort the drain (over the cap, or a failure event).
-    const applyLine = (line: string): 'ok' | 'broken' => {
+    // done text. Returns false to abort the drain (over the cap, or the relay's failure event).
+    const applyLine = (line: string): boolean => {
       const event = parseTranscriptDataLine(line)
       if (event === null) {
-        return 'ok'
+        return true
       }
       switch (event.kind) {
         case 'failed':
-          return 'broken'
+          return !isRelay
         case 'delta':
           accumulated += event.text
           if (accumulated.length > MAX_TRANSCRIPT_CHARS) {
-            return 'broken'
+            return false
           }
           onDelta(accumulated)
-          return 'ok'
+          return true
         case 'done':
           done = event.text
-          return event.text.length > MAX_TRANSCRIPT_CHARS ? 'broken' : 'ok'
+          return event.text.length <= MAX_TRANSCRIPT_CHARS
         default:
           event satisfies never
-          return 'broken'
+          return false
       }
     }
     try {
@@ -134,20 +145,20 @@ export const drainTranscriptSse = async ({
         const lines = buffer.split('\n')
         buffer = lines.pop() ?? ''
         for (const line of lines) {
-          if (applyLine(line) === 'broken') {
+          if (!applyLine(line)) {
             return { ok: false, code: 'service_unavailable' }
           }
         }
       }
       // A compliant OpenAI stream ends events with `\n\n`, but a non-spec BYOK
       // endpoint may omit the final newline — parse the leftover line too.
-      if (applyLine(buffer) === 'broken') {
+      if (!applyLine(buffer)) {
         return { ok: false, code: 'service_unavailable' }
       }
     } catch {
       return { ok: false, code: isAborted() ? 'cancelled' : 'service_unavailable' }
     }
-    if (done === null && requireDone) {
+    if (done === null && isRelay) {
       return { ok: false, code: 'service_unavailable' }
     }
     return { ok: true, text: done ?? accumulated }

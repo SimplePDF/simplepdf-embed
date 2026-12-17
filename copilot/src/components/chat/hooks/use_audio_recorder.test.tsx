@@ -24,6 +24,8 @@ class FakeAudioContext {
   }
 }
 
+const recorders: FakeMediaRecorder[] = []
+// Like a browser, `stop()` turns the recorder inactive at once and delivers the last data and the stop event later.
 class FakeMediaRecorder {
   static isTypeSupported = (): boolean => true
   state: 'inactive' | 'recording' | 'paused' = 'inactive'
@@ -33,14 +35,17 @@ class FakeMediaRecorder {
   onerror: (() => void) | null = null
   constructor(_stream: MediaStream, options: { mimeType: string }) {
     this.mimeType = options.mimeType
+    recorders.push(this)
   }
   start(): void {
     this.state = 'recording'
   }
   stop(): void {
     this.state = 'inactive'
-    this.ondataavailable?.({ data: new Blob(['audio-bytes'], { type: this.mimeType }) })
-    this.onstop?.()
+    queueMicrotask(() => {
+      this.ondataavailable?.({ data: new Blob(['audio-bytes'], { type: this.mimeType }) })
+      this.onstop?.()
+    })
   }
 }
 
@@ -54,6 +59,7 @@ const renderRecorder = (maxDurationMs = 120_000) =>
 beforeEach(() => {
   track.stop.mockClear()
   audioContexts.length = 0
+  recorders.length = 0
   getUserMedia = vi.fn().mockResolvedValue(fakeStream)
   transcribe = vi
     .fn()
@@ -215,7 +221,8 @@ describe('useAudioRecorder', () => {
     expect(result.current.lastError).toBe('service_unavailable')
   })
 
-  it('is acquiring while the permission prompt is open, and a prompt answered after cancel changes nothing', async () => {
+  it('is acquiring while the permission prompt stays open, and a prompt answered after cancel changes nothing', async () => {
+    vi.useFakeTimers()
     const answers: Array<(reason: unknown) => void> = []
     getUserMedia.mockReturnValueOnce(
       new Promise<MediaStream>((_resolve, reject) => {
@@ -227,6 +234,9 @@ describe('useAudioRecorder', () => {
     act(() => {
       recordings.push(result.current.record())
     })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
     expect(result.current.status).toBe('acquiring')
     act(() => result.current.cancel())
     await act(async () => {
@@ -235,6 +245,120 @@ describe('useAudioRecorder', () => {
     })
     expect(result.current.status).toBe('idle')
     expect(result.current.lastError).toBeNull()
+  })
+
+  // A permission already answered must not flash the recording view (focus would leave the mic button).
+  it('a denied permission answered at once goes straight from idle to the error', async () => {
+    vi.useFakeTimers()
+    // The browser answers a remembered denial after an IPC round trip, a few milliseconds.
+    getUserMedia.mockReturnValueOnce(
+      new Promise<MediaStream>((_resolve, reject) => {
+        setTimeout(() => reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })), 30)
+      }),
+    )
+    const rendered: string[] = []
+    const { result } = renderHook(() => {
+      const recorder = useAudioRecorder({
+        transcribe,
+        onTranscript,
+        onTranscriptDelta: () => {},
+        maxDurationMs: 120_000,
+      })
+      rendered.push(recorder.status)
+      return recorder
+    })
+    const recordings: Promise<void>[] = []
+    act(() => {
+      recordings.push(result.current.record())
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+      await recordings[0]
+    })
+    expect(rendered).not.toContain('acquiring')
+    expect(result.current.lastError).toBe('permission_denied')
+  })
+
+  it("a new recording opens on a fresh timer and waveform, not the previous recording's", async () => {
+    vi.useFakeTimers()
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45_000)
+    })
+    await act(async () => {
+      result.current.stop()
+    })
+    getUserMedia.mockReturnValueOnce(new Promise<MediaStream>(() => {}))
+    act(() => {
+      void result.current.record()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(result.current.status).toBe('acquiring')
+    expect(result.current.elapsedMs).toBe(0)
+    expect(result.current.level).toEqual([])
+  })
+
+  // Injected browser events: a recorder also stops when its microphone track ends, with no ✓.
+  it('a stop the visitor did not confirm holds the audio until ✓', async () => {
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      recorders[0]?.stop()
+    })
+    expect(result.current.status).toBe('interrupted')
+    expect(transcribe).not.toHaveBeenCalled()
+    await act(async () => {
+      result.current.stop()
+    })
+    expect(transcribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('a recorder error followed by its last data and stop sends nothing', async () => {
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    const recorder = recorders[0]
+    await act(async () => {
+      recorder?.onerror?.()
+      recorder?.stop()
+    })
+    expect(result.current.status).toBe('idle')
+    expect(result.current.lastError).toBe('recording_failed')
+    expect(transcribe).not.toHaveBeenCalled()
+  })
+
+  it('a ✓ while a stop is already under way sends the capture once', async () => {
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      recorders[0]?.stop()
+      result.current.stop()
+    })
+    expect(transcribe).toHaveBeenCalledTimes(1)
+    expect(result.current.status).toBe('idle')
+  })
+
+  it('a transcription rejecting with a value that cannot be printed still lands on idle with an error', async () => {
+    transcribe.mockReturnValue(Promise.reject(Object.create(null)))
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      result.current.stop()
+    })
+    expect(result.current.status).toBe('idle')
+    expect(result.current.lastError).toBe('service_unavailable')
   })
 
   it('dismissError() clears lastError', async () => {

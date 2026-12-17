@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { monitoring } from '../lib/monitoring'
 import { drainTranscriptSse, MAX_TRANSCRIPT_CHARS } from '../lib/voice/transcript_sse'
 import { streamTranscription } from './transcribe_stream'
 
@@ -97,7 +98,7 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
       body,
       onDelta: (text) => deltas.push(text),
       isAborted: () => false,
-      requireDone: true,
+      source: 'relay',
     })
     expect(deltas).toEqual(['Hel', 'Hello'])
     expect(drained).toEqual({ ok: true, text: 'Hello' })
@@ -154,16 +155,42 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
       body,
       onDelta: () => {},
       isAborted: () => false,
-      requireDone: true,
+      source: 'relay',
     })
     expect(drained).toEqual({ ok: false, code: 'service_unavailable' })
   })
 
+  it('an upstream that ends without the done event is relayed and logged as a failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(sseResponse(['data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n'])),
+    )
+    using errors = vi.spyOn(monitoring, 'error')
+    const result = await call()
+    if (!result.ok || result.response.body === null) {
+      throw new Error('The relay did not start')
+    }
+    expect(await readWire(result.response.body)).toContain('"type":"transcript.failed"')
+    expect(errors).toHaveBeenCalledWith('transcribe.failed', {
+      ip_hash: 'iphash',
+      detail: 'stream_ended_without_done',
+    })
+  })
+
   it('an upstream that breaks mid-stream reaches the client as a failure, never as the partial transcript', async () => {
     const encoder = new TextEncoder()
+    const pulls: string[] = []
     const breaking = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n'))
+      pull(controller) {
+        pulls.push('pull')
+        if (pulls.length === 1) {
+          controller.enqueue(
+            encoder.encode('data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n'),
+          )
+          return
+        }
         controller.error(new Error('upstream reset'))
       },
     })
@@ -176,9 +203,11 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     const [toWire, toClient] = result.response.body.tee()
     const [wire, drained] = await Promise.all([
       readWire(toWire),
-      drainTranscriptSse({ body: toClient, onDelta: () => {}, isAborted: () => false, requireDone: true }),
+      drainTranscriptSse({ body: toClient, onDelta: () => {}, isAborted: () => false, source: 'relay' }),
     ])
+    expect(wire).toContain('"delta":"Half a sen"')
     expect(wire).toContain('"type":"transcript.failed"')
+    expect(wire).not.toContain('upstream reset')
     expect(drained).toEqual({ ok: false, code: 'service_unavailable' })
   })
 })

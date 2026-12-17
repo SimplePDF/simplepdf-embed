@@ -15,7 +15,8 @@ import {
 // (P070-02 Phase 5). The AI SDK's experimental_transcribe returns a complete
 // result, so streaming bypasses it with a direct multipart POST + `stream: true`
 // to OpenAI. The upstream SSE is PARSED and RE-EMITTED as sanitized
-// `transcript.text.delta` / `.done` events carrying ONLY the transcript text —
+// `transcript.text.delta` / `.done` events carrying ONLY the transcript text, or
+// a `transcript.failed` event when the upstream breaks —
 // provider error events and unknown shapes are dropped, so no raw provider
 // string ever reaches the browser (the same no-raw-provider-text contract the
 // JSON route enforced via mapTranscriptionError). The wire shape is identical
@@ -30,8 +31,8 @@ const OPENAI_TRANSCRIBE_URL = 'https://api.openai.com/v1/audio/transcriptions'
 // network error, timeout/abort to first byte). The route turns this into a
 // sanitized JSON response with the right status — exactly as the old one-shot
 // route did. Mid-stream failures can't become a JSON body (status 200 is
-// already committed); they close the stream and the client maps the missing
-// `done` event to a no-speech / service failure.
+// already committed); they travel as a `transcript.failed` event, and the client
+// treats a stream without `done` as a failure too.
 type PreStreamError = { status: number; body: ServerErrorBody; logReason: string }
 
 export type StreamTranscriptionResult =
@@ -84,7 +85,10 @@ const mapUpstreamStatus = (status: number): PreStreamError => {
 }
 
 const sanitizedSse = (event: TranscriptEvent): string => {
-  const payload = ((): Record<string, string> => {
+  const payload = (():
+    | { type: typeof TRANSCRIPT_FAILED_EVENT }
+    | { type: typeof TRANSCRIPT_DELTA_EVENT; delta: string }
+    | { type: typeof TRANSCRIPT_DONE_EVENT; text: string } => {
     switch (event.kind) {
       case 'failed':
         return { type: TRANSCRIPT_FAILED_EVENT }
@@ -126,8 +130,13 @@ const buildSanitizedRelay = ({
         while (true) {
           const chunk = await reader.read()
           if (chunk.done) {
-            const finalText = done ?? accumulated
-            if (finalText.trim() === '') {
+            if (done === null) {
+              monitoring.error('transcribe.failed', { ip_hash: ipHash, detail: 'stream_ended_without_done' })
+              controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
+              controller.close()
+              return
+            }
+            if (done.trim() === '') {
               monitoring.warn('transcribe.empty', { ip_hash: ipHash, bytes: bytes.byteLength })
             } else {
               monitoring.info('transcribe.done', {

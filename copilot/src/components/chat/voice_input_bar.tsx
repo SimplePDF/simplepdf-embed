@@ -52,10 +52,13 @@ export const VoiceInputBar = ({
   const liveStatusKey = ((): string => {
     switch (status) {
       case 'acquiring':
+        return 'voice.statusAcquiring'
       case 'recording':
         return 'voice.statusRecording'
       case 'limit_reached':
         return 'voice.limitReached'
+      case 'interrupted':
+        return 'voice.interrupted'
       case 'transcribing':
         return 'voice.statusTranscribing'
       default:
@@ -75,39 +78,46 @@ export const VoiceInputBar = ({
     </button>
   )
 
-  const confirmButton = (
+  const confirmButton = ({ labelKey, disabled }: { labelKey: string; disabled: boolean }): ReactElement => (
     <button
       type="button"
       onClick={onStop}
-      disabled={status === 'acquiring'}
-      aria-label={t('voice.stopLabel')}
-      className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700"
+      disabled={disabled}
+      aria-label={t(labelKey)}
+      className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-300"
     >
       <Check size={18} strokeWidth={3} aria-hidden="true" />
     </button>
   )
 
+  const captureRow = ({ confirmDisabled }: { confirmDisabled: boolean }): ReactElement => (
+    <>
+      <div className="flex flex-1 items-center text-slate-600">
+        <VoiceWaveform level={level} elapsedMs={elapsedMs} ariaLabel={t('voice.waveformLabel')} />
+      </div>
+      {cancelButton}
+      {confirmButton({ labelKey: 'voice.stopLabel', disabled: confirmDisabled })}
+    </>
+  )
+
+  const heldRow = ({ messageKey }: { messageKey: string }): ReactElement => (
+    <>
+      <span className="flex flex-1 items-center text-sm text-slate-500">{t(messageKey)}</span>
+      {cancelButton}
+      {confirmButton({ labelKey: 'voice.sendLabel', disabled: false })}
+    </>
+  )
+
   const actionRow = ((): ReactElement => {
     switch (status) {
       case 'acquiring':
+        return captureRow({ confirmDisabled: true })
       case 'recording':
-        return (
-          <>
-            <div className="flex flex-1 items-center text-slate-600">
-              <VoiceWaveform level={level} elapsedMs={elapsedMs} ariaLabel={t('voice.waveformLabel')} />
-            </div>
-            {cancelButton}
-            {confirmButton}
-          </>
-        )
+        return captureRow({ confirmDisabled: false })
       case 'limit_reached':
-        return (
-          <>
-            <span className="flex flex-1 items-center text-sm text-slate-500">{t('voice.limitReached')}</span>
-            {cancelButton}
-            {confirmButton}
-          </>
-        )
+        return heldRow({ messageKey: 'voice.limitReached' })
+      case 'interrupted':
+        return heldRow({ messageKey: 'voice.interrupted' })
       case 'transcribing':
         return (
           <>

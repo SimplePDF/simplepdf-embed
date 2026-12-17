@@ -51,13 +51,20 @@ describe('VoiceInputBar', () => {
     const { getByRole, queryByRole, getAllByText } = renderBar('limit_reached')
     expect(queryByRole('img')).toBeNull()
     expect(getAllByText('voice.limitReached').length).toBeGreaterThan(0)
-    expect(getByRole('button', { name: 'voice.stopLabel' })).toHaveProperty('disabled', false)
+    expect(getByRole('button', { name: 'voice.sendLabel' })).toHaveProperty('disabled', false)
     expect(getByRole('button', { name: 'voice.cancelLabel' })).toBeTruthy()
   })
 
+  it('interrupted: says the recording stopped and keeps send + discard', () => {
+    const { getByRole, getAllByText } = renderBar('interrupted')
+    expect(getAllByText('voice.interrupted').length).toBeGreaterThan(0)
+    expect(getByRole('button', { name: 'voice.sendLabel' })).toHaveProperty('disabled', false)
+  })
+
   it('acquiring: the recording view with confirm disabled until the microphone opens', () => {
-    const { getByRole } = renderBar('acquiring')
+    const { getByRole, getByText } = renderBar('acquiring')
     expect(getByRole('img')).toBeTruthy()
+    expect(getByText('voice.statusAcquiring')).toBeTruthy()
     expect(getByRole('button', { name: 'voice.stopLabel' })).toHaveProperty('disabled', true)
   })
 
