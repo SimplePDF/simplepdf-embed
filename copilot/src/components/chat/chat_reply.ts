@@ -93,6 +93,31 @@ export const isBuildFailure = (status: BuildStatus): boolean => {
   }
 }
 
+// A build that returned a running job never gets its status poll: a cut-off
+// notice takes its card.
+const awaitsStatusPoll = (status: BuildStatus): boolean => {
+  switch (status) {
+    case 'running':
+      return true
+    case 'succeeded':
+    case 'unknown':
+    case 'draft':
+    case 'reviewing':
+    case 'stopped':
+    case 'layout':
+    case 'timeout':
+    case 'load':
+    case 'conflict':
+    case 'failed':
+    case 'limit':
+    case 'replyTimeout':
+    case 'interrupted':
+      return false
+    default:
+      return status satisfies never
+  }
+}
+
 // The notice of a reply that ended before its calls were complete.
 export const cutOffStatus = (metadata: unknown): BuildStatus | null => {
   switch (metadata) {
@@ -151,13 +176,12 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
       blocks.push({ kind: 'tool-group', key, parts: [entry] })
     }
   })
-  // A call still awaiting its editor result is complete: the notice follows it.
-  // A build that returned a running job never gets its status poll, so the
-  // notice takes its card, wherever it sits.
+  // A call still awaiting its editor result is complete: the notice follows it,
+  // or takes the card of a running build, wherever that card sits.
   const status = cutOffStatus(message.metadata)
   if (status !== null && !hasOutstandingToolCalls([message])) {
     const build = blocks[buildIndex]
-    if (build?.kind === 'build' && build.status === 'running') {
+    if (build?.kind === 'build' && awaitsStatusPoll(build.status)) {
       build.status = status
     } else {
       blocks.push({ kind: 'build', key: message.id, status })
