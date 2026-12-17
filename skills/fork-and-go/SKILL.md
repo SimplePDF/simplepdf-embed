@@ -268,7 +268,7 @@ That removes: welcome modal, info modal, download confirmation and Share upsell,
 
 **Keep `src/lib/demo/demo_model.ts`** — despite the folder name it is the model registry, not demo-only: the retained chat path imports it (`chat_pane.tsx`, `model_picker.tsx`, `api/chat.ts`, `server/language_model.ts`).
 
-The deletes leave compile errors at these retained files; steps 6b-6g clear them one by one: `routes/index.tsx` (WelcomeModal, forms, loader helpers), `routes/api/chat.ts` / `api/summarize.ts` / `api/transcribe.ts` (preflight gate), `routes/api/transcribe.test.ts` (misbehavior import — delete that test file or its import), `components/layout.tsx` (InfoModal, CerfaDorModal), `components/error_banner.tsx` (SocialShare), `components/chat/chat_pane.tsx` (DocumentModal), plus the forms catalogue consumers (`form_picker.tsx`, `chat_pane.tsx`).
+The deletes leave compile errors at these retained files; steps 6b-6g clear them one by one: `routes/index.tsx` (WelcomeModal, forms, loader helpers), `routes/api/chat.ts` / `api/transcribe.ts` (preflight gate), `routes/api/transcribe.test.ts` (misbehavior import — delete that test file or its import), `components/layout.tsx` (InfoModal, CerfaDorModal), `components/error_banner.tsx` (SocialShare), `components/chat/chat_pane.tsx` (DocumentModal), plus the forms catalogue consumers (`form_picker.tsx`, `chat_pane.tsx`).
 
 **6b — Replace the sample-form catalogue**
 
@@ -326,15 +326,17 @@ Or wire a runtime loader (your own storage) — but the static one is fine for m
 
 **6c — Replace the demo gates with a single static resolution**
 
-Three callers (`src/routes/api/chat.ts`, `src/routes/api/summarize.ts`, and `src/routes/api/transcribe.ts`) use `applyDemoPreflight` from the now-deleted `src/server/demo/gate.ts`. Replace the import + call with a static resolution that reads your API key from env (transcribe also reads `DEMO_STT_OPENAI_API_KEY` directly, so it keeps working once the preflight is replaced):
+Two callers (`src/routes/api/chat.ts` and `src/routes/api/transcribe.ts`) use `applyDemoPreflight` from the now-deleted `src/server/demo/gate.ts`. Replace the import + call with a static resolution that reads your API key from env (transcribe also reads `DEMO_STT_OPENAI_API_KEY` directly, so it keeps working once the preflight is replaced):
 
 ```ts
-// at the top of chat.ts / summarize.ts / transcribe.ts, replace the demo import with
+// at the top of chat.ts / transcribe.ts, replace the demo import with
 // (transcribe.ts only consumes bucket + lifetime from the resolution):
 import { hashIp, getClientIp, isSameOrigin, looksLikeBrowserFetch } from '../../server/rate_limit'
 import type { DemoModel } from '../../lib/demo/demo_model'
 
 // inside the POST handler, replace the preflight block with:
+// srvx only watches for the visitor leaving from the first read of request.signal: read it before any await
+const visitorSignal = request.signal
 const ip = getClientIp(request)
 const ipHash = await hashIp(ip)
 const resolution: { apiKey: string; bucket: string; lifetime: number; model: DemoModel } = {

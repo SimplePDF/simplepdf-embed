@@ -62,7 +62,7 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
         { status: 503 },
       )
   }
-  const { ipHash, resolution } = preflight
+  const { ipHash, resolution, visitorSignal } = preflight
 
   const body = await parseJsonBody({
     request,
@@ -204,7 +204,16 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
     maxRetries: 0,
     maxOutputTokens,
     tools,
-    abortSignal: AbortSignal.timeout(hostedTimeoutMs),
+    abortSignal: AbortSignal.any([visitorSignal, AbortSignal.timeout(hostedTimeoutMs)]),
+    onAbort: () => {
+      const cut = { ip_hash: ipHash, elapsed_ms: Date.now() - streamStartedAt }
+      // A visitor leaving is routine; a turn cut by its deadline is a degradation nobody reports.
+      if (visitorSignal.aborted) {
+        monitoring.info('chat.aborted', cut)
+      } else {
+        monitoring.error('chat.timed_out', cut)
+      }
+    },
     onFinish: ({ usage }) => {
       monitoring.info('chat.finished', {
         ip_hash: ipHash,

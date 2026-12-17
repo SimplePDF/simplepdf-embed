@@ -37,6 +37,8 @@ export type EventPayloads = {
   'rate_limit.redis_error': { detail: string }
 
   // chat.ts (server)
+  'chat.aborted': { ip_hash: string; elapsed_ms: number }
+  'chat.timed_out': { ip_hash: string; elapsed_ms: number }
   'chat.blocked_system_failure': { ip_hash: string | null; detail: string }
   'chat.rate_limited': { ip_hash: string; reason: RateLimitReason }
   'chat.finished': {
@@ -57,16 +59,6 @@ export type EventPayloads = {
 
   // misbehavior.ts (server)
   'misbehavior.flagged': { ip_hash: string; reason: 'non_browser_origin' }
-
-  // summarize.ts (server)
-  'summarize.blocked_system_failure': { ip_hash: string | null; detail: string }
-  'summarize.rate_limit_threw': { ip_hash: string; detail: string }
-  'summarize.done': {
-    ip_hash: string
-    input_chars: number
-    output_chars: number
-    language: string
-  }
 
   // transcribe.ts (server)
   'transcribe.missing_key': { ip_hash: string }
