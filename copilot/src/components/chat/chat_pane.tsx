@@ -470,7 +470,7 @@ const FAILED_FINALISATION = {
   'unexpected:malformed_result': 'failed',
   'unexpected:timeout': 'unconfirmed',
   'unexpected:unknown': 'failed',
-} as const satisfies Record<BridgeError['code'], Exclude<FinalisationState, 'pending'>>
+} satisfies Record<BridgeError['code'], Exclude<FinalisationState, 'pending'>>
 
 // The toolbar state a finalisation settles in. The bridge also passes newer
 // codes of known categories through.
@@ -494,10 +494,6 @@ const clearUnconfirmed = (state: FinalisationState): FinalisationState => {
   }
 }
 
-// Per editor: the submissions that timed out and are still owed a SUBMISSION_SENT,
-// and the result a model's own retry gets until the visitor acts.
-type UnconfirmedSubmissions = { owed: number; held: BridgeResult | null }
-
 const keepPendingFinalisation = (state: FinalisationState): FinalisationState => {
   switch (state) {
     case 'pending':
@@ -513,48 +509,51 @@ const keepPendingFinalisation = (state: FinalisationState): FinalisationState =>
   }
 }
 
-// The deployment's finalisation: the demo downloads, a customer's fork submits.
-const requestFinalisation = (actions: EmbedActions): Promise<BridgeResult> => {
+// The deployment's finalisation: the demo downloads, a customer's fork submits,
+// and only a submission is confirmed by the editor's SUBMISSION_SENT.
+const FINALISATION = ((): {
+  request: (actions: EmbedActions) => Promise<BridgeResult>
+  confirmedBySubmissionSent: boolean
+} => {
   switch (FINALISATION_ACTION.toolName) {
     case 'download':
-      return actions.download()
+      return { request: (actions) => actions.download(), confirmedBySubmissionSent: false }
     case 'submit':
-      return actions.submit({ downloadCopy: false })
+      return {
+        request: (actions) => actions.submit({ downloadCopy: false }),
+        confirmedBySubmissionSent: true,
+      }
     default:
       FINALISATION_ACTION.toolName satisfies never
-      return actions.download()
+      return { request: (actions) => actions.download(), confirmedBySubmissionSent: false }
   }
-}
+})()
 
-// A submission the editor never answered may have landed; a download is simply retried.
-const isUnconfirmedSubmission = (result: BridgeResult): boolean => {
-  switch (FINALISATION_ACTION.toolName) {
-    case 'download':
-      return false
-    case 'submit':
-      break
-    default:
-      FINALISATION_ACTION.toolName satisfies never
-      return false
-  }
+// A submission the editor sent, or may have sent (it never answered), still has
+// its SUBMISSION_SENT to come; a failed one and a download have none.
+type OwedConfirmation = 'sent' | 'unconfirmed'
+
+const owedConfirmation = (result: BridgeResult): OwedConfirmation | null => {
+  if (!FINALISATION.confirmedBySubmissionSent) return null
+  if (result.success) return 'sent'
   const outcome = finalisationOutcome(result)
   switch (outcome) {
     case 'unconfirmed':
-      return true
+      return 'unconfirmed'
     case 'idle':
     case 'failed':
     case 'required':
-      return false
+      return null
     default:
       outcome satisfies never
-      return false
+      return null
   }
 }
 
 // Every caller, the model included, is told an unconfirmed submission may have
 // landed instead of being invited to retry.
 const toFinalisationResult = (result: BridgeResult): BridgeResult => {
-  if (result.success || !isUnconfirmedSubmission(result)) return result
+  if (result.success || owedConfirmation(result) !== 'unconfirmed') return result
   return {
     success: false,
     error: {
@@ -921,42 +920,47 @@ export const ChatPane = ({
   const [finalisationState, setFinalisationState] = useState<FinalisationState>('idle')
   // The request in flight and how a SUBMISSION_SENT settles it.
   const pendingFinalisation = useRef<{ request: Promise<BridgeResult>; confirm: () => void } | null>(null)
-  // An unconfirmed submission answers the model's next submit itself until the
-  // editor confirms it or the visitor acts (a click on Submit, a message): a model
-  // retrying on its own never sends a second SUBMIT.
-  const unconfirmedSubmissions = useRef(new Map<string, UnconfirmedSubmissions>())
-  // Confirmations arrive in submission order and carry nothing tying them to a
-  // request: the oldest submission still owed one takes it, so a late confirmation
-  // of a timed-out submission never settles a newer one, which keeps its own reply.
+  // The current editor's submissions still owed a SUBMISSION_SENT, oldest first:
+  // confirmations carry nothing tying them to a request and arrive in submission
+  // order, so the oldest owed one takes the next, and a newer request keeps its
+  // own reply.
+  const owedConfirmations = useRef<OwedConfirmation[]>([])
+  // Per document: an unconfirmed submission answers the model's next submit itself
+  // until the editor confirms it or the visitor acts (a click on Submit, a
+  // message), so a model retrying on its own never sends a second SUBMIT.
+  const heldSubmissions = useRef(new Map<string, BridgeResult>())
   const confirmSubmission = (): void => {
-    switch (FINALISATION_ACTION.toolName) {
-      case 'download':
+    if (!FINALISATION.confirmedBySubmissionSent) return
+    const [oldest, ...newer] = owedConfirmations.current
+    owedConfirmations.current = newer
+    switch (oldest) {
+      case undefined:
+        pendingFinalisation.current?.confirm()
         return
-      case 'submit':
-        break
+      case 'sent':
+        return
+      case 'unconfirmed':
+        if (newer.includes('unconfirmed')) return
+        heldSubmissions.current.delete(resetKey)
+        setFinalisationState(clearUnconfirmed)
+        return
       default:
-        FINALISATION_ACTION.toolName satisfies never
-        return
+        oldest satisfies never
     }
-    const unconfirmed = unconfirmedSubmissions.current.get(resetKey)
-    if (unconfirmed === undefined) {
-      pendingFinalisation.current?.confirm()
-      return
-    }
-    if (unconfirmed.owed > 1) {
-      unconfirmedSubmissions.current.set(resetKey, { ...unconfirmed, owed: unconfirmed.owed - 1 })
-      return
-    }
-    unconfirmedSubmissions.current.delete(resetKey)
-    setFinalisationState(clearUnconfirmed)
   }
   const confirmSubmissionRef = useRef(confirmSubmission)
   confirmSubmissionRef.current = confirmSubmission
   useEffect(() => subscribeToSubmissions(() => confirmSubmissionRef.current()), [subscribeToSubmissions])
+  // A replaced editor never sends the confirmations it still owed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new resetKey is a new editor.
+  useLayoutEffect(
+    () => () => {
+      owedConfirmations.current = []
+    },
+    [resetKey],
+  )
   const releaseHeldSubmission = useCallback((): void => {
-    const unconfirmed = unconfirmedSubmissions.current.get(resetKey)
-    if (unconfirmed !== undefined)
-      unconfirmedSubmissions.current.set(resetKey, { ...unconfirmed, held: null })
+    heldSubmissions.current.delete(resetKey)
   }, [resetKey])
   // The demo's Download or a customer's Submit, one at a time: a toolbar click
   // and a model call can overlap, and both await the same editor request,
@@ -965,33 +969,39 @@ export const ChatPane = ({
     const pending = pendingFinalisation.current
     if (pending !== null) return pending.request
     setFinalisationState('pending')
-    const editor = resetKey
-    const confirmed: { resolve: (result: BridgeResult) => void } = { resolve: () => {} }
-    const confirmation = new Promise<BridgeResult>((resolve) => {
-      confirmed.resolve = resolve
+    const confirmation: { arrived: boolean; resolve: (result: BridgeResult) => void } = {
+      arrived: false,
+      resolve: () => {},
+    }
+    const confirmed = new Promise<BridgeResult>((resolve) => {
+      confirmation.resolve = resolve
     })
     const reply = Promise.resolve()
-      .then(() => requestFinalisation(actions))
+      .then(() => FINALISATION.request(actions))
       .catch(toUnexpectedToolResult)
-    const request = Promise.race([reply, confirmation]).then(toFinalisationResult)
-    pendingFinalisation.current = { request, confirm: () => confirmed.resolve({ success: true, data: null }) }
+    const request = Promise.race([reply, confirmed]).then(toFinalisationResult)
+    pendingFinalisation.current = {
+      request,
+      confirm: () => {
+        confirmation.arrived = true
+        confirmation.resolve({ success: true, data: null })
+      },
+    }
     const result = await request
     pendingFinalisation.current = null
-    if (isUnconfirmedSubmission(result)) {
-      const owed = unconfirmedSubmissions.current.get(editor)?.owed ?? 0
-      rememberConversation(unconfirmedSubmissions.current, {
-        chatKey: editor,
-        value: { owed: owed + 1, held: result },
-      })
-    }
+    const owed = owedConfirmation(result)
+    if (owed !== null && !confirmation.arrived)
+      owedConfirmations.current = [...owedConfirmations.current, owed]
+    if (owed === 'unconfirmed')
+      rememberConversation(heldSubmissions.current, { chatKey: resetKey, value: result })
     if (!result.success) monitoring.warn('chat.finalisation_failed', { code: result.error.code })
     setFinalisationState(finalisationOutcome(result))
     return result
   }, [actions, resetKey])
-  const finaliseForModel = useCallback((): Promise<BridgeResult> => {
-    const held = unconfirmedSubmissions.current.get(resetKey)?.held ?? null
-    return held === null ? finalise() : Promise.resolve(held)
-  }, [finalise, resetKey])
+  const finaliseForModel = useCallback(
+    (): Promise<BridgeResult> => Promise.resolve(heldSubmissions.current.get(resetKey) ?? finalise()),
+    [finalise, resetKey],
+  )
   const finaliseForVisitor = useCallback((): void => {
     releaseHeldSubmission()
     void finalise()
@@ -1185,6 +1195,8 @@ export const ChatPane = ({
       // pending request keeps its own outcome.
       setFinalisationState(keepPendingFinalisation)
     }
+    // A new upload is another document: an earlier upload's hold is not its own.
+    if (requiresUserUpload) heldSubmissions.current.delete(resetKey)
     sessionChatRef.current = {
       key: conversationKey,
       // A file the visitor picks lives only in this editor: another upload

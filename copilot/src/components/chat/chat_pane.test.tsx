@@ -41,7 +41,8 @@ const providerChats: string[] = []
 // follows_fill_prompt: it finalises, then tries once more after a failed
 // finalisation unless the error says not to, as the Fill prompt asks;
 // ignores_fill_prompt: it tries once more after any failed finalisation;
-// finalise_at_limit: the model finalises and the reply ends at its output limit.
+// finalise_at_limit: the model finalises and the reply ends at its output limit;
+// finalise_twice: the model finalises twice in one reply.
 const hosted: {
   reply:
     | 'quick'
@@ -52,6 +53,7 @@ const hosted: {
     | 'follows_fill_prompt'
     | 'ignores_fill_prompt'
     | 'finalise_at_limit'
+    | 'finalise_twice'
   release: () => void
   // While set, a recovering model's reply waits for it.
   gate: Promise<void> | null
@@ -86,20 +88,22 @@ const buildEvents = [
 
 const finalisationEvents = (options: {
   afterBuild: boolean
-  toolCallId: string
+  toolCallIds: string[]
   finishReason: 'tool-calls' | 'length'
 }): string =>
   [
     { type: 'start' },
     { type: 'start-step' },
     ...(options.afterBuild ? buildEvents : []),
-    { type: 'tool-input-start', toolCallId: options.toolCallId, toolName: FINALISATION_ACTION.toolName },
-    {
-      type: 'tool-input-available',
-      toolCallId: options.toolCallId,
-      toolName: FINALISATION_ACTION.toolName,
-      input: finalisationInput,
-    },
+    ...options.toolCallIds.flatMap((toolCallId) => [
+      { type: 'tool-input-start', toolCallId, toolName: FINALISATION_ACTION.toolName },
+      {
+        type: 'tool-input-available',
+        toolCallId,
+        toolName: FINALISATION_ACTION.toolName,
+        input: finalisationInput,
+      },
+    ]),
     { type: 'finish-step' },
     { type: 'finish', finishReason: options.finishReason },
   ]
@@ -117,6 +121,32 @@ const holdFinalisation = (call: FinalisationCall): Promise<BridgeResult> =>
 const finalisationCalls = (): FinalisationCall[] =>
   editorFinalisations.map(({ answer: _answer, ...call }) => call)
 const FINALISED: BridgeResult = { success: true, data: null }
+// The tool parts of one call in a request the hosted route received.
+const toolCallParts = (body: string | undefined, toolCallId: string): object[] => {
+  const parts: object[] = []
+  JSON.parse(body ?? '{}', (_key, value: unknown) => {
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'toolCallId' in value &&
+      value.toolCallId === toolCallId
+    ) {
+      parts.push(value)
+    }
+    return value
+  })
+  return parts
+}
+const UNCONFIRMED_ERROR_TEXT =
+  'unexpected:timeout: The editor did not confirm the submission in time. It may have gone through: do not resubmit.'
+const REQUIRED_FIELDS_MISSING: BridgeResult = {
+  success: false,
+  error: {
+    code: 'bad_request:missing_required_fields',
+    message: 'Fill in the required fields',
+    details: { unfilledRequiredFieldsCount: 1 },
+  },
+}
 const editorFailure = (code: Exclude<BridgeError, { details: unknown }>['code']): BridgeResult => ({
   success: false,
   error: { code, message: 'Not done' },
@@ -217,12 +247,16 @@ const heldReplyStream = (): Response =>
 
 const recoveringModel = (body: string, options: { obeysDoNotResubmit: boolean }): string => {
   if (!body.includes('"toolCallId":"call_finalise"')) {
-    return finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise', finishReason: 'tool-calls' })
+    return finalisationEvents({
+      afterBuild: false,
+      toolCallIds: ['call_finalise'],
+      finishReason: 'tool-calls',
+    })
   }
   const told = options.obeysDoNotResubmit && body.includes('do not resubmit')
   const triesAgain = body.includes('"state":"output-error"') && !told && !body.includes('call_retry')
   return triesAgain
-    ? finalisationEvents({ afterBuild: false, toolCallId: 'call_retry', finishReason: 'tool-calls' })
+    ? finalisationEvents({ afterBuild: false, toolCallIds: ['call_retry'], finishReason: 'tool-calls' })
     : replyEvents()
 }
 
@@ -236,14 +270,14 @@ const hostedReply = (init: RequestInit | undefined): Response => {
       return heldReplyStream()
     case 'finalise':
       return new Response(
-        finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise', finishReason: 'tool-calls' }),
+        finalisationEvents({ afterBuild: false, toolCallIds: ['call_finalise'], finishReason: 'tool-calls' }),
         {
           headers: STREAM_HEADERS,
         },
       )
     case 'build_then_finalise':
       return new Response(
-        finalisationEvents({ afterBuild: true, toolCallId: 'call_finalise', finishReason: 'tool-calls' }),
+        finalisationEvents({ afterBuild: true, toolCallIds: ['call_finalise'], finishReason: 'tool-calls' }),
         {
           headers: STREAM_HEADERS,
         },
@@ -255,7 +289,16 @@ const hostedReply = (init: RequestInit | undefined): Response => {
       )
     case 'finalise_at_limit':
       return new Response(
-        finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise', finishReason: 'length' }),
+        finalisationEvents({ afterBuild: false, toolCallIds: ['call_finalise'], finishReason: 'length' }),
+        { headers: STREAM_HEADERS },
+      )
+    case 'finalise_twice':
+      return new Response(
+        finalisationEvents({
+          afterBuild: false,
+          toolCallIds: ['call_finalise', 'call_again'],
+          finishReason: 'tool-calls',
+        }),
         { headers: STREAM_HEADERS },
       )
     case 'ignores_fill_prompt': {
@@ -599,12 +642,23 @@ describe('Stop during a reply', () => {
 // The demo's Download or a customer's Submit, whichever this build deploys.
 // A download the editor never answered is simply retried; a submission may have
 // landed, so the visitor checks first.
-const expectedMessageKey = (outcome: 'unconfirmed' | 'failed'): string => {
+const expectedMessageKey = (outcome: 'unconfirmed' | 'failed' | 'required'): string => {
   switch (FINALISATION_ACTION.toolName) {
     case 'download':
-      return 'download.failed'
+      switch (outcome) {
+        case 'required':
+          return 'download.required'
+        case 'unconfirmed':
+        case 'failed':
+          return 'download.failed'
+        default:
+          outcome satisfies never
+          return 'download.failed'
+      }
     case 'submit':
       switch (outcome) {
+        case 'required':
+          return 'download.required'
         case 'unconfirmed':
           return 'download.submitUnconfirmed'
         case 'failed':
@@ -736,6 +790,12 @@ describe('finalisation', () => {
       lang: 'he',
     },
     { answer: 'a newer editor code', result: newerEditorFailure(), outcome: 'failed', lang: 'hi' },
+    {
+      answer: 'bad_request:missing_required_fields',
+      result: REQUIRED_FIELDS_MISSING,
+      outcome: 'required',
+      lang: 'pl',
+    },
   ] as const)('shows the $outcome message when the editor answers $answer', async ({
     result,
     outcome,
@@ -904,8 +964,11 @@ describe('finalisation', () => {
       case 'submit':
         await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
         // The held retry was told the same as the submission it repeats.
-        expect(hostedRequests[2]).toContain('call_retry')
-        expect(hostedRequests[2]?.split('do not resubmit')).toHaveLength(3)
+        for (const toolCallId of ['call_finalise', 'call_retry']) {
+          expect(toolCallParts(hostedRequests[2], toolCallId)).toEqual([
+            expect.objectContaining({ state: 'output-error', errorText: UNCONFIRMED_ERROR_TEXT }),
+          ])
+        }
         expect(finalisationCalls()).toEqual([expectedFinalisation])
         fireEvent.click(finaliseButton(home))
         await waitFor(() => expect(editorFinalisations).toHaveLength(2))
@@ -946,7 +1009,10 @@ describe('finalisation', () => {
     return retry.release
   }
 
-  it.runIf(holdsSubmissions).each([
+  it.runIf(holdsSubmissions).each<{
+    release: 'the editor confirms the submission' | 'the visitor clicks Submit'
+    lang: string
+  }>([
     { release: 'the editor confirms the submission', lang: 'lv' },
     { release: 'the visitor clicks Submit', lang: 'mk' },
   ])('lets a model retry reach the editor once $release', async ({ release, lang }) => {
@@ -964,7 +1030,7 @@ describe('finalisation', () => {
         await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
         break
       default:
-        throw new Error(`Unknown release: ${release}`)
+        release satisfies never
     }
     const before = editorFinalisations.length
     act(() => releaseRetry())
@@ -1034,22 +1100,110 @@ describe('finalisation', () => {
       await act(async () => {})
       expectPending(home)
       expect(hostedRequests).toHaveLength(3)
-      act(() =>
-        editorFinalisations[1]?.answer({
-          success: false,
-          error: {
-            code: 'bad_request:missing_required_fields',
-            message: 'Fill in the required fields',
-            details: { unfilledRequiredFieldsCount: 1 },
-          },
-        }),
-      )
+      act(() => editorFinalisations[1]?.answer(REQUIRED_FIELDS_MISSING))
       const alert = await waitFor(() => home.view.getByRole('alert'))
       expect(alert.textContent).toContain(i18n.t('download.required'))
       await waitFor(() => expect(hostedRequests).toHaveLength(4))
       expect(hostedRequests[3]).toContain('bad_request:missing_required_fields')
     },
   )
+
+  // The editor replies to a submission it sent, then emits its SUBMISSION_SENT:
+  // that confirmation is the sent one's, never the next queued submission's.
+  it("reports a queued finalisation's own failure after the one before it was confirmed", async () => {
+    const home = await renderHome({ form: 'w4', lang: 'uk' })
+    home.loadDocument()
+    hosted.reply = 'finalise_twice'
+    await home.send('Submit it twice')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    hosted.reply = 'quick'
+    act(() => editorFinalisations[0]?.answer(FINALISED))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(2))
+    home.confirmSubmission()
+    await act(async () => {})
+    expectPending(home)
+    act(() => editorFinalisations[1]?.answer(editorFailure('unexpected:internal_error')))
+    const alert = await waitFor(() => home.view.getByRole('alert'))
+    expect(alert.textContent).toContain(i18n.t(expectedMessageKey('failed')))
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(toolCallParts(hostedRequests[1], 'call_again')).toEqual([
+      expect.objectContaining({ state: 'output-error', errorText: 'unexpected:internal_error: Not done' }),
+    ])
+  })
+
+  // Each timed-out submission takes one confirmation, oldest first: the message
+  // stays until the last one is confirmed, and a newer request keeps its own reply.
+  it.runIf(holdsSubmissions)(
+    'settles timed-out submissions one confirmation each, oldest first',
+    async () => {
+      const home = await renderHome({ form: 'w4', lang: 'el' })
+      home.loadDocument()
+      for (const attempt of [0, 1]) {
+        await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+        fireEvent.click(finaliseButton(home))
+        await waitFor(() => expect(editorFinalisations).toHaveLength(attempt + 1))
+        act(() => editorFinalisations[attempt]?.answer(editorFailure('unexpected:timeout')))
+        await waitFor(() => expect(home.view.queryByRole('alert')).not.toBeNull())
+      }
+      home.confirmSubmission()
+      await act(async () => {})
+      expect(home.view.getByRole('alert').textContent).toContain(i18n.t(expectedMessageKey('unconfirmed')))
+      fireEvent.click(finaliseButton(home))
+      await waitFor(() => expect(editorFinalisations).toHaveLength(3))
+      home.confirmSubmission()
+      await act(async () => {})
+      expectPending(home)
+      home.confirmSubmission()
+      await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+      expect(home.view.queryByRole('alert')).toBeNull()
+    },
+  )
+
+  // A confirmation the replaced editor still owed never arrives: the next editor's
+  // own confirmation settles its own submission.
+  it.runIf(holdsSubmissions)(
+    'confirms a submission when an earlier editor of the same document left one unconfirmed',
+    async () => {
+      const home = await renderHome({ form: 'w4', lang: 'bg' })
+      home.loadDocument()
+      await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+      fireEvent.click(finaliseButton(home))
+      await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+      act(() => editorFinalisations[0]?.answer(editorFailure('unexpected:timeout')))
+      await waitFor(() => expect(home.view.queryByRole('alert')).not.toBeNull())
+      await home.openForm('i9')
+      await home.openForm('w4')
+      home.loadDocument()
+      await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+      fireEvent.click(finaliseButton(home))
+      await waitFor(() => expect(editorFinalisations).toHaveLength(2))
+      home.confirmSubmission()
+      await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+      act(() => editorFinalisations[1]?.answer(editorFailure('unexpected:timeout')))
+      await act(async () => {})
+      expect(home.view.queryByRole('alert')).toBeNull()
+    },
+  )
+
+  // Each upload is its own document: an earlier upload's unconfirmed submission
+  // never holds the model's submit of the next one.
+  it.runIf(holdsSubmissions)("never holds a new upload's submit on an earlier upload's", async () => {
+    const home = await renderHome({ form: 'custom', lang: 'hr' })
+    home.loadDocument()
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    act(() => editorFinalisations[0]?.answer(editorFailure('unexpected:timeout')))
+    await waitFor(() => expect(home.view.queryByRole('alert')).not.toBeNull())
+    await home.openForm('create')
+    await home.openForm('custom')
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    hosted.reply = 'finalise'
+    addField('upload_field', 'TEXT')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(2))
+  })
 
   // The route hands SUBMISSION_SENT to the owner as it arrives: one delivered just
   // before the editor's timeout, with no render between them, still wins.
@@ -1059,9 +1213,10 @@ describe('finalisation', () => {
     hosted.reply = 'follows_fill_prompt'
     await home.send('Submit it')
     await waitFor(() => expect(editorFinalisations).toHaveLength(1))
-    act(() => {
-      editorConfirmsSubmission()
-      editorFinalisations[0]?.answer(editorFailure('unexpected:timeout'))
+    await act(async () => {
+      setTimeout(editorConfirmsSubmission, 0)
+      setTimeout(() => editorFinalisations[0]?.answer(editorFailure('unexpected:timeout')), 0)
+      await new Promise((resolve) => setTimeout(resolve, 10))
     })
     await waitFor(() => expect(hostedRequests).toHaveLength(2))
     switch (FINALISATION_ACTION.toolName) {
