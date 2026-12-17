@@ -88,7 +88,7 @@ describe.skipIf(redisUrl === undefined)('rate_limit chat admission across instan
 // Its first connection then never answers a command, as an unresponsive Redis does; later connections answer
 // every EVAL as a first admitted turn. EVALs are counted per connection.
 describe('rate_limit chat admission against an unresponsive Redis', () => {
-  it('fails closed instead of hanging, and never replays the failed admission after reconnecting', {
+  it('fails closed instead of hanging, reconnects on its own, and never replays the failed admission', {
     timeout: 15_000,
   }, async () => {
     const connections: Socket[] = []
@@ -140,7 +140,6 @@ describe('rate_limit chat admission against an unresponsive Redis', () => {
           detail: expect.stringContaining('Command timed out'),
         },
       })
-      connections[0]?.destroy()
       await vi.waitFor(() => expect(connections.length === 2 && limiter.isReady()).toBe(true), {
         timeout: 5_000,
       })

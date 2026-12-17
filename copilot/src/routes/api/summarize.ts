@@ -147,17 +147,13 @@ export const summarizePostHandler = async ({ request }: { request: Request }): P
     }
   })()
   if (!summary.success) {
-    monitoring.error('summarize.failed', {
-      ip_hash: ipHash,
-      client_aborted: visitorSignal.aborted,
-      detail: summary.detail,
-    })
-    return Response.json(
-      { error: 'service_unavailable', reason: 'upstream_error' } satisfies ServerErrorBody,
-      {
-        status: 503,
-      },
-    )
+    if (visitorSignal.aborted) {
+      monitoring.info('summarize.aborted', { ip_hash: ipHash })
+    } else {
+      monitoring.error('summarize.failed', { ip_hash: ipHash, detail: summary.detail })
+    }
+    const unavailable = { error: 'service_unavailable', reason: 'upstream_error' } satisfies ServerErrorBody
+    return Response.json(unavailable, { status: 503 })
   }
 
   monitoring.info('summarize.done', {

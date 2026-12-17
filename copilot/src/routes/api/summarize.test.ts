@@ -70,6 +70,7 @@ const summarize = ({ content, signal }: { content: string; signal?: AbortSignal 
 
 it('closes the provider connection when the visitor disconnects', async () => {
   using errors = vi.spyOn(monitoring, 'error')
+  using infos = vi.spyOn(monitoring, 'info')
   const upstreamArrived = new Promise<ServerResponse>((resolve) =>
     provider.once('request', (_request, response) => resolve(response)),
   )
@@ -82,7 +83,8 @@ it('closes the provider connection when the visitor disconnects', async () => {
   const response = await pending
   expect(response.status).toBe(503)
   expect(await response.json()).toEqual({ error: 'service_unavailable', reason: 'upstream_error' })
-  expect(errors).toHaveBeenCalledWith('summarize.failed', expect.objectContaining({ client_aborted: true }))
+  expect(infos).toHaveBeenCalledExactlyOnceWith('summarize.aborted', { ip_hash: expect.any(String) })
+  expect(errors).not.toHaveBeenCalled()
 })
 
 it('keeps the provider error message out of the response and the log', async () => {
@@ -90,9 +92,8 @@ it('keeps the provider error message out of the response and the log', async () 
   const response = await summarize({ content: `Section 1: ${MARKER}` })
   expect(response.status).toBe(503)
   expect(await response.text()).not.toContain(MARKER)
-  expect(errors).toHaveBeenCalledWith('summarize.failed', {
+  expect(errors).toHaveBeenCalledExactlyOnceWith('summarize.failed', {
     ip_hash: expect.any(String),
-    client_aborted: false,
     detail: 'AI_APICallError:400',
   })
 })
@@ -108,14 +109,24 @@ it('logs the status of a provider failure that outlasts its retry', async () => 
   )
 })
 
-// Stands in for the 60 s deadline: the timeout signal is already expired when the provider call starts.
-it('answers 503 when the deadline expires, classified as not a visitor abort', async () => {
+// The 60 s deadline is injected: it expires while the provider call is open.
+it('answers 503 when the deadline expires mid-call, logged as a failure', async () => {
   using errors = vi.spyOn(monitoring, 'error')
-  using _deadline = vi
-    .spyOn(AbortSignal, 'timeout')
-    .mockReturnValue(AbortSignal.abort(new DOMException('The deadline passed.', 'TimeoutError')))
-  const response = await summarize({ content: 'Name, address, signature.' })
+  const deadline = new AbortController()
+  using _timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+  const upstreamArrived = new Promise<ServerResponse>((resolve) =>
+    provider.once('request', (_request, response) => resolve(response)),
+  )
+  const pending = summarize({ content: 'Name, address, signature.' })
+  const upstream = await upstreamArrived
+  const upstreamClosed = new Promise<void>((resolve) => upstream.once('close', () => resolve()))
+  deadline.abort(new DOMException('The deadline passed.', 'TimeoutError'))
+  await upstreamClosed
+  const response = await pending
   expect(response.status).toBe(503)
   expect(await response.json()).toEqual({ error: 'service_unavailable', reason: 'upstream_error' })
-  expect(errors).toHaveBeenCalledWith('summarize.failed', expect.objectContaining({ client_aborted: false }))
+  expect(errors).toHaveBeenCalledExactlyOnceWith('summarize.failed', {
+    ip_hash: expect.any(String),
+    detail: 'TimeoutError',
+  })
 })

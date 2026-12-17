@@ -208,6 +208,8 @@ const createRedisLimiter = (url: string): RateLimiter => {
     connectTimeout: 3_000,
     // connectTimeout does not bound a command on a connected but unresponsive server.
     commandTimeout: 3_000,
+    // A connection whose commands get no reply is dropped, so the client reconnects instead of timing out forever.
+    socketTimeout: 3_000,
     // A timed-out admission already answered 503: resending it after a reconnect would spend the visitor's turn.
     autoResendUnfulfilledCommands: false,
     // Same for a command queued while the socket closes: it would run after the visitor got a 503.
