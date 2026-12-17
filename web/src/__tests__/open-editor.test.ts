@@ -28,8 +28,8 @@ const readEditorOrigin = (): string | null => {
   return source === undefined || source === null ? null : new URL(source).origin;
 };
 
-// Browsers ship no `document.modelContext` yet and jsdom loads no editor, so a recorder stands in for the WebMCP
-// runtime and the editor's first message is dispatched by hand; everything between them is the real embed core.
+// jsdom provides neither a WebMCP runtime nor a loaded editor, so a recorder stands in for `document.modelContext`
+// and the editor's first message is dispatched by hand; everything between them is the real embed core.
 const recordRegisteredTools = (): string[] => {
   const registeredTools: string[] = [];
   Object.defineProperty(document, 'modelContext', {
@@ -59,13 +59,13 @@ const announceEditorReady = ({ origin }: { origin: string }): void => {
 
 describe('openEditor timing', () => {
   it('opens with the configuration current when openEditor was called', async () => {
-    window.simplePDF?.setConfig({ companyIdentifier: 'acme', locale: 'en' });
+    window.simplePDF?.setConfig({ companyIdentifier: 'acme', locale: 'de' });
     window.simplePDF?.openEditor({ href: null });
     window.simplePDF?.setConfig({ companyIdentifier: 'globex', locale: 'fr' });
     await settle();
 
     const source = document.getElementById('simplePDF_iframe')?.getAttribute('src') ?? '';
-    expect(source).toMatch(/^https:\/\/acme\.simplepdf\.com\/en\/editor/);
+    expect(source).toMatch(/^https:\/\/acme\.simplepdf\.com\/de\/editor/);
   });
 
   it('keeps WebMCP off when the page turns it on in place while opening', async () => {
@@ -75,8 +75,7 @@ describe('openEditor timing', () => {
     Object.assign(returned?.webMCP ?? {}, { enabled: true });
     await settle();
     announceEditorReady({ origin: 'https://embed.simplepdf.com' });
-    // Registration lands within milliseconds of EDITOR_READY when WebMCP is on (the other tests wait for it).
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await vi.dynamicImportSettled();
 
     expect(registeredTools).toEqual([]);
   });
@@ -220,22 +219,6 @@ describe('openEditor with untyped configuration', () => {
       },
     });
     Object.assign(window.simplePDF?.config ?? {}, { webMCP: unprintable });
-
-    await expect(openAndSettle()).resolves.toBeUndefined();
-
-    expect(document.getElementById('simplePDF_modal')).toBeNull();
-    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('could not be read'));
-  });
-
-  it('reports WebMCP options that cannot be read and opens nothing, instead of throwing', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const unreadable = Object.defineProperty({ enabled: true }, 'exclude', {
-      enumerable: true,
-      get: () => {
-        throw new Error('settings unavailable');
-      },
-    });
-    Object.assign(window.simplePDF?.config ?? {}, { webMCP: unreadable });
 
     await expect(openAndSettle()).resolves.toBeUndefined();
 

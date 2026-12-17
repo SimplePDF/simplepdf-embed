@@ -334,12 +334,14 @@ const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | und
   if (typeof options !== 'object' || options === null) {
     return options;
   }
+  // Other keys travel as their descriptors, never read: the core refuses an unknown key by its name alone.
+  const { enabled: _enabled, exclude: _exclude, ...otherKeys } = Object.getOwnPropertyDescriptors(options);
+  const carried = Object.defineProperties({}, otherKeys);
   if (!('exclude' in options)) {
-    const { enabled, ...rest } = options;
-    return { ...rest, enabled };
+    return Object.assign(carried, { enabled: options.enabled });
   }
-  const { enabled, exclude, ...rest } = options;
-  return { ...rest, enabled, exclude: isExcludeList(exclude) ? exclude.slice() : exclude };
+  const { enabled, exclude } = options;
+  return Object.assign(carried, { enabled, exclude: isExcludeList(exclude) ? exclude.slice() : exclude });
 };
 
 // setConfig returns the live config: the editor being opened keeps the settings of the call, each read once
