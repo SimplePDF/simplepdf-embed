@@ -327,11 +327,13 @@ const MODAL_HTML = `
   </div>
  `;
 
+const isArrayValue = (value: unknown): value is readonly unknown[] => Array.isArray(value);
+
 const isExcludeList = (value: readonly MethodName[] | undefined): value is readonly MethodName[] =>
   Array.isArray(value);
 
 const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | undefined => {
-  if (typeof options !== 'object' || options === null) {
+  if (typeof options !== 'object' || options === null || isArrayValue(options)) {
     return options;
   }
   // Other keys travel as their descriptors, never read: the core refuses an unknown key by its name alone.

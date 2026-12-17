@@ -219,7 +219,7 @@ describe('openEditor with untyped configuration', () => {
 
     await openAndSettle();
 
-    expect([...reads].sort()).toEqual(['enabled', 'exclude']);
+    expect(reads).toEqual(['enabled', 'exclude']);
   });
 
   it('reports a getter that throws a value without a string form, instead of throwing', async () => {
@@ -271,6 +271,19 @@ describe('openEditor with untyped configuration', () => {
     await openAndSettle();
 
     expect(readEditorOrigin()).toBe('https://embed.simplepdf.com:8443');
+  });
+
+  it('refuses WebMCP options given as an array, saying so', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    Object.assign(window.simplePDF?.config ?? {}, { webMCP: [] });
+
+    await openAndSettle();
+
+    expect(document.getElementById('simplePDF_iframe')).toBeNull();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ message: expect.stringContaining('array') }),
+    );
   });
 
   it('still refuses a misspelled WebMCP option', async () => {
