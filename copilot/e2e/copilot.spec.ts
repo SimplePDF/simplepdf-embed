@@ -120,7 +120,7 @@ test('a linked document keeps the PDF tools off while a language switch reloads 
   const pdfAction = (name: string) => page.getByRole('button', { name, exact: true, includeHidden: true })
   await page.goto(`${origin}/?url=${encodeURIComponent(englishForms.w9.pdfUrl)}&lang=en`)
   await expect(pdfAction('Download')).toBeEnabled({ timeout: 30_000 })
-  const pdfTab = page.locator('.mobile-tabs').getByRole('button').first()
+  const pdfTab = page.getByRole('button', { name: 'PDF', exact: true })
   await pdfTab.click()
   await expect(pdfTab).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -140,6 +140,9 @@ test('a sample picked in the info modal replaces the linked document', async ({ 
     .click()
   await expect(page).toHaveURL(/form=i9/)
   await expect(page).not.toHaveURL(/[?&]url=/)
+  await expect(page.getByRole('button', { name: 'Download', exact: true, includeHidden: true })).toBeEnabled({
+    timeout: 30_000,
+  })
 })
 
 test('editing custom instructions during a key check cancels the check and keeps the edit', async ({
@@ -183,6 +186,7 @@ test('editing custom instructions during a key check cancels the check and keeps
     await expect(apply).toBeEnabled()
   }
   await expect(instructions).toHaveValue('Answer in short sentences.')
+  await expect(page.getByRole('radio', { name: /Append to default/ })).toBeChecked()
   await network.detach()
 })
 

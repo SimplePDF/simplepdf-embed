@@ -249,8 +249,7 @@ export const ModelPicker = ({
   })()
   const isUpdatingExisting = draftCredentialKey !== null && credentials[draftCredentialKey] !== undefined
 
-  // The running key check would save the pre-edit instructions; an edit cancels it. A finished check's
-  // error is about the key or endpoint, which an instructions edit cannot fix, so it stays.
+  // A running key check would save the pre-edit instructions
   const cancelValidationForEdit = (): void => {
     if (!isValidating) {
       return

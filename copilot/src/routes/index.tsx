@@ -266,11 +266,12 @@ function Home() {
     documentLoaded: boolean
     tab: Exclude<MobileTab, 'settings'>
   }>(initialEditor)
+  const documentChanged = editor.documentKey !== documentKey
   if (editor.key !== editorResetKey) {
     setEditor(
       ((): typeof editor => {
-        if (editor.documentKey === documentKey) {
-          return { ...editor, key: editorResetKey, documentLoaded: false }
+        if (!documentChanged) {
+          return { ...initialEditor, tab: editor.tab }
         }
         return requiresUserUpload ? { ...initialEditor, tab: 'pdf' } : initialEditor
       })(),
@@ -278,8 +279,10 @@ function Home() {
   }
   const tab = show === 'model' ? 'settings' : editor.tab
   const [notice, setNotice] = useState<ChatNotice>(null)
-  if (notice && ((tab === 'chat' && notice !== 'building') || editor.documentKey !== documentKey))
+  const noticeIsStale = (tab === 'chat' && notice !== 'building') || documentChanged
+  if (notice && noticeIsStale) {
     setNotice(null)
+  }
   const handleDocumentLoaded = useCallback(() => {
     setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
   }, [editorResetKey])
