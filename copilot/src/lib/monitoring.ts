@@ -66,6 +66,7 @@ export type EventPayloads = {
   'transcribe.blocked_system_failure': { ip_hash: string | null; detail: string }
   'transcribe.rate_limit_threw': { ip_hash: string; detail: string }
   'transcribe.empty': { ip_hash: string; bytes: number }
+  'transcribe.cancelled': { ip_hash: string }
   'transcribe.failed': { ip_hash: string; detail: string }
   'transcribe.done': {
     ip_hash: string

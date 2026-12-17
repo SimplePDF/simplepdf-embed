@@ -51,8 +51,14 @@ export const VoiceInputBar = ({
 
   const liveStatusKey = ((): string => {
     switch (status) {
+      case 'acquiring':
+        return 'voice.statusAcquiring'
       case 'recording':
         return 'voice.statusRecording'
+      case 'limit_reached':
+        return 'voice.limitReached'
+      case 'interrupted':
+        return 'voice.interrupted'
       case 'transcribing':
         return 'voice.statusTranscribing'
       default:
@@ -72,8 +78,38 @@ export const VoiceInputBar = ({
     </button>
   )
 
+  const confirmButton = ({ labelKey, disabled }: { labelKey: string; disabled: boolean }): ReactElement => (
+    <button
+      type="button"
+      onClick={onStop}
+      disabled={disabled}
+      aria-label={t(labelKey)}
+      className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+    >
+      <Check size={18} strokeWidth={3} aria-hidden="true" />
+    </button>
+  )
+
+  const messageRow = (params: {
+    messageKey: string
+    confirmLabelKey: string
+    confirmDisabled: boolean
+  }): ReactElement => (
+    <>
+      <span className="flex flex-1 items-center text-sm text-slate-500">{t(params.messageKey)}</span>
+      {cancelButton}
+      {confirmButton({ labelKey: params.confirmLabelKey, disabled: params.confirmDisabled })}
+    </>
+  )
+
   const actionRow = ((): ReactElement => {
     switch (status) {
+      case 'acquiring':
+        return messageRow({
+          messageKey: 'voice.statusAcquiring',
+          confirmLabelKey: 'voice.stopLabel',
+          confirmDisabled: true,
+        })
       case 'recording':
         return (
           <>
@@ -81,16 +117,21 @@ export const VoiceInputBar = ({
               <VoiceWaveform level={level} elapsedMs={elapsedMs} ariaLabel={t('voice.waveformLabel')} />
             </div>
             {cancelButton}
-            <button
-              type="button"
-              onClick={onStop}
-              aria-label={t('voice.stopLabel')}
-              className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700"
-            >
-              <Check size={18} strokeWidth={3} aria-hidden="true" />
-            </button>
+            {confirmButton({ labelKey: 'voice.stopLabel', disabled: false })}
           </>
         )
+      case 'limit_reached':
+        return messageRow({
+          messageKey: 'voice.limitReached',
+          confirmLabelKey: 'voice.sendLabel',
+          confirmDisabled: false,
+        })
+      case 'interrupted':
+        return messageRow({
+          messageKey: 'voice.interrupted',
+          confirmLabelKey: 'voice.sendLabel',
+          confirmDisabled: false,
+        })
       case 'transcribing':
         return (
           <>

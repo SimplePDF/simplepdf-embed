@@ -119,10 +119,10 @@ In the running app, choose **Settings → Configure AI** on mobile or **Use your
 
 ### Run the browser tests
 
-The Chromium tests exercise the local demo without making model or transcription requests. Start it with placeholder keys in one terminal.
+The Chromium tests exercise the local demo with a fake microphone and make no model requests; the recording-limit journey sends one transcription request after its confirmation, which the placeholder key makes fail. Start it with placeholder keys in one terminal.
 
 ```sh
-VITE_SIMPLEPDF_COMPANY_IDENTIFIER=spdf-copilot DEMO_RATE_LIMIT_TURNS=2 DEMO_CHAT_API_KEY=unused DEMO_CHAT_MODEL=deepseek_v4_flash DEMO_STT_OPENAI_API_KEY=unused npm run dev
+VITE_SIMPLEPDF_COMPANY_IDENTIFIER=spdf-copilot DEMO_RATE_LIMIT_TURNS=1000 DEMO_CHAT_API_KEY=unused DEMO_CHAT_MODEL=deepseek_v4_flash DEMO_STT_OPENAI_API_KEY=unused npm run dev
 ```
 
 In a second terminal, run `npx playwright install chromium` once or set `CHROMIUM_PATH` to an installed Chromium executable. Run `npm run test:browser`.
@@ -282,7 +282,7 @@ The architecture is deliberate:
 - **PDF files stay in the browser while they are edited.** SimplePDF processes PDFs client-side. The iframe never uploads the file bytes to SimplePDF while they are edited; on submission they go to your storage when Bring Your Own Storage is configured (below). What the model works with (chat messages, the field values and text it reads from the document, and a created PDF's Typst source and, when the provider reads images and the request fits its size limit, first-page preview) is part of the chat traffic below.
 - **Chat traffic flows through your server.** You control the provider, the keys, the logs, and any RAG / internal data layered in. A visitor who brings their own key chats browser-direct with their provider instead (below).
 - **With Bring Your Own Storage, submission is direct to your storage.** With [Bring Your Own Storage](https://simplepdf.com/pricing) configured (S3, Azure Blob Storage, or SharePoint), completed PDFs upload from the browser to your storage, never to SimplePDF servers. Without it, submissions are stored in SimplePDF-managed storage.
-- **Voice input is a separate, opt-in egress.** Dictation sends the recorded audio clip out of the browser, unlike PDF bytes, dictated audio (which can contain PII/PHI) leaves the device. Two routes, each disclosed before recording: the **demo** route uploads to SimplePDF's server and on to OpenAI (the server keeps no audio and logs no transcript text, only an IP hash, byte size, and elapsed time); the **BYOK** route sends audio **directly to the user's chosen provider, never to SimplePDF** (SimplePDF makes no retention claim for user-selected providers, that's the provider's policy). Audio is sent only on an explicit Record.
+- **Voice input is a separate, opt-in egress.** Dictation sends the recorded audio clip out of the browser, unlike PDF bytes, dictated audio (which can contain PII/PHI) leaves the device. Two routes, each disclosed before recording: the **demo** route uploads to SimplePDF's server and on to OpenAI (the server keeps no audio and logs no transcript text, only an IP hash, byte size, and elapsed time); the **BYOK** route sends audio **directly to the user's chosen provider, never to SimplePDF** (SimplePDF makes no retention claim for user-selected providers, that's the provider's policy). Audio is sent only when the visitor confirms the recording (✓), never automatically, including at the 2-minute limit.
 
 ### Using the demo account
 
