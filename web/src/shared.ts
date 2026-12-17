@@ -330,30 +330,33 @@ const MODAL_HTML = `
 const isExcludeList = (value: readonly MethodName[] | undefined): value is readonly MethodName[] =>
   Array.isArray(value);
 
-// setConfig returns the live config: the editor being opened keeps the WebMCP exclusions of the call
-const snapshotWebMCP = (
-  options: WebMCPOptions | undefined,
+const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | undefined => {
+  if (typeof options !== 'object' || options === null) {
+    return options;
+  }
+  const { enabled } = options;
+  if (!('exclude' in options)) {
+    return { ...options, enabled };
+  }
+  const { exclude } = options;
+  return { ...options, enabled, exclude: isExcludeList(exclude) ? exclude.slice() : exclude };
+};
+
+// setConfig returns the live config: the editor being opened keeps the settings of the call, each read once
+const snapshotEditorConfig = (
+  current: EditorConfig,
 ):
-  | { success: true; data: WebMCPOptions | undefined }
-  | { success: false; error: { code: 'invalid_webmcp_options'; message: string } } => {
+  | { success: true; data: Pick<EditorConfig, 'baseDomain' | 'companyIdentifier' | 'locale' | 'webMCP'> }
+  | { success: false; error: { code: 'unreadable_config'; message: string } } => {
   try {
-    if (typeof options !== 'object' || options === null) {
-      return { success: true, data: options };
-    }
-    if (!('exclude' in options)) {
-      return { success: true, data: options };
-    }
-    const { enabled, exclude } = options;
-    if (!isExcludeList(exclude)) {
-      return { success: true, data: options };
-    }
-    return { success: true, data: { ...options, enabled, exclude: exclude.slice() } };
+    const { baseDomain, companyIdentifier, locale, webMCP } = current;
+    return { success: true, data: { baseDomain, companyIdentifier, locale, webMCP: snapshotWebMCP(webMCP) } };
   } catch (e) {
     return {
       success: false,
       error: {
-        code: 'invalid_webmcp_options',
-        message: `the WebMCP options could not be read: ${e instanceof Error ? `${e.name}:${e.message}` : String(e)}`,
+        code: 'unreadable_config',
+        message: `the configuration could not be read: ${e instanceof Error ? `${e.name}:${e.message}` : String(e)}`,
       },
     };
   }
@@ -367,13 +370,12 @@ export const openEditor = ({ href, context }: { href: string | null; context?: R
     return;
   }
 
-  const currentConfig = window.simplePDF?.config ?? config;
-  const webMCP = snapshotWebMCP(currentConfig.webMCP);
-  if (!webMCP.success) {
-    console.error(`@simplepdf/web-embed-pdf: ${webMCP.error.message}`);
+  const snapshot = snapshotEditorConfig(window.simplePDF?.config ?? config);
+  if (!snapshot.success) {
+    console.error(`@simplepdf/web-embed-pdf: ${snapshot.error.message}`);
     return;
   }
-  const editorConfig = { ...currentConfig, webMCP: webMCP.data };
+  const editorConfig = snapshot.data;
   const baseDomain = normalizeBaseDomain(editorConfig.baseDomain);
   if (!baseDomain.success) {
     console.error(`@simplepdf/web-embed-pdf: ${baseDomain.error.message}`);

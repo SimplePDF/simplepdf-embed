@@ -8,6 +8,9 @@ beforeAll(async () => {
 
 afterEach(() => {
   window.simplePDF?.closeEditor();
+  if (window.simplePDF) {
+    Reflect.deleteProperty(window.simplePDF.config, 'baseDomain');
+  }
   window.simplePDF?.setConfig({ companyIdentifier: 'embed', locale: 'en', webMCP: { enabled: true } });
   Reflect.deleteProperty(document, 'modelContext');
   vi.restoreAllMocks();
@@ -65,6 +68,30 @@ describe('openEditor timing', () => {
     expect(source).toMatch(/^https:\/\/acme\.simplepdf\.com\/en\/editor/);
   });
 
+  it('keeps WebMCP off when the page turns it on in place while opening', async () => {
+    const registeredTools = recordRegisteredTools();
+    const returned = window.simplePDF?.setConfig({ webMCP: { enabled: false } });
+    window.simplePDF?.openEditor({ href: null });
+    Object.assign(returned?.webMCP ?? {}, { enabled: true });
+    await settle();
+    announceEditorReady({ origin: 'https://embed.simplepdf.com' });
+    // Registration lands within milliseconds of EDITOR_READY when WebMCP is on (the other tests wait for it).
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(registeredTools).toEqual([]);
+  });
+
+  it('keeps WebMCP unrestricted when the page adds an exclusion in place while opening', async () => {
+    const registeredTools = recordRegisteredTools();
+    const returned = window.simplePDF?.setConfig({ webMCP: { enabled: true } });
+    window.simplePDF?.openEditor({ href: null });
+    Object.assign(returned?.webMCP ?? {}, { exclude: ['submit'] });
+    await settle();
+    announceEditorReady({ origin: 'https://embed.simplepdf.com' });
+
+    await vi.waitFor(() => expect(registeredTools).toContain('simplepdf_embed_submit'));
+  });
+
   it('keeps the WebMCP exclusions of the call when the page changes them in place while opening', async () => {
     const registeredTools = recordRegisteredTools();
     const exclude: MethodName[] = ['submit'];
@@ -88,7 +115,6 @@ describe('openEditor with untyped configuration', () => {
     await expect(openAndSettle()).resolves.toBeUndefined();
 
     expect(readEditorOrigin()).toBe('https://embed.simplepdf.com');
-    Object.assign(window.simplePDF?.config ?? {}, { baseDomain: undefined });
   });
 
   it.each([
@@ -102,7 +128,6 @@ describe('openEditor with untyped configuration', () => {
     announceEditorReady({ origin: editorOrigin });
 
     await vi.waitFor(() => expect(registeredTools).toContain('simplepdf_embed_get_fields'));
-    Object.assign(window.simplePDF?.config ?? {}, { baseDomain: undefined });
   });
 
   it.each(['simplepdf.com@evil.example', 'evil.example/x', '-.com', 'simplepdf', 42])(
@@ -115,7 +140,6 @@ describe('openEditor with untyped configuration', () => {
 
       expect(document.getElementById('simplePDF_modal')).toBeNull();
       expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('is not a domain name'));
-      Object.assign(window.simplePDF?.config ?? {}, { baseDomain: undefined });
     },
   );
 
@@ -184,7 +208,42 @@ describe('openEditor with untyped configuration', () => {
     await expect(openAndSettle()).resolves.toBeUndefined();
 
     expect(document.getElementById('simplePDF_modal')).toBeNull();
-    expect(consoleError).toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('could not be read'));
+  });
+
+  it('reports a configuration getter that throws and opens nothing, instead of throwing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const current = window.simplePDF?.config;
+    if (current === undefined) {
+      throw new Error('The script did not install window.simplePDF');
+    }
+    Object.defineProperty(current, 'locale', {
+      configurable: true,
+      enumerable: true,
+      get: () => {
+        throw new Error('locale unavailable');
+      },
+    });
+
+    try {
+      await expect(openAndSettle()).resolves.toBeUndefined();
+      expect(document.getElementById('simplePDF_modal')).toBeNull();
+      expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('could not be read'));
+    } finally {
+      Object.defineProperty(current, 'locale', { configurable: true, enumerable: true, writable: true, value: 'en' });
+    }
+  });
+
+  it('honours a base domain set as a non-enumerable property', async () => {
+    Object.defineProperty(window.simplePDF?.config ?? {}, 'baseDomain', {
+      configurable: true,
+      enumerable: false,
+      value: 'simplepdf.com:8443',
+    });
+
+    await openAndSettle();
+
+    expect(readEditorOrigin()).toBe('https://embed.simplepdf.com:8443');
   });
 
   it('still refuses a misspelled WebMCP option', async () => {
