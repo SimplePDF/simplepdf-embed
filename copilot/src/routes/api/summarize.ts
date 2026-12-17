@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { APICallError, generateText, RetryError } from 'ai'
+import { generateText, RetryError } from 'ai'
 import type { ServerErrorBody } from '../../lib/api_envelope'
+import { getUpstreamStatus } from '../../lib/error-classifier'
 import { monitoring, normalizeError } from '../../lib/monitoring'
 import { applyDemoPreflight } from '../../server/demo/gate'
 import { parseJsonBody } from '../../server/http'
@@ -39,16 +40,10 @@ const renderPages = ({ pages, delimiter }: { pages: SummarizePage[]; delimiter: 
 
 // A provider message can quote the submitted page text, so only its class and status are logged.
 const describeProviderFailure = (error: unknown): string => {
-  if (RetryError.isInstance(error)) {
-    return describeProviderFailure(error.lastError)
-  }
-  if (APICallError.isInstance(error)) {
-    return `${error.name}:${error.statusCode ?? 'no_status'}`
-  }
-  if (error instanceof Error) {
-    return error.name
-  }
-  return 'unknown'
+  const failure = RetryError.isInstance(error) ? error.lastError : error
+  const name = failure instanceof Error ? failure.name : 'unknown'
+  const status = getUpstreamStatus(failure)
+  return status === null ? name : `${name}:${status}`
 }
 
 export const summarizePostHandler = async ({ request }: { request: Request }): Promise<Response> => {

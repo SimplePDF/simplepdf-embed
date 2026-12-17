@@ -113,13 +113,14 @@ it('logs the status of a provider failure that outlasts its retry', async () => 
 it('answers 503 when the deadline expires mid-call, logged as a failure', async () => {
   using errors = vi.spyOn(monitoring, 'error')
   const deadline = new AbortController()
-  using _timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+  using timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
   const upstreamArrived = new Promise<ServerResponse>((resolve) =>
     provider.once('request', (_request, response) => resolve(response)),
   )
   const pending = summarize({ content: 'Name, address, signature.' })
   const upstream = await upstreamArrived
   const upstreamClosed = new Promise<void>((resolve) => upstream.once('close', () => resolve()))
+  expect(timeout).toHaveBeenCalledWith(60_000)
   deadline.abort(new DOMException('The deadline passed.', 'TimeoutError'))
   await upstreamClosed
   const response = await pending

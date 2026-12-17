@@ -208,8 +208,6 @@ const createRedisLimiter = (url: string): RateLimiter => {
     connectTimeout: 3_000,
     // connectTimeout does not bound a command on a connected but unresponsive server.
     commandTimeout: 3_000,
-    // A connection whose commands get no reply is dropped, so the client reconnects instead of timing out forever.
-    socketTimeout: 3_000,
     // A timed-out admission already answered 503: resending it after a reconnect would spend the visitor's turn.
     autoResendUnfulfilledCommands: false,
     // Same for a command queued while the socket closes: it would run after the visitor got a 503.
@@ -237,6 +235,21 @@ const createRedisLimiter = (url: string): RateLimiter => {
     monitoring.info('rate_limit.redis_ready', {})
   })
 
+  // A timed-out command leaves its connection in place, and the client stays `ready` on it. Drop that connection,
+  // and only that one (ioredis' own socketTimeout can destroy a newer connection), so the client reconnects.
+  const sendCommand = async <TValue>(command: () => Promise<TValue>): Promise<TValue> => {
+    const issuingStream = client.stream
+    try {
+      return await command()
+    } catch (error) {
+      const timedOut = error instanceof Error && error.message === 'Command timed out'
+      if (timedOut && client.stream === issuingStream) {
+        issuingStream.destroy()
+      }
+      throw error
+    }
+  }
+
   const buildKey = (bucket: string, ipHash: string): string => `rl:${bucket}:${ipHash}`
   const buildAllowanceKey = (bucket: string, ipHash: string): string => `rl:${bucket}:${ipHash}:continuations`
 
@@ -249,7 +262,7 @@ const createRedisLimiter = (url: string): RateLimiter => {
       return { ok: false, detail: `redis_not_ready:${client.status}` }
     }
     try {
-      const value = await client.eval(script, keys.length, ...keys, ...args)
+      const value = await sendCommand(() => client.eval(script, keys.length, ...keys, ...args))
       return typeof value === 'number'
         ? { ok: true, value }
         : { ok: false, detail: 'redis_script_unexpected_reply' }
@@ -274,7 +287,7 @@ const createRedisLimiter = (url: string): RateLimiter => {
       { ok: true; next: number } | { ok: false; detail: string }
     > => {
       try {
-        return { ok: true, next: await client.incr(buildKey(bucket, ipHash)) }
+        return { ok: true, next: await sendCommand(() => client.incr(buildKey(bucket, ipHash))) }
       } catch (error) {
         return { ok: false, detail: `redis_incr_failed:${normalizeError(error)}` }
       }
@@ -289,7 +302,7 @@ const createRedisLimiter = (url: string): RateLimiter => {
       // a 503: the user is genuinely over the cap regardless. The counter
       // will self-heal on the next successful operation.
       try {
-        await client.decr(buildKey(bucket, ipHash))
+        await sendCommand(() => client.decr(buildKey(bucket, ipHash)))
       } catch (error) {
         monitoring.error('rate_limit.redis_error', {
           detail: `decr_rollback_failed:${normalizeError(error)}`,
