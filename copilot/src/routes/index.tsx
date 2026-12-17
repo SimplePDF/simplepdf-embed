@@ -1,4 +1,4 @@
-import { createEmbed } from '@simplepdf/embed'
+import { createEmbed, type EditorEvent, type SubmissionSentPayload } from '@simplepdf/embed'
 import { type EmbedDocument, EmbedPDF, useEmbed } from '@simplepdf/react-embed-pdf'
 import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { createFileRoute } from '@tanstack/react-router'
@@ -310,6 +310,9 @@ function Home() {
   if (noticeIsStale) {
     setNotice(null)
   }
+  // The editor's confirmation of the latest submission: it settles the one pending or left
+  // unconfirmed, before or after the editor's reply.
+  const [lastSubmission, setLastSubmission] = useState<SubmissionSentPayload | null>(null)
   const handleDocumentLoaded = useCallback(() => {
     setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
   }, [editorResetKey])
@@ -330,12 +333,29 @@ function Home() {
         embed.actions.submit('downloadCopy' in input ? input : { downloadCopy: input.downloadCopyOnDevice }),
     }
     const unsubscribe = embed.events.on('DOCUMENT_LOADED', handleDocumentLoaded)
+    const unsubscribeSubmission = embed.events.on('SUBMISSION_SENT', setLastSubmission)
     return () => {
       unsubscribe()
+      unsubscribeSubmission()
       embed.lifecycle.dispose()
       embedRef.current = null
     }
   }, [embedRef, handleDocumentLoaded])
+  const handleEditorEvent = (event: EditorEvent): void => {
+    switch (event.type) {
+      case 'DOCUMENT_LOADED':
+        handleDocumentLoaded()
+        return
+      case 'SUBMISSION_SENT':
+        setLastSubmission(event.data)
+        return
+      case 'EDITOR_READY':
+      case 'PAGE_FOCUSED':
+        return
+      default:
+        event satisfies never
+    }
+  }
   // The same deep link opens inline Settings on mobile and the model dialog on desktop.
   const showTab = (tab: MobileTab): void => {
     if (tab === 'settings') {
@@ -431,9 +451,7 @@ function Home() {
                 baseDomain={BASE_DOMAIN}
                 locale={editorLocale}
                 document={editorDocument}
-                onEmbedEvent={(event) => {
-                  if (event.type === 'DOCUMENT_LOADED') handleDocumentLoaded()
-                }}
+                onEmbedEvent={handleEditorEvent}
                 logger={bridgeLogger}
                 className="h-full w-full"
               />
@@ -454,6 +472,7 @@ function Home() {
             form={form}
             demoGate={demoGate}
             isCursorOverEditor={isCursorOverEditor}
+            lastSubmission={lastSubmission}
           />
         }
       />

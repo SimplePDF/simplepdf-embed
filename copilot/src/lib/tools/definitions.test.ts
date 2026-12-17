@@ -87,13 +87,12 @@ it('binds local images and shader textures only in the editor request', () => {
 })
 
 describe(pinCopilotFlags.name, () => {
-  it('types text out and never downloads a copy on submit, whatever the model sends', () => {
+  it('types text out, whatever the model sends', () => {
     expect(pinCopilotFlags('setFieldValue', { fieldId: 'f_1', value: 'Jane', animate: false })).toEqual({
       fieldId: 'f_1',
       value: 'Jane',
       animate: true,
     })
-    expect(pinCopilotFlags('submit', { downloadCopy: true })).toEqual({ downloadCopy: false })
   })
 
   it('passes every other tool input through unchanged', () => {

@@ -211,6 +211,8 @@
   },
   "download": {
     "failed": "Tải xuống không thành công. Hãy thử lại.",
+    "submitFailed": "Gửi không thành công. Hãy thử lại.",
+    "submitUnconfirmed": "Chúng tôi không thể xác nhận bài gửi của bạn. Hãy kiểm tra trước khi gửi lại.",
     "required": "Hãy điền các trường bắt buộc trước.",
     "upsellHeading": "Thu thập biểu mẫu đã điền trực tuyến",
     "upsellLink": "Chia sẻ liên kết hoặc nhúng biểu mẫu vào trang web.",

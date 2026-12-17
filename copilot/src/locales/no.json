@@ -213,6 +213,8 @@
   },
   "download": {
     "failed": "Nedlastingen mislyktes. Prøv igjen.",
+    "submitFailed": "Innsendingen mislyktes. Prøv igjen.",
+    "submitUnconfirmed": "Vi kunne ikke bekrefte innsendingen din. Sjekk før du sender inn på nytt.",
     "required": "Fyll ut de obligatoriske feltene først.",
     "upsellHeading": "Motta utfylte skjemaer på nett",
     "upsellLink": "Del en lenke eller bygg inn skjemaet på nettstedet ditt.",
