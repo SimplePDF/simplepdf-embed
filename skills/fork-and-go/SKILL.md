@@ -322,8 +322,50 @@ To let the AI design new PDFs too (the demo's "Create a PDF" entry), add `'creat
 Follow-up edits: the demo's other ids (`'custom'`, `'w9'`, `'w4'`…) are gone from the union, and with them the native "upload your own PDF" entry (`'custom'`), so these stop compiling or lose their meaning:
 
 - `routes/index.tsx`: replace the `requiresUserUpload = url === undefined && form === 'custom'` line with `const requiresUserUpload = false`.
-- `components/form_picker.tsx`: the subtitle ternary `form.id === 'custom' ? t('forms.customSubtitle') : …`: drop the ternary, keeping `t(form.subtitleKey ?? form.useCaseKey)`.
-- `components/chat/chat_pane.tsx`: delete the `next === 'custom'` early return at the top of `switchForm`, and pass `value={form}` to `FormPicker`.
+- `components/form_picker.tsx`: the demo names a linked document (`?url=`) by its `'custom'` entry, which is gone, and the subtitle ternary reads it. A linked document is none of your forms: replace the file with this picker, whose `null` value shows "Your PDF" (`forms.useCases.custom`) with no entry marked:
+
+```tsx
+import { useTranslation } from 'react-i18next'
+import type { FormConfig, FormId, LocaleForms } from '../lib/demo/forms'
+import { Dropdown } from './ui/dropdown'
+
+type FormPickerProps = {
+  // null: a linked document (?url=), which is none of your forms.
+  value: FormId | null
+  options: LocaleForms
+  onChange: (id: FormId) => void
+  disabled?: boolean
+}
+
+export const FormPicker = ({ value, options, onChange, disabled = false }: FormPickerProps) => {
+  const { t } = useTranslation()
+  const orderedForms: FormConfig[] = options.order.map((id) => options.forms[id])
+  return (
+    <Dropdown<FormConfig | null>
+      label={t('header.useCase')}
+      items={orderedForms}
+      selectedItem={value === null ? null : options.forms[value]}
+      getItemKey={(form) => form?.id ?? 'linked'}
+      renderTriggerValue={(form) => t(form?.labelKey ?? 'forms.useCases.custom')}
+      renderItem={(form) =>
+        form === null ? null : (
+          <span>
+            <span className="block font-medium">{t(form.labelKey)}</span>
+            <span className="block text-[11px] text-slate-400">{t(form.subtitleKey ?? form.useCaseKey)}</span>
+          </span>
+        )
+      }
+      onSelect={(form) => {
+        if (form !== null) onChange(form.id)
+      }}
+      disabled={disabled}
+      panelWidthClass="w-[280px]"
+    />
+  )
+}
+```
+
+- `components/chat/chat_pane.tsx`: delete the `next === 'custom'` early return at the top of `switchForm`, and pass `value={search.url ? null : form}` to `FormPicker` (choosing your form still replaces the link: `switchForm` drops `url`).
 - `components/chat/suggested_prompts.tsx`: with a create entry, delete the upload button in `ChatExamples` (the `!creating ? (…) : null` block calling `onSwitch('custom')`), and in the hint above it replace `'forms.customSubtitle'` ("Any PDF works", which invited the upload) with `forms[featured].useCaseKey`, the default form's own use case. Without one, keep only `SuggestedPrompts`: delete everything after it (`CREATE_EXAMPLES`, `ModeCards`, `ChatExamples`); then in `chat_pane.tsx` render `<SuggestedPrompts onSelect={handleSend} disabled={!canSend} />` in place of the `ownDocument ? … : <ChatExamples … />` ternary, and delete the `<fieldset>` holding `<ModeCards>` inside `<ModelPicker>`.
 
 The tests:
@@ -379,7 +421,7 @@ welcomeModal.* (whole tree)
 infoModal.* (whole tree EXCEPT infoModal.close: the retained ui/modal.tsx uses it as the close-button aria-label)
 download.upsell* (keep download.failed, download.required and download.close: the toolbar's download error renders them)
 cerfaDor.* (whole tree: exists only in fr.json)
-forms.* (whole tree: then add the two keys 6b's template references, forms.labels.default and forms.useCases.default, to each locale you keep, or hardcode the labels instead; with a create entry also keep forms.labels.create and forms.useCases.create, which ChatExamples shows)
+forms.* (whole tree EXCEPT forms.useCases.custom, the picker's name for a linked document: then add the two keys 6b's template references, forms.labels.default and forms.useCases.default, to each locale you keep, or hardcode the labels instead; with a create entry also keep forms.labels.create and forms.useCases.create, which ChatExamples shows)
 ```
 
 Keep `chat.welcomeTitle` / `chat.modelPicker.byokSecurityBody` / `chat.welcomeCta` and the `chat.errorRateLimited*` keys: the retained chat pane's BYOK empty state (`WelcomeBanner`) and rate-limit panel still render them.
@@ -398,7 +440,7 @@ npx vitest run
 npm run dev
 ```
 
-Open `http://localhost:3001`. Expected, in a fresh browser profile: the chat sidebar shows the **Use your own AI** prompt, which opens the Model Picker (demo vars unset), or is ready to send on your key (demo vars set), the editor loads your replacement PDF from step 6b, no welcome modal, no info modal trigger, no Cerfa easter egg.
+Open `http://localhost:3001`. Expected, in a fresh browser profile: the chat sidebar shows the **Use your own AI** prompt, which opens the Model Picker (demo vars unset), or is ready to send on your key (demo vars set), the editor loads your replacement PDF from step 6b; with a document link from your SimplePDF account open (`?url=`), the picker shows "Your PDF" with none of your forms marked, and choosing your form replaces the link; no welcome modal, no info modal trigger, no Cerfa easter egg.
 
 If `tsc` or runtime fails: the most common cause is a stale import to a deleted file. Run `grep -rnE "from '.*(demo|easter-eggs)" src/`: any hit on a DELETED path is something missed in 6b-6g (hits on `lib/demo/demo_model`, `lib/demo/forms` and `server/demo/` are expected: those files still exist).
 
