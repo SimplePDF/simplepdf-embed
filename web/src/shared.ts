@@ -1,4 +1,4 @@
-import { createEmbed, type EmbedDocument, type WebMCPOptions } from '@simplepdf/embed';
+import { createEmbed, type EmbedDocument, type MethodName, type WebMCPOptions } from '@simplepdf/embed';
 import type { ConfigSetter, EditorConfig, EditorContext, Locale } from './types.js';
 
 const MODAL_ID = 'simplePDF_modal' as const;
@@ -327,17 +327,36 @@ const MODAL_HTML = `
   </div>
  `;
 
-// `setConfig` returns the live config, so a page can still change these options in place while the editor opens;
-// exclusions guard irreversible actions, so the editor keeps the ones of the call. Every key is kept: the core
-// refuses an unknown one.
-const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | undefined => {
-  if (typeof options !== 'object' || options === null) {
-    return options;
+const isExcludeList = (value: readonly MethodName[] | undefined): value is readonly MethodName[] =>
+  Array.isArray(value);
+
+// setConfig returns the live config: the editor being opened keeps the WebMCP exclusions of the call
+const snapshotWebMCP = (
+  options: WebMCPOptions | undefined,
+):
+  | { success: true; data: WebMCPOptions | undefined }
+  | { success: false; error: { code: 'invalid_webmcp_options'; message: string } } => {
+  try {
+    if (typeof options !== 'object' || options === null) {
+      return { success: true, data: options };
+    }
+    if (!('exclude' in options)) {
+      return { success: true, data: options };
+    }
+    const { enabled, exclude } = options;
+    if (!isExcludeList(exclude)) {
+      return { success: true, data: options };
+    }
+    return { success: true, data: { ...options, enabled, exclude: exclude.slice() } };
+  } catch (e) {
+    return {
+      success: false,
+      error: {
+        code: 'invalid_webmcp_options',
+        message: `the WebMCP options could not be read: ${e instanceof Error ? `${e.name}:${e.message}` : String(e)}`,
+      },
+    };
   }
-  if ('exclude' in options && Array.isArray(options.exclude)) {
-    return { ...options, exclude: [...options.exclude] };
-  }
-  return { ...options };
 };
 
 export const openEditor = ({ href, context }: { href: string | null; context?: Record<string, unknown> }): void => {
@@ -349,7 +368,12 @@ export const openEditor = ({ href, context }: { href: string | null; context?: R
   }
 
   const currentConfig = window.simplePDF?.config ?? config;
-  const editorConfig = { ...currentConfig, webMCP: snapshotWebMCP(currentConfig.webMCP) };
+  const webMCP = snapshotWebMCP(currentConfig.webMCP);
+  if (!webMCP.success) {
+    console.error(`@simplepdf/web-embed-pdf: ${webMCP.error.message}`);
+    return;
+  }
+  const editorConfig = { ...currentConfig, webMCP: webMCP.data };
   const baseDomain = normalizeBaseDomain(editorConfig.baseDomain);
   if (!baseDomain.success) {
     console.error(`@simplepdf/web-embed-pdf: ${baseDomain.error.message}`);

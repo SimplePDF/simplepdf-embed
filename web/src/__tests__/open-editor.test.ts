@@ -130,11 +130,61 @@ describe('openEditor with untyped configuration', () => {
   });
 
   it('opens with the default WebMCP setting when webMCP is null', async () => {
+    const registeredTools = recordRegisteredTools();
     Object.assign(window.simplePDF?.config ?? {}, { webMCP: null });
 
     await expect(openAndSettle()).resolves.toBeUndefined();
+    announceEditorReady({ origin: 'https://embed.simplepdf.com' });
 
-    expect(readEditorOrigin()).toBe('https://embed.simplepdf.com');
+    await vi.waitFor(() => expect(registeredTools).toContain('simplepdf_embed_get_fields'));
+  });
+
+  it('keeps an exclusion list with an empty slot as the core reads it', async () => {
+    const registeredTools = recordRegisteredTools();
+    const exclude: MethodName[] = ['submit', 'download'];
+    delete exclude[1];
+    window.simplePDF?.setConfig({ webMCP: { enabled: true, exclude } });
+
+    await openAndSettle();
+    announceEditorReady({ origin: 'https://embed.simplepdf.com' });
+
+    await vi.waitFor(() => expect(registeredTools).toContain('simplepdf_embed_get_fields'));
+    expect(registeredTools).not.toContain('simplepdf_embed_submit');
+  });
+
+  it('reads WebMCP options a page exposes through getters', async () => {
+    const registeredTools = recordRegisteredTools();
+    class Options {
+      get enabled(): true {
+        return true;
+      }
+      get exclude(): MethodName[] {
+        return ['submit'];
+      }
+    }
+    Object.assign(window.simplePDF?.config ?? {}, { webMCP: new Options() });
+
+    await openAndSettle();
+    announceEditorReady({ origin: 'https://embed.simplepdf.com' });
+
+    await vi.waitFor(() => expect(registeredTools).toContain('simplepdf_embed_get_fields'));
+    expect(registeredTools).not.toContain('simplepdf_embed_submit');
+  });
+
+  it('reports WebMCP options that cannot be read and opens nothing, instead of throwing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unreadable = Object.defineProperty({ enabled: true }, 'exclude', {
+      enumerable: true,
+      get: () => {
+        throw new Error('settings unavailable');
+      },
+    });
+    Object.assign(window.simplePDF?.config ?? {}, { webMCP: unreadable });
+
+    await expect(openAndSettle()).resolves.toBeUndefined();
+
+    expect(document.getElementById('simplePDF_modal')).toBeNull();
+    expect(consoleError).toHaveBeenCalled();
   });
 
   it('still refuses a misspelled WebMCP option', async () => {
