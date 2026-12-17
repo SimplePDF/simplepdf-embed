@@ -236,7 +236,7 @@ const createRedisLimiter = (url: string): RateLimiter => {
   })
 
   // A timed-out command leaves its connection in place, and the client stays `ready` on it. Destroy the connection
-  // that issued it, never `client.stream` (ioredis' own socketTimeout can destroy a newer one), so the client reconnects.
+  // that issued it, never `client.stream`: after a drop that is already the replacement.
   const runCommand = async <TValue>(
     command: () => Promise<TValue>,
   ): Promise<{ ok: true; value: TValue } | { ok: false; detail: string }> => {

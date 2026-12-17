@@ -205,7 +205,10 @@ describe('/api/chat visitor disconnect', () => {
         response.write(openingEvents('Drafting'))
       })
     })
-    await new Promise<void>((resolve) => stalledProvider.listen(0, '127.0.0.1', resolve))
+    await new Promise<void>((resolve, reject) => {
+      stalledProvider.once('error', reject)
+      stalledProvider.listen(0, '127.0.0.1', resolve)
+    })
     const address = stalledProvider.address()
     if (address === null || typeof address === 'string') {
       throw new Error('Stalled provider is not listening on a port')

@@ -37,7 +37,10 @@ const provider: Server = createServer((request, response) => {
 })
 
 beforeAll(async () => {
-  await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve, reject) => {
+    provider.once('error', reject)
+    provider.listen(0, '127.0.0.1', resolve)
+  })
   const address = provider.address()
   if (address === null || typeof address === 'string') {
     throw new Error('The local provider is not listening on a port')

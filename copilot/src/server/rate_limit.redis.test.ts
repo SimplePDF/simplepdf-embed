@@ -141,7 +141,10 @@ const startRedisStandIn = async ({
       }
     })
   })
-  await new Promise<void>((resolve) => redis.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve, reject) => {
+    redis.once('error', reject)
+    redis.listen(0, '127.0.0.1', resolve)
+  })
   const address = redis.address()
   if (address === null || typeof address === 'string') {
     throw new Error('The Redis stand-in is not listening on a port')
