@@ -196,14 +196,16 @@ describe('rate_limit chat admission against a failing Redis', () => {
     const redis = await startRedisStandIn({ firstConnection: 'drops' })
     try {
       const limiter = await importInstance({ url: redis.url })
-      expect(await limiter.admitChatRequest(turn)).toMatchObject({
-        charged: true,
-        decision: { allowed: false, reason: 'system_failure' },
-      })
+      const dropped = limiter.admitChatRequest(turn)
       await vi.waitFor(() => expect(redis.connections.length === 2 && limiter.isReady()).toBe(true), {
         timeout: 5_000,
       })
-      await new Promise((resolve) => setTimeout(resolve, 3_500))
+      // The dropped admission settles at its command deadline; a timer armed for that deadline fires right after.
+      expect(await dropped).toMatchObject({
+        charged: true,
+        decision: { allowed: false, reason: 'system_failure' },
+      })
+      await new Promise((resolve) => setTimeout(resolve, 300))
       expect(await limiter.admitChatRequest(turn)).toEqual({
         charged: true,
         decision: { allowed: true, remaining: 1 },
