@@ -129,10 +129,11 @@ describe('transcribeClient incomplete streams', () => {
   it.each([
     ['ends without the done event', ['data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n']],
     [
-      'reports the relay failure event',
+      'reports the relay failure event, even with a done event after it',
       [
         'data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n',
         'data: {"type":"transcript.failed"}\n\n',
+        'data: {"type":"transcript.text.done","text":"Half a sentence"}\n\n',
       ],
     ],
   ])('a stream that %s is a failure, never the partial transcript', async (_case, lines) => {

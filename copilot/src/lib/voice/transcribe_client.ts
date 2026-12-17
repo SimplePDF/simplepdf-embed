@@ -1,5 +1,10 @@
 import type { ServerErrorBody } from '../api_envelope'
-import type { TranscribeClientErrorCode, TranscribeErrorCode, TranscribeFnResult } from './error_codes'
+import {
+  interruptionCode,
+  type TranscribeClientErrorCode,
+  type TranscribeErrorCode,
+  type TranscribeFnResult,
+} from './error_codes'
 import { parseServerErrorResponse } from './parse_server_error_response'
 import { drainTranscriptSse } from './transcript_sse'
 
@@ -62,7 +67,7 @@ export const transcribeClient = async ({
       })
       return { ok: true, response }
     } catch {
-      return { ok: false, code: signal.aborted ? 'cancelled' : 'service_unavailable' }
+      return { ok: false, code: interruptionCode(signal.aborted) }
     }
   })()
   if (!fetched.ok) {

@@ -1,4 +1,4 @@
-import type { TranscribeClientErrorCode } from './error_codes'
+import { interruptionCode, type TranscribeClientErrorCode } from './error_codes'
 
 // Single owner of the OpenAI-compatible transcription SSE contract (P070-02
 // Phase 5). Both streaming paths return a `text/event-stream` of
@@ -161,7 +161,7 @@ export const drainTranscriptSse = async ({
         return { ok: false, code: 'service_unavailable' }
       }
     } catch {
-      return { ok: false, code: isAborted() ? 'cancelled' : 'service_unavailable' }
+      return { ok: false, code: interruptionCode(isAborted()) }
     }
     if (done === null && isRelay) {
       return { ok: false, code: 'service_unavailable' }

@@ -24,6 +24,20 @@ const TRANSCRIPTION_DEADLINE_MS = 90_000
 
 // A discarded or failed recorder can still deliver its last data, error or
 // stop: none of them may reach the next recording.
+// Stopping an inactive recorder throws InvalidStateError in real browsers.
+const stopIfActive = (recorder: MediaRecorder): void => {
+  switch (recorder.state) {
+    case 'recording':
+    case 'paused':
+      recorder.stop()
+      return
+    case 'inactive':
+      return
+    default:
+      recorder.state satisfies never
+  }
+}
+
 const detachRecorder = (recorder: MediaRecorder): void => {
   recorder.ondataavailable = null
   recorder.onerror = null
@@ -277,12 +291,10 @@ export const useAudioRecorder = ({
     const elapsed = Date.now() - startedAtRef.current
     setElapsedMs(elapsed)
     if (elapsed >= maxDurationMsRef.current) {
-      // Guard the state so a sampler tick that fires before onstop processes
-      // can't call stop() on an already-inactive recorder (throws
-      // InvalidStateError in real browsers).
+      // A sampler tick can fire after the stop, before onstop processes.
       const recorder = recorderRef.current
-      if (recorder !== null && recorder.state !== 'inactive') {
-        recorder.stop()
+      if (recorder !== null) {
+        stopIfActive(recorder)
       }
     }
   }, [])
@@ -393,9 +405,7 @@ export const useAudioRecorder = ({
     if (recorder !== null) {
       // A capture still finalizing (its stop already under way) is confirmed too.
       recorder.onstop = finishRecording
-      if (recorder.state !== 'inactive') {
-        recorder.stop()
-      }
+      stopIfActive(recorder)
       return
     }
     const held = heldBlobRef.current
@@ -413,9 +423,7 @@ export const useAudioRecorder = ({
     const recorder = recorderRef.current
     if (recorder !== null) {
       detachRecorder(recorder)
-      if (recorder.state !== 'inactive') {
-        recorder.stop()
-      }
+      stopIfActive(recorder)
     }
     teardownMedia()
     setStatus('idle')
@@ -438,9 +446,7 @@ export const useAudioRecorder = ({
       const recorder = recorderRef.current
       if (recorder !== null) {
         detachRecorder(recorder)
-        if (recorder.state !== 'inactive') {
-          recorder.stop()
-        }
+        stopIfActive(recorder)
       }
       teardownMedia()
     }

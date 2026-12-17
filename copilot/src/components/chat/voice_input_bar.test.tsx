@@ -50,14 +50,6 @@ describe('VoiceInputBar', () => {
     expect(getByText('voice.promptDemo')).toBeTruthy()
   })
 
-  it('limit reached: says so in place of the waveform and keeps confirm + discard', () => {
-    const { getByRole, queryByRole, getAllByText } = renderBar('limit_reached')
-    expect(queryByRole('img')).toBeNull()
-    expect(visibleText(getAllByText('voice.limitReached'))).toHaveLength(1)
-    expect(getByRole('button', { name: 'voice.sendLabel' })).toHaveProperty('disabled', false)
-    expect(getByRole('button', { name: 'voice.cancelLabel' })).toBeTruthy()
-  })
-
   it('interrupted: says the recording stopped and keeps send + discard', () => {
     const { getByRole, getAllByText } = renderBar('interrupted')
     expect(visibleText(getAllByText('voice.interrupted'))).toHaveLength(1)

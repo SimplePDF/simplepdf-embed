@@ -134,40 +134,63 @@ const buildSanitizedRelay = ({
   }
   // The upstream may already have failed by then (the runtime aborts the upstream fetch first): its cancel rejects.
   const releaseUpstream = (): Promise<void> => reader.cancel().catch(() => undefined)
-  // Relays one upstream line as a sanitized event; returns whether anything was enqueued.
-  const relayLine = (controller: ReadableStreamDefaultController<Uint8Array>, line: string): boolean => {
+  // Relays one upstream line as a sanitized event, checked against the cap before anything is enqueued.
+  const relayLine = (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    line: string,
+  ): 'dropped' | 'relayed' | 'over_cap' => {
     const event = parseTranscriptDataLine(line)
     if (event === null) {
       // Dropped (provider error event / unknown shape) — never relayed.
-      return false
+      return 'dropped'
     }
     switch (event.kind) {
       case 'delta':
+        if (accumulated.length + event.text.length > MAX_TRANSCRIPT_CHARS) {
+          return 'over_cap'
+        }
         accumulated += event.text
         break
       case 'done':
+        if (event.text.length > MAX_TRANSCRIPT_CHARS) {
+          return 'over_cap'
+        }
         done = event.text
         break
       case 'failed':
         // The relay's own event: an upstream copy is not relayed (the relay ends the stream itself).
-        return false
+        return 'dropped'
       default:
         event satisfies never
-        return false
+        return 'dropped'
     }
     controller.enqueue(encoder.encode(sanitizedSse(event)))
-    return true
+    return 'relayed'
   }
-  // Relays lines until the done event, which is final: nothing after it is read or relayed.
-  const relayLines = (controller: ReadableStreamDefaultController<Uint8Array>, lines: string[]): boolean => {
+  // Relays lines until the done event (final: nothing after it is read or relayed) or the cap.
+  const relayLines = (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    lines: string[],
+  ): 'dropped' | 'relayed' | 'over_cap' => {
     const relayed = { any: false }
     for (const line of lines) {
-      relayed.any = relayLine(controller, line) || relayed.any
+      const outcome = relayLine(controller, line)
+      switch (outcome) {
+        case 'over_cap':
+          return 'over_cap'
+        case 'relayed':
+          relayed.any = true
+          break
+        case 'dropped':
+          break
+        default:
+          outcome satisfies never
+      }
       if (done !== null) {
-        return relayed.any
+        break
       }
     }
-    return relayed.any
+    return relayed.any ? 'relayed' : 'dropped'
   }
   const failRelay = (controller: ReadableStreamDefaultController<Uint8Array>, detail: string): void => {
     monitoring.error('transcribe.failed', { ip_hash: ipHash, detail })
@@ -201,7 +224,10 @@ const buildSanitizedRelay = ({
           }
           if (chunk.done) {
             // An upstream may end its last event without the trailing newline.
-            relayLine(controller, buffer)
+            if (relayLine(controller, buffer) === 'over_cap') {
+              failRelay(controller, 'transcript_cap_exceeded')
+              return
+            }
             if (done === null) {
               failRelay(controller, 'stream_ended_without_done')
               return
@@ -212,10 +238,10 @@ const buildSanitizedRelay = ({
           buffer += decoder.decode(chunk.value, { stream: true })
           const lines = buffer.split('\n')
           buffer = lines.pop() ?? ''
-          const enqueuedAny = relayLines(controller, lines)
-          if (accumulated.length > MAX_TRANSCRIPT_CHARS || (done?.length ?? 0) > MAX_TRANSCRIPT_CHARS) {
-            // Defense-in-depth: an upstream that never stops streaming would
-            // otherwise grow the buffer unbounded.
+          const relayed = relayLines(controller, lines)
+          // Defense-in-depth: an upstream that never stops streaming would
+          // otherwise grow the transcript unbounded.
+          if (relayed === 'over_cap') {
             failRelay(controller, 'transcript_cap_exceeded')
             return
           }
@@ -223,7 +249,7 @@ const buildSanitizedRelay = ({
             finishRelay(controller, done)
             return
           }
-          if (enqueuedAny) {
+          if (relayed === 'relayed') {
             return
           }
         }

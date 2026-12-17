@@ -32,3 +32,8 @@ export type VoiceInputErrorCode =
 export type TranscribeFnResult =
   | { success: true; data: { text: string } }
   | { success: false; error: { code: TranscribeClientErrorCode; message: string } }
+
+// A transport interruption is the visitor's cancel only when their own signal aborted; anything else (a deadline
+// included) is a failure they see.
+export const interruptionCode = (visitorAborted: boolean): TranscribeClientErrorCode =>
+  visitorAborted ? 'cancelled' : 'service_unavailable'

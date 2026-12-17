@@ -122,7 +122,7 @@ In the running app, choose **Settings → Configure AI** on mobile or **Use your
 The Chromium tests exercise the local demo with a fake microphone and make no model requests; the recording-limit journey sends one transcription request after its confirmation, which the placeholder key makes fail. Start it with placeholder keys in one terminal.
 
 ```sh
-VITE_SIMPLEPDF_COMPANY_IDENTIFIER=spdf-copilot DEMO_RATE_LIMIT_TURNS=2 DEMO_CHAT_API_KEY=unused DEMO_CHAT_MODEL=deepseek_v4_flash DEMO_STT_OPENAI_API_KEY=unused npm run dev
+VITE_SIMPLEPDF_COMPANY_IDENTIFIER=spdf-copilot DEMO_RATE_LIMIT_TURNS=1000 DEMO_CHAT_API_KEY=unused DEMO_CHAT_MODEL=deepseek_v4_flash DEMO_STT_OPENAI_API_KEY=unused npm run dev
 ```
 
 In a second terminal, run `npx playwright install chromium` once or set `CHROMIUM_PATH` to an installed Chromium executable. Run `npm run test:browser`.

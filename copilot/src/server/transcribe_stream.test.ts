@@ -282,6 +282,42 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     expect(infos.mock.calls.filter(([event]) => event === 'transcribe.cancelled')).toHaveLength(1)
   })
 
+  it.each([
+    [
+      'an over-cap done event',
+      (huge: string) => [`data: {"type":"transcript.text.done","text":"${huge}"}\n\n`],
+    ],
+    [
+      'an over-cap done event without its newline',
+      (huge: string) => [`data: {"type":"transcript.text.done","text":"${huge}"}`],
+    ],
+    [
+      'an over-cap delta before a done event',
+      (huge: string) => [
+        `data: {"type":"transcript.text.delta","delta":"${huge}"}\n\ndata: {"type":"transcript.text.done","text":"short"}\n\n`,
+      ],
+    ],
+  ])('relays only the failure event for %s', async (_case, lines) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(sseResponse(lines('x'.repeat(MAX_TRANSCRIPT_CHARS + 1)))),
+    )
+    using errors = vi.spyOn(monitoring, 'error')
+    using infos = vi.spyOn(monitoring, 'info')
+    const result = await call()
+    if (!result.ok || result.response.body === null) {
+      throw new Error('The relay did not start')
+    }
+    const wire = await readWire(result.response.body)
+    expect(wire).not.toContain('transcript.text')
+    expect(wire.match(/transcript\.failed/g)).toHaveLength(1)
+    expect(errors).toHaveBeenCalledExactlyOnceWith('transcribe.failed', {
+      ip_hash: 'iphash',
+      detail: 'transcript_cap_exceeded',
+    })
+    expect(infos).not.toHaveBeenCalledWith('transcribe.done', expect.anything())
+  })
+
   it('does not relay an upstream copy of its own failure event, and ends once', async () => {
     vi.stubGlobal(
       'fetch',

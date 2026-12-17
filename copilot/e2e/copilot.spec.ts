@@ -268,6 +268,9 @@ test.describe('voice input at the recording limit', () => {
       await expect(page.getByRole('button', { name: 'Stop recording' })).toBeEnabled()
       await page.clock.runFor('00:02')
       await expect(limitReached).toBeVisible()
+      await expect(page.getByRole('img', { name: 'Microphone input level' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Send recording' })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Discard recording' })).toBeEnabled()
       await page.clock.runFor('00:10')
     }
     await recordToLimit()
