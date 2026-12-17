@@ -1,4 +1,4 @@
-import { createEmbed, type EditorEvent, type SubmissionSentPayload } from '@simplepdf/embed'
+import { createEmbed, type EditorEvent } from '@simplepdf/embed'
 import { type EmbedDocument, EmbedPDF, useEmbed } from '@simplepdf/react-embed-pdf'
 import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { createFileRoute } from '@tanstack/react-router'
@@ -310,9 +310,18 @@ function Home() {
   if (noticeIsStale) {
     setNotice(null)
   }
-  // The editor's confirmation of the latest submission: it settles the one pending or left
-  // unconfirmed, before or after the editor's reply.
-  const [lastSubmission, setLastSubmission] = useState<SubmissionSentPayload | null>(null)
+  // The editor's SUBMISSION_SENT reaches the finalisation owner as it arrives, never
+  // a render later: a confirmation delivered before the editor's reply must win.
+  const submissionListeners = useRef(new Set<() => void>())
+  const announceSubmission = useCallback((): void => {
+    for (const listener of submissionListeners.current) listener()
+  }, [])
+  const subscribeToSubmissions = useCallback((listener: () => void): (() => void) => {
+    submissionListeners.current.add(listener)
+    return () => {
+      submissionListeners.current.delete(listener)
+    }
+  }, [])
   const handleDocumentLoaded = useCallback(() => {
     setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
   }, [editorResetKey])
@@ -333,21 +342,21 @@ function Home() {
         embed.actions.submit('downloadCopy' in input ? input : { downloadCopy: input.downloadCopyOnDevice }),
     }
     const unsubscribe = embed.events.on('DOCUMENT_LOADED', handleDocumentLoaded)
-    const unsubscribeSubmission = embed.events.on('SUBMISSION_SENT', setLastSubmission)
+    const unsubscribeSubmission = embed.events.on('SUBMISSION_SENT', announceSubmission)
     return () => {
       unsubscribe()
       unsubscribeSubmission()
       embed.lifecycle.dispose()
       embedRef.current = null
     }
-  }, [embedRef, handleDocumentLoaded])
+  }, [embedRef, handleDocumentLoaded, announceSubmission])
   const handleEditorEvent = (event: EditorEvent): void => {
     switch (event.type) {
       case 'DOCUMENT_LOADED':
         handleDocumentLoaded()
         return
       case 'SUBMISSION_SENT':
-        setLastSubmission(event.data)
+        announceSubmission()
         return
       case 'EDITOR_READY':
       case 'PAGE_FOCUSED':
@@ -472,7 +481,7 @@ function Home() {
             form={form}
             demoGate={demoGate}
             isCursorOverEditor={isCursorOverEditor}
-            lastSubmission={lastSubmission}
+            subscribeToSubmissions={subscribeToSubmissions}
           />
         }
       />

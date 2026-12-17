@@ -61,31 +61,20 @@ const actionClass = `inline-flex min-w-0 items-center justify-center gap-1.5 rou
 const FinalisationIcon = IS_DEMO_MODE ? Download : Send
 export const finalisationLabelKey = IS_DEMO_MODE ? 'toolbar.download' : 'toolbar.submit'
 
-const finalisationFailedKey = (): string => {
+// The toolbar's failure messages. A request the editor never answered: a
+// download can simply be retried, a submission may have landed, so the visitor
+// checks before sending it again.
+const FINALISATION_MESSAGE_KEYS = ((): { failed: string; unconfirmed: string } => {
   switch (FINALISATION_ACTION.toolName) {
     case 'download':
-      return 'download.failed'
+      return { failed: 'download.failed', unconfirmed: 'download.failed' }
     case 'submit':
-      return 'download.submitFailed'
+      return { failed: 'download.submitFailed', unconfirmed: 'download.submitUnconfirmed' }
     default:
       FINALISATION_ACTION.toolName satisfies never
-      return 'download.failed'
+      return { failed: 'download.failed', unconfirmed: 'download.failed' }
   }
-}
-
-// A request the editor never answered: a download can simply be retried, a
-// submission may have landed, so the visitor checks before sending it again.
-const finalisationUnconfirmedKey = (): string => {
-  switch (FINALISATION_ACTION.toolName) {
-    case 'download':
-      return 'download.failed'
-    case 'submit':
-      return 'download.submitUnconfirmed'
-    default:
-      FINALISATION_ACTION.toolName satisfies never
-      return 'download.failed'
-  }
-}
+})()
 
 // What each finalisation state shows on the toolbar: a busy button, or a message.
 const finalisationPresentation = (
@@ -99,9 +88,9 @@ const finalisationPresentation = (
     case 'required':
       return { pending: false, errorKey: 'download.required' }
     case 'failed':
-      return { pending: false, errorKey: finalisationFailedKey() }
+      return { pending: false, errorKey: FINALISATION_MESSAGE_KEYS.failed }
     case 'unconfirmed':
-      return { pending: false, errorKey: finalisationUnconfirmedKey() }
+      return { pending: false, errorKey: FINALISATION_MESSAGE_KEYS.unconfirmed }
     default:
       state satisfies never
       return { pending: false, errorKey: null }

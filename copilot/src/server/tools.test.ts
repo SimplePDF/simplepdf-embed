@@ -92,7 +92,7 @@ describe('system prompt per mode', () => {
     expect(fillPrompt).not.toContain('buildPdf')
     expect(fillPrompt).not.toContain('may have gone through')
     expect(buildSystemPrompt({ action: { toolName: 'submit', verb: 'submit' }, mode: 'fill' })).toContain(
-      'A timed-out submit may have gone through',
+      'A timed-out submit may have gone through: when its error says so, never call submit again',
     )
   })
 

@@ -5,7 +5,6 @@ import type {
   DocumentContentPage,
   DocumentContentResult,
   FieldRecord,
-  SubmissionSentPayload,
 } from '@simplepdf/embed'
 import { OVERLAY_TOOL_TYPES } from '@simplepdf/embed/protocol'
 import type { EmbedActions } from '@simplepdf/react-embed-pdf'
@@ -168,9 +167,9 @@ type ChatPaneProps = {
   // the chat panel). See the `pointerenter` / `pointerleave` hookup in
   // routes/index.tsx for the rationale and the "workaround" comment.
   isCursorOverEditor: boolean
-  // The editor's latest SUBMISSION_SENT: it confirms the submission still pending or
-  // left unconfirmed, before or after the editor's reply.
-  lastSubmission: SubmissionSentPayload | null
+  // Delivers each SUBMISSION_SENT of the current editor as it arrives; returns the
+  // unsubscribe.
+  subscribeToSubmissions: (listener: () => void) => () => void
 }
 
 // In-memory chat store keyed by the conversation key: the editor (a bundled
@@ -473,33 +472,19 @@ const FAILED_FINALISATION = {
   'unexpected:unknown': 'failed',
 } as const satisfies Record<BridgeError['code'], Exclude<FinalisationState, 'pending'>>
 
-// The editor's reply settles only a finalisation still pending: a SUBMISSION_SENT
-// may have settled it first.
-const settleFinalisation =
-  (outcome: FinalisationState) =>
-  (state: FinalisationState): FinalisationState => {
-    switch (state) {
-      case 'pending':
-        return outcome
-      case 'idle':
-      case 'failed':
-      case 'required':
-      case 'unconfirmed':
-        return state
-      default:
-        state satisfies never
-        return state
-    }
-  }
+// The toolbar state a finalisation settles in. The bridge also passes newer
+// codes of known categories through.
+const finalisationOutcome = (result: BridgeResult): Exclude<FinalisationState, 'pending'> =>
+  result.success ? 'idle' : (FAILED_FINALISATION[result.error.code] ?? 'failed')
 
-// A SUBMISSION_SENT confirms the submission in flight or one that timed out,
-// whichever reply comes or came; with neither, it concerns nothing on screen.
-const confirmSubmission = (state: FinalisationState): FinalisationState => {
+// A confirmation of a submission that timed out clears its message; a newer
+// request on screen keeps its own state.
+const clearUnconfirmed = (state: FinalisationState): FinalisationState => {
   switch (state) {
-    case 'pending':
     case 'unconfirmed':
       return 'idle'
     case 'idle':
+    case 'pending':
     case 'failed':
     case 'required':
       return state
@@ -508,6 +493,10 @@ const confirmSubmission = (state: FinalisationState): FinalisationState => {
       return state
   }
 }
+
+// Per editor: the submissions that timed out and are still owed a SUBMISSION_SENT,
+// and the result a model's own retry gets until the visitor acts.
+type UnconfirmedSubmissions = { owed: number; held: BridgeResult | null }
 
 const keepPendingFinalisation = (state: FinalisationState): FinalisationState => {
   switch (state) {
@@ -539,7 +528,6 @@ const requestFinalisation = (actions: EmbedActions): Promise<BridgeResult> => {
 
 // A submission the editor never answered may have landed; a download is simply retried.
 const isUnconfirmedSubmission = (result: BridgeResult): boolean => {
-  if (result.success) return false
   switch (FINALISATION_ACTION.toolName) {
     case 'download':
       return false
@@ -549,8 +537,7 @@ const isUnconfirmedSubmission = (result: BridgeResult): boolean => {
       FINALISATION_ACTION.toolName satisfies never
       return false
   }
-  // The bridge also passes newer codes of known categories through.
-  const outcome = FAILED_FINALISATION[result.error.code] ?? 'failed'
+  const outcome = finalisationOutcome(result)
   switch (outcome) {
     case 'unconfirmed':
       return true
@@ -631,7 +618,7 @@ export const ChatPane = ({
   form,
   demoGate,
   isCursorOverEditor,
-  lastSubmission,
+  subscribeToSubmissions,
 }: ChatPaneProps) => {
   const { t, i18n } = useTranslation()
   const navigate = homeRoute.useNavigate()
@@ -932,64 +919,83 @@ export const ChatPane = ({
   }, [navigate])
 
   const [finalisationState, setFinalisationState] = useState<FinalisationState>('idle')
-  const finalisationRequest = useRef<Promise<BridgeResult> | null>(null)
-  const confirmPendingSubmission = useRef<(() => void) | null>(null)
+  // The request in flight and how a SUBMISSION_SENT settles it.
+  const pendingFinalisation = useRef<{ request: Promise<BridgeResult>; confirm: () => void } | null>(null)
   // An unconfirmed submission answers the model's next submit itself until the
   // editor confirms it or the visitor acts (a click on Submit, a message): a model
   // retrying on its own never sends a second SUBMIT.
-  const heldSubmission = useRef<BridgeResult | null>(null)
-  useEffect(() => {
-    if (lastSubmission === null) return
+  const unconfirmedSubmissions = useRef(new Map<string, UnconfirmedSubmissions>())
+  // Confirmations arrive in submission order and carry nothing tying them to a
+  // request: the oldest submission still owed one takes it, so a late confirmation
+  // of a timed-out submission never settles a newer one, which keeps its own reply.
+  const confirmSubmission = (): void => {
     switch (FINALISATION_ACTION.toolName) {
       case 'download':
         return
       case 'submit':
-        heldSubmission.current = null
-        setFinalisationState(confirmSubmission)
-        confirmPendingSubmission.current?.()
-        return
+        break
       default:
         FINALISATION_ACTION.toolName satisfies never
+        return
     }
-  }, [lastSubmission])
+    const unconfirmed = unconfirmedSubmissions.current.get(resetKey)
+    if (unconfirmed === undefined) {
+      pendingFinalisation.current?.confirm()
+      return
+    }
+    if (unconfirmed.owed > 1) {
+      unconfirmedSubmissions.current.set(resetKey, { ...unconfirmed, owed: unconfirmed.owed - 1 })
+      return
+    }
+    unconfirmedSubmissions.current.delete(resetKey)
+    setFinalisationState(clearUnconfirmed)
+  }
+  const confirmSubmissionRef = useRef(confirmSubmission)
+  confirmSubmissionRef.current = confirmSubmission
+  useEffect(() => subscribeToSubmissions(() => confirmSubmissionRef.current()), [subscribeToSubmissions])
+  const releaseHeldSubmission = useCallback((): void => {
+    const unconfirmed = unconfirmedSubmissions.current.get(resetKey)
+    if (unconfirmed !== undefined)
+      unconfirmedSubmissions.current.set(resetKey, { ...unconfirmed, held: null })
+  }, [resetKey])
   // The demo's Download or a customer's Submit, one at a time: a toolbar click
   // and a model call can overlap, and both await the same editor request,
   // answered by the editor's reply or its confirmation, whichever comes first.
   const finalise = useCallback(async (): Promise<BridgeResult> => {
-    if (finalisationRequest.current) return finalisationRequest.current
+    const pending = pendingFinalisation.current
+    if (pending !== null) return pending.request
     setFinalisationState('pending')
+    const editor = resetKey
+    const confirmed: { resolve: (result: BridgeResult) => void } = { resolve: () => {} }
     const confirmation = new Promise<BridgeResult>((resolve) => {
-      confirmPendingSubmission.current = () => resolve({ success: true, data: null })
+      confirmed.resolve = resolve
     })
     const reply = Promise.resolve()
       .then(() => requestFinalisation(actions))
       .catch(toUnexpectedToolResult)
     const request = Promise.race([reply, confirmation]).then(toFinalisationResult)
-    finalisationRequest.current = request
+    pendingFinalisation.current = { request, confirm: () => confirmed.resolve({ success: true, data: null }) }
     const result = await request
-    if (isUnconfirmedSubmission(result)) heldSubmission.current = result
-    if (finalisationRequest.current === request) {
-      finalisationRequest.current = null
-      confirmPendingSubmission.current = null
-      if (result.success) {
-        setFinalisationState(settleFinalisation('idle'))
-      } else {
-        monitoring.warn('chat.finalisation_failed', { code: result.error.code })
-        // The bridge also passes newer codes of known categories through.
-        setFinalisationState(settleFinalisation(FAILED_FINALISATION[result.error.code] ?? 'failed'))
-      }
+    pendingFinalisation.current = null
+    if (isUnconfirmedSubmission(result)) {
+      const owed = unconfirmedSubmissions.current.get(editor)?.owed ?? 0
+      rememberConversation(unconfirmedSubmissions.current, {
+        chatKey: editor,
+        value: { owed: owed + 1, held: result },
+      })
     }
+    if (!result.success) monitoring.warn('chat.finalisation_failed', { code: result.error.code })
+    setFinalisationState(finalisationOutcome(result))
     return result
-  }, [actions])
-  const finaliseForModel = useCallback(
-    (): Promise<BridgeResult> =>
-      heldSubmission.current === null ? finalise() : Promise.resolve(heldSubmission.current),
-    [finalise],
-  )
+  }, [actions, resetKey])
+  const finaliseForModel = useCallback((): Promise<BridgeResult> => {
+    const held = unconfirmedSubmissions.current.get(resetKey)?.held ?? null
+    return held === null ? finalise() : Promise.resolve(held)
+  }, [finalise, resetKey])
   const finaliseForVisitor = useCallback((): void => {
-    heldSubmission.current = null
+    releaseHeldSubmission()
     void finalise()
-  }, [finalise])
+  }, [finalise, releaseHeldSubmission])
 
   const openInfoModal = useCallback((): void => {
     void navigate({
@@ -1418,7 +1424,7 @@ export const ChatPane = ({
 
   const sendUserMessage = useCallback(
     (text: string, id = generateId()): void => {
-      heldSubmission.current = null
+      releaseHeldSubmission()
       const sent = sendVisitorMessage({
         turns,
         chat: sessionChat,
@@ -1439,7 +1445,7 @@ export const ChatPane = ({
           sent satisfies never
       }
     },
-    [turns, sessionChat, conversationKey, documentId, hasPreview],
+    [turns, sessionChat, conversationKey, documentId, hasPreview, releaseHeldSubmission],
   )
 
   const canSubmit = (prompt: string) =>
