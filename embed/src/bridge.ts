@@ -267,17 +267,17 @@ export const attachEmbed = ({
     handler: (data: EditorEventMap[TEventType]) => void,
   ): (() => void) => channels[type].subscribe(handler)
 
-  // WebMCP tools are registered at the first transition out of booting (or at the end
-  // of the probe window), only when the embedder opted in and the page exposes a model
+  // WebMCP tools are registered once the editor answers (or at the end of the mount's
+  // probe window), only when the embedder opted in and the page exposes a model
   // context: the module and the schema table it reads load for no one else. Aborting
   // the signal on dispose unregisters every tool.
   const webMCPController = new AbortController()
   const webMCPOptions = normalizeWebMCPOptions(webMCP)
   // Latched while a registration attempt is in flight or succeeded; released when the
-  // module finds no usable context or fails to load, so the next non-booting transition
-  // probes again and a runtime that installs its context after a fast EDITOR_READY (or a
-  // transient chunk fetch failure) still gets the tools. A transition during the load
-  // itself needs no replay: the module probes on arrival.
+  // module finds no usable context or fails to load, so the next attempt (a later editor
+  // answer or transition) probes again and a runtime that installs its context after a
+  // fast EDITOR_READY (or a transient chunk fetch failure) still gets the tools. An
+  // attempt during the load itself needs no replay: the module probes on arrival.
   let webMCPStarted = false
   const startWebMCP = (): void => {
     // A logger callback can dispose the bridge in the middle of the transition that calls this.
