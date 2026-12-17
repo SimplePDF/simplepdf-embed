@@ -213,6 +213,8 @@
   },
   "download": {
     "failed": "Download mislykkedes. Prøv igen.",
+    "submitFailed": "Indsendelsen mislykkedes. Prøv igen.",
+    "submitUnconfirmed": "Vi kunne ikke bekræfte din indsendelse. Tjek, før du indsender igen.",
     "required": "Udfyld først de obligatoriske felter.",
     "upsellHeading": "Modtag udfyldte formularer online",
     "upsellLink": "Del et link, eller integrer formularen på din hjemmeside.",
