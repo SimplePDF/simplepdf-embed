@@ -18,9 +18,9 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 // other growth trips the gate and gets reviewed.
 // The zero-dep root carries the bridge + createEmbed (create + attach paths) + its
 // actionable config validation + the WebMCP opt-in hook + holding requests made while
-// the editor boots + the initial document load's guards.
+// the editor boots + the initial document load's guards + the host fetch's stall deadline.
 const BUDGETS = {
-  'index.js': 11 * 1024,
+  'index.js': 11.5 * 1024,
   'protocol.js': 3.5 * 1024,
   'schemas.js': 2 * 1024,
   'tools.js': 5 * 1024,
