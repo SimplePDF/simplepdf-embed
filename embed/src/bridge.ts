@@ -126,7 +126,7 @@ type Request = {
 }
 
 // The public lifecycle plus `reloading`: createEmbed re-navigated the iframe. Until the
-// new page loads, no message moves the state or answers a probe, and every call is held;
+// new page loads, no message moves the state or counts as a probe answer, and every call is held;
 // events still reach listeners, so an action one calls is held for the new page, and the
 // WebMCP tools still register on an editor message or at the mount's probe-window end.
 type LifecycleState = BridgeState | { kind: 'reloading' }
