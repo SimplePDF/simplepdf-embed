@@ -134,10 +134,13 @@ test('a linked document keeps the PDF tools off while a language switch reloads 
 
 test('a sample picked in the info modal replaces the linked document', async ({ page }) => {
   await page.goto(`${origin}/?url=${encodeURIComponent(englishForms.w4.pdfUrl)}&lang=en&show=info`)
+  const samplePdf = page.waitForRequest(englishForms.i9.pdfUrl)
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /HR onboarding/ })
     .click()
+  await samplePdf
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page).toHaveURL(/form=i9/)
   await expect(page).not.toHaveURL(/[?&]url=/)
   await expect(page.getByRole('button', { name: 'Download', exact: true, includeHidden: true })).toBeEnabled({

@@ -250,8 +250,8 @@ function Home() {
   const editorLocale = isEditorLocale(lang) ? lang : undefined
   const editorRoute = editorLocale ?? 'en'
   const documentKey = url ?? `${currentForm.id}:${lang}`
-  // A linked document reopens in a new editor when the editor locale changes: same document, new editor instance.
-  const editorResetKey = url === undefined ? documentKey : `${url}:${editorRoute}`
+  // An editor locale change remounts the editor: a new editor instance, possibly on the same document.
+  const editorResetKey = `${documentKey}:${editorRoute}`
   // Start in Chat, including a direct visit to ?form=custom. An explicit upload opens the file picker.
   const requiresUserUpload = url === undefined && form === 'custom'
   const initialEditor = {
@@ -279,8 +279,32 @@ function Home() {
   }
   const tab = show === 'model' ? 'settings' : editor.tab
   const [notice, setNotice] = useState<ChatNotice>(null)
-  const noticeIsStale = (tab === 'chat' && notice !== 'building') || documentChanged
-  if (notice && noticeIsStale) {
+  // Reading the chat clears a reply notice; a running build stays announced until it ends.
+  const noticeIsStale = ((): boolean => {
+    if (notice === null || documentChanged) {
+      return documentChanged
+    }
+    switch (tab) {
+      case 'chat':
+        switch (notice) {
+          case 'building':
+            return false
+          case 'info':
+          case 'error':
+            return true
+          default:
+            notice satisfies never
+            return true
+        }
+      case 'pdf':
+      case 'settings':
+        return false
+      default:
+        tab satisfies never
+        return false
+    }
+  })()
+  if (notice !== null && noticeIsStale) {
     setNotice(null)
   }
   const handleDocumentLoaded = useCallback(() => {
