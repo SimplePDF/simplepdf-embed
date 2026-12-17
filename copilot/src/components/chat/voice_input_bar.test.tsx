@@ -6,6 +6,9 @@ import type { TranscriptionDestination } from '../../lib/voice/resolve_capabilit
 import { VoiceInputBar } from './voice_input_bar'
 
 const noop = (): void => {}
+// The live region repeats the status for screen readers; the visible action row is the other copy.
+const visibleText = (elements: HTMLElement[]): HTMLElement[] =>
+  elements.filter((element) => !element.classList.contains('sr-only'))
 
 const renderBar = (
   status: ComponentProps<typeof VoiceInputBar>['status'],
@@ -50,21 +53,21 @@ describe('VoiceInputBar', () => {
   it('limit reached: says so in place of the waveform and keeps confirm + discard', () => {
     const { getByRole, queryByRole, getAllByText } = renderBar('limit_reached')
     expect(queryByRole('img')).toBeNull()
-    expect(getAllByText('voice.limitReached').length).toBeGreaterThan(0)
+    expect(visibleText(getAllByText('voice.limitReached'))).toHaveLength(1)
     expect(getByRole('button', { name: 'voice.sendLabel' })).toHaveProperty('disabled', false)
     expect(getByRole('button', { name: 'voice.cancelLabel' })).toBeTruthy()
   })
 
   it('interrupted: says the recording stopped and keeps send + discard', () => {
     const { getByRole, getAllByText } = renderBar('interrupted')
-    expect(getAllByText('voice.interrupted').length).toBeGreaterThan(0)
+    expect(visibleText(getAllByText('voice.interrupted'))).toHaveLength(1)
     expect(getByRole('button', { name: 'voice.sendLabel' })).toHaveProperty('disabled', false)
   })
 
   it('acquiring: says it waits for the microphone, with confirm disabled until the microphone opens', () => {
     const { getByRole, getAllByText, queryByRole } = renderBar('acquiring')
     expect(queryByRole('img')).toBeNull()
-    expect(getAllByText('voice.statusAcquiring').length).toBeGreaterThan(0)
+    expect(visibleText(getAllByText('voice.statusAcquiring'))).toHaveLength(1)
     expect(getByRole('button', { name: 'voice.stopLabel' })).toHaveProperty('disabled', true)
   })
 

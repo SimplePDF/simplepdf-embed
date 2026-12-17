@@ -426,6 +426,28 @@ describe('useAudioRecorder', () => {
     expect(result.current.status).toBe('idle')
   })
 
+  it('a permission granted after a discard releases the microphone and starts nothing', async () => {
+    const grants: Array<(stream: typeof fakeStream) => void> = []
+    getUserMedia.mockReturnValueOnce(
+      new Promise<typeof fakeStream>((resolve) => {
+        grants.push(resolve)
+      }),
+    )
+    const { result } = renderRecorder()
+    const recordings: Promise<void>[] = []
+    act(() => {
+      recordings.push(result.current.record())
+    })
+    act(() => result.current.cancel())
+    await act(async () => {
+      grants[0]?.(fakeStream)
+      await recordings[0]
+    })
+    expect(track.stop).toHaveBeenCalled()
+    expect(recorders).toHaveLength(0)
+    expect(result.current.status).toBe('idle')
+  })
+
   it('dismissError() clears lastError', async () => {
     getUserMedia.mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
     const { result } = renderRecorder()

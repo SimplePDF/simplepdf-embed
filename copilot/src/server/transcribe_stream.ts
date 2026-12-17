@@ -106,11 +106,13 @@ const sanitizedSse = (event: TranscriptEvent): string => {
 
 const buildSanitizedRelay = ({
   upstream,
+  requestSignal,
   ipHash,
   bytes,
   startedAt,
 }: {
   upstream: ReadableStream<Uint8Array>
+  requestSignal: AbortSignal
   ipHash: string
   bytes: Uint8Array<ArrayBuffer>
   startedAt: number
@@ -121,8 +123,17 @@ const buildSanitizedRelay = ({
   let buffer = ''
   let accumulated = ''
   let done: string | null = null
-  // Set when the visitor discards the transcription: the upstream read then ends, and that is no upstream fault.
+  // The visitor leaving (the request aborts, or the response is cancelled) ends the upstream read: no upstream fault.
   const visitor = { left: false }
+  const markVisitorLeft = (): void => {
+    if (visitor.left) {
+      return
+    }
+    visitor.left = true
+    monitoring.info('transcribe.cancelled', { ip_hash: ipHash })
+  }
+  // The upstream may already have failed by then (the runtime aborts the upstream fetch first): its cancel rejects.
+  const releaseUpstream = (): Promise<void> => reader.cancel().catch(() => undefined)
   // Relays one upstream line as a sanitized event; returns whether anything was enqueued.
   const relayLine = (controller: ReadableStreamDefaultController<Uint8Array>, line: string): boolean => {
     const event = parseTranscriptDataLine(line)
@@ -147,10 +158,40 @@ const buildSanitizedRelay = ({
     controller.enqueue(encoder.encode(sanitizedSse(event)))
     return true
   }
+  // Relays lines until the done event, which is final: nothing after it is read or relayed.
+  const relayLines = (controller: ReadableStreamDefaultController<Uint8Array>, lines: string[]): boolean => {
+    const relayed = { any: false }
+    for (const line of lines) {
+      relayed.any = relayLine(controller, line) || relayed.any
+      if (done !== null) {
+        return relayed.any
+      }
+    }
+    return relayed.any
+  }
+  const failRelay = (controller: ReadableStreamDefaultController<Uint8Array>, detail: string): void => {
+    monitoring.error('transcribe.failed', { ip_hash: ipHash, detail })
+    controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
+    controller.close()
+    void releaseUpstream()
+  }
+  const finishRelay = (controller: ReadableStreamDefaultController<Uint8Array>, finalText: string): void => {
+    if (finalText.trim() === '') {
+      monitoring.warn('transcribe.empty', { ip_hash: ipHash, bytes: bytes.byteLength })
+    } else {
+      monitoring.info('transcribe.done', {
+        ip_hash: ipHash,
+        bytes: bytes.byteLength,
+        elapsed_ms: Date.now() - startedAt,
+      })
+    }
+    controller.close()
+    void releaseUpstream()
+  }
   return new ReadableStream<Uint8Array>({
     // Each pull reads upstream until it has at least one sanitized event to
     // enqueue, or the upstream closes — never resolving empty (dropped events
-    // alone would otherwise stall the stream). Closing logs done/empty.
+    // alone would otherwise stall the stream).
     async pull(controller) {
       try {
         while (true) {
@@ -162,33 +203,24 @@ const buildSanitizedRelay = ({
             // An upstream may end its last event without the trailing newline.
             relayLine(controller, buffer)
             if (done === null) {
-              monitoring.error('transcribe.failed', { ip_hash: ipHash, detail: 'stream_ended_without_done' })
-              controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
-              controller.close()
+              failRelay(controller, 'stream_ended_without_done')
               return
             }
-            if (done.trim() === '') {
-              monitoring.warn('transcribe.empty', { ip_hash: ipHash, bytes: bytes.byteLength })
-            } else {
-              monitoring.info('transcribe.done', {
-                ip_hash: ipHash,
-                bytes: bytes.byteLength,
-                elapsed_ms: Date.now() - startedAt,
-              })
-            }
-            controller.close()
+            finishRelay(controller, done)
             return
           }
           buffer += decoder.decode(chunk.value, { stream: true })
           const lines = buffer.split('\n')
           buffer = lines.pop() ?? ''
-          const enqueuedAny = lines.map((line) => relayLine(controller, line)).includes(true)
+          const enqueuedAny = relayLines(controller, lines)
           if (accumulated.length > MAX_TRANSCRIPT_CHARS || (done?.length ?? 0) > MAX_TRANSCRIPT_CHARS) {
             // Defense-in-depth: an upstream that never stops streaming would
             // otherwise grow the buffer unbounded.
-            monitoring.error('transcribe.failed', { ip_hash: ipHash, detail: 'transcript_cap_exceeded' })
-            controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
-            controller.close()
+            failRelay(controller, 'transcript_cap_exceeded')
+            return
+          }
+          if (done !== null) {
+            finishRelay(controller, done)
             return
           }
           if (enqueuedAny) {
@@ -199,22 +231,20 @@ const buildSanitizedRelay = ({
         if (visitor.left) {
           return
         }
+        if (requestSignal.aborted) {
+          markVisitorLeft()
+          controller.close()
+          return
+        }
         // Mid-stream upstream fault: the 200 and partial deltas are already
         // committed, so the failure travels as a sanitized event (no raw
         // provider text).
-        monitoring.error('transcribe.failed', {
-          ip_hash: ipHash,
-          detail: `stream:${error instanceof Error ? normalizeError(error) : 'unknown'}`,
-        })
-        controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
-        controller.close()
+        failRelay(controller, `stream:${error instanceof Error ? normalizeError(error) : 'unknown'}`)
       }
     },
-    // The upstream read may already have failed (the runtime aborts the upstream fetch first): its cancel rejects then.
     cancel: () => {
-      visitor.left = true
-      monitoring.info('transcribe.cancelled', { ip_hash: ipHash })
-      return reader.cancel().catch(() => undefined)
+      markVisitorLeft()
+      return releaseUpstream()
     },
   })
 }
@@ -283,7 +313,7 @@ export const streamTranscription = async ({
   return {
     ok: true,
     response: new Response(
-      buildSanitizedRelay({ upstream: opened.response.body, ipHash, bytes, startedAt }),
+      buildSanitizedRelay({ upstream: opened.response.body, requestSignal, ipHash, bytes, startedAt }),
       {
         status: 200,
         headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' },

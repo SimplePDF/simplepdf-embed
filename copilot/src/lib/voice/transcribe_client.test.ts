@@ -110,14 +110,29 @@ describe('transcribeClient request shape', () => {
 })
 
 describe('transcribeClient incomplete streams', () => {
+  it('keeps a done transcript whatever the stream does after it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse([
+            'data: {"type":"transcript.text.done","text":"Total 100"}\n\n',
+            'data: {"type":"transcript.failed"}\n\n',
+          ]),
+        ),
+    )
+    const result = await transcribeClient({ blob, signal: new AbortController().signal, onDelta: noop })
+    expect(result).toEqual({ success: true, data: { text: 'Total 100' } })
+  })
+
   it.each([
     ['ends without the done event', ['data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n']],
     [
-      'reports the relay failure event, even before a done event',
+      'reports the relay failure event',
       [
         'data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n',
         'data: {"type":"transcript.failed"}\n\n',
-        'data: {"type":"transcript.text.done","text":"Half a sen"}\n\n',
       ],
     ],
   ])('a stream that %s is a failure, never the partial transcript', async (_case, lines) => {

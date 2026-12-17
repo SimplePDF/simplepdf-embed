@@ -279,6 +279,9 @@ test.describe('voice input at the recording limit', () => {
     await page.getByRole('button', { name: 'Send recording' }).click()
     await expect.poll(() => transcriptions).toHaveLength(1)
     // The placeholder key makes the demo transcription fail: the composer comes back usable with the error.
+    await expect(
+      page.getByText('Voice transcription is temporarily unavailable. Please try again.'),
+    ).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Ask SimplePDF Copilot' })).toBeEditable()
     expect(transcriptions).toHaveLength(1)
   })

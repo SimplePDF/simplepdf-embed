@@ -223,6 +223,65 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     expect(errors).not.toHaveBeenCalled()
   })
 
+  it('the done event is final: an upstream that then stalls and breaks cannot turn it into a failure', async () => {
+    const encoder = new TextEncoder()
+    const upstream: { fail: (error: Error) => void } = { fail: () => {} }
+    const lingering = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"Tot"}\n\n'))
+        controller.enqueue(encoder.encode('data: {"type":"transcript.text.done","text":"Total 100"}\n\n'))
+        upstream.fail = (error) => controller.error(error)
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(lingering, { status: 200 })))
+    using errors = vi.spyOn(monitoring, 'error')
+    const result = await call()
+    if (!result.ok || result.response.body === null) {
+      throw new Error('The relay did not start')
+    }
+    const [toWire, toClient] = result.response.body.tee()
+    const relayed = Promise.all([
+      readWire(toWire),
+      drainTranscriptSse({ body: toClient, onDelta: () => {}, isAborted: () => false, source: 'relay' }),
+    ])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    upstream.fail(new Error('upstream deadline'))
+    const [wire, drained] = await relayed
+    expect(wire).not.toContain('transcript.failed')
+    expect(drained).toEqual({ ok: true, text: 'Total 100' })
+    expect(errors).not.toHaveBeenCalled()
+  })
+
+  it('a request that aborts before the relay is cancelled is still only a cancel', async () => {
+    const encoder = new TextEncoder()
+    const visitor = new AbortController()
+    const signalAware = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n'))
+        visitor.signal.addEventListener('abort', () =>
+          controller.error(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+        )
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(signalAware, { status: 200 })))
+    using errors = vi.spyOn(monitoring, 'error')
+    using infos = vi.spyOn(monitoring, 'info')
+    const result = await call({ signal: visitor.signal })
+    if (!result.ok || result.response.body === null) {
+      throw new Error('The relay did not start')
+    }
+    const reader = result.response.body.getReader()
+    await reader.read()
+    const inFlight = reader.read().catch(() => null)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    visitor.abort()
+    await inFlight
+    await reader.cancel()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(errors).not.toHaveBeenCalled()
+    expect(infos.mock.calls.filter(([event]) => event === 'transcribe.cancelled')).toHaveLength(1)
+  })
+
   it('does not relay an upstream copy of its own failure event, and ends once', async () => {
     vi.stubGlobal(
       'fetch',

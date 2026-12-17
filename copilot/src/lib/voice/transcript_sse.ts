@@ -148,6 +148,11 @@ export const drainTranscriptSse = async ({
           if (!applyLine(line)) {
             return { ok: false, code: 'service_unavailable' }
           }
+          // The done event is final: whatever the connection does afterwards cannot undo it.
+          if (done !== null) {
+            void reader.cancel().catch(() => undefined)
+            return { ok: true, text: done }
+          }
         }
       }
       // A compliant OpenAI stream ends events with `\n\n`, but a non-spec BYOK
