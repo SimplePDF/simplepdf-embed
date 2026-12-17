@@ -281,8 +281,11 @@ function Home() {
   const [notice, setNotice] = useState<ChatNotice>(null)
   // Reading the chat clears a reply notice; a running build stays announced until it ends.
   const noticeIsStale = ((): boolean => {
-    if (notice === null || documentChanged) {
-      return documentChanged
+    if (notice === null) {
+      return false
+    }
+    if (documentChanged) {
+      return true
     }
     switch (tab) {
       case 'chat':
@@ -304,7 +307,7 @@ function Home() {
         return false
     }
   })()
-  if (notice !== null && noticeIsStale) {
+  if (noticeIsStale) {
     setNotice(null)
   }
   const handleDocumentLoaded = useCallback(() => {

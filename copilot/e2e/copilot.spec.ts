@@ -3,6 +3,7 @@ import { getFormsForLocale } from '../src/lib/demo/forms'
 import { MAX_IMAGES } from '../src/lib/tools/build_images'
 
 const origin = 'http://localhost:3001'
+const probeUrl = `${origin}/v1/chat/completions`
 test.use({
   viewport: { width: 390, height: 844 },
   launchOptions: { executablePath: process.env.CHROMIUM_PATH },
@@ -157,7 +158,6 @@ test('editing custom instructions during a key check cancels the check and keeps
   await page.getByText('Advanced: custom instructions', { exact: true }).click()
   const apply = page.getByRole('button', { name: 'Use this AI', exact: true })
   const instructions = page.locator('#settings textarea')
-  const probeUrl = `${origin}/v1/chat/completions`
   // A finished check's error is about the endpoint: an instructions edit keeps it.
   await apply.click()
   const endpointError = page.getByText(/Model not found on this server/)
@@ -239,7 +239,7 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
     downloadThroughput: -1,
     uploadThroughput: -1,
   })
-  const probe = page.waitForRequest(`${origin}/v1/chat/completions`)
+  const probe = page.waitForRequest(probeUrl)
   await apply.click()
   await probe
   await page.getByRole('tab', { name: 'Speech-to-Text' }).click()
