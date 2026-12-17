@@ -40,7 +40,8 @@ const providerChats: string[] = []
 // when the test calls release; finalise: the model downloads or submits the form;
 // follows_fill_prompt: it finalises, then tries once more after a failed
 // finalisation unless the error says not to, as the Fill prompt asks;
-// ignores_fill_prompt: it tries once more after any failed finalisation.
+// ignores_fill_prompt: it tries once more after any failed finalisation;
+// finalise_at_limit: the model finalises and the reply ends at its output limit.
 const hosted: {
   reply:
     | 'quick'
@@ -50,6 +51,7 @@ const hosted: {
     | 'build_then_finalise'
     | 'follows_fill_prompt'
     | 'ignores_fill_prompt'
+    | 'finalise_at_limit'
   release: () => void
 } = {
   reply: 'quick',
@@ -79,7 +81,11 @@ const buildEvents = [
   },
 ]
 
-const finalisationEvents = (options: { afterBuild: boolean; toolCallId: string }): string =>
+const finalisationEvents = (options: {
+  afterBuild: boolean
+  toolCallId: string
+  finishReason: 'tool-calls' | 'length'
+}): string =>
   [
     { type: 'start' },
     { type: 'start-step' },
@@ -92,7 +98,7 @@ const finalisationEvents = (options: { afterBuild: boolean; toolCallId: string }
       input: finalisationInput,
     },
     { type: 'finish-step' },
-    { type: 'finish', finishReason: 'tool-calls' },
+    { type: 'finish', finishReason: options.finishReason },
   ]
     .map((part) => `data: ${JSON.stringify(part)}\n\n`)
     .join('')
@@ -208,11 +214,13 @@ const heldReplyStream = (): Response =>
 
 const recoveringModel = (body: string, options: { obeysDoNotResubmit: boolean }): string => {
   if (!body.includes('"toolCallId":"call_finalise"')) {
-    return finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise' })
+    return finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise', finishReason: 'tool-calls' })
   }
   const told = options.obeysDoNotResubmit && body.includes('do not resubmit')
   const triesAgain = body.includes('"state":"output-error"') && !told && !body.includes('call_retry')
-  return triesAgain ? finalisationEvents({ afterBuild: false, toolCallId: 'call_retry' }) : replyEvents()
+  return triesAgain
+    ? finalisationEvents({ afterBuild: false, toolCallId: 'call_retry', finishReason: 'tool-calls' })
+    : replyEvents()
 }
 
 const hostedReply = (init: RequestInit | undefined): Response => {
@@ -224,16 +232,27 @@ const hostedReply = (init: RequestInit | undefined): Response => {
     case 'held':
       return heldReplyStream()
     case 'finalise':
-      return new Response(finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise' }), {
-        headers: STREAM_HEADERS,
-      })
+      return new Response(
+        finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise', finishReason: 'tool-calls' }),
+        {
+          headers: STREAM_HEADERS,
+        },
+      )
     case 'build_then_finalise':
-      return new Response(finalisationEvents({ afterBuild: true, toolCallId: 'call_finalise' }), {
-        headers: STREAM_HEADERS,
-      })
+      return new Response(
+        finalisationEvents({ afterBuild: true, toolCallId: 'call_finalise', finishReason: 'tool-calls' }),
+        {
+          headers: STREAM_HEADERS,
+        },
+      )
     case 'follows_fill_prompt':
       return new Response(
         recoveringModel(typeof init?.body === 'string' ? init.body : '', { obeysDoNotResubmit: true }),
+        { headers: STREAM_HEADERS },
+      )
+    case 'finalise_at_limit':
+      return new Response(
+        finalisationEvents({ afterBuild: false, toolCallId: 'call_finalise', finishReason: 'length' }),
         { headers: STREAM_HEADERS },
       )
     case 'ignores_fill_prompt':
@@ -259,7 +278,7 @@ const openReplyStream = (signal: AbortSignal | null | undefined): Response =>
         signal?.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')))
       },
     }),
-    { headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' } },
+    { headers: STREAM_HEADERS },
   )
 
 type HomeSearch = { form: FormId; lang: string; url?: string; show?: 'model' }
@@ -391,7 +410,7 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
   }
 }
 
-// The field poll runs every 200 ms while its gates are open: waiting for a few
+// The field poll runs every POLL_INTERVAL_MS while its gates are open: waiting for a few
 // more polls is waiting for the editor to have been read after an action.
 const afterEditorPolls = async (polls: number): Promise<void> => {
   const target = editorPolls.count + polls
@@ -931,6 +950,24 @@ describe('leaving during a build', () => {
     await act(async () => {})
     expect(hostedRequests).toHaveLength(1)
     expect(editorFinalisations).toHaveLength(0)
+  })
+})
+
+// Operator decision (2026-12-17): a cut-off reply waits for the visitor, for every
+// tool; the demo's Download or a fork's Submit still runs its one editor action.
+describe('a cut-off reply that finalises', () => {
+  it('runs the editor action once and sends nothing more when the editor answers after the cut-off', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'sl' })
+    home.loadDocument()
+    hosted.reply = 'finalise_at_limit'
+    await home.send('Finish it')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    hosted.reply = 'quick'
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    act(() => editorFinalisations[0]?.answer(FINALISED))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(editorFinalisations).toHaveLength(1)
+    expect(hostedRequests).toHaveLength(1)
   })
 })
 

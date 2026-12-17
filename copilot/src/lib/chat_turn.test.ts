@@ -34,7 +34,7 @@ import {
   sendVisitorMessage,
   type TurnController,
 } from './chat_turn'
-import { getChatMode } from './demo/forms'
+import { type FormId, getChatMode } from './demo/forms'
 import { i18n, i18nReady } from './i18n'
 import { monitoring } from './monitoring'
 import { settleAbandonedToolCalls } from './tools/tool_call_state'
@@ -196,7 +196,8 @@ type Harness = {
     holdCalls?: boolean
     output?: unknown
   }) => Chat<UIMessage>
-  startTurn: (chatKey: string) => ChatTurn
+  // A turn under TEST_FORM's mode, or the given form's.
+  startTurn: (chatKey: string, options?: { form: FormId }) => ChatTurn
 }
 
 const createHarness = (): Harness => {
@@ -232,10 +233,10 @@ const createHarness = (): Harness => {
       onError: () => {},
     })
   }
-  const startTurn = (chatKey: string): ChatTurn =>
+  const startTurn: Harness['startTurn'] = (chatKey, options) =>
     turns.start({
       destination: { kind: 'byok', config: providerConfig() },
-      form: TEST_FORM,
+      form: options?.form ?? TEST_FORM,
       chatKey,
       documentId: chatKey,
     })
@@ -1041,7 +1042,7 @@ describe(sendFieldHint.name, () => {
   it('rides the live turn of the same chat, whatever is configured now', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
-    harness.startTurn(TEST_CHAT_KEY)
+    harness.startTurn(TEST_CHAT_KEY, { form: FIELD_HINT_FORM })
     replies.push('text')
     const arrival = nextArrival()
     expect(
@@ -1061,7 +1062,7 @@ describe(sendFieldHint.name, () => {
   it('is dropped while no destination resolves, even during a live turn', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
-    harness.startTurn(TEST_CHAT_KEY)
+    harness.startTurn(TEST_CHAT_KEY, { form: FIELD_HINT_FORM })
     expect(
       sendHint({ harness, chat, chatKey: TEST_CHAT_KEY, documentId: TEST_CHAT_KEY, destination: null }),
     ).toBe('dropped')
