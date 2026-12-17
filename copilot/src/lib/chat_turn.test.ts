@@ -55,7 +55,8 @@ type ProviderReply =
   | 'valid_and_invalid_calls'
   | 'valid_and_truncated_calls'
   | 'valid_call_at_output_limit'
-  | 'valid_call_at_content_filter'
+  | 'valid_call_and_text_at_content_filter'
+  | 'valid_call_without_finish_reason'
   | 'valid_and_lookup_calls_at_output_limit'
   | 'valid_and_truncated_other_mode_calls'
   | 'slow_text'
@@ -124,9 +125,14 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
       )
       return
-    case 'valid_call_at_content_filter':
+    case 'valid_call_and_text_at_content_filter':
       response.end(
-        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({}, 'content_filter')}data: [DONE]\n\n`,
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({ content: 'I am still reviewing the layout and' })}${chunk({}, 'content_filter')}data: [DONE]\n\n`,
+      )
+      return
+    case 'valid_call_without_finish_reason':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({}, null)}data: [DONE]\n\n`,
       )
       return
     case 'valid_and_lookup_calls_at_output_limit':
@@ -790,10 +796,11 @@ describe('a reply interrupted after a complete call', () => {
   it.each([
     ['before', false],
     ['after', true],
-  ])('sends nothing more after a content filter when the editor finishes %s the reply ends', async (_order, holdCalls) => {
+  ])('reports a content filter as a cut-off and sends nothing more when the editor finishes %s the reply ends', async (_order, holdCalls) => {
+    const warn = vi.spyOn(monitoring, 'warn')
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY, holdCalls })
-    replies.push('valid_call_at_content_filter')
+    replies.push('valid_call_and_text_at_content_filter')
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
     if (holdCalls) {
@@ -803,6 +810,41 @@ describe('a reply interrupted after a complete call', () => {
     await vi.waitFor(() => expect(harness.turns.current()).toBeNull())
     await settle(100)
     expect(providerRequests).toHaveLength(1)
+    expect(chat.messages.at(-1)?.parts.filter(isToolUIPart).at(0)?.state).toBe('output-available')
+    expect(warn).toHaveBeenCalledWith('chat.reply_interrupted', {
+      tool_names: [],
+      finish_reason: 'content-filter',
+    })
+    const reply = chat.messages.at(-1)
+    if (reply === undefined) throw new Error('Missing reply')
+    await i18nReady
+    const html = renderToStaticMarkup(createElement(ChatLLMMessage, { message: reply, active: false }))
+    const mode = getChatMode(TEST_FORM)
+    switch (mode) {
+      case 'create':
+        expect(html).toContain(i18n.t('toolInvocation.build.draft'))
+        expect(html).toContain(i18n.t('toolInvocation.build.interrupted'))
+        expect(html).not.toContain(i18n.t('toolInvocation.build.succeeded'))
+        expect(replyNotice(reply)).toBe('error')
+        break
+      case 'fill':
+        expect(html).not.toContain(i18n.t('toolInvocation.build.interrupted'))
+        break
+      default:
+        mode satisfies never
+    }
+  })
+
+  // Some providers never send a finish reason: their complete calls go back to
+  // the model as after a normal end.
+  it('continues after a complete call when the provider sends no finish reason', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push('valid_call_without_finish_reason', 'text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    await vi.waitFor(() => expect(providerRequests).toHaveLength(2))
+    await vi.waitFor(() => expect(chat.status).toBe('ready'))
     expect(chat.messages.at(-1)?.parts.filter(isToolUIPart).at(0)?.state).toBe('output-available')
   })
 
@@ -823,6 +865,7 @@ describe('a reply interrupted after a complete call', () => {
         toolName: 'setFieldValue',
         input: { fieldId: 'name', value: 'Ada' },
       },
+      { type: 'abort' },
     ]
     const chat = createSessionChat({
       chatKey: TEST_CHAT_KEY,
@@ -875,18 +918,27 @@ describe('a reply interrupted after a complete call', () => {
 // turn will never send: the reply's notice must still explain why it stopped.
 describe('a cut-off reply whose complete call reported a running job', () => {
   it.each([
-    { order: 'before', holdCalls: false, reply: 'valid_call_at_output_limit', calls: 1 },
-    { order: 'after', holdCalls: true, reply: 'valid_call_at_output_limit', calls: 1 },
+    { order: 'before', holdCalls: false, reply: 'valid_call_at_output_limit', calls: 1, notice: 'limit' },
+    { order: 'after', holdCalls: true, reply: 'valid_call_at_output_limit', calls: 1, notice: 'limit' },
     {
       order: 'after, a lookup following it,',
       holdCalls: true,
       reply: 'valid_and_lookup_calls_at_output_limit',
       calls: 2,
+      notice: 'limit',
+    },
+    {
+      order: 'after a content filter,',
+      holdCalls: true,
+      reply: 'valid_call_and_text_at_content_filter',
+      calls: 1,
+      notice: 'interrupted',
     },
   ] as const)('explains the cut-off once when the call reports $order the reply ends', async ({
     holdCalls,
     reply: providerReply,
     calls,
+    notice,
   }) => {
     const harness = createHarness()
     const chat = harness.createChat({
@@ -909,7 +961,7 @@ describe('a cut-off reply whose complete call reported a running job', () => {
     const mode = getChatMode(TEST_FORM)
     switch (mode) {
       case 'create':
-        expect(html.split(i18n.t('toolInvocation.build.limit'))).toHaveLength(2)
+        expect(html.split(i18n.t(`toolInvocation.build.${notice}`))).toHaveLength(2)
         expect(html).not.toContain(i18n.t('toolInvocation.build.unknown'))
         expect(replyNotice(reply)).toBe('error')
         break
