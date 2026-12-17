@@ -61,7 +61,7 @@
     "useCasesFooter": "Select a workflow above to load a different form.",
     "architectureTitle": "Architecture",
     "architectureSubtext": "From chat to submission, a deployment with your own storage (BYOS) keeps documents and sensitive data under your control, not ours.",
-    "architectureDemoSubtext": "The PDF stays in your browser. Your selected model receives your messages and any field values or text Copilot reads. For PDFs it creates, the model also receives the source and layout feedback. It gets previews only when it supports images and they fit the request size limit.",
+    "architectureDemoSubtext": "The PDF file never leaves your browser. Your chat messages, the field values and text Copilot reads from the document, and the source and layout feedback of a PDF it creates, plus its previews when the model can read images and they fit within the request size limit, go to the LLM you selected.",
     "architectureTabs": {
       "demo": "For this demo",
       "production": "In production"

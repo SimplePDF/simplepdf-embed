@@ -159,7 +159,7 @@ describe('build preview in the model view', () => {
             jobId: 'job_1',
             lint,
             status: 'succeeded',
-            pageCount: 2,
+            pageCount: 1,
             warnings: [],
             preview: {
               success: true,

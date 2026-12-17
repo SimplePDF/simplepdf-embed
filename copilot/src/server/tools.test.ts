@@ -86,6 +86,8 @@ describe('system prompt per mode', () => {
     expect(createPrompt).toContain('error.message even if diagnostics is empty')
     expect(createPrompt).toContain('check skipped pages against the source')
     expect(createPrompt).toContain('lint even without images')
+    expect(createPrompt).toContain('Check textBox and fieldBox for collisions')
+    expect(createPrompt).toContain('Ignore historical reports after edits or replacement')
     expect(createPrompt).toContain('Blank pages are expected during the pages-only stage')
     expect(createPrompt).toContain('Keep deliberate spacing and intentional blanks')
     expect(createPrompt).toContain('build_pdf.troubleshooting')

@@ -97,10 +97,12 @@ export const withoutRejectedCallsOfOtherMode = (
 
 // The other providers' AI SDK adapters serialize a tool-result image into the
 // prompt as base64 text: they get the build result without its preview.
-export const toolResultCapabilities = (provider: ByokProviderId | null) => {
+export type ToolResultCapabilities = { withPreviewImage: boolean; replayReasoning: boolean }
+
+export const toolResultCapabilities = (provider: ByokProviderId | null): ToolResultCapabilities => {
   switch (provider) {
     case 'anthropic':
-      // Claude signs reasoning against the exact history. A replaced preview invalidates the signature.
+      // Claude signs reasoning against the exact history, which each request rewrites (previews and reports).
       return { withPreviewImage: true, replayReasoning: false }
     case 'google':
     case 'openai':

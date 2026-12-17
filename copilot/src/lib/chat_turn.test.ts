@@ -9,6 +9,7 @@ import {
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { ChatLLMMessage } from '../components/chat/chat_llm_message'
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
@@ -230,7 +231,10 @@ const changeCredential = ({ turns, change }: { turns: TurnController; change: Cr
   }
 }
 
-const creating = getChatMode(TEST_FORM) === 'create'
+const creating = ({ create: true, fill: false } satisfies Record<ChatMode, boolean>)[getChatMode(TEST_FORM)]
+// What the BYOK provider receives, read back from its request body.
+const ProviderRequest = z.object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })) })
+const ToolMessageContent = z.object({ data: z.object({ lint: z.unknown() }) })
 
 it.runIf(creating)('forwards the full report to BYOK above the hosted cap', async () => {
   const { createChat, startTurn } = createHarness()
@@ -267,10 +271,11 @@ it.runIf(creating)('forwards the full report to BYOK above the hosted cap', asyn
   })
   startTurn(TEST_CHAT_KEY)
   await chat.sendMessage({ text: 'Fix the layout' })
-  const response = JSON.parse(providerRequests[0] ?? '{}').messages.find(
-    (m: { role: string }) => m.role === 'tool',
+  const toolMessage = ProviderRequest.parse(JSON.parse(providerRequests[0] ?? '{}')).messages.find(
+    (message) => message.role === 'tool',
   )
-  expect(JSON.parse(response.content).data.lint).toEqual(lint)
+  const toolContent = ToolMessageContent.parse(JSON.parse(z.string().parse(toolMessage?.content)))
+  expect(toolContent.data.lint).toEqual(lint)
 })
 
 describe('a stopped turn never sends again', () => {
@@ -384,7 +389,9 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
 describe('a reply cut off before completion', () => {
   // Only Create uses the hosted abort chunk as a timeout signal.
   it.each(
-    creating ? ['abort', 'error'] : ['error'],
+    ({ create: ['abort', 'error'], fill: ['error'] } satisfies Record<ChatMode, string[]>)[
+      getChatMode(TEST_FORM)
+    ],
   )('handles a hosted %s before the reply completes', async (end) => {
     const turns = createTurnController()
     const chunks =
@@ -440,7 +447,14 @@ describe('a reply cut off before completion', () => {
     replies.push('truncated_build_call', 'slow_text')
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
-    expect(chat.messages.at(-1)?.metadata).toBe(creating ? REPLY_CUT_OFF : undefined)
+    expect(chat.messages.at(-1)?.metadata).toBe(
+      (
+        { create: REPLY_CUT_OFF, fill: undefined } satisfies Record<
+          ChatMode,
+          typeof REPLY_CUT_OFF | undefined
+        >
+      )[getChatMode(TEST_FORM)],
+    )
     const cutCall = chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))
     expect(cutCall).toMatchObject({ state: 'output-error', input: {} })
     expect(harness.pendingReports).toEqual([])
