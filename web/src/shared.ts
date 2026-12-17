@@ -327,6 +327,36 @@ const MODAL_HTML = `
   </div>
  `;
 
+const isArrayValue = (value: unknown): value is readonly unknown[] => Array.isArray(value);
+
+const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | undefined => {
+  if (typeof options !== 'object' || options === null || isArrayValue(options)) {
+    return options;
+  }
+  // Other keys travel as their descriptors, never read: the core refuses an unknown key by its name alone.
+  const { enabled: _enabled, exclude: _exclude, ...otherKeys } = Object.getOwnPropertyDescriptors(options);
+  const carried = Object.defineProperties({}, otherKeys);
+  if (!('exclude' in options)) {
+    return Object.assign(carried, { enabled: options.enabled });
+  }
+  const { enabled, exclude } = options;
+  return Object.assign(carried, { enabled, exclude: isArrayValue(exclude) ? exclude.slice() : exclude });
+};
+
+// setConfig returns the live config: the editor being opened keeps the settings of the call, each read once
+const snapshotEditorConfig = (
+  current: EditorConfig,
+):
+  | { success: true; data: Pick<EditorConfig, 'baseDomain' | 'companyIdentifier' | 'locale' | 'webMCP'> }
+  | { success: false; error: { code: 'unreadable_config'; message: string } } => {
+  try {
+    const { baseDomain, companyIdentifier, locale, webMCP } = current;
+    return { success: true, data: { baseDomain, companyIdentifier, locale, webMCP: snapshotWebMCP(webMCP) } };
+  } catch {
+    return { success: false, error: { code: 'unreadable_config', message: 'the configuration could not be read' } };
+  }
+};
+
 export const openEditor = ({ href, context }: { href: string | null; context?: Record<string, unknown> }): void => {
   const { log } = editorContext;
 
@@ -335,7 +365,12 @@ export const openEditor = ({ href, context }: { href: string | null; context?: R
     return;
   }
 
-  const editorConfig = window.simplePDF?.config ?? config;
+  const snapshot = snapshotEditorConfig(window.simplePDF?.config ?? config);
+  if (!snapshot.success) {
+    console.error(`@simplepdf/web-embed-pdf: ${snapshot.error.message}`);
+    return;
+  }
+  const editorConfig = snapshot.data;
   const baseDomain = normalizeBaseDomain(editorConfig.baseDomain);
   if (!baseDomain.success) {
     console.error(`@simplepdf/web-embed-pdf: ${baseDomain.error.message}`);
