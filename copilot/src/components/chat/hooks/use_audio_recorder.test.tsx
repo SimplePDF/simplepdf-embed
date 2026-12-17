@@ -43,7 +43,9 @@ class FakeMediaRecorder {
   stop(): void {
     this.state = 'inactive'
     queueMicrotask(() => {
-      this.ondataavailable?.({ data: new Blob(['audio-bytes'], { type: this.mimeType }) })
+      this.ondataavailable?.({
+        data: new Blob([`audio-${recorders.indexOf(this)}`], { type: this.mimeType }),
+      })
       this.onstop?.()
     })
   }
@@ -348,8 +350,34 @@ describe('useAudioRecorder', () => {
     expect(result.current.status).toBe('idle')
   })
 
-  it('a transcription rejecting with a value that cannot be printed still lands on idle with an error', async () => {
-    transcribe.mockReturnValue(Promise.reject(Object.create(null)))
+  it("a discarded recording's late data and error never reach the next recording", async () => {
+    const { result } = renderRecorder()
+    await act(async () => {
+      await result.current.record()
+    })
+    const discarded = recorders[0]
+    act(() => result.current.cancel())
+    await act(async () => {
+      await result.current.record()
+    })
+    await act(async () => {
+      discarded?.ondataavailable?.({ data: new Blob(['discarded-audio']) })
+      discarded?.onerror?.()
+    })
+    expect(result.current.status).toBe('recording')
+    await act(async () => {
+      result.current.stop()
+    })
+    const sent = transcribe.mock.calls[0]?.[0]?.blob
+    if (!(sent instanceof Blob)) {
+      throw new Error('Nothing was sent for the second recording')
+    }
+    expect(await sent.text()).toBe('audio-1')
+  })
+
+  it('a transcription that never settles ends at the deadline with an error, and its late deltas are dropped', async () => {
+    vi.useFakeTimers()
+    transcribe.mockReturnValue(new Promise<TranscribeFnResult>(() => {}))
     const { result } = renderRecorder()
     await act(async () => {
       await result.current.record()
@@ -357,8 +385,14 @@ describe('useAudioRecorder', () => {
     await act(async () => {
       result.current.stop()
     })
+    expect(result.current.status).toBe('transcribing')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_000)
+    })
     expect(result.current.status).toBe('idle')
     expect(result.current.lastError).toBe('service_unavailable')
+    const sentSignal = transcribe.mock.calls[0]?.[0]?.signal
+    expect(sentSignal instanceof AbortSignal && sentSignal.aborted).toBe(true)
   })
 
   it('dismissError() clears lastError', async () => {

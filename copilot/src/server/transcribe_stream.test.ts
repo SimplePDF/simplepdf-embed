@@ -179,6 +179,55 @@ describe('streamTranscription relay (sanitized re-emission)', () => {
     })
   })
 
+  it('does not relay an upstream copy of its own failure event, and ends once', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse([
+            'data: {"type":"transcript.text.delta","delta":"Hi"}\n\n',
+            'data: {"type":"transcript.failed"}\n\n',
+          ]),
+        ),
+    )
+    const result = await call()
+    if (!result.ok || result.response.body === null) {
+      throw new Error('The relay did not start')
+    }
+    const wire = await readWire(result.response.body)
+    expect(wire.match(/transcript\.failed/g)).toHaveLength(1)
+  })
+
+  it('a visitor discarding the transcription is logged as a cancel, not as an upstream failure', async () => {
+    const encoder = new TextEncoder()
+    const pulls: string[] = []
+    const pending = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls.push('pull')
+        if (pulls.length === 1) {
+          controller.enqueue(
+            encoder.encode('data: {"type":"transcript.text.delta","delta":"Half a sen"}\n\n'),
+          )
+        }
+        return new Promise<void>(() => {})
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(pending, { status: 200 })))
+    using errors = vi.spyOn(monitoring, 'error')
+    using infos = vi.spyOn(monitoring, 'info')
+    const result = await call()
+    if (!result.ok || result.response.body === null) {
+      throw new Error('The relay did not start')
+    }
+    const reader = result.response.body.getReader()
+    await reader.read()
+    await reader.cancel()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(infos).toHaveBeenCalledWith('transcribe.cancelled', { ip_hash: 'iphash' })
+    expect(errors).not.toHaveBeenCalled()
+  })
+
   it('an upstream that breaks mid-stream reaches the client as a failure, never as the partial transcript', async () => {
     const encoder = new TextEncoder()
     const pulls: string[] = []

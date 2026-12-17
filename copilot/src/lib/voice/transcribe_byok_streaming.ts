@@ -1,5 +1,5 @@
 import type { ByokSttConfig } from '../byok/providers'
-import { classifyFetchError, type TranscribeClientErrorCode, type TranscribeFnResult } from './error_codes'
+import type { TranscribeClientErrorCode, TranscribeFnResult } from './error_codes'
 import { recordingUploadFor } from './recording_format'
 import { drainTranscriptSse } from './transcript_sse'
 
@@ -67,8 +67,8 @@ export const transcribeByokStreaming = async ({
         ok: true,
         response: await window.fetch(url, { method: 'POST', body: form, headers, signal: combined }),
       }
-    } catch (error) {
-      return { ok: false, code: classifyFetchError(error) }
+    } catch {
+      return { ok: false, code: signal.aborted ? 'cancelled' : 'service_unavailable' }
     }
   })()
   if (!fetched.ok) {

@@ -137,6 +137,21 @@ describe('transcribeByokStreaming', () => {
     expect(result).toEqual({ success: true, data: { text: 'partial' } })
   })
 
+  it('a request aborted before its headers, with the visitor still waiting, is a failure, not a cancellation', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+    )
+    const result = await transcribeByokStreaming({
+      audioBytes: bytes,
+      mimeType: 'audio/webm',
+      signal: fresh(),
+      config: openai,
+      onDelta: () => {},
+    })
+    expect(result).toMatchObject({ success: false, error: { code: 'service_unavailable' } })
+  })
+
   it('maps a 401 to a sanitized unauthorized failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('RAW', { status: 401 })))
     const result = await transcribeByokStreaming({

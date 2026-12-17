@@ -1,10 +1,5 @@
 import type { ServerErrorBody } from '../api_envelope'
-import {
-  classifyFetchError,
-  type TranscribeClientErrorCode,
-  type TranscribeErrorCode,
-  type TranscribeFnResult,
-} from './error_codes'
+import type { TranscribeClientErrorCode, TranscribeErrorCode, TranscribeFnResult } from './error_codes'
 import { parseServerErrorResponse } from './parse_server_error_response'
 import { drainTranscriptSse } from './transcript_sse'
 
@@ -66,8 +61,8 @@ export const transcribeClient = async ({
         headers: { 'content-type': blob.type },
       })
       return { ok: true, response }
-    } catch (error) {
-      return { ok: false, code: classifyFetchError(error) }
+    } catch {
+      return { ok: false, code: signal.aborted ? 'cancelled' : 'service_unavailable' }
     }
   })()
   if (!fetched.ok) {

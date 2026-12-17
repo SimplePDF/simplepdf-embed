@@ -58,17 +58,20 @@ describe('transcribeClient request shape', () => {
     expect(init.signal).toBe(controller.signal)
   })
 
-  it('maps a fetch AbortError to the cancelled code (silent discard)', async () => {
+  it.each([
+    ['the visitor discarded it', true, 'cancelled'],
+    ['the visitor did not', false, 'service_unavailable'],
+  ])('maps a fetch AbortError when %s', async (_case, discarded, code) => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' })),
     )
-    const result = await transcribeClient({
-      blob,
-      signal: new AbortController().signal,
-      onDelta: noop,
-    })
-    expect(result).toEqual({ success: false, error: { code: 'cancelled', message: expect.any(String) } })
+    const visitor = new AbortController()
+    if (discarded) {
+      visitor.abort()
+    }
+    const result = await transcribeClient({ blob, signal: visitor.signal, onDelta: noop })
+    expect(result).toEqual({ success: false, error: { code, message: expect.any(String) } })
   })
 
   it('maps a non-abort network error to service_unavailable', async () => {

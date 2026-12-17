@@ -121,6 +121,8 @@ const buildSanitizedRelay = ({
   let buffer = ''
   let accumulated = ''
   let done: string | null = null
+  // Set when the visitor discards the transcription: the upstream read then ends, and that is no upstream fault.
+  const visitor = { left: false }
   return new ReadableStream<Uint8Array>({
     // Each pull reads upstream until it has at least one sanitized event to
     // enqueue, or the upstream closes — never resolving empty (dropped events
@@ -129,6 +131,9 @@ const buildSanitizedRelay = ({
       try {
         while (true) {
           const chunk = await reader.read()
+          if (visitor.left) {
+            return
+          }
           if (chunk.done) {
             if (done === null) {
               monitoring.error('transcribe.failed', { ip_hash: ipHash, detail: 'stream_ended_without_done' })
@@ -166,7 +171,8 @@ const buildSanitizedRelay = ({
                 done = event.text
                 break
               case 'failed':
-                break
+                // The relay's own event: an upstream copy is not relayed (the relay ends the stream itself).
+                continue
               default:
                 event satisfies never
             }
@@ -186,15 +192,23 @@ const buildSanitizedRelay = ({
           }
         }
       } catch (error) {
+        if (visitor.left) {
+          return
+        }
         // Mid-stream upstream fault: the 200 and partial deltas are already
         // committed, so the failure travels as a sanitized event (no raw
         // provider text).
-        monitoring.error('transcribe.failed', { ip_hash: ipHash, detail: `stream:${normalizeError(error)}` })
+        monitoring.error('transcribe.failed', {
+          ip_hash: ipHash,
+          detail: `stream:${error instanceof Error ? error.name : 'unknown'}`,
+        })
         controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
         controller.close()
       }
     },
     cancel() {
+      visitor.left = true
+      monitoring.info('transcribe.cancelled', { ip_hash: ipHash })
       void reader.cancel()
     },
   })
