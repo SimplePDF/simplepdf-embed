@@ -6,7 +6,7 @@ import type { BatchSetFieldValuesInput, BuildPdfInput, DeleteFieldsInput } from 
 const EDITOR_ORIGIN = 'https://tenant.simplepdf.com'
 
 type Posted = { type: string; request_id: string; data: unknown }
-type Harness = Pick<ReturnType<typeof attachEmbed>, 'embed' | 'loadDocumentAtMount' | 'markEditorReloading'> & {
+type Harness = Pick<ReturnType<typeof attachEmbed>, 'embed' | 'loadDocumentAtMount' | 'initialLoadSignal' | 'markEditorReloading'> & {
   posted: Posted[]
   reply: (message: unknown) => void
   lastRequestId: () => string
@@ -35,7 +35,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
       posted.push(JSON.parse(message))
     }
   })
-  const { embed, loadDocumentAtMount, markEditorReloading } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
+  const { embed, loadDocumentAtMount, initialLoadSignal, markEditorReloading } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, logger: options?.logger ?? NOOP_LOGGER })
   const reply = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -48,7 +48,7 @@ const makeHarness = (options?: { booting?: boolean; logger?: BridgeLogger }): Ha
     }
     return last.request_id
   }
-  const harness: Harness = { embed, loadDocumentAtMount, markEditorReloading, posted, reply, lastRequestId, contentWindow }
+  const harness: Harness = { embed, loadDocumentAtMount, initialLoadSignal, markEditorReloading, posted, reply, lastRequestId, contentWindow }
   harnesses.push(harness)
   if (options?.booting !== true) {
     replyResult(harness, lastRequestId(), NO_DOCUMENT_RESULT)
@@ -497,6 +497,83 @@ describe(attachEmbed.name, () => {
       success: false,
       error: { code: 'unexpected:timeout', message: "Editor request 'LOAD_DOCUMENT' timed out after 60000ms" },
     })
+  })
+
+  it('settles a held mount load unposted when a caller loads a document, and posts only theirs', async () => {
+    const harness = makeHarness({ booting: true })
+    const mountLoad = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(harness.initialLoadSignal.aborted).toBe(true)
+    expect(await mountLoad).toMatchObject({ success: false })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness)).toMatchObject([{ type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } }])
+  })
+
+  it('leaves a posted mount load to the editor queue when a caller then loads a document', async () => {
+    const harness = makeHarness()
+    const mountLoad = harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    const callerLoad = harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(harness.initialLoadSignal.aborted).toBe(false)
+    const [initial, own] = postedActions(harness)
+    expect([initial, own]).toMatchObject([
+      { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,AAAA' } },
+      { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } },
+    ])
+    const failure = { success: false, error: { code: 'bad_request:failed_to_load_document', message: 'Unreadable PDF' } }
+    replyResult(harness, own?.request_id ?? '', { success: true })
+    replyResult(harness, initial?.request_id ?? '', failure)
+    expect(await mountLoad).toEqual(failure)
+    expect(await callerLoad).toEqual({ success: true, data: null })
+  })
+
+  // Once the editor answered, the mount load is still held only inside its own send log.
+  it('keeps call order when consumer code loads documents from the mount load send log and from the supersede', () => {
+    const firstSend = { pending: true }
+    const loadOnLog = (event: string): void => {
+      if (event === 'iframe.request_sent' && firstSend.pending) {
+        firstSend.pending = false
+        void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+      }
+      if (event === 'iframe.request_aborted') {
+        void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,CCCC' })
+      }
+    }
+    const harness = makeHarness({ logger: { ...NOOP_LOGGER, info: loadOnLog } })
+    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    expect(postedActions(harness)).toMatchObject([
+      { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,BBBB' } },
+      { type: 'LOAD_DOCUMENT', data: { data_url: 'data:application/pdf;base64,CCCC' } },
+    ])
+  })
+
+  // Superseding settles the held mount load, which logs: consumer code then runs mid-call.
+  it('settles the caller load as disposed, and probes no more, when a logger disposes while superseding', async () => {
+    vi.useFakeTimers()
+    const disposeOnAbort = (event: string): void => {
+      if (event === 'iframe.request_aborted') {
+        harness.embed.lifecycle.dispose()
+      }
+    }
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, info: disposeOnAbort } })
+    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    const callerLoad = harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    expect(await callerLoad).toMatchObject({ success: false, error: { code: 'unexpected:bridge_disposed' } })
+    const probesAtDispose = probeCount(harness)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(probeCount(harness)).toBe(probesAtDispose)
+  })
+
+  it('keeps call order when a logger calls an action while a caller load supersedes the mount load', () => {
+    const callOnAbort = (event: string): void => {
+      if (event === 'iframe.request_aborted') {
+        void harness.embed.actions.getDocumentation()
+      }
+    }
+    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, info: callOnAbort } })
+    void harness.loadDocumentAtMount({ dataUrl: 'data:application/pdf;base64,AAAA' })
+    void harness.embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' })
+    harness.reply({ type: 'EDITOR_READY', data: {} })
+    expect(postedActions(harness).map((message) => message.type)).toEqual(['LOAD_DOCUMENT', 'GET_DOCUMENTATION'])
   })
 
   // A SUBMIT the previous page may have run must not run twice.
