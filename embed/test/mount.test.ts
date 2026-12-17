@@ -762,6 +762,25 @@ describe(createEmbed.name, () => {
     await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
   })
 
+  // jsdom cannot fail a cross-origin fetch, so the failure is injected. The action must be
+  // posted before it lands: EDITOR_READY and the call both run synchronously, ahead of the
+  // rejection's microtask.
+  it('settles an action already sent to the editor at once when the ?open fallback reloads it', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    document.body.innerHTML = '<div id="root"></div>'
+    const embed = mount({ target: '#root', document: { url: 'https://cdn.example.com/cors-blocked.pdf' } })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    window.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify({ type: 'EDITOR_READY', data: {} }), origin: 'https://acme.simplepdf.com', source: iframe.contentWindow }),
+    )
+    const pending = embed.actions.getFields()
+    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/cors-blocked.pdf'))
+    expect(await pending).toMatchObject({ success: false, error: { code: 'unexpected:editor_reloaded' } })
+  })
+
   it('attaches to an existing <iframe> target instead of creating one, and leaves it on dispose', () => {
     document.body.innerHTML = '<iframe id="ed" src="https://acme.simplepdf.com/editor"></iframe>'
     const iframeCountBefore = document.querySelectorAll('iframe').length

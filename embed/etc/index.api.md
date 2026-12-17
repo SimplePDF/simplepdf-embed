@@ -50,7 +50,7 @@ export type BridgeLogger = {
 };
 
 // @public (undocumented)
-export type BridgeOwnedErrorCode = 'bad_request:invalid_input' | 'unexpected:timeout' | 'unexpected:iframe_not_mounted' | 'unexpected:bridge_disposed' | 'unexpected:malformed_result' | 'unexpected:unknown';
+export type BridgeOwnedErrorCode = 'bad_request:invalid_input' | 'unexpected:timeout' | 'unexpected:iframe_not_mounted' | 'unexpected:bridge_disposed' | 'unexpected:editor_reloaded' | 'unexpected:malformed_result' | 'unexpected:unknown';
 
 // @public (undocumented)
 export type BridgeResult<TData = null> = {
