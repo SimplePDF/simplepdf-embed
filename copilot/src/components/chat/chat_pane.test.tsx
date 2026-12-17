@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+
+import { createServer, type Server } from 'node:http'
+import * as workerThreads from 'node:worker_threads'
 import type { BridgeResult, FieldRecord, SubmissionSentPayload } from '@simplepdf/embed'
 import { type EmbedActions, useEmbed } from '@simplepdf/react-embed-pdf'
 import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
@@ -11,8 +14,10 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import { IDBFactory } from 'fake-indexeddb'
 import { type ReactElement, useState } from 'react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { type ByokConfig, saveCredential } from '../../lib/byok'
 import { DEFAULT_FORM_ID, type FormId, isFormId } from '../../lib/demo/forms'
 import { i18n, i18nReady } from '../../lib/i18n'
 import { FINALISATION_ACTION } from '../../lib/tools/definitions'
@@ -27,6 +32,9 @@ import { finalisationLabelKey } from './toolbar'
 // mocks.
 const editorFields: FieldRecord[] = []
 const hostedRequests: string[] = []
+// A provider the visitor brought (a Custom endpoint), on this machine.
+const LOCAL_PROVIDER_PREFIX = 'http://127.0.0.1:'
+const providerChats: string[] = []
 // quick: the reply ends at once; open: it streams until Stop; held: it ends
 // when the test calls release; finalise: the model downloads or submits the form.
 const hosted: { reply: 'quick' | 'open' | 'held' | 'finalise' | 'build_then_finalise'; release: () => void } =
@@ -190,7 +198,7 @@ const openReplyStream = (signal: AbortSignal | null | undefined): Response =>
     { headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' } },
   )
 
-type HomeSearch = { form: FormId; lang: string; url?: string }
+type HomeSearch = { form: FormId; lang: string; url?: string; show?: 'model' }
 
 const Home = (): ReactElement => {
   const { form, lang, url } = homeRoute.useSearch()
@@ -238,6 +246,7 @@ const homeRoute = createRoute({
     form: isFormId(raw.form) ? raw.form : DEFAULT_FORM_ID,
     lang: typeof raw.lang === 'string' ? raw.lang : 'en',
     ...(typeof raw.url === 'string' ? { url: raw.url } : {}),
+    ...(raw.show === 'model' ? { show: raw.show } : {}),
   }),
   component: Home,
 })
@@ -254,6 +263,14 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
     }),
   })
   const view = render(<RouterProvider router={router} />)
+  const openSettings = async (): Promise<void> => {
+    await act(() =>
+      router.navigate({
+        to: '/',
+        search: { form, lang, show: 'model', ...(url === undefined ? {} : { url }) },
+      }),
+    )
+  }
   const openLink = async (next: string): Promise<void> => {
     await act(() => router.navigate({ to: '/', search: { form, lang, url: next } }))
   }
@@ -290,7 +307,17 @@ const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url
     fireEvent.click(textTool)
   }
   await waitFor(() => expect(view.getByRole('button', { name: 'load document' })).toBeDefined())
-  return { view, openForm, openLink, openLanguage, loadDocument, confirmSubmission, send, pickTextTool }
+  return {
+    view,
+    openForm,
+    openLink,
+    openLanguage,
+    openSettings,
+    loadDocument,
+    confirmSubmission,
+    send,
+    pickTextTool,
+  }
 }
 
 // The field poll runs every 200 ms while its gates are open: waiting for a few
@@ -310,6 +337,13 @@ beforeAll(async () => {
       disconnect(): void {}
     },
   )
+  // jsdom has <dialog> but not its modal methods.
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement): void {
+    this.removeAttribute('open')
+  }
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
     media: query,
@@ -328,7 +362,13 @@ beforeEach(() => {
   editorFinalisations.length = 0
   finalisationCalls.length = 0
   editorBuilds.length = 0
-  vi.spyOn(window, 'fetch').mockImplementation((_input, init) => {
+  const realFetch = window.fetch.bind(window)
+  vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.startsWith(LOCAL_PROVIDER_PREFIX)) {
+      // Node's fetch refuses jsdom's AbortSignal, another realm's; no test aborts these.
+      return realFetch(input, { ...init, signal: undefined })
+    }
     hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
     return Promise.resolve(hostedReply(init?.signal))
   })
@@ -726,5 +766,125 @@ describe('leaving during a build', () => {
     await act(async () => {})
     expect(hostedRequests).toHaveLength(1)
     expect(editorFinalisations).toHaveLength(0)
+  })
+})
+
+// The real credential vault: IndexedDB in memory, Node's Web Locks and jsdom's
+// Web Crypto, which jsdom alone lacks the first two of.
+describe('a credential saved in this browser', () => {
+  const chunk = (delta: unknown, finishReason: string | null): string =>
+    `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'local', choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`
+  const provider: Server = createServer((request, response) => {
+    const parts: Buffer[] = []
+    request.on('data', (part: Buffer) => parts.push(part))
+    request.on('end', () => {
+      const body = Buffer.concat(parts).toString('utf8')
+      if (!body.includes('"stream":true')) {
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(
+          JSON.stringify({
+            id: 'p',
+            object: 'chat.completion',
+            created: 0,
+            model: 'local',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'pong' }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+        )
+        return
+      }
+      providerChats.push(body)
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end(`${chunk({ role: 'assistant', content: 'Noted.' }, 'stop')}data: [DONE]\n\n`)
+    })
+  })
+  const providerConfig = (): ByokConfig => {
+    const address = provider.address()
+    if (address === null || typeof address === 'string') throw new Error('Local provider is not listening')
+    return {
+      provider: 'custom',
+      model: 'local',
+      apiKey: '',
+      baseUrl: `${LOCAL_PROVIDER_PREFIX}${address.port}/v1`,
+      customInstructions: null,
+    }
+  }
+
+  beforeAll(() => new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve)))
+  afterAll(() => new Promise<void>((resolve) => provider.close(() => resolve())))
+  beforeEach(async () => {
+    providerChats.length = 0
+    globalThis.indexedDB = new IDBFactory()
+    // Node 24 ships Web Locks; its type definitions here predate them.
+    const nodeLocks = 'locks' in workerThreads ? workerThreads.locks : undefined
+    Object.defineProperty(navigator, 'locks', { value: nodeLocks, configurable: true })
+    await saveCredential(providerConfig())
+  })
+
+  it('sends nothing before the vault has loaded, then sends to the saved provider', async () => {
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle)
+    const vaultRead: { release: () => void } = { release: () => {} }
+    const loaded = new Promise<void>((resolve) => {
+      vaultRead.release = resolve
+    })
+    vi.spyOn(crypto.subtle, 'decrypt').mockImplementation(async (...args) => {
+      await loaded
+      return decrypt(...args)
+    })
+    const home = await renderHome({ form: 'w4', lang: 'ja' })
+    home.loadDocument()
+    const composer = home.view.container.querySelector('textarea')
+    if (composer === null) throw new Error('Missing composer')
+    fireEvent.change(composer, { target: { value: 'Typed before the vault loaded' } })
+    fireEvent.keyDown(composer, { key: 'Enter' })
+    await act(async () => {})
+    expect(hostedRequests).toEqual([])
+    expect(providerChats).toEqual([])
+    vaultRead.release()
+    await home.send('My name is Ada')
+    await waitFor(() => expect(providerChats).toHaveLength(1))
+    expect(providerChats[0]).toContain('My name is Ada')
+    expect(hostedRequests).toEqual([])
+  })
+
+  it('forgets the restored conversation with the credential, even when the same key comes back', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'ko' })
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    await home.send('My name is Ada')
+    await waitFor(() => expect(providerChats).toHaveLength(1))
+    await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+    await home.openSettings()
+    fireEvent.click(
+      await waitFor(() => home.view.getByRole('button', { name: i18n.t('chat.modelPicker.forgetKey') })),
+    )
+    await waitFor(() =>
+      expect(home.view.queryByRole('button', { name: i18n.t('chat.modelPicker.forgetKey') })).toBeNull(),
+    )
+    const config = providerConfig()
+    fireEvent.change(
+      home.view.getByRole('combobox', { name: i18n.t('chat.modelPicker.modelSectionTitle') }),
+      {
+        target: { value: 'custom' },
+      },
+    )
+    const baseUrl = await waitFor(() => {
+      const input = document.querySelector('#custom-base-url')
+      if (!(input instanceof HTMLInputElement)) throw new Error('Missing base URL')
+      return input
+    })
+    fireEvent.change(baseUrl, { target: { value: config.provider === 'custom' ? config.baseUrl : '' } })
+    const modelName = document.querySelector('#custom-model-name')
+    if (!(modelName instanceof HTMLInputElement)) throw new Error('Missing model name')
+    fireEvent.change(modelName, { target: { value: config.model } })
+    fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.modelPicker.applyButton') }))
+    await waitFor(() =>
+      expect(home.view.queryByRole('button', { name: i18n.t('chat.modelPicker.applyButton') })).toBeNull(),
+    )
+    addField('after_forget', 'TEXT')
+    await afterEditorPolls(3)
+    expect(providerChats).toHaveLength(1)
+    expect(hostedRequests).toEqual([])
   })
 })
