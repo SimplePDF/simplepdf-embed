@@ -202,34 +202,63 @@ type ReplyEnd = 'finished' | 'unexplained' | 'stream_failed' | 'timed_out' | 'ou
 
 // What each end means for the calls it left: the reason an unfinished call gets,
 // whether a limit ended it (a limit can leave no call or visible text at all),
+// whether the reply is reported as cut off even when every call is complete,
 // whether a call the provider closed with partial arguments is unfinished too
 // (after a normal end the model gets it back to correct it), and whether the
 // turn stops sending on its own even when no call is unfinished.
 const END_POLICIES = {
-  finished: { reason: REPLY_INTERRUPTED, atLimit: false, partialArgumentsUnfinished: false, endsTurn: false },
+  finished: {
+    reason: REPLY_INTERRUPTED,
+    atLimit: false,
+    cutOff: false,
+    partialArgumentsUnfinished: false,
+    endsTurn: false,
+  },
   unexplained: {
     reason: REPLY_INTERRUPTED,
     atLimit: false,
+    cutOff: false,
     partialArgumentsUnfinished: true,
     endsTurn: false,
   },
   interrupted: {
     reason: REPLY_INTERRUPTED,
     atLimit: false,
+    cutOff: true,
     partialArgumentsUnfinished: true,
     endsTurn: true,
   },
-  output_limit: { reason: REPLY_CUT_OFF, atLimit: true, partialArgumentsUnfinished: true, endsTurn: true },
+  output_limit: {
+    reason: REPLY_CUT_OFF,
+    atLimit: true,
+    cutOff: true,
+    partialArgumentsUnfinished: true,
+    endsTurn: true,
+  },
+  // The error banner already reports a failed stream.
   stream_failed: {
     reason: REPLY_STREAM_FAILED,
     atLimit: false,
+    cutOff: false,
     partialArgumentsUnfinished: true,
     endsTurn: true,
   },
-  timed_out: { reason: REPLY_TIMEOUT, atLimit: true, partialArgumentsUnfinished: true, endsTurn: true },
+  timed_out: {
+    reason: REPLY_TIMEOUT,
+    atLimit: true,
+    cutOff: true,
+    partialArgumentsUnfinished: true,
+    endsTurn: true,
+  },
 } as const satisfies Record<
   ReplyEnd,
-  { reason: string; atLimit: boolean; partialArgumentsUnfinished: boolean; endsTurn: boolean }
+  {
+    reason: string
+    atLimit: boolean
+    cutOff: boolean
+    partialArgumentsUnfinished: boolean
+    endsTurn: boolean
+  }
 >
 
 // The sendAutomaticallyWhen of the chat identified by chatKey: it sends the next
@@ -315,14 +344,14 @@ const showsReplyNotice = (mode: ChatMode): boolean => {
 // The hosted stream ends with an abort chunk on its deadline (both modes have
 // one), which the browser reports as a clean end without a finish reason,
 // distinct from Stop.
-const reportsTimeoutAsCleanEnd = (turn: ChatTurn): boolean => {
-  switch (turn.destination.kind) {
+const reportsTimeoutAsCleanEnd = (destination: ChatDestination): boolean => {
+  switch (destination.kind) {
     case 'hosted':
       return true
     case 'byok':
       return false
     default:
-      turn.destination satisfies never
+      destination satisfies never
       return false
   }
 }
@@ -361,7 +390,7 @@ export const createSessionChat = ({
       }
       const turn = turns.current()
       const timedOut =
-        !isError && finishReason === undefined && turn !== null && reportsTimeoutAsCleanEnd(turn)
+        !isError && finishReason === undefined && turn !== null && reportsTimeoutAsCleanEnd(turn.destination)
       const policy = END_POLICIES[replyEnd({ isError, timedOut, finishReason })]
       const settled = settleUnrunnableToolCalls(finishedMessages, {
         truncatedReason: policy.reason,
@@ -377,9 +406,10 @@ export const createSessionChat = ({
         }
         return
       }
+      const showsNotice = policy.cutOff || hasUnfinishedCalls
       if (policy.atLimit) {
         monitoring.warn('chat.reply_cut_off', { tool_names: unfinishedToolNames })
-      } else if (hasUnfinishedCalls) {
+      } else if (showsNotice) {
         monitoring.warn('chat.reply_interrupted', {
           tool_names: unfinishedToolNames,
           finish_reason: finishReason ?? null,
@@ -394,7 +424,6 @@ export const createSessionChat = ({
         // A thinking model can exhaust its entire reply on reasoning, with
         // no tool error or visible text. Keep this out of the model's text.
         const last = settled.messages.at(-1)
-        const showsNotice = policy.atLimit || hasUnfinishedCalls
         if (showsNotice && showsReplyNotice(getChatMode(turn.form))) {
           // The SDK omits empty replies from history but still supplies the response here.
           chat.messages =

@@ -324,7 +324,7 @@ Follow-up edits: the demo's other ids (`'custom'`, `'w9'`, `'w4'`…) are gone f
 - `routes/index.tsx`: replace the `requiresUserUpload = url === undefined && form === 'custom'` line with `const requiresUserUpload = false`.
 - `components/form_picker.tsx`: the subtitle ternary `form.id === 'custom' ? t('forms.customSubtitle') : …`: drop the ternary, keeping `t(form.subtitleKey ?? form.useCaseKey)`.
 - `components/chat/chat_pane.tsx`: delete the `next === 'custom'` early return at the top of `switchForm`, and pass `value={form}` to `FormPicker`.
-- `components/chat/suggested_prompts.tsx`: with a create entry, delete the upload button in `ChatExamples` (the `!creating ? (…) : null` block calling `onSwitch('custom')`). Without one, keep only `SuggestedPrompts`: delete everything after it (`CREATE_EXAMPLES`, `ModeCards`, `ChatExamples`); then in `chat_pane.tsx` render `<SuggestedPrompts onSelect={handleSend} disabled={!canSend} />` in place of the `ownDocument ? … : <ChatExamples … />` ternary, and delete the `<fieldset>` holding `<ModeCards>` inside `<ModelPicker>`.
+- `components/chat/suggested_prompts.tsx`: with a create entry, delete the upload button in `ChatExamples` (the `!creating ? (…) : null` block calling `onSwitch('custom')`), and in the hint above it replace `'forms.customSubtitle'` ("Any PDF works", which invited the upload) with `'forms.useCases.default'`. Without one, keep only `SuggestedPrompts`: delete everything after it (`CREATE_EXAMPLES`, `ModeCards`, `ChatExamples`); then in `chat_pane.tsx` render `<SuggestedPrompts onSelect={handleSend} disabled={!canSend} />` in place of the `ownDocument ? … : <ChatExamples … />` ternary, and delete the `<fieldset>` holding `<ModeCards>` inside `<ModelPicker>`.
 
 The tests:
 
@@ -379,7 +379,7 @@ welcomeModal.* (whole tree)
 infoModal.* (whole tree EXCEPT infoModal.close: the retained ui/modal.tsx uses it as the close-button aria-label)
 download.upsell* (keep download.failed, download.required and download.close: the toolbar's download error renders them)
 cerfaDor.* (whole tree: exists only in fr.json)
-forms.* (whole tree: then add the two keys 6b's template references, forms.labels.default and forms.useCases.default, to each locale you keep, or hardcode the labels instead; with a create entry also keep forms.labels.create, forms.useCases.create and forms.customSubtitle, which ChatExamples shows)
+forms.* (whole tree: then add the two keys 6b's template references, forms.labels.default and forms.useCases.default, to each locale you keep, or hardcode the labels instead; with a create entry also keep forms.labels.create and forms.useCases.create, which ChatExamples shows)
 ```
 
 Keep `chat.welcomeTitle` / `chat.modelPicker.byokSecurityBody` / `chat.welcomeCta` and the `chat.errorRateLimited*` keys: the retained chat pane's BYOK empty state (`WelcomeBanner`) and rate-limit panel still render them.
