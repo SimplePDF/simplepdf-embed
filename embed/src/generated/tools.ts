@@ -5,7 +5,7 @@ import { z } from 'zod'
 // The agentic tool registry. Each tool name is the camelCase operation name;
 // load_document is excluded here (a host/setup action; the WebMCP surface registers it).
 export const TOOL_DEFINITIONS = {
-  buildPdf: { description: "Build and display Typst PDFs. See documentation. Each build starts a new attempt; poll pending jobs. Success includes a first-page preview. Edits block rebuilding. No sharing.", inputSchema: z.strictObject({
+  buildPdf: { description: "Build and display a Typst PDF. Poll pending jobs. Check the first-page preview and lint (pages start at 1, points from top left). Even complete scans can omit findings. No pagination or higher limit. Fix visible issues and rebuild. Check skipped areas. Missing lint means unchecked. Edits block rebuilds. No sharing.", inputSchema: z.strictObject({
   action: z.union([z.literal("build"), z.literal("status"), z.literal("cancel")]),
   code: z.string().optional(),
   fonts: z.array(z.strictObject({

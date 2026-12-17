@@ -104,6 +104,44 @@ describe(attachEmbed.name, () => {
     }
   )
 
+  it('camelCases the lint report of a successful build, leaving its values intact', async () => {
+    const harness = makeHarness()
+    const pending = harness.embed.actions.buildPdf({ action: 'status', jobId: 'job' })
+    const finding = { rule: 'text_clipped', severity: 'error', page: 1, hint: 'Text extends past the right edge.' }
+    replyResult(harness, harness.lastRequestId(), {
+      success: true,
+      data: {
+        job_id: 'job',
+        status: 'succeeded',
+        page_count: 1,
+        warnings: [],
+        lint: {
+          coverage: 'partial',
+          findings: [{ ...finding, text_box: { x: 400, y: 72, width: 220, height: 14, region_marker: { line: 8, column: 1, instance: 2 } }, overflow_pt: { right: 8.5 } }],
+          omitted_finding_count: 3,
+          skipped: [{ rule: 'low_contrast', reason: 'unknown_color', pages: [1], example: { x: 72, y: 90, width: 120, height: 12 } }],
+        },
+        preview: { success: false, error: { code: 'unexpected:internal_error', message: 'Preview unavailable' } },
+      },
+    })
+    expect(await pending).toEqual({
+      success: true,
+      data: {
+        jobId: 'job',
+        status: 'succeeded',
+        pageCount: 1,
+        warnings: [],
+        lint: {
+          coverage: 'partial',
+          findings: [{ ...finding, textBox: { x: 400, y: 72, width: 220, height: 14, regionMarker: { line: 8, column: 1, instance: 2 } }, overflowPt: { right: 8.5 } }],
+          omittedFindingCount: 3,
+          skipped: [{ rule: 'low_contrast', reason: 'unknown_color', pages: [1], example: { x: 72, y: 90, width: 120, height: 12 } }],
+        },
+        preview: { success: false, error: { code: 'unexpected:internal_error', message: 'Preview unavailable' } },
+      },
+    })
+  })
+
   it('forwards a typed editor error and camelCases its details payload', async () => {
     const harness = makeHarness()
     const promise = harness.embed.actions.submit({ downloadCopy: false })

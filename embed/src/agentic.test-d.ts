@@ -9,7 +9,7 @@ import type { z } from 'zod'
 import { SIMPLEPDF_TOOLS } from './tools'
 import type { DeleteFieldsInput as DeleteFieldsInputSchema } from './generated/schemas'
 import type { createEmbed, EmbedDocument } from './mount'
-import type { DeleteFieldsInput, IframeActions } from './types'
+import type { BuildPdfOutput, DeleteFieldsInput, IframeActions } from './types'
 import type { WebMCPOptions } from './webmcp-shared'
 
 // `loadDocument` is not part of the agentic tool set (it is excluded from TOOL_DEFINITIONS).
@@ -50,3 +50,8 @@ expectTypeOf<OptionalKeysSetToUndefined<NonNullable<CreateEmbedOptions['iframeAt
 expectTypeOf<OptionalKeysSetToUndefined<EmbedDocument>>().toExtend<EmbedDocument>()
 // WebMCPOptions is also read back (web returns it in `config`), so its members stay exact.
 expectTypeOf<{ enabled: true; exclude: undefined }>().not.toExtend<WebMCPOptions>()
+
+// A successful build from an editor older than the lint report has no `lint`, so it stays optional.
+type SucceededBuild = Extract<BuildPdfOutput, { status: 'succeeded' }>
+expectTypeOf<Omit<SucceededBuild, 'lint'>>().toExtend<SucceededBuild>()
+expectTypeOf<Required<SucceededBuild>['lint']['coverage']>().toEqualTypeOf<'complete' | 'partial' | 'unavailable'>()

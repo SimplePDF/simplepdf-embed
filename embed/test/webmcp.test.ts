@@ -462,14 +462,31 @@ describe('attachEmbed({ webMCP })', () => {
     ])
   })
 
-  it('returns the first-page build preview as a native image alongside the job metadata', async () => {
+  const buildLint = {
+    coverage: 'complete',
+    findings: [
+      {
+        rule: 'widget_overlap',
+        severity: 'error',
+        page: 2,
+        field_box: { x: 48, y: 212, width: 220, height: 28 },
+        other_field_box: { x: 48, y: 237, width: 220, height: 28 },
+        hint: 'Overlapping fields. Increase vertical separation by at least 3 pt.',
+      },
+    ],
+  }
+
+  // An older editor's result has no lint; a current one carries it in the text block, wire-shaped.
+  it.each([
+    { editor: 'an older editor', job: { job_id: 'job', status: 'succeeded', page_count: 2, warnings: [] } },
+    { editor: 'a linting editor', job: { job_id: 'job', status: 'succeeded', page_count: 2, warnings: [], lint: buildLint } },
+  ])('returns the first-page build preview of $editor as a native image alongside the job metadata', async ({ job }) => {
     const modelContext = installModelContext(document)
     const harness = mountReady({ webMCP: { enabled: true } })
     await waitForTools(modelContext, TOOL_COUNT)
     const pending = findTool(modelContext, 'simplepdf_embed_build_pdf').execute({ action: 'status', job_id: 'job' })
     const request = await waitForRequest(harness, 'BUILD_PDF')
     const page = { page: 1, image_width: 10, image_height: 12, badges: {} }
-    const job = { job_id: 'job', status: 'succeeded', page_count: 2, warnings: [] }
     harness.reply(request, {
       success: true,
       data: { ...job, preview: { success: true, data: { ...page, image_data_url: 'data:image/png;base64,iVBORw0KGgo=' } } },
@@ -480,6 +497,27 @@ describe('attachEmbed({ webMCP })', () => {
         { type: 'text', text: JSON.stringify({ success: true, data: { ...job, preview: { success: true, data: page } } }) },
       ],
     })
+  })
+
+  it('keeps the lint report in the text result when the build preview failed', async () => {
+    const modelContext = installModelContext(document)
+    const harness = mountReady({ webMCP: { enabled: true } })
+    await waitForTools(modelContext, TOOL_COUNT)
+    const pending = findTool(modelContext, 'simplepdf_embed_build_pdf').execute({ action: 'status', job_id: 'job' })
+    const request = await waitForRequest(harness, 'BUILD_PDF')
+    const result = {
+      success: true,
+      data: {
+        job_id: 'job',
+        status: 'succeeded',
+        page_count: 2,
+        warnings: [],
+        lint: buildLint,
+        preview: { success: false, error: { code: 'conflict:inspection_state_changed', message: 'The document changed' } },
+      },
+    }
+    harness.reply(request, result)
+    expect(await pending).toEqual({ content: [{ type: 'text', text: JSON.stringify(result) }] })
   })
 
   it('keeps the text envelope for a failed annotated page render', async () => {
