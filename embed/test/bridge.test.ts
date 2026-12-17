@@ -608,19 +608,6 @@ describe(attachEmbed.name, () => {
     expect(probeCount(harness)).toBe(probesAtDispose)
   })
 
-  it('gives the reloaded page a full probe window', () => {
-    vi.useFakeTimers()
-    const warn = vi.fn<BridgeLogger['warn']>()
-    const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })
-    vi.advanceTimersByTime(10_000)
-    harness.markEditorReloading()
-    harness.iframe.dispatchEvent(new Event('load'))
-    vi.advanceTimersByTime(29_999)
-    expect(warn).not.toHaveBeenCalledWith('editor.ready_fallback_timeout', expect.anything())
-    vi.advanceTimersByTime(1)
-    expect(warn).toHaveBeenCalledWith('editor.ready_fallback_timeout', expect.anything())
-  })
-
   it('keeps a held request across an editor reload and posts it once the editor answers', async () => {
     const warn = vi.fn<BridgeLogger['warn']>()
     const harness = makeHarness({ booting: true, logger: { ...NOOP_LOGGER, warn } })

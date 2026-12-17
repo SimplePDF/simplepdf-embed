@@ -72,6 +72,9 @@ type Harness = {
   // The editor's lifecycle announcements.
   markEditorReady: () => void
   markDocumentLoaded: (documentId?: string) => void
+  // createEmbed's ?open fallback re-navigating the iframe, and the new page's load event.
+  markEditorReloading: () => void
+  loadReloadedPage: () => void
 }
 
 const harnesses: Harness[] = []
@@ -89,7 +92,7 @@ const makeHarness = (args: Pick<AttachEmbedArgs, 'webMCP' | 'logger'>): Harness 
       posted.push(JSON.parse(message))
     }
   })
-  const { embed } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, ...args })
+  const { embed, markEditorReloading } = attachEmbed({ getIframe: () => iframe, editorOrigin: EDITOR_ORIGIN, ...args })
   const receive = (message: unknown): void => {
     window.dispatchEvent(
       new MessageEvent('message', { data: JSON.stringify(message), origin: EDITOR_ORIGIN, source: contentWindow }),
@@ -101,6 +104,8 @@ const makeHarness = (args: Pick<AttachEmbedArgs, 'webMCP' | 'logger'>): Harness 
     reply: (request, result) => receive({ type: 'REQUEST_RESULT', data: { request_id: request.request_id, result } }),
     markEditorReady: () => receive({ type: 'EDITOR_READY', data: {} }),
     markDocumentLoaded: (documentId) => receive({ type: 'DOCUMENT_LOADED', data: { document_id: documentId ?? 'doc1' } }),
+    markEditorReloading,
+    loadReloadedPage: () => iframe.dispatchEvent(new Event('load')),
   }
   harnesses.push(harness)
   return harness
@@ -225,6 +230,40 @@ describe('attachEmbed({ webMCP })', () => {
     const request = await waitForRequest(harness, 'GET_DOCUMENTATION')
     harness.reply(request, { success: true, data: { kind: 'index', topics: [] } })
     expect((await pendingResult).isError).not.toBe(true)
+  })
+
+  // The registration deadline counts from the mount, whenever the reloaded page loads.
+  it.each([{ loadAtMs: 10_000 }, { loadAtMs: 35_000 }])(
+    'registers 30 s after mount for a silent editor reloaded at 1 s whose page loads at $loadAtMs ms, holding a tool call until the reloaded editor answers',
+    async ({ loadAtMs }) => {
+      vi.useFakeTimers()
+      const modelContext = installModelContext(document)
+      const harness = makeHarness({ webMCP: { enabled: true } })
+      await vi.advanceTimersByTimeAsync(1_000)
+      harness.markEditorReloading()
+      setTimeout(harness.loadReloadedPage, loadAtMs - 1_000)
+      await vi.advanceTimersByTimeAsync(29_000)
+      await waitForTools(modelContext, TOOL_COUNT)
+      const pendingResult = findTool(modelContext, toolName('getDocumentation')).execute({})
+      await vi.advanceTimersByTimeAsync(Math.max(loadAtMs - 30_000, 0))
+      expect(harness.posted.some((message) => message.type === 'GET_DOCUMENTATION')).toBe(false)
+      const probe = harness.posted.filter((message) => message.type === 'GET_FIELDS').at(-1)
+      if (probe === undefined) {
+        throw new Error('expected a readiness probe for the reloaded page')
+      }
+      harness.reply(probe, { success: false, error: { code: 'bad_request:no_document_loaded', message: 'No document' } })
+      const request = await waitForRequest(harness, 'GET_DOCUMENTATION')
+      harness.reply(request, { success: true, data: { kind: 'index', topics: [] } })
+      expect((await pendingResult).isError).not.toBe(true)
+    },
+  )
+
+  it('registers when the reloaded editor reports its document before its page load event', async () => {
+    const modelContext = installModelContext(document)
+    const harness = makeHarness({ webMCP: { enabled: true } })
+    harness.markEditorReloading()
+    harness.markDocumentLoaded()
+    await waitForTools(modelContext, TOOL_COUNT)
   })
 
   it('settles a held tool call as soon as the runtime aborts it, and never posts it', async () => {

@@ -127,7 +127,8 @@ type Request = {
 
 // The public lifecycle plus `reloading`: createEmbed re-navigated the iframe. Until the
 // new page loads, no message moves the state or answers a probe, and every call is held;
-// events still reach listeners, so an action one calls is held for the new page.
+// events still reach listeners, so an action one calls is held for the new page, and the
+// WebMCP tools still register on an editor message or at the mount's probe-window end.
 type LifecycleState = BridgeState | { kind: 'reloading' }
 
 type RequestEvent =
@@ -604,12 +605,10 @@ export const attachEmbed = ({
       switch (state.kind) {
         case 'booting':
           ensureProbing()
-          logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
-          return
+          break
         case 'reloading':
           // No probe until the new page loads: the old one could answer it.
-          logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
-          return
+          break
         case 'editorReady':
         case 'documentLoaded':
           // Log identifiers + timing only, never the payload body (it can carry the
@@ -619,7 +618,9 @@ export const attachEmbed = ({
           return
         default:
           state satisfies never
+          return
       }
+      logger.info('iframe.request_held_until_ready', { request_id: requestId, type: wireType })
     })
 
   const sendRequest = <TData>(wireType: WireType, data: unknown): Promise<BridgeResult<TData>> =>
@@ -663,7 +664,9 @@ export const attachEmbed = ({
         transitionTo({ kind: 'editorReady' })
         return
       case 'editorReady':
+        return
       case 'reloading':
+        startWebMCP()
         return
       default:
         state satisfies never
@@ -694,6 +697,7 @@ export const attachEmbed = ({
         transitionTo({ kind: 'documentLoaded', documentId: loadedDocumentId })
         return
       case 'reloading':
+        startWebMCP()
         return
       default:
         state satisfies never
@@ -743,17 +747,19 @@ export const attachEmbed = ({
   }
 
   // End of the probe window: no state change, so held requests stay unposted. Still
-  // booting, it registers the WebMCP tools, whose held calls probe for the editor.
-  const endProbeWindow = (): void => {
+  // booting or reloading, it registers the WebMCP tools, whose held calls wait for the editor.
+  readyTimeout = setTimeout(() => {
     readyTimeout = null
     switch (state.kind) {
       case 'booting':
         logger.warn('editor.ready_fallback_timeout', { timeout_ms: EDITOR_READY_PROBE_WINDOW_MS })
         startWebMCP()
         break
+      case 'reloading':
+        startWebMCP()
+        break
       case 'editorReady':
       case 'documentLoaded':
-      case 'reloading':
         break
       default:
         state satisfies never
@@ -761,14 +767,9 @@ export const attachEmbed = ({
     if (!hasHeldRequests()) {
       stopProbing()
     }
-  }
-  const startProbeWindow = (): void => {
-    clearReadyTimeout()
-    readyTimeout = setTimeout(endProbeWindow, EDITOR_READY_PROBE_WINDOW_MS)
-    ensureProbing()
-  }
+  }, EDITOR_READY_PROBE_WINDOW_MS)
 
-  startProbeWindow()
+  ensureProbing()
 
   const onReloaded = (): void => {
     switch (state.kind) {
@@ -776,8 +777,10 @@ export const attachEmbed = ({
         if (disposed) {
           return
         }
+        // The mount's probe window runs on: the WebMCP deadline counts from the mount, and
+        // past it probing continues only while a call is held.
         state = { kind: 'booting' }
-        startProbeWindow()
+        ensureProbing()
         return
       case 'booting':
       case 'editorReady':
@@ -852,7 +855,7 @@ export const attachEmbed = ({
       const loadedDocumentId = typeof rawDocId === 'string' && rawDocId !== '' ? rawDocId : null
       markDocumentLoaded(loadedDocumentId)
       // State first, then listeners (as for EDITOR_READY), so an action a listener calls
-      // is posted at once. Every real DOCUMENT_LOADED is forwarded verbatim (snake wire data).
+      // sees the new state. Every real DOCUMENT_LOADED is forwarded verbatim (snake wire data).
       if (loadedDocumentId !== null) {
         channels.DOCUMENT_LOADED.emit({ document_id: loadedDocumentId })
       }
