@@ -126,13 +126,13 @@ const buildSanitizedRelay = ({
   let accumulatedChars = 0
   let done: string | null = null
   // One terminal outcome per relay: the first of finished, failed or the visitor leaving is the only one logged.
-  const relay: { state: 'open' | 'finished' | 'failed' | 'visitor_left' } = { state: 'open' }
+  const relay = { settled: false }
   // The visitor leaving (the request aborts, or the response is cancelled) ends the upstream read: no upstream fault.
   const markVisitorLeft = (): void => {
-    if (relay.state !== 'open') {
+    if (relay.settled) {
       return
     }
-    relay.state = 'visitor_left'
+    relay.settled = true
     monitoring.info('transcribe.cancelled', { ip_hash: ipHash })
   }
   // The upstream may already have failed by then (the runtime aborts the upstream fetch first): its cancel rejects.
@@ -193,14 +193,14 @@ const buildSanitizedRelay = ({
     return relayed.any ? 'relayed' : 'dropped'
   }
   const failRelay = (controller: ReadableStreamDefaultController<Uint8Array>, detail: string): void => {
-    relay.state = 'failed'
+    relay.settled = true
     monitoring.error('transcribe.failed', { ip_hash: ipHash, detail })
     controller.enqueue(encoder.encode(sanitizedSse({ kind: 'failed' })))
     controller.close()
     void releaseUpstream()
   }
   const finishRelay = (controller: ReadableStreamDefaultController<Uint8Array>, finalText: string): void => {
-    relay.state = 'finished'
+    relay.settled = true
     if (finalText.trim() === '') {
       monitoring.warn('transcribe.empty', { ip_hash: ipHash, bytes: bytes.byteLength })
     } else {
@@ -236,7 +236,7 @@ const buildSanitizedRelay = ({
       try {
         while (true) {
           const chunk = await reader.read()
-          if (relay.state !== 'open') {
+          if (relay.settled) {
             return
           }
           // An upstream may end its last event without the trailing newline.
@@ -265,7 +265,7 @@ const buildSanitizedRelay = ({
           }
         }
       } catch (error) {
-        if (relay.state !== 'open') {
+        if (relay.settled) {
           return
         }
         if (requestSignal.aborted) {

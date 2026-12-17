@@ -54,13 +54,15 @@ describe('VoiceInputBar', () => {
     const { getByRole, getAllByText } = renderBar('interrupted')
     expect(visibleText(getAllByText('voice.interrupted'))).toHaveLength(1)
     expect(getByRole('button', { name: 'voice.sendLabel' })).toHaveProperty('disabled', false)
+    expect(getByRole('button', { name: 'voice.cancelLabel' })).toHaveProperty('disabled', false)
   })
 
-  it('acquiring: says it waits for the microphone, with confirm disabled until the microphone opens', () => {
+  it('acquiring: says it waits for the microphone, with discard available and confirm disabled until the microphone opens', () => {
     const { getByRole, getAllByText, queryByRole } = renderBar('acquiring')
     expect(queryByRole('img')).toBeNull()
     expect(visibleText(getAllByText('voice.statusAcquiring'))).toHaveLength(1)
     expect(getByRole('button', { name: 'voice.stopLabel' })).toHaveProperty('disabled', true)
+    expect(getByRole('button', { name: 'voice.cancelLabel' })).toHaveProperty('disabled', false)
   })
 
   it('fires onStop and onCancel from the recording controls', () => {

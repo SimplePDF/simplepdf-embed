@@ -294,7 +294,7 @@
     "promptOpenaiByok": "Μιλήστε στο OpenAI…",
     "promptCustomByok": "Μιλήστε στο {{host}}…",
     "transcribing": "Απομαγνητοφώνηση…",
-    "statusAcquiring": "Αναμονή για πρόσβαση στο μικρόφωνο",
+    "statusAcquiring": "Αναμονή για το μικρόφωνο",
     "statusRecording": "Ηχογράφηση σε εξέλιξη",
     "statusTranscribing": "Απομαγνητοφώνηση της ηχογράφησής σας",
     "limitReached": "Συμπληρώθηκε το όριο εγγραφής",
