@@ -10,6 +10,7 @@ import {
 } from '../../lib/byok'
 import { LabeledField } from '../ui/labeled_field'
 import { ModalFooterActions } from './modal_footer_actions'
+import { customEndpointChoice } from './model_group'
 import { ModelSelect } from './model_select'
 import { StoredOnDeviceNote } from './stored_on_device_note'
 
@@ -143,12 +144,11 @@ export const useSttProviderPanel = ({
                 .map(([id, config]) => ({ key: id, label: config.model, recommended: false })),
             ],
           },
-          {
-            kind: 'choice',
+          customEndpointChoice({
             key: 'custom',
             label: t('chat.modelPicker.providerCustom'),
-            badge: { label: t('chat.modelPicker.privacyBadge'), tone: 'highlight' },
-          },
+            badgeLabel: t('chat.modelPicker.privacyBadge'),
+          }),
         ]}
         selectedGroup={selectedGroup}
         value={key}

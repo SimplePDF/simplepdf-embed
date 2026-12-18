@@ -1,16 +1,7 @@
-import { type ReactElement, useCallback, useRef } from 'react'
+import { type ChangeEvent, type KeyboardEvent, type ReactElement, useCallback, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMobileLayout } from '../ui/mobile_layout'
-
-type ModelOption = { key: string; label: string; recommended: boolean }
-
-type BadgeTone = 'highlight' | 'muted'
-
-type Badge = { label: string; tone: BadgeTone }
-
-export type ModelGroup =
-  | { kind: 'choice'; key: string; label: string; badge: Badge }
-  | { kind: 'provider'; key: string; label: string; models: ModelOption[] }
+import type { Badge, BadgeTone, ModelGroup, ModelOption } from './model_group'
 
 type ModelSelectProps = {
   groups: ModelGroup[]
@@ -21,9 +12,24 @@ type ModelSelectProps = {
 }
 
 const BADGE_TONE_CLASS = {
-  highlight: 'bg-emerald-100 text-emerald-700',
-  muted: 'bg-slate-100 text-slate-500',
+  highlight: 'bg-emerald-100 text-emerald-800',
+  muted: 'bg-slate-100 text-slate-600',
 } satisfies Record<BadgeTone, string>
+
+type CardVariant = 'provider' | 'model'
+
+const CARD_CLASS = {
+  provider: {
+    selected: 'border-sky-600 text-sky-700',
+    idle: 'border-slate-200 text-slate-700 hover:border-sky-600',
+    label: 'font-medium',
+  },
+  model: {
+    selected: 'w-full border-sky-600',
+    idle: 'w-full border-slate-200 hover:border-sky-600',
+    label: 'font-medium text-slate-900',
+  },
+} satisfies Record<CardVariant, { selected: string; idle: string; label: string }>
 
 const BadgePill = ({ badge }: { badge: Badge }): ReactElement => (
   <span
@@ -33,15 +39,72 @@ const BadgePill = ({ badge }: { badge: Badge }): ReactElement => (
   </span>
 )
 
-const SelectedTick = (): ReactElement => (
-  <span aria-hidden className="text-sky-600">
-    ✓
-  </span>
-)
+// Picking the selected card again changes nothing, so the drafts below it stay.
+const Card = ({
+  cardKey,
+  label,
+  badge,
+  variant,
+  selected,
+  tabbable,
+  onPick,
+}: {
+  cardKey: string
+  label: string
+  badge: Badge | null
+  variant: CardVariant
+  selected: boolean
+  tabbable: boolean
+  onPick: (key: string) => void
+}): ReactElement => {
+  const handleClick = useCallback((): void => {
+    if (!selected) onPick(cardKey)
+  }, [selected, onPick, cardKey])
+  const classes = CARD_CLASS[variant]
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      tabIndex={tabbable ? 0 : -1}
+      onClick={handleClick}
+      className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition ${selected ? classes.selected : classes.idle}`}
+    >
+      <span className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${classes.label}`}>
+        {label}
+        {badge === null ? null : <BadgePill badge={badge} />}
+      </span>
+      {selected ? (
+        <span aria-hidden className="text-sky-600">
+          ✓
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
+const ARROW_STEP: Partial<Record<string, number>> = {
+  ArrowDown: 1,
+  ArrowRight: 1,
+  ArrowUp: -1,
+  ArrowLeft: -1,
+}
+
+// One tab stop per card group; the arrow keys move between its cards.
+const handleCardGroupKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+  const step = ARROW_STEP[event.key]
+  if (step === undefined) return
+  const cards = [...event.currentTarget.querySelectorAll('button')]
+  const current = cards.findIndex((card) => card.matches(':focus'))
+  if (current === -1) return
+  event.preventDefault()
+  cards[(current + step + cards.length) % cards.length]?.focus()
+}
 
 const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSelectProps): ReactElement => {
   const { t } = useTranslation()
   const root = useRef<HTMLDivElement>(null)
+  const introId = useId()
+  const modelTitleId = useId()
   const handlePick = useCallback(
     (key: string): void => {
       onChange(key)
@@ -50,67 +113,79 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
     [onChange],
   )
   const selected = groups.find((group) => group.key === selectedGroup)
-  const models = selected?.kind === 'provider' ? selected.models : []
+  const models = ((): ModelOption[] => {
+    if (selected === undefined) return []
+    switch (selected.kind) {
+      case 'choice':
+        return []
+      case 'provider':
+        return selected.models
+      default:
+        return selected satisfies never
+    }
+  })()
+  const tabbableGroup = selected?.key ?? groups[0]?.key
+  const tabbableModel = models.some((model) => model.key === value) ? value : models[0]?.key
   return (
     <div ref={root}>
-      <p className="border border-transparent px-3 py-2 text-xs text-slate-600">{intro}</p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {groups.map((group) => {
-          const isSelected = group.key === selectedGroup
-          return (
-            <button
-              key={group.key}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={isSelected ? undefined : () => handlePick(group.key)}
-              className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition ${isSelected ? 'border-sky-600 text-sky-700' : 'border-slate-200 text-slate-700 hover:border-sky-600'}`}
-            >
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-                {group.label}
-                {((): ReactElement | null => {
-                  switch (group.kind) {
-                    case 'choice':
-                      return <BadgePill badge={group.badge} />
-                    case 'provider':
-                      return null
-                    default:
-                      return group satisfies never
-                  }
-                })()}
-              </span>
-              {isSelected ? <SelectedTick /> : null}
-            </button>
-          )
-        })}
+      <p id={introId} className="border border-transparent px-3 py-2 text-xs text-slate-600">
+        {intro}
+      </p>
+      <div
+        role="group"
+        aria-labelledby={introId}
+        onKeyDown={handleCardGroupKeyDown}
+        className="mt-3 grid grid-cols-2 gap-2"
+      >
+        {groups.map((group) => (
+          <Card
+            key={group.key}
+            cardKey={group.key}
+            label={group.label}
+            badge={((): Badge | null => {
+              switch (group.kind) {
+                case 'choice':
+                  return group.badge
+                case 'provider':
+                  return null
+                default:
+                  return group satisfies never
+              }
+            })()}
+            variant="provider"
+            selected={group.key === selectedGroup}
+            tabbable={group.key === tabbableGroup}
+            onPick={handlePick}
+          />
+        ))}
       </div>
       {models.length === 0 ? null : (
         <div className="mt-4">
-          <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+          <div id={modelTitleId} className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
             {t('chat.modelPicker.modelSectionTitle')}
           </div>
-          <div className="mt-1 space-y-1.5">
-            {models.map((model) => {
-              const isSelected = model.key === value
-              return (
-                <button
-                  key={model.key}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={isSelected ? undefined : () => handlePick(model.key)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition ${isSelected ? 'border-sky-600' : 'border-slate-200 hover:border-sky-600'}`}
-                >
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-medium text-slate-900">{model.label}</span>
-                    {model.recommended ? (
-                      <BadgePill
-                        badge={{ label: t('chat.modelPicker.recommendedBadge'), tone: 'highlight' }}
-                      />
-                    ) : null}
-                  </span>
-                  {isSelected ? <SelectedTick /> : null}
-                </button>
-              )
-            })}
+          <div
+            role="group"
+            aria-labelledby={modelTitleId}
+            onKeyDown={handleCardGroupKeyDown}
+            className="mt-1 space-y-1.5"
+          >
+            {models.map((model) => (
+              <Card
+                key={model.key}
+                cardKey={model.key}
+                label={model.label}
+                badge={
+                  model.recommended
+                    ? { label: t('chat.modelPicker.recommendedBadge'), tone: 'highlight' }
+                    : null
+                }
+                variant="model"
+                selected={model.key === value}
+                tabbable={model.key === tabbableModel}
+                onPick={handlePick}
+              />
+            ))}
           </div>
         </div>
       )}
@@ -124,12 +199,16 @@ const NativeModelSelect = ({
   onChange,
 }: Pick<ModelSelectProps, 'groups' | 'value' | 'onChange'>): ReactElement => {
   const { t } = useTranslation()
+  const handleChange = useCallback(
+    (event: ChangeEvent<HTMLSelectElement>): void => onChange(event.currentTarget.value),
+    [onChange],
+  )
   return (
     <select
       className="h-11 w-full min-w-0 truncate rounded-lg border border-slate-200 bg-white px-3 text-base text-slate-800 focus:border-sky-600 lg:text-sm"
       aria-label={t('chat.modelPicker.modelSectionTitle')}
       value={value ?? ''}
-      onChange={(event) => onChange(event.currentTarget.value)}
+      onChange={handleChange}
     >
       <option value="" disabled>
         {t('chat.modelPicker.selectModel')}

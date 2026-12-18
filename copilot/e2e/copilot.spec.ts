@@ -274,43 +274,65 @@ test('desktop picks a provider then a model from cards, focusing the first input
   const dialog = page.getByRole('dialog', { name: 'Use your own AI' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('combobox')).toHaveCount(0)
-  const advanced = dialog.getByRole('button', { name: /^Advanced/ })
-  const anthropic = dialog.getByRole('button', { name: 'Anthropic', exact: true })
-  await anthropic.click()
+  const providers = dialog.getByRole('group', {
+    name: 'Pick a provider and enter your credentials to chat through it.',
+  })
+  const tabBarTop = async (): Promise<number | undefined> =>
+    (await dialog.getByRole('tablist').boundingBox())?.y
+  const tabBarStart = await tabBarTop()
+  // One tab stop per card group; the arrow keys move focus without picking.
+  await expect(providers.locator('button[tabindex="0"]')).toHaveCount(1)
+  const openai = providers.getByRole('button', { name: 'OpenAI', exact: true })
+  const anthropic = providers.getByRole('button', { name: 'Anthropic', exact: true })
+  await openai.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(anthropic).toBeFocused()
+  await expect(anthropic).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Enter')
   await expect(anthropic).toHaveAttribute('aria-pressed', 'true')
-  await expect(dialog.getByRole('button', { name: 'OpenAI', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  )
+  await expect(openai).toHaveAttribute('aria-pressed', 'false')
+  await expect(providers.locator('button[tabindex="0"]')).toHaveAccessibleName('Anthropic')
+  expect(await tabBarTop()).toBe(tabBarStart)
   // A provider without a model shows nothing to fill in, on desktop or after rotating to a phone.
-  await expect(advanced).toHaveCount(0)
+  const expectNothingToFillIn = async (): Promise<void> => {
+    await expect(page.getByRole('button', { name: /^Advanced/ })).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: /API key/ })).toHaveCount(0)
+    await expect(page.getByText('Encrypted in this browser')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Use this AI' })).toHaveCount(0)
+  }
+  await expectNothingToFillIn()
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.getByRole('combobox', { name: 'Model' }).first()).toHaveValue('')
-  await expect(page.getByRole('button', { name: /^Advanced/ })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Model' })).toHaveCount(1)
+  await expect(page.getByRole('combobox', { name: 'Model' })).toHaveValue('')
+  await expectNothingToFillIn()
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(anthropic).toHaveAttribute('aria-pressed', 'true')
-  const sonnet = dialog.getByRole('button', { name: 'Claude Sonnet 5.5' })
-  await sonnet.click()
+  const models = dialog.getByRole('group', { name: 'Model' })
+  const haiku = models.getByRole('button', { name: /^Claude Haiku 5\.5/ })
+  const sonnet = models.getByRole('button', { name: 'Claude Sonnet 5.5' })
+  await haiku.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(sonnet).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(sonnet).toHaveAttribute('aria-pressed', 'true')
-  await expect(dialog.getByRole('button', { name: /^Claude Haiku 5\.5/ })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  )
+  await expect(haiku).toHaveAttribute('aria-pressed', 'false')
   const anthropicKey = dialog.getByRole('textbox', { name: 'Paste your Anthropic API key' })
   await expect(anthropicKey).toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'Use this AI' })).toBeInViewport()
   await anthropicKey.fill('sk-ant-draft')
   // Choosing what is already chosen keeps the draft, as the native select does.
   await sonnet.click()
   await anthropic.click()
   await expect(sonnet).toHaveAttribute('aria-pressed', 'true')
   await expect(anthropicKey).toHaveValue('sk-ant-draft')
-  const azure = dialog.getByRole('button', { name: /^Azure OpenAI/ })
+  const azure = providers.getByRole('button', { name: /^Azure OpenAI/ })
   await azure.click()
   await expect(azure).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog.getByRole('link', { name: 'Register your interest →' })).toBeVisible()
-  await dialog.getByRole('button', { name: /^Custom endpoint/ }).click()
+  await providers.getByRole('button', { name: /^Custom endpoint/ }).click()
   await expect(dialog.locator('#custom-base-url')).toBeFocused()
   await dialog.getByRole('tab', { name: 'Speech-to-Text' }).click()
+  expect(await tabBarTop()).toBe(tabBarStart)
   await dialog.getByRole('button', { name: 'OpenAI', exact: true }).click()
   await expect(dialog.getByRole('button', { name: 'GPT-Transcribe' })).toHaveAttribute('aria-pressed', 'true')
   const openaiKey = dialog.getByRole('textbox', { name: 'Paste your OpenAI API key' })
@@ -318,6 +340,8 @@ test('desktop picks a provider then a model from cards, focusing the first input
   await openaiKey.fill('sk-stt-draft')
   await dialog.getByRole('button', { name: 'GPT-Transcribe' }).click()
   await expect(openaiKey).toHaveValue('sk-stt-draft')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('textbox', { name: 'Paste your OpenAI API key' })).toHaveValue('sk-stt-draft')
 })
 
 test('pasting several pictures keeps each address private to its host', async ({ page }) => {

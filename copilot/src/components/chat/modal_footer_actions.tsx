@@ -16,7 +16,7 @@ export const ModalFooterActions = ({
   onPrimary: () => void
 }): ReactElement => (
   <section
-    className={`gap-2 border-t border-slate-100 pt-2 lg:pt-4 ${showForget ? 'grid grid-cols-2' : 'flex justify-end'}`}
+    className={`gap-2 border-t border-slate-100 pt-2 lg:sticky lg:-bottom-6 lg:-mb-6 lg:bg-white lg:pt-4 lg:pb-6 ${showForget ? 'grid grid-cols-2' : 'flex justify-end'}`}
   >
     {showForget ? (
       <button

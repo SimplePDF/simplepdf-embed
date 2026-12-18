@@ -26,7 +26,8 @@ import { useMobileLayout } from '../ui/mobile_layout'
 import { Modal, ModalCloseButton } from '../ui/modal'
 import { DefaultPromptModal } from './default_prompt_modal'
 import { ModalFooterActions } from './modal_footer_actions'
-import { type ModelGroup, ModelSelect } from './model_select'
+import { customEndpointChoice, type ModelGroup } from './model_group'
+import { ModelSelect } from './model_select'
 import { StoredOnDeviceNote } from './stored_on_device_note'
 import { useSttProviderPanel } from './stt_provider_panel'
 
@@ -501,12 +502,7 @@ export const ModelPicker = ({
     }
     switch (entry.kind) {
       case 'custom':
-        return {
-          kind: 'choice',
-          key: entry.id,
-          label,
-          badge: { label: t('chat.modelPicker.privacyBadge'), tone: 'highlight' },
-        }
+        return customEndpointChoice({ key: entry.id, label, badgeLabel: t('chat.modelPicker.privacyBadge') })
       case 'catalog':
         return {
           kind: 'provider',
