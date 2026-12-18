@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import type { DB_NAME, DB_VERSION } from '../src/lib/byok/key_vault'
 import { getFormsForLocale } from '../src/lib/demo/forms'
 import { MAX_IMAGES } from '../src/lib/tools/build_images'
 
@@ -268,16 +269,140 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
   await expect(select).toHaveValue('')
 })
 
-test('desktop model selection focuses the first input after a committed choice', async ({ page }) => {
+test('desktop picks a provider then a model from cards, focusing the first input', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.setViewportSize({ width: 1280, height: 800 })
-  const select = page.getByRole('combobox', { name: 'Model' })
-  await expect(page.getByRole('dialog', { name: 'Use your own AI' })).toBeVisible()
-  await select.focus()
-  await select.press('ArrowDown')
-  await expect(select).toBeFocused()
-  await select.selectOption('custom')
-  await expect(page.locator('#custom-base-url')).toBeFocused()
+  const dialog = page.getByRole('dialog', { name: 'Use your own AI' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
+  const providers = dialog.getByRole('group', {
+    name: 'Pick a provider and enter your credentials to chat through it.',
+  })
+  const tabBarTop = async (): Promise<number | undefined> =>
+    (await dialog.getByRole('tablist').boundingBox())?.y
+  const tabBarStart = await tabBarTop()
+  // One tab stop per card group; the arrow keys move focus without picking.
+  const openai = providers.getByRole('button', { name: 'OpenAI', exact: true })
+  const anthropic = providers.getByRole('button', { name: 'Anthropic', exact: true })
+  await dialog.getByRole('tab', { name: 'Chat', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(openai).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(providers.locator(':focus')).toHaveCount(0)
+  await page.keyboard.press('Shift+Tab')
+  await expect(openai).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(anthropic).toBeFocused()
+  await expect(anthropic).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(anthropic).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(anthropic).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(providers.getByRole('button', { name: 'Google Gemini', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(anthropic).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(anthropic).toHaveAttribute('aria-pressed', 'true')
+  await expect(openai).toHaveAttribute('aria-pressed', 'false')
+  await expect(providers.locator('button[tabindex="0"]')).toHaveAccessibleName('Anthropic')
+  expect(await tabBarTop()).toBe(tabBarStart)
+  // A provider without a model shows nothing to fill in, on desktop or after rotating to a phone.
+  const expectNothingToFillIn = async (): Promise<void> => {
+    await expect(page.getByRole('button', { name: /^Advanced/ })).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: /API key/ })).toHaveCount(0)
+    await expect(page.getByText('Encrypted in this browser')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Use this AI' })).toHaveCount(0)
+  }
+  await expectNothingToFillIn()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('combobox', { name: 'Model' })).toHaveCount(1)
+  await expect(page.getByRole('combobox', { name: 'Model' })).toHaveValue('')
+  await expectNothingToFillIn()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(anthropic).toHaveAttribute('aria-pressed', 'true')
+  const models = dialog.getByRole('group', { name: 'Model' })
+  const haiku = models.getByRole('button', { name: /^Claude Haiku 5\.5/ })
+  const sonnet = models.getByRole('button', { name: 'Claude Sonnet 5.5' })
+  await dialog.getByRole('tab', { name: 'Chat', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(anthropic).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(haiku).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(sonnet).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(sonnet).toHaveAttribute('aria-pressed', 'true')
+  await expect(haiku).toHaveAttribute('aria-pressed', 'false')
+  const anthropicKey = dialog.getByRole('textbox', { name: 'Paste your Anthropic API key' })
+  await expect(anthropicKey).toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'Use this AI' })).toBeInViewport()
+  await anthropicKey.fill('sk-ant-draft')
+  // Choosing what is already chosen keeps the draft, as the native select does.
+  await sonnet.click()
+  await anthropic.click()
+  await expect(sonnet).toHaveAttribute('aria-pressed', 'true')
+  await expect(anthropicKey).toHaveValue('sk-ant-draft')
+  const azure = providers.getByRole('button', { name: /^Azure OpenAI/ })
+  await azure.click()
+  await expect(azure).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('ArrowDown')
+  await expect(azure).toBeFocused()
+  await expect(dialog.getByRole('link', { name: 'Register your interest →' })).toBeVisible()
+  // A focused field never sits under the footer, even on a short screen.
+  await page.setViewportSize({ width: 1280, height: 640 })
+  const footer = dialog.locator('section').filter({ has: page.getByRole('button', { name: 'Use this AI' }) })
+  const expectFocusedAboveFooter = async (): Promise<void> => {
+    const focused = await page.locator(':focus').boundingBox()
+    const footerBox = await footer.boundingBox()
+    expect((focused?.y ?? Number.POSITIVE_INFINITY) + (focused?.height ?? 0)).toBeLessThanOrEqual(
+      footerBox?.y ?? Number.NEGATIVE_INFINITY,
+    )
+  }
+  await providers.getByRole('button', { name: /^Custom endpoint/ }).click()
+  await expect(dialog.locator('#custom-base-url')).toBeFocused()
+  await expectFocusedAboveFooter()
+  await page.keyboard.press('Tab')
+  await expect(dialog.locator('#custom-model-name')).toBeFocused()
+  await expectFocusedAboveFooter()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await dialog.getByRole('tab', { name: 'Speech-to-Text' }).click()
+  expect(await tabBarTop()).toBe(tabBarStart)
+  await dialog.getByRole('button', { name: 'OpenAI', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'GPT-Transcribe' })).toHaveAttribute('aria-pressed', 'true')
+  const openaiKey = dialog.getByRole('textbox', { name: 'Paste your OpenAI API key' })
+  await expect(openaiKey).toBeFocused()
+  await openaiKey.fill('sk-stt-draft')
+  await dialog.getByRole('button', { name: 'GPT-Transcribe' }).click()
+  await expect(openaiKey).toHaveValue('sk-stt-draft')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('textbox', { name: 'Paste your OpenAI API key' })).toHaveValue('sk-stt-draft')
+})
+
+test('desktop shows a failed save beside the button that caused it', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.setViewportSize({ width: 1280, height: 640 })
+  const dialog = page.getByRole('dialog', { name: 'Use your own AI' })
+  await dialog.getByRole('tab', { name: 'Speech-to-Text' }).click()
+  await dialog.getByRole('button', { name: /^Custom endpoint/ }).click()
+  await page.locator('#stt-base-url').fill('http://localhost:8000/v1')
+  await page.locator('#stt-model').fill('local')
+  await dialog.getByRole('textbox', { name: /API key/ }).fill('temporary')
+  // A newer Copilot in another tab has upgraded the vault, so this one cannot open it.
+  await page.evaluate(
+    ({ name, version }) =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open(name, version)
+        request.onsuccess = () => {
+          request.result.close()
+          resolve()
+        }
+      }),
+    { name: 'form-copilot-vault' satisfies typeof DB_NAME, version: (1 satisfies typeof DB_VERSION) + 1 },
+  )
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 })
 })
 
 test('pasting several pictures keeps each address private to its host', async ({ page }) => {

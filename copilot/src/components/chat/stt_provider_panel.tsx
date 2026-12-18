@@ -10,6 +10,7 @@ import {
 } from '../../lib/byok'
 import { LabeledField } from '../ui/labeled_field'
 import { ModalFooterActions } from './modal_footer_actions'
+import { customEndpointChoice } from './model_group'
 import { ModelSelect } from './model_select'
 import { StoredOnDeviceNote } from './stored_on_device_note'
 
@@ -37,7 +38,9 @@ export const useSttProviderPanel = ({
   credentials,
   onApply,
   onForget,
+  storageError,
 }: {
+  storageError: string | null
   activeStt: ByokSttConfig | null
   onApply: (config: ByokSttConfig) => void
   credentials: Record<CredentialKey, ByokSttConfig>
@@ -54,14 +57,18 @@ export const useSttProviderPanel = ({
   const [apiKey, setApiKey] = useState(activeStt?.apiKey ?? '')
   const [urlError, setUrlError] = useState<CustomSttUrlErrorCode | null>(null)
 
-  const selectModel = (key: string | null) => {
-    const saved = key === null ? undefined : credentials[key]
-    setKey(key)
-    setUrlError(null)
-    setApiKey(saved?.apiKey ?? '')
-    setBaseUrl(saved?.provider === 'custom' ? saved.baseUrl : '')
-    setCustomModel(saved?.provider === 'custom' ? saved.model : '')
-  }
+  const handleSelectModel = useCallback(
+    (picked: string | null): void => {
+      const key = picked === 'openai' ? currentKey : picked
+      const saved = key === null ? undefined : credentials[key]
+      setKey(key)
+      setUrlError(null)
+      setApiKey(saved?.apiKey ?? '')
+      setBaseUrl(saved?.provider === 'custom' ? saved.baseUrl : '')
+      setCustomModel(saved?.provider === 'custom' ? saved.model : '')
+    },
+    [credentials, currentKey],
+  )
   const handleBaseUrlChange = useCallback((value: string) => {
     setApiKey('')
     setBaseUrl(value)
@@ -119,21 +126,30 @@ export const useSttProviderPanel = ({
 
   return (
     <section className="space-y-3">
-      <ModelSelect value={key} onChange={selectModel}>
-        <optgroup label={t('chat.modelPicker.providerOpenai')}>
-          <option value={currentKey}>{TRANSCRIPTION_MODEL.label}</option>
-          {Object.entries(credentials)
-            .filter(([id, config]) => id !== currentKey && config.provider === 'openai')
-            .map(([id, config]) => (
-              <option key={id} value={id}>
-                {config.model}
-              </option>
-            ))}
-        </optgroup>
-        <option value="custom">
-          {t('chat.modelPicker.providerCustom')} · {t('chat.modelPicker.privacyBadge')}
-        </option>
-      </ModelSelect>
+      <ModelSelect
+        groups={[
+          {
+            kind: 'provider',
+            key: 'openai',
+            label: t('chat.modelPicker.providerOpenai'),
+            models: [
+              { key: currentKey, label: TRANSCRIPTION_MODEL.label, recommended: false },
+              ...Object.entries(credentials)
+                .filter(([id, config]) => id !== currentKey && config.provider === 'openai')
+                .map(([id, config]) => ({ key: id, label: config.model, recommended: false })),
+            ],
+          },
+          customEndpointChoice({
+            key: 'custom',
+            label: t('chat.modelPicker.providerCustom'),
+            badgeLabel: t('chat.modelPicker.privacyBadge'),
+          }),
+        ]}
+        selectedGroup={provider}
+        value={key}
+        intro={t('chat.modelPicker.stt.intro')}
+        onChange={handleSelectModel}
+      />
       {((): ReactElement | null => {
         if (provider === null) {
           return null
@@ -212,11 +228,12 @@ export const useSttProviderPanel = ({
             showForget={selected !== undefined}
             forgetLabel={t('chat.modelPicker.forgetKey')}
             onForget={() => {
-              if (key !== null) onForget(key, () => selectModel(null))
+              if (key !== null) onForget(key, () => handleSelectModel(null))
             }}
             primaryLabel={t('chat.modelPicker.stt.save')}
             primaryDisabled={saveDisabled}
             onPrimary={handleSave}
+            error={storageError}
           />
         </>
       ) : null}
