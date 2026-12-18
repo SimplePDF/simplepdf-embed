@@ -1,7 +1,7 @@
 import { convertToModelMessages, type UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
 import { CHAT_MODES, type ChatMode, ChatRequestSchema } from '../../server/tools'
-import { CLAUDE_HAIKU_5_5, DEEPSEEK_FLASH, type ModelTarget } from '../byok/providers'
+import { CLAUDE_HAIKU_5_5, type ModelTarget } from '../byok/providers'
 import { bindImages } from './build_images'
 import {
   buildCopilotToolDefinitions,
@@ -212,8 +212,9 @@ describe('build preview in the model view', () => {
     }
   })
 
-  it('hands DeepSeek Flash the preview as an image, under its current and retired ids', async () => {
-    for (const model of [DEEPSEEK_FLASH.id, 'deepseek-chat', 'deepseek-reasoner']) {
+  // The hosted route test covers the current Flash and Pro ids on the wire.
+  it('hands DeepSeek Flash the preview as an image under its retired ids', async () => {
+    for (const model of ['deepseek-chat', 'deepseek-reasoner']) {
       const output = await toolResultOutput({
         target: { provider: 'deepseek', model },
         imageDataUrl: 'data:image/png;base64,iVBORw0KGgo',
@@ -228,9 +229,8 @@ describe('build preview in the model view', () => {
     }
   })
 
-  // DeepSeek Pro has no vision; the Mistral adapter would put the base64 image into the prompt as text.
+  // DeepSeek Pro has no vision; Mistral 5 has no verified tool-result vision yet.
   it.each([
-    { provider: 'deepseek', model: 'deepseek-v4-pro' },
     { provider: 'mistral', model: 'mistral-5-nano' },
   ] satisfies ModelTarget[])('leaves the image out for $provider $model', async (target) => {
     const output = await toolResultOutput({

@@ -11,7 +11,7 @@ import {
 import { CHAT_REQUEST_MAX_BYTES, type ChatRequestBody } from '../api_envelope'
 import { monitoring } from '../monitoring'
 import type { ToolResultCapabilities } from './definitions'
-import { readToolOutput, replaceToolOutput } from './tool_call_state'
+import { readToolOutput, replaceToolInput, replaceToolOutput } from './tool_call_state'
 
 // What the model reads back from a tool call. Iframe-sourced data (potentially
 // adversarial) travels in a structural envelope so the model can tell it apart
@@ -195,19 +195,24 @@ const buildOutput = (
   return { part, output, job: output.data }
 }
 
-// Each build resubmits its complete source, so the model only needs the latest one.
+// Each build resubmits its complete source, so the model needs only the visible PDF's
+// source and the attempts after it. An earlier attempt's error can quote its input.
 const SUPERSEDED_SOURCE = '[replaced by a later build]'
+const SUPERSEDED_ERROR_CHARS = 400
+
+export const isBuildStart = ({ toolName, input }: { toolName: string; input: unknown }): boolean =>
+  toolName === BUILD_PDF_TOOL_NAME && isRecord(input) && input.action === 'build'
 
 const isBuildSubmission = (part: UIMessage['parts'][number]): boolean =>
-  isToolUIPart(part) &&
-  getToolName(part) === BUILD_PDF_TOOL_NAME &&
-  isRecord(part.input) &&
-  part.input.action === 'build'
+  isToolUIPart(part) && isBuildStart({ toolName: getToolName(part), input: part.input })
 
 const withoutSource = (part: UIMessage['parts'][number]): UIMessage['parts'][number] => {
   if (!isToolUIPart(part) || !isRecord(part.input)) return part
   const { code: _code, assets: _assets, ...input } = part.input
-  return { ...part, input: { ...input, code: SUPERSEDED_SOURCE } }
+  return replaceToolInput(part, {
+    input: { ...input, code: SUPERSEDED_SOURCE },
+    errorChars: SUPERSEDED_ERROR_CHARS,
+  })
 }
 
 const encoder = new TextEncoder()
@@ -253,6 +258,7 @@ export const prepareBuildHistory = (
   }: ToolResultCapabilities & { hostedEnvelope?: Omit<ChatRequestBody, 'messages'> },
 ): UIMessage[] => {
   const starts = new Map<string, number>()
+  const startParts = new Map<number, UIMessage['parts'][number]>()
   let latestOrder = -1
   let latest: ReturnType<typeof buildOutput> = null
   let order = 0
@@ -264,10 +270,11 @@ export const prepareBuildHistory = (
       hasBuild = true
       if (!isRecord(build.part.input)) continue
       const { job } = build
-      const isStart = build.part.input.action === 'build'
+      const isStart = isBuildSubmission(build.part)
       const id = typeof job.jobId === 'string' ? job.jobId : undefined
       if (isStart) {
         order++
+        startParts.set(order, part)
         if (id !== undefined) starts.set(id, order)
       }
       const started = ((): number | undefined => {
@@ -282,7 +289,10 @@ export const prepareBuildHistory = (
   }
   if (!hasBuild && replayReasoning === 'all') return messages
   const allParts = messages.flatMap((message) => message.parts)
-  const lastSubmission = allParts.filter(isBuildSubmission).at(-1)
+  const submissions = allParts.filter(isBuildSubmission)
+  const visibleSubmission = startParts.get(latestOrder) ?? submissions.at(-1)
+  const firstKept = visibleSubmission === undefined ? 0 : submissions.indexOf(visibleSubmission)
+  const superseded = new Set(submissions.slice(0, Math.max(0, firstKept)))
   const lastReasoning = allParts.filter((part) => part.type === 'reasoning').at(-1)
   const keepsReasoning = (part: UIMessage['parts'][number]): boolean => {
     switch (replayReasoning) {
@@ -320,7 +330,7 @@ export const prepareBuildHistory = (
         ...message,
         parts: parts.map((part) => {
           const rendered = renderPart(part, currentJob)
-          return isBuildSubmission(part) && part !== lastSubmission ? withoutSource(rendered) : rendered
+          return superseded.has(part) ? withoutSource(rendered) : rendered
         }),
       }
     })

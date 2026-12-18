@@ -117,8 +117,10 @@ export const toolResultCapabilities = (target: ModelTarget | null): ToolResultCa
         replayReasoning: 'latest',
       }
     case 'custom':
+      // Chat Completions tool messages take text only: an image would reach the model as base64 text.
+      return { withPreviewImage: false, replayReasoning: 'all' }
     case 'mistral':
-      // Their AI SDK adapters serialize a tool-result image into the prompt as base64 text.
+      // TODO: send the preview once a live run shows Mistral 5 reads a tool-result image.
       return { withPreviewImage: false, replayReasoning: 'all' }
     default:
       return target.provider satisfies never

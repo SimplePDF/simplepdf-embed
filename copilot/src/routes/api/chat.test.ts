@@ -179,17 +179,17 @@ describe('/api/chat prompt and tools per form', () => {
         },
       ],
     }
-    const body = JSON.stringify({ messages: [userMessage, build], form: 'create' })
+    const body = { messages: [userMessage, build], form: 'create' }
     vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
     try {
-      await post({ ip: '10.1.0.5', body: JSON.parse(body) })
+      await post({ ip: '10.1.0.5', body })
     } finally {
       vi.unstubAllEnvs()
     }
     for (const model of ['deepseek-flash', 'deepseek-v4-pro']) {
       const response = await runByokStream({
         config: { provider: 'deepseek', model, apiKey: 'test', customInstructions: null },
-        init: { body },
+        init: { body: JSON.stringify(body) },
       })
       await response.text()
     }

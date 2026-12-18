@@ -26,7 +26,6 @@ export type ByokConfig =
       customInstructions: CustomInstructions | null
     }
 
-// The model a request goes to, as far as the chat cares.
 export type ModelTarget = Pick<ByokConfig, 'provider' | 'model'>
 
 // Cap kept in sync with the textarea cap in the picker UI. Beyond ~8KB the

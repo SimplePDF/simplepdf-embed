@@ -16,6 +16,7 @@ import { type FormId, getChatMode } from './demo/forms'
 import { monitoring } from './monitoring'
 import { withoutRejectedCallsOfOtherMode } from './tools/definitions'
 import { hasOutstandingToolCalls, settleTruncatedToolCalls } from './tools/tool_call_state'
+import { BUILD_BUDGET, BUILD_BUDGET_SPENT, isBuildStart } from './tools/tool_output'
 
 // Where a turn's requests go: the provider the visitor configured in this browser,
 // or the hosted Copilot server (/api/chat).
@@ -201,6 +202,7 @@ export const createSessionChat = ({
   executeToolCall: ExecuteToolCall
   onError: (error: Error) => void
 }): Chat<UIMessage> => {
+  const buildsByTurn = new WeakMap<ChatTurn, number>()
   const chat: Chat<UIMessage> = new Chat<UIMessage>({
     id: chatKey,
     messages,
@@ -264,6 +266,23 @@ export const createSessionChat = ({
       }
       const isStillLive = (): boolean => turns.current() === turn
       const { toolName, toolCallId } = toolCall
+      const builds =
+        (buildsByTurn.get(turn) ?? 0) + (isBuildStart({ toolName, input: toolCall.input }) ? 1 : 0)
+      buildsByTurn.set(turn, builds)
+      if (builds > BUILD_BUDGET) {
+        monitoring.warn('chat.build_budget_spent', { refusals: builds - BUILD_BUDGET })
+        // A model that builds again after its refusal gets no further request.
+        if (builds > BUILD_BUDGET + 1) {
+          turns.end()
+        }
+        void chat.addToolOutput({
+          tool: toolName,
+          toolCallId,
+          state: 'output-error',
+          errorText: BUILD_BUDGET_SPENT,
+        })
+        return
+      }
       executeToolCall({
         toolName,
         toolCallId,

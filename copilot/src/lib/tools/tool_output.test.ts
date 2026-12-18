@@ -1,7 +1,14 @@
 import type { BridgeError } from '@simplepdf/embed'
 import type { UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
-import { prepareBuildHistory, toBuildPdfModelOutput, toToolErrorText, wrapToolData } from './tool_output'
+import type { ToolResultCapabilities } from './definitions'
+import {
+  BUILD_BUDGET_SPENT,
+  prepareBuildHistory,
+  toBuildPdfModelOutput,
+  toToolErrorText,
+  wrapToolData,
+} from './tool_output'
 
 describe(toToolErrorText.name, () => {
   it('reads as code and message when the error carries no details', () => {
@@ -120,7 +127,7 @@ describe(prepareBuildHistory.name, () => {
         input: {
           action: 'build',
           code: `= DRAFT${n}`,
-          assets: [{ path: 'art.png', data_url: `data:image/png;base64,ASSET${n}` }],
+          assets: [{ path: 'art.png', dataUrl: `data:image/png;base64,ASSET${n}` }],
         },
         output: wrapToolData(buildResultWithPreview('data:image/png;base64,PREVIEW')),
       },
@@ -128,7 +135,7 @@ describe(prepareBuildHistory.name, () => {
     const messages: UIMessage[] = [
       { id: 'a1', role: 'assistant', parts: [...step(1), ...step(2), ...step(3)] },
     ]
-    const sent = (replayReasoning: 'all' | 'latest' | 'none'): string =>
+    const sent = (replayReasoning: ToolResultCapabilities['replayReasoning']): string =>
       JSON.stringify(prepareBuildHistory(messages, { withPreviewImage: false, replayReasoning }))
 
     const latest = sent('latest')
@@ -141,6 +148,40 @@ describe(prepareBuildHistory.name, () => {
     expect(sent('all')).toMatch(/THOUGHT1[\s\S]*THOUGHT2[\s\S]*THOUGHT3/)
     expect(sent('none')).not.toContain('THOUGHT')
     expect(JSON.stringify(messages)).toMatch(/DRAFT1[\s\S]*THOUGHT2/)
+  })
+
+  it('keeps the visible PDF source when the builds after it failed or were refused', () => {
+    const attempt = (n: number, errorText: string): UIMessage['parts'][number] => ({
+      type: 'tool-buildPdf',
+      toolCallId: `build_${n}`,
+      state: 'output-error',
+      input: { action: 'build', code: `= DRAFT${n}` },
+      errorText,
+    })
+    const messages: UIMessage[] = [
+      {
+        id: 'a1',
+        role: 'assistant',
+        parts: [
+          attempt(1, `Invalid input: ${'x'.repeat(1000)}TAIL1`),
+          {
+            type: 'tool-buildPdf',
+            toolCallId: 'build_2',
+            state: 'output-available',
+            input: { action: 'build', code: '= DRAFT2' },
+            output: wrapToolData(buildResultWithPreview('data:image/png;base64,PREVIEW')),
+          },
+          attempt(3, BUILD_BUDGET_SPENT),
+        ],
+      },
+    ]
+    const sent = JSON.stringify(
+      prepareBuildHistory(messages, { withPreviewImage: false, replayReasoning: 'all' }),
+    )
+    expect(sent).toContain('DRAFT2')
+    expect(sent).toContain('DRAFT3')
+    expect(sent).not.toContain('DRAFT1')
+    expect(sent).not.toContain('TAIL1')
   })
 
   it('reports no preview for a conversation without builds', () => {

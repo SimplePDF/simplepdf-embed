@@ -77,6 +77,28 @@ export const replaceToolOutput = (part: ToolCallPart, output: unknown): ToolCall
   }
 }
 
+// The same call with other arguments and its error, if any, cut to errorChars: an
+// error can quote the arguments it rejected.
+export const replaceToolInput = (
+  part: ToolCallPart,
+  { input, errorChars }: { input: unknown; errorChars: number },
+): ToolCallPart => {
+  switch (part.state) {
+    case 'output-error':
+      return { ...part, input, errorText: part.errorText.slice(0, errorChars) }
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+    case 'output-available':
+    case 'output-denied':
+      return { ...part, input }
+    default:
+      part satisfies never
+      return part
+  }
+}
+
 // Until every call of the last turn has its result, the conversation cannot take
 // another turn: the next request would carry a tool call without a result.
 export const hasOutstandingToolCalls = (messages: UIMessage[]): boolean =>
@@ -148,25 +170,41 @@ const isStreamingArguments = (part: ToolCallPart): boolean => {
 }
 
 // The SDK keeps arguments it could not parse as their raw text.
-const hasUnparsableArguments = (part: ToolCallPart): boolean =>
-  part.state === 'output-error' && typeof part.input === 'string'
+const hasUnparsableArguments = (part: ToolCallPart): boolean => {
+  switch (part.state) {
+    case 'output-error':
+      return typeof part.input === 'string'
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+    case 'output-available':
+    case 'output-denied':
+      return false
+    default:
+      part satisfies never
+      return false
+  }
+}
 
 // A reply that ended while a call was still streaming its arguments leaves a call
 // that can never run. So does a reply cut off by the output limit, whose provider
-// closes the partial call and the SDK then rejects its unparsable arguments. It
+// closes the partial call and the SDK then rejects its unparsable arguments in the
+// last step. It
 // gets an error result, without its partial arguments, so it stops showing as
 // running and the model learns why. Calls waiting for their editor result are untouched.
 export const settleTruncatedToolCalls = (
   messages: UIMessage[],
   { reason, reachedOutputLimit }: { reason: string; reachedOutputLimit: boolean },
 ): { messages: UIMessage[]; truncatedToolNames: string[] } => {
-  const reply = messages.at(-1)
-  const isTruncated = (message: UIMessage, part: ToolCallPart): boolean =>
-    isStreamingArguments(part) || (reachedOutputLimit && message === reply && hasUnparsableArguments(part))
+  const replyParts = messages.at(-1)?.parts ?? []
+  const lastStep = new Set(
+    replyParts.slice(Math.max(0, replyParts.map((part) => part.type).lastIndexOf('step-start'))),
+  )
+  const isTruncated = (part: ToolCallPart): boolean =>
+    isStreamingArguments(part) || (reachedOutputLimit && lastStep.has(part) && hasUnparsableArguments(part))
   const truncatedToolNames = messages.flatMap((message) =>
-    message.parts.flatMap((part) =>
-      isToolUIPart(part) && isTruncated(message, part) ? [getToolName(part)] : [],
-    ),
+    message.parts.flatMap((part) => (isToolUIPart(part) && isTruncated(part) ? [getToolName(part)] : [])),
   )
   if (truncatedToolNames.length === 0) {
     return { messages, truncatedToolNames }
@@ -176,9 +214,7 @@ export const settleTruncatedToolCalls = (
     messages: messages.map((message) => ({
       ...message,
       parts: message.parts.map((part) =>
-        isToolUIPart(part) && isTruncated(message, part)
-          ? toErrorResult({ ...part, input: {} }, reason)
-          : part,
+        isToolUIPart(part) && isTruncated(part) ? toErrorResult({ ...part, input: {} }, reason) : part,
       ),
     })),
   }

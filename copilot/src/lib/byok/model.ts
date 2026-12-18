@@ -35,7 +35,9 @@ type RequestTuning = {
 
 export const getRequestTuning = (config: ByokConfig): RequestTuning => {
   if (isOpenAiReasoningModel(config)) {
-    return { providerOptions: { openai: { forceReasoning: true, reasoningEffort: 'low' } } }
+    return {
+      providerOptions: { openai: { forceReasoning: true, reasoningEffort: 'low', reasoningSummary: null } },
+    }
   }
   return { providerOptions: undefined }
 }

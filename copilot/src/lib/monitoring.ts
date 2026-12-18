@@ -89,7 +89,7 @@ export type EventPayloads = {
   'chat.tool_result_discarded': { tool_name: string; elapsed_ms: number }
   'chat.field_hint_dropped': Record<string, never>
   'chat.reply_cut_off': { tool_names: string[] }
-  'chat.build_budget_spent': { builds: number }
+  'chat.build_budget_spent': { refusals: number }
   'chat.send_without_destination_dropped': Record<string, never>
   'chat.lint_shortened_for_cap': { excess_bytes: number; kept_findings: number | null }
   'chat.preview_dropped_for_cap': { request_bytes: number }

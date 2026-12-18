@@ -40,7 +40,6 @@ import {
 import { createChatTransport } from '../../lib/chat_transport'
 import {
   type ChatDestination,
-  type ChatTurn,
   createSessionChat,
   createTurnController,
   credentialChangeEndsTurn,
@@ -76,9 +75,8 @@ import {
 import { reencodeBuildPreview } from '../../lib/tools/preview_image'
 import { hasOutstandingToolCalls, settleAbandonedToolCalls } from '../../lib/tools/tool_call_state'
 import {
-  BUILD_BUDGET,
-  BUILD_BUDGET_SPENT,
   BUILD_PDF_TOOL_NAME,
+  isBuildStart,
   omitPreviewImage,
   readPreviewImage,
   toToolErrorText,
@@ -595,7 +593,6 @@ export const ChatPane = ({
   })
   const toolExecutionQueueRef = useRef<Promise<void>>(Promise.resolve())
   const [turns] = useState<TurnController>(createTurnController)
-  const [buildsByTurn] = useState(() => new WeakMap<ChatTurn, number>())
   const isBusyRef = useRef(false)
   // Assigned once useChat is in scope: ends the live turn (its calls, its
   // automatic continuation) and settles what it left pending.
@@ -908,20 +905,9 @@ export const ChatPane = ({
         return
       }
       const callInput = toToolInput(input)
-      const isBuild = toolName === BUILD_PDF_TOOL_NAME && callInput.action === 'build'
-      const turn = turns.current()
-      if (isBuild && turn !== null) {
-        const builds = buildsByTurn.get(turn) ?? 0
-        if (builds >= BUILD_BUDGET) {
-          monitoring.warn('chat.build_budget_spent', { builds })
-          await report({ kind: 'error', errorText: BUILD_BUDGET_SPENT })
-          return
-        }
-        buildsByTurn.set(turn, builds + 1)
-      }
       // The editor needs animation frames to publish a new PDF. A hidden tab
       // can miss its 10-second deadline. Let the model and status polls run.
-      if (isBuild && document.hidden) {
+      if (isBuildStart({ toolName, input: callInput }) && document.hidden) {
         await new Promise<void>((resolve) => {
           document.addEventListener('visibilitychange', () => resolve(), { once: true })
         })
