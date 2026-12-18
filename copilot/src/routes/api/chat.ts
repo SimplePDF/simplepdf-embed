@@ -1,9 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { convertToModelMessages, streamText, type UIMessage } from 'ai'
+import { convertToModelMessages, streamText, type UIMessage, wrapLanguageModel } from 'ai'
 import { CHAT_REQUEST_MAX_BYTES, type ServerErrorBody } from '../../lib/api_envelope'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
 import { getChatMode } from '../../lib/demo/forms'
 import { monitoring, normalizeError } from '../../lib/monitoring'
+import { completeToolCallsOnly } from '../../lib/tools/complete_tool_calls'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { applyDemoPreflight } from '../../server/demo/gate'
 import { parseJsonBody } from '../../server/http'
@@ -180,7 +181,10 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
   const streamStartedAt = Date.now()
 
   const result = streamText({
-    model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey, mode: chatMode }),
+    model: wrapLanguageModel({
+      model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey, mode: chatMode }),
+      middleware: completeToolCallsOnly,
+    }),
     // The ONLY system messages are these two, both server-controlled: the prompt
     // of the validated form id's mode + a `languageInstruction` whose only variable
     // is whitelisted by LanguageLabelSchema. The AI SDK rejects a system message

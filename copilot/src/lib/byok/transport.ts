@@ -1,4 +1,4 @@
-import { convertToModelMessages, streamText } from 'ai'
+import { convertToModelMessages, streamText, wrapLanguageModel } from 'ai'
 import {
   buildLanguageInstruction,
   buildSystemPrompt,
@@ -8,6 +8,7 @@ import {
 import { getChatMode } from '../demo/forms'
 import { formatStreamError } from '../error-classifier'
 import { monitoring, normalizeError } from '../monitoring'
+import { completeToolCallsOnly } from '../tools/complete_tool_calls'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../tools/definitions'
 import { buildBrowserModel, getRequestTuning } from './model'
 import type { ByokConfig } from './providers'
@@ -53,7 +54,10 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
     config.customInstructions === null
       ? { anthropic: { cacheControl: { type: 'ephemeral' as const } } }
       : undefined
-  const model = buildBrowserModel(config, mode)
+  const model = wrapLanguageModel({
+    model: buildBrowserModel(config, mode),
+    middleware: completeToolCallsOnly,
+  })
   const tuning = getRequestTuning(config)
   const { maxOutputTokens } = getChatLimits({ provider: config.provider, mode, destination: 'byok' })
   monitoring.info('byok.system_prompt_built', {

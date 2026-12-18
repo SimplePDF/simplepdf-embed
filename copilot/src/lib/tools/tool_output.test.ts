@@ -202,6 +202,16 @@ describe(prepareBuildHistory.name, () => {
           attempt(1, `Invalid input: ${'x'.repeat(1000)}TAIL1`),
           {
             type: 'tool-buildPdf',
+            toolCallId: 'build_no_action',
+            state: 'output-error',
+            input: {
+              code: '= NOACTION',
+              assets: [{ path: 'art.png', dataUrl: 'data:image/png;base64,NOACTIONART' }],
+            },
+            errorText: 'Invalid input: missing action NOACTION',
+          },
+          {
+            type: 'tool-buildPdf',
             toolCallId: 'build_2',
             state: 'output-available',
             input: { action: 'build', code: '= DRAFT2' },
@@ -222,6 +232,8 @@ describe(prepareBuildHistory.name, () => {
     expect(sent).toContain('DRAFT3')
     expect(sent).not.toContain('DRAFT1')
     expect(sent).not.toContain('TAIL1')
+    expect(sent).not.toContain('= NOACTION')
+    expect(sent).not.toContain('NOACTIONART')
   })
 
   it('reports no preview for a conversation without builds', () => {

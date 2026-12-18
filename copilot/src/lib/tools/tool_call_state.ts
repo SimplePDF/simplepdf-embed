@@ -169,43 +169,23 @@ const isStreamingArguments = (part: ToolCallPart): boolean => {
   }
 }
 
-// The SDK keeps arguments it could not parse as their raw text.
-const hasUnparsableArguments = (part: ToolCallPart): boolean => {
-  switch (part.state) {
-    case 'output-error':
-      return typeof part.input === 'string'
-    case 'input-streaming':
-    case 'input-available':
-    case 'approval-requested':
-    case 'approval-responded':
-    case 'output-available':
-    case 'output-denied':
-      return false
-    default:
-      part satisfies never
-      return false
-  }
-}
-
 export const lastStepParts = (messages: UIMessage[]): Set<UIMessage['parts'][number]> => {
   const replyParts = messages.filter((message) => message.role === 'assistant').at(-1)?.parts ?? []
   return new Set(replyParts.slice(Math.max(0, replyParts.map((part) => part.type).lastIndexOf('step-start'))))
 }
 
-// A call that never got complete arguments can never run: one still streaming when
-// the reply ended, or one whose unparsable arguments the SDK rejected in the last
-// step of a reply cut off by the output limit. It gets an error result without its
-// partial arguments, so it stops showing as running and the model learns why. Calls
-// waiting for their editor result are untouched.
+// A reply that ended while a call was still streaming its arguments (the
+// provider's output limit cut it off) leaves a call that can never run: it gets
+// an error result, without its partial arguments, so it stops showing as running
+// and the model learns why. Calls waiting for their editor result are untouched.
 export const settleTruncatedToolCalls = (
   messages: UIMessage[],
-  { reason, reachedOutputLimit }: { reason: string; reachedOutputLimit: boolean },
+  { reason }: { reason: string },
 ): { messages: UIMessage[]; truncatedToolNames: string[] } => {
-  const lastStep = lastStepParts(messages)
-  const isTruncated = (part: ToolCallPart): boolean =>
-    isStreamingArguments(part) || (reachedOutputLimit && lastStep.has(part) && hasUnparsableArguments(part))
   const truncatedToolNames = messages.flatMap((message) =>
-    message.parts.flatMap((part) => (isToolUIPart(part) && isTruncated(part) ? [getToolName(part)] : [])),
+    message.parts.flatMap((part) =>
+      isToolUIPart(part) && isStreamingArguments(part) ? [getToolName(part)] : [],
+    ),
   )
   if (truncatedToolNames.length === 0) {
     return { messages, truncatedToolNames }
@@ -215,7 +195,9 @@ export const settleTruncatedToolCalls = (
     messages: messages.map((message) => ({
       ...message,
       parts: message.parts.map((part) =>
-        isToolUIPart(part) && isTruncated(part) ? toErrorResult({ ...part, input: {} }, reason) : part,
+        isToolUIPart(part) && isStreamingArguments(part)
+          ? toErrorResult({ ...part, input: {} }, reason)
+          : part,
       ),
     })),
   }

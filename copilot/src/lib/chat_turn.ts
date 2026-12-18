@@ -231,7 +231,6 @@ export const createSessionChat = ({
         getChatMode(turn.form) === 'create'
       const cutAtOutputLimit = reachedOutputLimit(finishReason)
       const settled = settleTruncatedToolCalls(finishedMessages, {
-        reachedOutputLimit: cutAtOutputLimit,
         reason: isError
           ? 'Not run: the stream failed before the call was complete.'
           : timedOut

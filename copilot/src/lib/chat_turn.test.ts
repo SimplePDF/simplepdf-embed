@@ -50,6 +50,11 @@ type ProviderReply =
   | 'argumentless_call_then_eof'
   | 'argumentless_call_at_output_limit'
   | 'argumentless_call'
+  | 'argumentless_call_with_stop'
+  | 'argumentless_call_at_content_filter'
+  | 'empty_object_call'
+  | 'truncated_build_call_at_content_filter'
+  | 'json_string_call'
   | 'build_and_argumentless_calls'
 
 const providerRequests: string[] = []
@@ -174,6 +179,31 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'argumentless_call':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '', CALLS.argumentlessToolName)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'argumentless_call_with_stop':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '', CALLS.argumentlessToolName)] })}${chunk({}, 'stop')}data: [DONE]\n\n`,
+      )
+      return
+    case 'argumentless_call_at_content_filter':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '', CALLS.argumentlessToolName)] })}${chunk({}, 'content_filter')}data: [DONE]\n\n`,
+      )
+      return
+    case 'empty_object_call':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '{}', CALLS.argumentlessToolName)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'truncated_build_call_at_content_filter':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_cut', CALLS.truncated)] })}${chunk({}, 'content_filter')}data: [DONE]\n\n`,
+      )
+      return
+    case 'json_string_call':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_string', '"hello"')] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
       )
       return
     case 'build_and_argumentless_calls':
@@ -784,17 +814,23 @@ describe.runIf(creating)('the build budget of a reply', () => {
     expect(providerRequests).toHaveLength(BUILD_BUDGET + 2)
   })
 
-  it('sends nothing more when the model builds again after its refusal', async () => {
+  it('still runs the other calls of the reply, and sends nothing after a second refusal', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
-    replies.push(...Array.from({ length: BUILD_BUDGET + 2 }, (): ProviderReply => 'build_call'), 'slow_text')
+    replies.push(
+      ...Array.from({ length: BUILD_BUDGET + 1 }, (): ProviderReply => 'build_call'),
+      'build_and_argumentless_calls',
+      'slow_text',
+    )
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Create an invoice' })
-    await vi.waitFor(() => expect(providerRequests).toHaveLength(BUILD_BUDGET + 2), { timeout: 10_000 })
+    await vi.waitFor(() => expect(harness.executed.at(-1)).toBe(CALLS.argumentlessToolName), {
+      timeout: 10_000,
+    })
     await settle(300)
-    expect(harness.executed).toHaveLength(BUILD_BUDGET)
-    expect(providerRequests).toHaveLength(BUILD_BUDGET + 2)
+    expect(harness.executed).toHaveLength(BUILD_BUDGET + 1)
     expect(hasOutstandingToolCalls(chat.messages)).toBe(false)
+    expect(providerRequests).toHaveLength(BUILD_BUDGET + 2)
   })
 })
 
@@ -827,7 +863,10 @@ describe('a call whose arguments never arrived', () => {
   it.each([
     'argumentless_call_then_eof',
     'argumentless_call_at_output_limit',
-  ] satisfies ProviderReply[])('never runs when the reply ended early (%s)', async (providerReply) => {
+    'argumentless_call',
+    'argumentless_call_with_stop',
+    'argumentless_call_at_content_filter',
+  ] satisfies ProviderReply[])('never runs and ends the turn (%s)', async (providerReply) => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
     replies.push(providerReply, 'slow_text')
@@ -843,10 +882,10 @@ describe('a call whose arguments never arrived', () => {
     expect(providerRequests).toHaveLength(1)
   })
 
-  it('runs when the reply finished normally', async () => {
+  it('runs when the model sent empty arguments', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
-    replies.push('argumentless_call', 'slow_text')
+    replies.push('empty_object_call', 'slow_text')
     harness.startTurn(TEST_CHAT_KEY)
     await chat.sendMessage({ text: 'Clear the form' })
     await vi.waitFor(() =>
@@ -856,10 +895,13 @@ describe('a call whose arguments never arrived', () => {
   })
 })
 
-it('ends the turn on a call cut mid-arguments whatever the finish reason', async () => {
+it.each([
+  'truncated_build_call_with_tool_calls_finish',
+  'truncated_build_call_at_content_filter',
+] satisfies ProviderReply[])('ends the turn on a call cut mid-arguments whatever the finish reason (%s)', async (providerReply) => {
   const harness = createHarness()
   const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
-  replies.push('truncated_build_call_with_tool_calls_finish', 'slow_text')
+  replies.push(providerReply, 'slow_text')
   harness.startTurn(TEST_CHAT_KEY)
   await chat.sendMessage({ text: 'Create an invoice' })
   await settle(300)
@@ -872,23 +914,18 @@ it('ends the turn on a call cut mid-arguments whatever the finish reason', async
   expect(providerRequests).toHaveLength(1)
 })
 
-describe.runIf(creating)('the build budget after its refusal', () => {
-  it('still runs the other calls of the reply, and sends nothing after a second refusal', async () => {
-    const harness = createHarness()
-    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
-    replies.push(
-      ...Array.from({ length: BUILD_BUDGET + 1 }, (): ProviderReply => 'build_call'),
-      'build_and_argumentless_calls',
-      'slow_text',
-    )
-    harness.startTurn(TEST_CHAT_KEY)
-    await chat.sendMessage({ text: 'Create an invoice' })
-    await vi.waitFor(() => expect(harness.executed.at(-1)).toBe(CALLS.argumentlessToolName), {
-      timeout: 10_000,
-    })
-    await settle(300)
-    expect(harness.executed).toHaveLength(BUILD_BUDGET + 1)
-    expect(hasOutstandingToolCalls(chat.messages)).toBe(false)
-    expect(providerRequests).toHaveLength(BUILD_BUDGET + 2)
+it('returns complete arguments of the wrong shape to the model to correct', async () => {
+  const harness = createHarness()
+  const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+  replies.push('json_string_call', 'slow_text')
+  harness.startTurn(TEST_CHAT_KEY)
+  await chat.sendMessage({ text: 'Create an invoice' })
+  await vi.waitFor(() =>
+    expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
+  )
+  expect(chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))).toMatchObject({
+    state: 'output-error',
+    input: 'hello',
   })
+  expect(providerRequests).toHaveLength(2)
 })

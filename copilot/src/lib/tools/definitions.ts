@@ -124,7 +124,7 @@ export const toolResultCapabilities = (target: ModelTarget | null): ToolResultCa
         replaySources: 'fromVisiblePdf',
       }
     case 'custom':
-      // Chat Completions tool messages take text only: an image would reach the model as base64 text.
+      // The `.chat()` adapter sends a tool-result image as text, and an arbitrary endpoint may read none.
       return { withPreviewImage: false, replayReasoning: 'all', replaySources: 'all' }
     case 'mistral':
       // TODO: send the preview once a live run shows Mistral 5 reads a tool-result image.

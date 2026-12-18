@@ -42,8 +42,8 @@ export const toToolErrorText = (error: BridgeError): string => {
 
 export const BUILD_PDF_TOOL_NAME = 'buildPdf' satisfies SimplePDFToolName
 
-// Every finished Create run in the evals used at most 13 builds; past that, rebuilds
-// polished one element in a loop instead of finishing the document.
+// Past this many builds, the evals' Create runs polished one element in a loop
+// instead of finishing the document.
 export const BUILD_BUDGET = 14
 export const BUILD_BUDGET_SPENT = `Not run: this reply has used its ${BUILD_BUDGET} builds. Do not build again. In one or two sentences, tell the user what the last visible PDF contains and what remains unfinished.`
 
@@ -206,6 +206,14 @@ export const isBuildStart = ({ toolName, input }: { toolName: string; input: unk
 const isBuildSubmission = (part: UIMessage['parts'][number]): boolean =>
   isToolUIPart(part) && isBuildStart({ toolName: getToolName(part), input: part.input })
 
+// A rejected build (no action, a wrong one) still carries its source; status and cancel
+// carry none.
+const carriesSource = (part: UIMessage['parts'][number]): boolean =>
+  isToolUIPart(part) &&
+  getToolName(part) === BUILD_PDF_TOOL_NAME &&
+  isRecord(part.input) &&
+  (part.input.code !== undefined || part.input.assets !== undefined)
+
 const withoutSource = (part: UIMessage['parts'][number]): UIMessage['parts'][number] => {
   if (!isToolUIPart(part) || !isRecord(part.input)) return part
   const { code: _code, assets: _assets, ...input } = part.input
@@ -290,7 +298,7 @@ export const prepareBuildHistory = (
   }
   if (!hasBuild && replayReasoning === 'all') return messages
   const allParts = messages.flatMap((message) => message.parts)
-  const submissions = allParts.filter(isBuildSubmission)
+  const submissions = allParts.filter(carriesSource)
   const visibleSubmission = startParts.get(latestOrder) ?? submissions.at(-1)
   const firstKept = visibleSubmission === undefined ? 0 : submissions.indexOf(visibleSubmission)
   const superseded = ((): Set<UIMessage['parts'][number]> => {
