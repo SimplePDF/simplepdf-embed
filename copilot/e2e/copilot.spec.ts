@@ -268,16 +268,24 @@ test('editing a custom destination clears the previous Chat and Speech keys', as
   await expect(select).toHaveValue('')
 })
 
-test('desktop model selection focuses the first input after a committed choice', async ({ page }) => {
+test('desktop picks a provider then a model from cards, focusing the first input', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.setViewportSize({ width: 1280, height: 800 })
-  const select = page.getByRole('combobox', { name: 'Model' })
-  await expect(page.getByRole('dialog', { name: 'Use your own AI' })).toBeVisible()
-  await select.focus()
-  await select.press('ArrowDown')
-  await expect(select).toBeFocused()
-  await select.selectOption('custom')
+  const dialog = page.getByRole('dialog', { name: 'Use your own AI' })
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
+  const anthropic = dialog.getByRole('button', { name: 'Anthropic', exact: true })
+  await anthropic.click()
+  await expect(anthropic).toHaveAttribute('aria-pressed', 'true')
+  const sonnet = dialog.getByRole('button', { name: 'Claude Sonnet 5.5' })
+  await sonnet.click()
+  await expect(sonnet).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByRole('textbox', { name: 'Paste your Anthropic API key' })).toBeFocused()
+  await dialog.getByRole('button', { name: /^Custom endpoint/ }).click()
   await expect(page.locator('#custom-base-url')).toBeFocused()
+  await dialog.getByRole('tab', { name: 'Speech-to-Text' }).click()
+  await dialog.getByRole('button', { name: 'OpenAI', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'GPT-Transcribe' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByRole('textbox', { name: 'Paste your OpenAI API key' })).toBeFocused()
 })
 
 test('pasting several pictures keeps each address private to its host', async ({ page }) => {

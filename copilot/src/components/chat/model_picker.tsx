@@ -26,7 +26,7 @@ import { isMobileLayout, subscribeToLayout } from '../ui/mobile_layout'
 import { Modal, ModalCloseButton } from '../ui/modal'
 import { DefaultPromptModal } from './default_prompt_modal'
 import { ModalFooterActions } from './modal_footer_actions'
-import { ModelSelect } from './model_select'
+import { type ModelGroup, ModelSelect } from './model_select'
 import { StoredOnDeviceNote } from './stored_on_device_note'
 import { useSttProviderPanel } from './stt_provider_panel'
 
@@ -489,6 +489,47 @@ export const ModelPicker = ({
     await commit(onApply(pending))
   }
 
+  const modelGroups = PROVIDER_ENTRIES.map((entry): ModelGroup => {
+    const label = t(entry.labelKey)
+    if (!entry.supported) {
+      return {
+        key: entry.id,
+        label,
+        badge: { label: t('chat.modelPicker.comingSoon'), tone: 'muted' },
+        models: [],
+      }
+    }
+    switch (entry.kind) {
+      case 'custom':
+        return {
+          key: entry.id,
+          label,
+          badge: { label: t('chat.modelPicker.privacyBadge'), tone: 'highlight' },
+          models: [],
+        }
+      case 'catalog':
+        return {
+          key: entry.id,
+          label,
+          badge: null,
+          models: [
+            ...entry.models.map((model) => ({
+              key: credentialKey({ provider: entry.id, model: model.id }),
+              label: model.label,
+              recommended: model.recommended,
+            })),
+            ...Object.values(credentials)
+              .filter(
+                (config) => config.provider === entry.id && !entry.models.some((m) => m.id === config.model),
+              )
+              .map((config) => ({ key: credentialKey(config), label: config.model, recommended: false })),
+          ],
+        }
+      default:
+        return entry satisfies never
+    }
+  })
+
   // Keep the speech draft in the picker when rotation moves the controls into a portal.
   const speechPanel = useSttProviderPanel({
     activeStt: sttActive,
@@ -580,39 +621,13 @@ export const ModelPicker = ({
               demoBadgeLabel={t('chat.modelPicker.demoRateLimitedBadge')}
             />
             <section>
-              <ModelSelect value={comingSoon?.id ?? draftCredentialKey} onChange={handlePickModel}>
-                {PROVIDER_ENTRIES.map((entry) => {
-                  const label = t(entry.labelKey)
-                  if (!entry.supported || entry.kind === 'custom') {
-                    return (
-                      <option key={entry.id} value={entry.id}>
-                        {label} ·{' '}
-                        {t(entry.supported ? 'chat.modelPicker.privacyBadge' : 'chat.modelPicker.comingSoon')}
-                      </option>
-                    )
-                  }
-                  return (
-                    <optgroup key={entry.id} label={label}>
-                      {entry.models.map((model) => (
-                        <option key={model.id} value={credentialKey({ provider: entry.id, model: model.id })}>
-                          {model.label}
-                          {model.recommended ? ` · ${t('chat.modelPicker.recommendedBadge')}` : ''}
-                        </option>
-                      ))}
-                      {Object.values(credentials)
-                        .filter(
-                          (config) =>
-                            config.provider === entry.id && !entry.models.some((m) => m.id === config.model),
-                        )
-                        .map((config) => (
-                          <option key={config.model} value={credentialKey(config)}>
-                            {config.model}
-                          </option>
-                        ))}
-                    </optgroup>
-                  )
-                })}
-              </ModelSelect>
+              <ModelSelect
+                groups={modelGroups}
+                selectedGroup={comingSoon?.id ?? selectedProvider}
+                value={comingSoon?.id ?? draftCredentialKey}
+                intro={t('chat.modelPicker.byokIntro')}
+                onChange={handlePickModel}
+              />
               {comingSoon ? (
                 <a
                   href={buildSimplepdfUrl({

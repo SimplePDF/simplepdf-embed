@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Ayarlanmadı",
       "stt": {
+        "intro": "Sohbete dikte etmek için bir sağlayıcı seçin ve kimlik bilgilerinizi girin.",
         "urlInvalid": "Geçerli bir URL girin (örn. https://host/v1).",
         "urlScheme": "Yalnızca http:// ve https:// desteklenir.",
         "urlLoopback": "http:// yalnızca localhost / 127.0.0.0/8 / [::1] için izinlidir.",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Şu anda kullanılıyor",
       "demoRateLimitedBadge": "demo · kullanım sınırlı",
+      "byokIntro": "Bir sağlayıcı seçin ve bunun üzerinden sohbet etmek için kimlik bilgilerinizi girin.",
       "byokSecurityTitle": "Bu tarayıcıda şifrelenir",
       "byokSecurityBody": "Anahtarlar bu tarayıcıda şifrelenerek saklanır ve doğrudan sağlayıcınıza gönderilir. Tarayıcıyı kullanan herkes bunları kullanabilir. Tarayıcı, {{days}} gün boyunca hiçbir anahtar kullanılmazsa kayıtlı kopyaları siler.",
       "sessionOnly": "Depolama kullanılamıyor. Sohbet bu ayarları sekmeyi yeniden yükleyene veya kapatana kadar kullanır.",

@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Non défini",
       "stt": {
+        "intro": "Choisissez un fournisseur et saisissez vos identifiants pour dicter dans le chat.",
         "urlInvalid": "Saisissez une URL valide (par ex. https://host/v1).",
         "urlScheme": "Seuls http:// et https:// sont pris en charge.",
         "urlLoopback": "http:// n’est autorisé que pour localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Actuellement utilisé",
       "demoRateLimitedBadge": "démo · usage plafonné",
+      "byokIntro": "Choisissez un fournisseur et saisissez vos identifiants pour chatter à travers lui.",
       "byokSecurityTitle": "Chiffrement dans ce navigateur",
       "byokSecurityBody": "Les clés sont stockées chiffrées dans ce navigateur et envoyées directement à votre fournisseur. Toute personne utilisant ce navigateur peut s’en servir. Ce navigateur efface les copies enregistrées après {{days}} jours sans utilisation d’aucune clé.",
       "sessionOnly": "Le stockage est indisponible. Le chat utilisera cette configuration jusqu’au rechargement ou à la fermeture de cet onglet.",

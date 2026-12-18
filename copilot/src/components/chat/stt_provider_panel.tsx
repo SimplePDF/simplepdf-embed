@@ -119,21 +119,31 @@ export const useSttProviderPanel = ({
 
   return (
     <section className="space-y-3">
-      <ModelSelect value={key} onChange={selectModel}>
-        <optgroup label={t('chat.modelPicker.providerOpenai')}>
-          <option value={currentKey}>{TRANSCRIPTION_MODEL.label}</option>
-          {Object.entries(credentials)
-            .filter(([id, config]) => id !== currentKey && config.provider === 'openai')
-            .map(([id, config]) => (
-              <option key={id} value={id}>
-                {config.model}
-              </option>
-            ))}
-        </optgroup>
-        <option value="custom">
-          {t('chat.modelPicker.providerCustom')} · {t('chat.modelPicker.privacyBadge')}
-        </option>
-      </ModelSelect>
+      <ModelSelect
+        groups={[
+          {
+            key: currentKey,
+            label: t('chat.modelPicker.providerOpenai'),
+            badge: null,
+            models: [
+              { key: currentKey, label: TRANSCRIPTION_MODEL.label, recommended: false },
+              ...Object.entries(credentials)
+                .filter(([id, config]) => id !== currentKey && config.provider === 'openai')
+                .map(([id, config]) => ({ key: id, label: config.model, recommended: false })),
+            ],
+          },
+          {
+            key: 'custom',
+            label: t('chat.modelPicker.providerCustom'),
+            badge: { label: t('chat.modelPicker.privacyBadge'), tone: 'highlight' },
+            models: [],
+          },
+        ]}
+        selectedGroup={provider === 'openai' ? currentKey : provider}
+        value={key}
+        intro={t('chat.modelPicker.stt.intro')}
+        onChange={selectModel}
+      />
       {((): ReactElement | null => {
         if (provider === null) {
           return null
