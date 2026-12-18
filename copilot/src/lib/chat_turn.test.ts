@@ -757,3 +757,26 @@ describe.runIf(creating)('the build budget of a reply', () => {
     expect(hasOutstandingToolCalls(chat.messages)).toBe(false)
   })
 })
+
+it.runIf(creating)('sends every build source to a provider other than DeepSeek', async () => {
+  const { createChat, startTurn } = createHarness()
+  const build = (n: number): UIMessage => ({
+    id: `build_${n}`,
+    role: 'assistant',
+    parts: [
+      {
+        type: 'tool-buildPdf',
+        toolCallId: `build_${n}`,
+        state: 'output-available',
+        input: { action: 'build', code: `= DRAFT${n}` },
+        output: wrapToolData({ status: 'succeeded' }),
+      },
+    ],
+  })
+  const chat = createChat({ chatKey: TEST_CHAT_KEY, messages: [build(1), build(2)] })
+  replies.push('slow_text')
+  startTurn(TEST_CHAT_KEY)
+  await chat.sendMessage({ text: 'Make it blue' })
+  expect(providerRequests[0]).toMatch(/DRAFT1[\s\S]*DRAFT2/)
+  expect(providerRequests[0]).not.toContain('replaced by a later build')
+})

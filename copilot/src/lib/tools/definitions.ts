@@ -95,33 +95,40 @@ export const withoutRejectedCallsOfOtherMode = (
   }))
 }
 
-export type ToolResultCapabilities = { withPreviewImage: boolean; replayReasoning: 'all' | 'latest' | 'none' }
+export type ToolResultCapabilities = {
+  withPreviewImage: boolean
+  replayReasoning: 'all' | 'latest' | 'none'
+  replaySources: 'all' | 'fromVisiblePdf'
+}
 
 export const toolResultCapabilities = (target: ModelTarget | null): ToolResultCapabilities => {
   if (target === null) {
-    return { withPreviewImage: false, replayReasoning: 'all' }
+    return { withPreviewImage: false, replayReasoning: 'all', replaySources: 'all' }
   }
   switch (target.provider) {
     case 'anthropic':
       // Claude signs reasoning against the exact history, which each request rewrites (previews and reports).
-      return { withPreviewImage: true, replayReasoning: 'none' }
+      return { withPreviewImage: true, replayReasoning: 'none', replaySources: 'all' }
     case 'google':
     case 'openai':
-      return { withPreviewImage: true, replayReasoning: 'all' }
+      // TODO: send only the visible PDF's source once a live multi-build Create run shows
+      // signed or referenced reasoning survives the rewritten earlier build inputs.
+      return { withPreviewImage: true, replayReasoning: 'all', replaySources: 'all' }
     case 'deepseek':
-      // Flash reads images; Pro has no vision. Both answer without earlier steps' reasoning,
-      // which otherwise fills most of a long Create request.
+      // Flash reads images; Pro has no vision. Both answer without earlier steps' reasoning
+      // and earlier builds' source, which otherwise fill most of a long Create request.
       // CF: https://api-docs.deepseek.com/quick_start/pricing
       return {
         withPreviewImage: resolveDeepSeekModelId(target.model) === DEEPSEEK_FLASH.id,
         replayReasoning: 'latest',
+        replaySources: 'fromVisiblePdf',
       }
     case 'custom':
       // Chat Completions tool messages take text only: an image would reach the model as base64 text.
-      return { withPreviewImage: false, replayReasoning: 'all' }
+      return { withPreviewImage: false, replayReasoning: 'all', replaySources: 'all' }
     case 'mistral':
       // TODO: send the preview once a live run shows Mistral 5 reads a tool-result image.
-      return { withPreviewImage: false, replayReasoning: 'all' }
+      return { withPreviewImage: false, replayReasoning: 'all', replaySources: 'all' }
     default:
       return target.provider satisfies never
   }

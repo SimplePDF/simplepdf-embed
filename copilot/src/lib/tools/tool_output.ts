@@ -254,6 +254,7 @@ export const prepareBuildHistory = (
   {
     withPreviewImage,
     replayReasoning,
+    replaySources,
     hostedEnvelope,
   }: ToolResultCapabilities & { hostedEnvelope?: Omit<ChatRequestBody, 'messages'> },
 ): UIMessage[] => {
@@ -292,7 +293,16 @@ export const prepareBuildHistory = (
   const submissions = allParts.filter(isBuildSubmission)
   const visibleSubmission = startParts.get(latestOrder) ?? submissions.at(-1)
   const firstKept = visibleSubmission === undefined ? 0 : submissions.indexOf(visibleSubmission)
-  const superseded = new Set(submissions.slice(0, Math.max(0, firstKept)))
+  const superseded = ((): Set<UIMessage['parts'][number]> => {
+    switch (replaySources) {
+      case 'all':
+        return new Set()
+      case 'fromVisiblePdf':
+        return new Set(submissions.slice(0, Math.max(0, firstKept)))
+      default:
+        return replaySources satisfies never
+    }
+  })()
   const lastReasoning = allParts.filter((part) => part.type === 'reasoning').at(-1)
   const keepsReasoning = (part: UIMessage['parts'][number]): boolean => {
     switch (replayReasoning) {

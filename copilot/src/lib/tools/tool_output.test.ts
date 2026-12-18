@@ -110,14 +110,14 @@ describe(prepareBuildHistory.name, () => {
       buildMessage({ toolCallId: 'reused', imageDataUrl: 'data:image/png;base64,SECONDPNG' }),
     ]
     const sent = JSON.stringify(
-      prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: 'all' }),
+      prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: 'all', replaySources: 'all' }),
     )
     expect(sent).not.toContain('FIRSTPNG')
     expect(sent).toContain('SECONDPNG')
     expect(sent.match(/"image":"omitted"/g)).toHaveLength(1)
   })
 
-  it('sends only the latest build source, and only the latest reasoning when the model allows it', () => {
+  it('sends only the latest build source and reasoning when the model allows each', () => {
     const step = (n: number): UIMessage['parts'] => [
       { type: 'reasoning', text: `THOUGHT${n}`, state: 'done' },
       {
@@ -135,18 +135,24 @@ describe(prepareBuildHistory.name, () => {
     const messages: UIMessage[] = [
       { id: 'a1', role: 'assistant', parts: [...step(1), ...step(2), ...step(3)] },
     ]
-    const sent = (replayReasoning: ToolResultCapabilities['replayReasoning']): string =>
-      JSON.stringify(prepareBuildHistory(messages, { withPreviewImage: false, replayReasoning }))
+    const sent = (
+      replayReasoning: ToolResultCapabilities['replayReasoning'],
+      replaySources: ToolResultCapabilities['replaySources'],
+    ): string =>
+      JSON.stringify(
+        prepareBuildHistory(messages, { withPreviewImage: false, replayReasoning, replaySources }),
+      )
 
-    const latest = sent('latest')
+    const latest = sent('latest', 'fromVisiblePdf')
     expect(latest).toContain('DRAFT3')
     expect(latest).toContain('ASSET3')
     expect(latest).not.toMatch(/DRAFT[12]|ASSET[12]/)
     expect(latest.match(/replaced by a later build/g)).toHaveLength(2)
     expect(latest).toContain('THOUGHT3')
     expect(latest).not.toMatch(/THOUGHT[12]/)
-    expect(sent('all')).toMatch(/THOUGHT1[\s\S]*THOUGHT2[\s\S]*THOUGHT3/)
-    expect(sent('none')).not.toContain('THOUGHT')
+    expect(sent('all', 'fromVisiblePdf')).toMatch(/THOUGHT1[\s\S]*THOUGHT2[\s\S]*THOUGHT3/)
+    expect(sent('none', 'fromVisiblePdf')).not.toContain('THOUGHT')
+    expect(sent('latest', 'all')).toMatch(/DRAFT1[\s\S]*ASSET1[\s\S]*DRAFT2[\s\S]*DRAFT3/)
     expect(JSON.stringify(messages)).toMatch(/DRAFT1[\s\S]*THOUGHT2/)
   })
 
@@ -176,7 +182,11 @@ describe(prepareBuildHistory.name, () => {
       },
     ]
     const sent = JSON.stringify(
-      prepareBuildHistory(messages, { withPreviewImage: false, replayReasoning: 'all' }),
+      prepareBuildHistory(messages, {
+        withPreviewImage: false,
+        replayReasoning: 'all',
+        replaySources: 'fromVisiblePdf',
+      }),
     )
     expect(sent).toContain('DRAFT2')
     expect(sent).toContain('DRAFT3')
@@ -188,9 +198,9 @@ describe(prepareBuildHistory.name, () => {
     const messages: UIMessage[] = [
       { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Fill my form' }] },
     ]
-    expect(prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: 'all' })).toEqual(
-      messages,
-    )
+    expect(
+      prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: 'all', replaySources: 'all' }),
+    ).toEqual(messages)
   })
 
   it('removes every build preview image whatever its format, keeping the rest of each result', () => {
@@ -200,7 +210,7 @@ describe(prepareBuildHistory.name, () => {
           buildMessage({ toolCallId: 'png', imageDataUrl: 'data:image/png;base64,ONLYPNG' }),
           buildMessage({ toolCallId: 'gif', imageDataUrl: 'data:image/gif;base64,R0lGODlh' }),
         ],
-        { withPreviewImage: false, replayReasoning: 'all' },
+        { withPreviewImage: false, replayReasoning: 'all', replaySources: 'fromVisiblePdf' },
       ),
     )
     expect(sent).not.toContain('ONLYPNG')
