@@ -66,14 +66,17 @@ export const useSttProviderPanel = ({
   const [apiKey, setApiKey] = useState(activeStt?.apiKey ?? '')
   const [urlError, setUrlError] = useState<CustomSttUrlErrorCode | null>(null)
 
-  const selectModel = (key: string | null) => {
-    const saved = key === null ? undefined : credentials[key]
-    setKey(key)
-    setUrlError(null)
-    setApiKey(saved?.apiKey ?? '')
-    setBaseUrl(saved?.provider === 'custom' ? saved.baseUrl : '')
-    setCustomModel(saved?.provider === 'custom' ? saved.model : '')
-  }
+  const handleSelectModel = useCallback(
+    (key: string | null): void => {
+      const saved = key === null ? undefined : credentials[key]
+      setKey(key)
+      setUrlError(null)
+      setApiKey(saved?.apiKey ?? '')
+      setBaseUrl(saved?.provider === 'custom' ? saved.baseUrl : '')
+      setCustomModel(saved?.provider === 'custom' ? saved.model : '')
+    },
+    [credentials],
+  )
   const handleBaseUrlChange = useCallback((value: string) => {
     setApiKey('')
     setBaseUrl(value)
@@ -153,7 +156,7 @@ export const useSttProviderPanel = ({
         selectedGroup={selectedGroup}
         value={key}
         intro={t('chat.modelPicker.stt.intro')}
-        onChange={selectModel}
+        onChange={handleSelectModel}
       />
       {((): ReactElement | null => {
         if (provider === null) {
@@ -233,7 +236,7 @@ export const useSttProviderPanel = ({
             showForget={selected !== undefined}
             forgetLabel={t('chat.modelPicker.forgetKey')}
             onForget={() => {
-              if (key !== null) onForget(key, () => selectModel(null))
+              if (key !== null) onForget(key, () => handleSelectModel(null))
             }}
             primaryLabel={t('chat.modelPicker.stt.save')}
             primaryDisabled={saveDisabled}

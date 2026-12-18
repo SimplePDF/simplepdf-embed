@@ -819,7 +819,7 @@ export const ModelPicker = ({
         )}
       </div>
       {storage === 'failed' ? (
-        <p role="alert" className="mt-2 text-sm text-rose-700">
+        <p role="alert" className="relative mt-2 text-sm text-rose-700">
           {t('chat.modelPicker.storageError')}
         </p>
       ) : null}
@@ -834,7 +834,7 @@ export const ModelPicker = ({
           open
           onClose={handleCancel}
           labelledBy="model-picker-title"
-          containerClassName="mt-[5vh] max-h-[90vh] w-full self-start max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
+          containerClassName="mt-[5vh] max-h-[90vh] w-full self-start max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl lg:scroll-pb-24"
         >
           {controls}
         </Modal>

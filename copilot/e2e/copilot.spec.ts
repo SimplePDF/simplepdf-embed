@@ -288,6 +288,11 @@ test('desktop picks a provider then a model from cards, focusing the first input
   await page.keyboard.press('ArrowRight')
   await expect(anthropic).toBeFocused()
   await expect(anthropic).toHaveAttribute('aria-pressed', 'false')
+  await expect(providers.locator('button[tabindex="0"]')).toHaveAccessibleName('Anthropic')
+  await page.keyboard.press('ArrowDown')
+  await expect(providers.getByRole('button', { name: 'Google Gemini', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(anthropic).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(anthropic).toHaveAttribute('aria-pressed', 'true')
   await expect(openai).toHaveAttribute('aria-pressed', 'false')
@@ -329,8 +334,23 @@ test('desktop picks a provider then a model from cards, focusing the first input
   await azure.click()
   await expect(azure).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog.getByRole('link', { name: 'Register your interest →' })).toBeVisible()
+  // A focused field never sits under the footer, even on a short screen.
+  await page.setViewportSize({ width: 1280, height: 640 })
+  const footer = dialog.locator('section').filter({ has: page.getByRole('button', { name: 'Use this AI' }) })
+  const expectFocusedAboveFooter = async (): Promise<void> => {
+    const focused = await page.locator(':focus').boundingBox()
+    const footerBox = await footer.boundingBox()
+    expect((focused?.y ?? Number.POSITIVE_INFINITY) + (focused?.height ?? 0)).toBeLessThanOrEqual(
+      footerBox?.y ?? Number.NEGATIVE_INFINITY,
+    )
+  }
   await providers.getByRole('button', { name: /^Custom endpoint/ }).click()
   await expect(dialog.locator('#custom-base-url')).toBeFocused()
+  await expectFocusedAboveFooter()
+  await page.keyboard.press('Tab')
+  await expect(dialog.locator('#custom-model-name')).toBeFocused()
+  await expectFocusedAboveFooter()
+  await page.setViewportSize({ width: 1280, height: 800 })
   await dialog.getByRole('tab', { name: 'Speech-to-Text' }).click()
   expect(await tabBarTop()).toBe(tabBarStart)
   await dialog.getByRole('button', { name: 'OpenAI', exact: true }).click()

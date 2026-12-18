@@ -1,4 +1,12 @@
-import { type ChangeEvent, type KeyboardEvent, type ReactElement, useCallback, useId, useRef } from 'react'
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  type ReactElement,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMobileLayout } from '../ui/mobile_layout'
 import type { Badge, BadgeTone, ModelGroup, ModelOption } from './model_group'
@@ -48,6 +56,7 @@ const Card = ({
   selected,
   tabbable,
   onPick,
+  onFocusCard,
 }: {
   cardKey: string
   label: string
@@ -56,10 +65,12 @@ const Card = ({
   selected: boolean
   tabbable: boolean
   onPick: (key: string) => void
+  onFocusCard: (key: string) => void
 }): ReactElement => {
   const handleClick = useCallback((): void => {
     if (!selected) onPick(cardKey)
   }, [selected, onPick, cardKey])
+  const handleFocus = useCallback((): void => onFocusCard(cardKey), [onFocusCard, cardKey])
   const classes = CARD_CLASS[variant]
   return (
     <button
@@ -67,6 +78,7 @@ const Card = ({
       aria-pressed={selected}
       tabIndex={tabbable ? 0 : -1}
       onClick={handleClick}
+      onFocus={handleFocus}
       className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition ${selected ? classes.selected : classes.idle}`}
     >
       <span className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${classes.label}`}>
@@ -82,29 +94,57 @@ const Card = ({
   )
 }
 
-const ARROW_STEP: Partial<Record<string, number>> = {
-  ArrowDown: 1,
-  ArrowRight: 1,
-  ArrowUp: -1,
-  ArrowLeft: -1,
+const targetIndex = ({
+  key,
+  current,
+  count,
+  columns,
+}: {
+  key: string
+  current: number
+  count: number
+  columns: number
+}): number | null => {
+  switch (key) {
+    case 'ArrowRight':
+      return Math.min(current + 1, count - 1)
+    case 'ArrowLeft':
+      return Math.max(current - 1, 0)
+    case 'ArrowDown':
+      return Math.min(current + columns, count - 1)
+    case 'ArrowUp':
+      return Math.max(current - columns, 0)
+    case 'Home':
+      return 0
+    case 'End':
+      return count - 1
+    default:
+      return null
+  }
 }
 
-// One tab stop per card group; the arrow keys move between its cards.
-const handleCardGroupKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-  const step = ARROW_STEP[event.key]
-  if (step === undefined) return
-  const cards = [...event.currentTarget.querySelectorAll('button')]
-  const current = cards.findIndex((card) => card.matches(':focus'))
-  if (current === -1) return
-  event.preventDefault()
-  cards[(current + step + cards.length) % cards.length]?.focus()
-}
+const cardGroupKeyDown =
+  (columns: number) =>
+  (event: KeyboardEvent<HTMLDivElement>): void => {
+    const cards = [...event.currentTarget.querySelectorAll('button')]
+    const current = cards.findIndex((card) => card.matches(':focus'))
+    const target =
+      current === -1 ? null : targetIndex({ key: event.key, current, count: cards.length, columns })
+    if (target === null) return
+    event.preventDefault()
+    cards[target]?.focus()
+  }
+
+const PROVIDER_COLUMNS = 2
+const handleProviderKeyDown = cardGroupKeyDown(PROVIDER_COLUMNS)
+const handleModelKeyDown = cardGroupKeyDown(1)
 
 const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSelectProps): ReactElement => {
   const { t } = useTranslation()
   const root = useRef<HTMLDivElement>(null)
   const introId = useId()
   const modelTitleId = useId()
+  const [lastFocused, setLastFocused] = useState<string | null>(null)
   const handlePick = useCallback(
     (key: string): void => {
       onChange(key)
@@ -124,8 +164,14 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
         return selected satisfies never
     }
   })()
-  const tabbableGroup = selected?.key ?? groups[0]?.key
-  const tabbableModel = models.some((model) => model.key === value) ? value : models[0]?.key
+  const tabbableGroup = groups.some((group) => group.key === lastFocused)
+    ? lastFocused
+    : (selected?.key ?? groups[0]?.key)
+  const tabbableModel = models.some((model) => model.key === lastFocused)
+    ? lastFocused
+    : models.some((model) => model.key === value)
+      ? value
+      : models[0]?.key
   return (
     <div ref={root}>
       <p id={introId} className="border border-transparent px-3 py-2 text-xs text-slate-600">
@@ -134,7 +180,7 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
       <div
         role="group"
         aria-labelledby={introId}
-        onKeyDown={handleCardGroupKeyDown}
+        onKeyDown={handleProviderKeyDown}
         className="mt-3 grid grid-cols-2 gap-2"
       >
         {groups.map((group) => (
@@ -156,6 +202,7 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
             selected={group.key === selectedGroup}
             tabbable={group.key === tabbableGroup}
             onPick={handlePick}
+            onFocusCard={setLastFocused}
           />
         ))}
       </div>
@@ -167,7 +214,7 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
           <div
             role="group"
             aria-labelledby={modelTitleId}
-            onKeyDown={handleCardGroupKeyDown}
+            onKeyDown={handleModelKeyDown}
             className="mt-1 space-y-1.5"
           >
             {models.map((model) => (
@@ -184,6 +231,7 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
                 selected={model.key === value}
                 tabbable={model.key === tabbableModel}
                 onPick={handlePick}
+                onFocusCard={setLastFocused}
               />
             ))}
           </div>
