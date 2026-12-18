@@ -111,9 +111,9 @@ const targetIndex = ({
     case 'ArrowLeft':
       return Math.max(current - 1, 0)
     case 'ArrowDown':
-      return Math.min(current + columns, count - 1)
+      return current + columns < count ? current + columns : current
     case 'ArrowUp':
-      return Math.max(current - columns, 0)
+      return current - columns >= 0 ? current - columns : current
     case 'Home':
       return 0
     case 'End':
@@ -123,21 +123,28 @@ const targetIndex = ({
   }
 }
 
-const cardGroupKeyDown =
-  (columns: number) =>
-  (event: KeyboardEvent<HTMLDivElement>): void => {
-    const cards = [...event.currentTarget.querySelectorAll('button')]
-    const current = cards.findIndex((card) => card.matches(':focus'))
-    const target =
-      current === -1 ? null : targetIndex({ key: event.key, current, count: cards.length, columns })
-    if (target === null) return
-    event.preventDefault()
-    cards[target]?.focus()
-  }
+// A list is laid out as one column, the provider grid by its CSS: Up and Down move a row.
+const columnCount = (group: HTMLElement): number => {
+  const tracks = getComputedStyle(group).gridTemplateColumns
+  return tracks === 'none' ? 1 : tracks.split(' ').length
+}
 
-const PROVIDER_COLUMNS = 2
-const handleProviderKeyDown = cardGroupKeyDown(PROVIDER_COLUMNS)
-const handleModelKeyDown = cardGroupKeyDown(1)
+const handleCardGroupKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+  const cards = [...event.currentTarget.querySelectorAll('button')]
+  const current = cards.findIndex((card) => card.matches(':focus'))
+  const target =
+    current === -1
+      ? null
+      : targetIndex({
+          key: event.key,
+          current,
+          count: cards.length,
+          columns: columnCount(event.currentTarget),
+        })
+  if (target === null) return
+  event.preventDefault()
+  cards[target]?.focus()
+}
 
 const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSelectProps): ReactElement => {
   const { t } = useTranslation()
@@ -147,8 +154,12 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
   const [lastFocused, setLastFocused] = useState<string | null>(null)
   const handlePick = useCallback(
     (key: string): void => {
+      const picked = document.activeElement
       onChange(key)
-      requestAnimationFrame(() => root.current?.parentElement?.querySelector('input')?.focus())
+      requestAnimationFrame(() => {
+        if (document.activeElement !== picked) return
+        root.current?.parentElement?.querySelector('input')?.focus()
+      })
     },
     [onChange],
   )
@@ -180,7 +191,7 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
       <div
         role="group"
         aria-labelledby={introId}
-        onKeyDown={handleProviderKeyDown}
+        onKeyDown={handleCardGroupKeyDown}
         className="mt-3 grid grid-cols-2 gap-2"
       >
         {groups.map((group) => (
@@ -214,7 +225,7 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
           <div
             role="group"
             aria-labelledby={modelTitleId}
-            onKeyDown={handleModelKeyDown}
+            onKeyDown={handleCardGroupKeyDown}
             className="mt-1 space-y-1.5"
           >
             {models.map((model) => (

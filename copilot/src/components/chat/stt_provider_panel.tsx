@@ -38,7 +38,9 @@ export const useSttProviderPanel = ({
   credentials,
   onApply,
   onForget,
+  storageError,
 }: {
+  storageError: string | null
   activeStt: ByokSttConfig | null
   onApply: (config: ByokSttConfig) => void
   credentials: Record<CredentialKey, ByokSttConfig>
@@ -49,17 +51,6 @@ export const useSttProviderPanel = ({
   const currentKey = sttCredentialKey({ provider: 'openai', model: TRANSCRIPTION_MODEL.id })
   const provider = key === null ? null : key === 'custom' ? 'custom' : 'openai'
   const selected = key === null ? undefined : credentials[key]
-  const selectedGroup = ((): string | null => {
-    switch (provider) {
-      case 'openai':
-        return currentKey
-      case 'custom':
-      case null:
-        return provider
-      default:
-        return provider satisfies never
-    }
-  })()
   const openaiModel = selected?.model ?? TRANSCRIPTION_MODEL.id
   const [customModel, setCustomModel] = useState(activeStt?.provider === 'custom' ? activeStt.model : '')
   const [baseUrl, setBaseUrl] = useState(activeStt?.provider === 'custom' ? activeStt.baseUrl : '')
@@ -67,7 +58,8 @@ export const useSttProviderPanel = ({
   const [urlError, setUrlError] = useState<CustomSttUrlErrorCode | null>(null)
 
   const handleSelectModel = useCallback(
-    (key: string | null): void => {
+    (picked: string | null): void => {
+      const key = picked === 'openai' ? currentKey : picked
       const saved = key === null ? undefined : credentials[key]
       setKey(key)
       setUrlError(null)
@@ -75,7 +67,7 @@ export const useSttProviderPanel = ({
       setBaseUrl(saved?.provider === 'custom' ? saved.baseUrl : '')
       setCustomModel(saved?.provider === 'custom' ? saved.model : '')
     },
-    [credentials],
+    [credentials, currentKey],
   )
   const handleBaseUrlChange = useCallback((value: string) => {
     setApiKey('')
@@ -138,7 +130,7 @@ export const useSttProviderPanel = ({
         groups={[
           {
             kind: 'provider',
-            key: currentKey,
+            key: 'openai',
             label: t('chat.modelPicker.providerOpenai'),
             models: [
               { key: currentKey, label: TRANSCRIPTION_MODEL.label, recommended: false },
@@ -153,7 +145,7 @@ export const useSttProviderPanel = ({
             badgeLabel: t('chat.modelPicker.privacyBadge'),
           }),
         ]}
-        selectedGroup={selectedGroup}
+        selectedGroup={provider}
         value={key}
         intro={t('chat.modelPicker.stt.intro')}
         onChange={handleSelectModel}
@@ -241,6 +233,7 @@ export const useSttProviderPanel = ({
             primaryLabel={t('chat.modelPicker.stt.save')}
             primaryDisabled={saveDisabled}
             onPrimary={handleSave}
+            error={storageError}
           />
         </>
       ) : null}

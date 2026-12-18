@@ -527,7 +527,9 @@ export const ModelPicker = ({
   })
 
   // Keep the speech draft in the picker when rotation moves the controls into a portal.
+  const storageError = storage === 'failed' ? t('chat.modelPicker.storageError') : null
   const speechPanel = useSttProviderPanel({
+    storageError,
     activeStt: sttActive,
     credentials: sttCredentials,
     onApply: (config) => void commit(onApplyStt(config)),
@@ -812,17 +814,13 @@ export const ModelPicker = ({
                   onPrimary={() => {
                     void handleApply()
                   }}
+                  error={storageError}
                 />
               </>
             ) : null}
           </div>
         )}
       </div>
-      {storage === 'failed' ? (
-        <p role="alert" className="relative mt-2 text-sm text-rose-700">
-          {t('chat.modelPicker.storageError')}
-        </p>
-      ) : null}
     </fieldset>
   )
   return (
