@@ -1,7 +1,14 @@
 import type { BridgeError } from '@simplepdf/embed'
 import type { UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
-import { prepareBuildHistory, toBuildPdfModelOutput, toToolErrorText, wrapToolData } from './tool_output'
+import type { ToolResultCapabilities } from './definitions'
+import {
+  BUILD_BUDGET_SPENT,
+  prepareBuildHistory,
+  toBuildPdfModelOutput,
+  toToolErrorText,
+  wrapToolData,
+} from './tool_output'
 
 describe(toToolErrorText.name, () => {
   it('reads as code and message when the error carries no details', () => {
@@ -103,18 +110,139 @@ describe(prepareBuildHistory.name, () => {
       buildMessage({ toolCallId: 'reused', imageDataUrl: 'data:image/png;base64,SECONDPNG' }),
     ]
     const sent = JSON.stringify(
-      prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: true }),
+      prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: 'all', replaySources: 'all' }),
     )
     expect(sent).not.toContain('FIRSTPNG')
     expect(sent).toContain('SECONDPNG')
     expect(sent.match(/"image":"omitted"/g)).toHaveLength(1)
   })
 
+  it('sends only the latest build source and reasoning when the model allows each', () => {
+    const step = (n: number): UIMessage['parts'] => [
+      { type: 'step-start' },
+      { type: 'reasoning', text: `THOUGHT${n}`, state: 'done' },
+      {
+        type: 'tool-buildPdf',
+        toolCallId: `build_${n}`,
+        state: 'output-available',
+        input: {
+          action: 'build',
+          code: `= DRAFT${n}`,
+          assets: [{ path: 'art.png', dataUrl: `data:image/png;base64,ASSET${n}` }],
+        },
+        output: wrapToolData(buildResultWithPreview('data:image/png;base64,PREVIEW')),
+      },
+    ]
+    const messages: UIMessage[] = [
+      { id: 'a1', role: 'assistant', parts: [...step(1), ...step(2), ...step(3)] },
+    ]
+    const sent = (
+      replayReasoning: ToolResultCapabilities['replayReasoning'],
+      replaySources: ToolResultCapabilities['replaySources'],
+    ): string =>
+      JSON.stringify(
+        prepareBuildHistory(messages, { withPreviewImage: false, replayReasoning, replaySources }),
+      )
+
+    const latest = sent('latest', 'fromVisiblePdf')
+    expect(latest).toContain('DRAFT3')
+    expect(latest).toContain('ASSET3')
+    expect(latest).not.toMatch(/DRAFT[12]|ASSET[12]/)
+    expect(latest.match(/replaced by a later build/g)).toHaveLength(2)
+    expect(latest).toContain('THOUGHT3')
+    expect(latest).not.toMatch(/THOUGHT[12]/)
+    expect(sent('all', 'fromVisiblePdf')).toMatch(/THOUGHT1[\s\S]*THOUGHT2[\s\S]*THOUGHT3/)
+    expect(sent('none', 'fromVisiblePdf')).not.toContain('THOUGHT')
+    expect(sent('latest', 'all')).toMatch(/DRAFT1[\s\S]*ASSET1[\s\S]*DRAFT2[\s\S]*DRAFT3/)
+    expect(JSON.stringify(messages)).toMatch(/DRAFT1[\s\S]*THOUGHT2/)
+  })
+
+  it('replays every reasoning part of the latest step only, and none when that step has none', () => {
+    const reasoning = (text: string): UIMessage['parts'][number] => ({
+      type: 'reasoning',
+      text,
+      state: 'done',
+    })
+    const sent = (parts: UIMessage['parts']): string =>
+      JSON.stringify(
+        prepareBuildHistory([{ id: 'a1', role: 'assistant', parts }], {
+          withPreviewImage: false,
+          replayReasoning: 'latest',
+          replaySources: 'fromVisiblePdf',
+        }),
+      )
+    const twoThoughts = sent([
+      { type: 'step-start' },
+      reasoning('EARLIER'),
+      { type: 'step-start' },
+      reasoning('FIRST'),
+      { type: 'text', text: 'Checking', state: 'done' },
+      reasoning('SECOND'),
+    ])
+    expect(twoThoughts).toMatch(/FIRST[\s\S]*SECOND/)
+    expect(twoThoughts).not.toContain('EARLIER')
+    expect(sent([{ type: 'step-start' }, reasoning('EARLIER'), { type: 'step-start' }])).not.toContain(
+      'EARLIER',
+    )
+  })
+
+  it('keeps the visible PDF source when the builds after it failed or were refused', () => {
+    const attempt = (n: number, errorText: string): UIMessage['parts'][number] => ({
+      type: 'tool-buildPdf',
+      toolCallId: `build_${n}`,
+      state: 'output-error',
+      input: { action: 'build', code: `= DRAFT${n}` },
+      errorText,
+    })
+    const messages: UIMessage[] = [
+      {
+        id: 'a1',
+        role: 'assistant',
+        parts: [
+          attempt(1, `Invalid input: ${'x'.repeat(1000)}TAIL1`),
+          {
+            type: 'tool-buildPdf',
+            toolCallId: 'build_no_action',
+            state: 'output-error',
+            input: {
+              code: '= NOACTION',
+              assets: [{ path: 'art.png', dataUrl: 'data:image/png;base64,NOACTIONART' }],
+            },
+            errorText: 'Invalid input: missing action NOACTION',
+          },
+          {
+            type: 'tool-buildPdf',
+            toolCallId: 'build_2',
+            state: 'output-available',
+            input: { action: 'build', code: '= DRAFT2' },
+            output: wrapToolData(buildResultWithPreview('data:image/png;base64,PREVIEW')),
+          },
+          attempt(3, BUILD_BUDGET_SPENT),
+        ],
+      },
+    ]
+    const sent = JSON.stringify(
+      prepareBuildHistory(messages, {
+        withPreviewImage: false,
+        replayReasoning: 'all',
+        replaySources: 'fromVisiblePdf',
+      }),
+    )
+    expect(sent).toContain('DRAFT2')
+    expect(sent).toContain('DRAFT3')
+    expect(sent).not.toContain('DRAFT1')
+    expect(sent).not.toContain('TAIL1')
+    expect(sent).not.toContain('= NOACTION')
+    expect(sent).not.toContain('NOACTIONART')
+  })
+
   it('reports no preview for a conversation without builds', () => {
     const messages: UIMessage[] = [
       { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Fill my form' }] },
     ]
-    expect(prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: true })).toEqual(messages)
+    expect(
+      prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: 'all', replaySources: 'all' }),
+    ).toEqual(messages)
   })
 
   it('removes every build preview image whatever its format, keeping the rest of each result', () => {
@@ -124,7 +252,7 @@ describe(prepareBuildHistory.name, () => {
           buildMessage({ toolCallId: 'png', imageDataUrl: 'data:image/png;base64,ONLYPNG' }),
           buildMessage({ toolCallId: 'gif', imageDataUrl: 'data:image/gif;base64,R0lGODlh' }),
         ],
-        { withPreviewImage: false, replayReasoning: true },
+        { withPreviewImage: false, replayReasoning: 'all', replaySources: 'fromVisiblePdf' },
       ),
     )
     expect(sent).not.toContain('ONLYPNG')

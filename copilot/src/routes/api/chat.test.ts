@@ -1,20 +1,26 @@
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { PROVIDER_ENTRIES } from '../../lib/byok'
 import { runByokStream } from '../../lib/byok/transport'
 import { monitoring } from '../../lib/monitoring'
 import { FINALISATION_ACTION } from '../../lib/tools/definitions'
+import { wrapToolData } from '../../lib/tools/tool_output'
 import { chatPostHandler } from './chat'
 
 // The hosted route end to end, every gate real, against a local
 // Anthropic-compatible endpoint (ANTHROPIC_BASE_URL) that records what the model
 // would receive.
 const ProviderRequest = z.object({
-  system: z.array(z.object({ text: z.string() })),
+  system: z.array(z.object({ text: z.string(), cache_control: z.unknown().optional() })),
   tools: z.array(z.object({ name: z.string() })),
 })
 
 const providerRequests: Array<z.infer<typeof ProviderRequest>> = []
+
+const DEEPSEEK_MODEL_IDS = PROVIDER_ENTRIES.flatMap((entry) =>
+  entry.id === 'deepseek' && 'models' in entry ? entry.models.map((model) => model.id) : [],
+)
 
 const sse = (event: string, data: unknown): string => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 
@@ -148,12 +154,73 @@ describe('/api/chat prompt and tools per form', () => {
     }
   })
 
+  // Flash reads the build preview; Pro has no vision and gets the result without it.
+  it('sends the build preview to DeepSeek Flash as an image on both chat paths, and never to Pro', async () => {
+    using provider = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(
+        async () => new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }),
+      )
+    const imageDataUrl = 'data:image/png;base64,iVBORw0KGgo'
+    const build = {
+      id: 'a1',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-buildPdf',
+          toolCallId: 'call_1',
+          state: 'output-available',
+          input: { action: 'build', code: '= Invoice' },
+          output: wrapToolData({
+            jobId: 'job_1',
+            status: 'succeeded',
+            pageCount: 1,
+            warnings: [],
+            preview: {
+              success: true,
+              data: { page: 1, imageDataUrl, imageWidth: 860, imageHeight: 1216, badges: {} },
+            },
+          }),
+        },
+      ],
+    }
+    const body = { messages: [userMessage, build], form: 'create' }
+    vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
+    try {
+      await post({ ip: '10.1.0.5', body })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    for (const model of DEEPSEEK_MODEL_IDS) {
+      const response = await runByokStream({
+        config: { provider: 'deepseek', model, apiKey: 'test', customInstructions: null },
+        init: { body: JSON.stringify(body) },
+      })
+      await response.text()
+    }
+    const toolContents = provider.mock.calls.map(([, init]) => {
+      const sent = z
+        .object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })) })
+        .parse(JSON.parse(String(init?.body)))
+      return sent.messages.find((message) => message.role === 'tool')?.content
+    })
+    const image = { type: 'image_url', image_url: { url: imageDataUrl } }
+    expect(toolContents).toMatchObject([
+      expect.arrayContaining([image]),
+      expect.arrayContaining([image]),
+      expect.any(String),
+    ])
+    expect(toolContents[2]).toContain('"image":"omitted"')
+    expect(toolContents[2]).not.toContain('iVBORw0KGgo')
+  })
+
   it('runs the creation prompt and tools for the Create entry', async () => {
     const response = await post({ ip: '10.1.0.1', body: { messages: [userMessage], form: 'create' } })
     expect(response.status).toBe(200)
     const [sent] = providerRequests
     const prompt = sent?.system.map((block) => block.text).join('\n')
     expect(prompt).toContain('designs a new PDF')
+    expect(sent?.system.map((block) => block.cache_control)).toEqual([{ type: 'ephemeral' }, undefined])
     for (const topic of ['build_pdf.graphics', 'build_pdf.shaders', 'build_pdf.forms']) {
       expect(prompt).toContain(topic)
     }

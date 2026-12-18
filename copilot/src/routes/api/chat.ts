@@ -1,9 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { convertToModelMessages, streamText, type UIMessage } from 'ai'
+import { convertToModelMessages, streamText, type UIMessage, wrapLanguageModel } from 'ai'
 import { CHAT_REQUEST_MAX_BYTES, type ServerErrorBody } from '../../lib/api_envelope'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
 import { getChatMode } from '../../lib/demo/forms'
 import { monitoring, normalizeError } from '../../lib/monitoring'
+import { completeToolCallsOnly } from '../../lib/tools/complete_tool_calls'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { applyDemoPreflight } from '../../server/demo/gate'
 import { parseJsonBody } from '../../server/http'
@@ -146,7 +147,7 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
   // Anthropic supports prompt caching via providerOptions; DeepSeek
   // does not. Skip the cache tags on non-Anthropic models so the
   // provider doesn't reject the request.
-  const modelProvider = DEMO_MODELS[resolution.model].provider
+  const { provider: modelProvider, modelId } = DEMO_MODELS[resolution.model]
   const { maxOutputTokens, hostedTimeoutMs } = getChatLimits({
     provider: modelProvider,
     mode: chatMode,
@@ -169,7 +170,10 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
   // system prompt), but filtering at the spread keeps the route safe even
   // if the schema is later loosened.
   const userMessages = messages.filter((message) => message.role === 'user' || message.role === 'assistant')
-  const tools = buildCopilotToolDefinitions({ provider: modelProvider, mode: chatMode })
+  const tools = buildCopilotToolDefinitions({
+    target: { provider: modelProvider, model: modelId },
+    mode: chatMode,
+  })
   const convertedMessages = await convertToModelMessages(userMessages, { tools })
   const modelMessages = useAnthropicCache ? tagLastMessageForCache(convertedMessages) : convertedMessages
   const languageInstruction = buildLanguageInstruction(languageLabel)
@@ -177,20 +181,17 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
   const streamStartedAt = Date.now()
 
   const result = streamText({
-    model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey, mode: chatMode }),
-    // The ONLY system messages here are these two, both server-controlled:
-    // the prompt of the validated form id's mode + a `languageInstruction` whose only variable is
-    // whitelisted by LanguageLabelSchema. The user-supplied `modelMessages`
-    // are role-allowlisted to user/assistant (ChatRequestSchema + the
-    // filter above), so no caller can smuggle a system message into the
-    // prompt. They live in `messages` (not the `system` option)
-    // deliberately, so the prompt carries an Anthropic `cacheControl`
-    // breakpoint that caches the large static prompt as its OWN prefix,
-    // shared across every demo conversation (the cheaper cross-conversation
-    // cache the `system` string can't express). `allowSystemInMessages`
-    // tells the AI SDK these intentional, sanitized system messages are OK.
-    allowSystemInMessages: true,
-    messages: [
+    model: wrapLanguageModel({
+      model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey, mode: chatMode }),
+      middleware: completeToolCallsOnly,
+    }),
+    // The ONLY system messages are these two, both server-controlled: the prompt
+    // of the validated form id's mode + a `languageInstruction` whose only variable
+    // is whitelisted by LanguageLabelSchema. The AI SDK rejects a system message
+    // in `messages`, where the user-supplied `modelMessages` go. The prompt's own
+    // Anthropic `cacheControl` breakpoint caches it as its OWN prefix, shared
+    // across every demo conversation.
+    instructions: [
       useAnthropicCache
         ? {
             role: 'system',
@@ -199,8 +200,8 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
           }
         : { role: 'system', content: systemPrompt },
       { role: 'system', content: languageInstruction },
-      ...modelMessages,
     ],
+    messages: modelMessages,
     maxRetries: 0,
     maxOutputTokens,
     tools,
@@ -219,7 +220,7 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
         ip_hash: ipHash,
         input_tokens: usage.inputTokens,
         output_tokens: usage.outputTokens,
-        cached_input_tokens: usage.cachedInputTokens,
+        cached_input_tokens: usage.inputTokenDetails.cacheReadTokens,
         elapsed_ms: Date.now() - streamStartedAt,
       })
     },

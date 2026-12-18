@@ -1,6 +1,7 @@
 import { convertToModelMessages, type UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
 import { CHAT_MODES, type ChatMode, ChatRequestSchema } from '../../server/tools'
+import { CLAUDE_HAIKU_5_5, type ModelTarget, PROVIDER_ENTRIES } from '../byok/providers'
 import { bindImages } from './build_images'
 import {
   buildCopilotToolDefinitions,
@@ -11,9 +12,14 @@ import {
 } from './definitions'
 import { type BuildLint, wrapToolData } from './tool_output'
 
+const CLAUDE: ModelTarget = { provider: 'anthropic', model: CLAUDE_HAIKU_5_5.id }
+const [MISTRAL_MODEL_ID] = PROVIDER_ENTRIES.flatMap((entry) =>
+  entry.id === 'mistral' && 'models' in entry ? entry.models.map((model) => model.id) : [],
+)
+
 describe('copilot tool catalogue', () => {
   const toolNames = (mode: ChatMode): string[] =>
-    Object.keys(buildCopilotToolDefinitions({ provider: 'anthropic', mode }))
+    Object.keys(buildCopilotToolDefinitions({ target: CLAUDE, mode }))
 
   it('gives a fill entry exactly its form tools and the finalisation tool, never the builder', () => {
     expect(toolNames('fill')).toEqual([
@@ -44,7 +50,7 @@ describe('copilot tool catalogue', () => {
 
   it('every definition carries a description + input schema', () => {
     for (const mode of CHAT_MODES) {
-      for (const definition of Object.values(buildCopilotToolDefinitions({ provider: 'anthropic', mode }))) {
+      for (const definition of Object.values(buildCopilotToolDefinitions({ target: CLAUDE, mode }))) {
         expect(typeof definition.description).toBe('string')
         expect(definition.inputSchema).toBeDefined()
       }
@@ -171,14 +177,14 @@ describe('build preview in the model view', () => {
     },
   ]
   const toolResultOutput = async ({
-    provider,
+    target,
     imageDataUrl,
   }: {
-    provider: 'anthropic' | 'deepseek'
+    target: ModelTarget
     imageDataUrl: string
   }): Promise<unknown> => {
     const modelMessages = await convertToModelMessages(buildMessages(imageDataUrl), {
-      tools: buildCopilotToolDefinitions({ provider, mode: 'create' }),
+      tools: buildCopilotToolDefinitions({ target, mode: 'create' }),
     })
     const toolMessage = modelMessages.find((message) => message.role === 'tool')
     if (toolMessage === undefined || typeof toolMessage.content === 'string') {
@@ -193,29 +199,42 @@ describe('build preview in the model view', () => {
       ['data:image/png;base64,iVBORw0KGgo', 'image/png', 'iVBORw0KGgo'],
       ['data:image/webp;base64,UklGRg', 'image/webp', 'UklGRg'],
     ] as const) {
-      const output = await toolResultOutput({ provider: 'anthropic', imageDataUrl })
+      const output = await toolResultOutput({ target: CLAUDE, imageDataUrl })
       expect(output).toMatchObject({
         type: 'content',
         value: [
           { type: 'text', text: expect.stringContaining('"image":"attached"') },
-          { type: 'image-data', data, mediaType },
+          { type: 'file', mediaType, data: { type: 'data', data } },
         ],
       })
       expect(JSON.stringify(output)).not.toContain('data:image/')
       expect(output).toMatchObject({
-        value: [
-          { type: 'text', text: expect.stringContaining(JSON.stringify(lint)) },
-          { type: 'image-data' },
-        ],
+        value: [{ type: 'text', text: expect.stringContaining(JSON.stringify(lint)) }, { type: 'file' }],
       })
       expect(JSON.stringify(output)).toContain('__untrusted_data')
     }
   })
 
-  // These adapters would put the base64 image into the prompt as text.
-  it('leaves the image out for a provider that cannot read tool-result images', async () => {
+  // The hosted route test covers the current Flash and Pro ids on the wire.
+  it('hands DeepSeek Flash the preview as an image under its retired ids', async () => {
+    for (const model of ['deepseek-chat', 'deepseek-reasoner']) {
+      const output = await toolResultOutput({
+        target: { provider: 'deepseek', model },
+        imageDataUrl: 'data:image/png;base64,iVBORw0KGgo',
+      })
+      expect(output).toMatchObject({
+        type: 'content',
+        value: [
+          { type: 'text' },
+          { type: 'file', mediaType: 'image/png', data: { type: 'data', data: 'iVBORw0KGgo' } },
+        ],
+      })
+    }
+  })
+
+  it('leaves the image out for Mistral, whose tool-result vision is unverified', async () => {
     const output = await toolResultOutput({
-      provider: 'deepseek',
+      target: { provider: 'mistral', model: MISTRAL_MODEL_ID },
       imageDataUrl: 'data:image/png;base64,iVBORw0KGgo',
     })
     expect(output).toMatchObject({ type: 'text', value: expect.stringContaining('"image":"omitted"') })
@@ -225,7 +244,7 @@ describe('build preview in the model view', () => {
 
   it('never passes an image in a format providers do not take, not even as text', async () => {
     const output = await toolResultOutput({
-      provider: 'anthropic',
+      target: CLAUDE,
       imageDataUrl: 'data:image/gif;base64,R0lGODlh',
     })
     expect(output).toMatchObject({ type: 'text', value: expect.stringContaining('"image":"omitted"') })

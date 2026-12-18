@@ -8,7 +8,7 @@ import {
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import type { ServerErrorBody } from './api_envelope'
-import type { ByokConfig, ByokProviderId, CredentialKey } from './byok'
+import type { ByokConfig, CredentialKey, ModelTarget } from './byok'
 import { credentialKey } from './byok'
 import { runByokStream } from './byok/transport'
 import { DEMO_MODELS } from './demo/demo_model'
@@ -16,6 +16,7 @@ import { type FormId, getChatMode } from './demo/forms'
 import { monitoring } from './monitoring'
 import { withoutRejectedCallsOfOtherMode } from './tools/definitions'
 import { hasOutstandingToolCalls, settleTruncatedToolCalls } from './tools/tool_call_state'
+import { BUILD_BUDGET, BUILD_BUDGET_SPENT, isBuildStart } from './tools/tool_output'
 
 // Where a turn's requests go: the provider the visitor configured in this browser,
 // or the hosted Copilot server (/api/chat).
@@ -70,23 +71,28 @@ export const describeDestination = ({
 }: {
   destination: ChatDestination
   demoGate: DemoGate
-}): { provider: ByokProviderId | null; browserDirect: boolean } => {
+}): { target: ModelTarget | null; browserDirect: boolean } => {
   switch (destination.kind) {
     case 'byok':
-      return { provider: destination.config.provider, browserDirect: true }
+      return {
+        target: { provider: destination.config.provider, model: destination.config.model },
+        browserDirect: true,
+      }
     case 'hosted':
       switch (demoGate.kind) {
-        case 'demo':
-          return { provider: DEMO_MODELS[demoGate.model].provider, browserDirect: false }
+        case 'demo': {
+          const { provider, modelId } = DEMO_MODELS[demoGate.model]
+          return { target: { provider, model: modelId }, browserDirect: false }
+        }
         case 'byok':
-          return { provider: null, browserDirect: false }
+          return { target: null, browserDirect: false }
         default:
           demoGate satisfies never
-          return { provider: null, browserDirect: false }
+          return { target: null, browserDirect: false }
       }
     default:
       destination satisfies never
-      return { provider: null, browserDirect: false }
+      return { target: null, browserDirect: false }
   }
 }
 
@@ -167,6 +173,7 @@ const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => 
     case 'content-filter':
     case 'tool-calls':
     case 'error':
+    case 'interrupted':
     case 'other':
     case undefined:
       return false
@@ -195,11 +202,18 @@ export const createSessionChat = ({
   executeToolCall: ExecuteToolCall
   onError: (error: Error) => void
 }): Chat<UIMessage> => {
+  const buildsByTurn = new WeakMap<ChatTurn, number>()
   const chat: Chat<UIMessage> = new Chat<UIMessage>({
     id: chatKey,
     messages,
     transport,
-    sendAutomaticallyWhen: continueWithinLiveTurn({ turns, chatKey }),
+    // A model that builds again after its refusal gets no further request; the calls
+    // already in its reply still settle.
+    sendAutomaticallyWhen: (options) => {
+      const turn = turns.current()
+      const refusedTwice = turn !== null && (buildsByTurn.get(turn) ?? 0) > BUILD_BUDGET + 1
+      return !refusedTwice && continueWithinLiveTurn({ turns, chatKey })(options)
+    },
     onError,
     // Runs before the SDK decides whether to continue: a reply the output limit
     // cut off ends the turn unless the editor still runs a complete call of it.
@@ -215,6 +229,7 @@ export const createSessionChat = ({
         finishReason === undefined &&
         turn?.destination.kind === 'hosted' &&
         getChatMode(turn.form) === 'create'
+      const cutAtOutputLimit = reachedOutputLimit(finishReason)
       const settled = settleTruncatedToolCalls(finishedMessages, {
         reason: isError
           ? 'Not run: the stream failed before the call was complete.'
@@ -222,7 +237,7 @@ export const createSessionChat = ({
             ? REPLY_TIMEOUT
             : REPLY_CUT_OFF,
       })
-      const wasCutOff = timedOut || reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
+      const wasCutOff = timedOut || cutAtOutputLimit || settled.truncatedToolNames.length > 0
       if (!wasCutOff) {
         return
       }
@@ -256,6 +271,20 @@ export const createSessionChat = ({
       }
       const isStillLive = (): boolean => turns.current() === turn
       const { toolName, toolCallId } = toolCall
+      const isBuild = isBuildStart({ toolName, input: toolCall.input })
+      const builds = (buildsByTurn.get(turn) ?? 0) + (isBuild ? 1 : 0)
+      buildsByTurn.set(turn, builds)
+      const pastBudget = isBuild && builds > BUILD_BUDGET
+      if (pastBudget) {
+        monitoring.warn('chat.build_budget_spent', { refusals: builds - BUILD_BUDGET })
+        void chat.addToolOutput({
+          tool: toolName,
+          toolCallId,
+          state: 'output-error',
+          errorText: BUILD_BUDGET_SPENT,
+        })
+        return
+      }
       executeToolCall({
         toolName,
         toolCallId,

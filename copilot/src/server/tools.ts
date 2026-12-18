@@ -5,7 +5,7 @@ import type { ChatDestination } from '../lib/chat_turn'
 import { type FormId, getChatMode, isFormId } from '../lib/demo/forms'
 import { LANGUAGES } from '../lib/languages'
 import { belongsToOtherMode } from '../lib/tools/definitions'
-import type { BuildLint } from '../lib/tools/tool_output'
+import { BUILD_BUDGET, type BuildLint } from '../lib/tools/tool_output'
 
 // Iframe tool Zod schemas + the agentic tool-name set live in the
 // @simplepdf/embed package (generated from embed-api.json). This file keeps the
@@ -224,6 +224,7 @@ For every NEW PDF, even a simple one, your first tool call MUST be buildPdf with
 Use the requested page count. For a full-year calendar default to twelve pages. If the count is unknown, start with one.
 
 Build in this order, one stage per successful buildPdf. Never combine stages or issue two builds together. Wait for the result, check it, then continue immediately without asking for approval. Skip only inapplicable stages. Use loops across pages and fields so each change stays small.
+Each reply may run at most ${BUILD_BUDGET} builds; status polls do not count. Aim for one build per stage plus at most two repairs. Give the artwork at most two attempts, then keep the best one. Every build keeps the complete document: never strip it down to test one element. Once lint is clean and the brief is met, stop building.
 1. Pages. Check the returned page count. Empty pages are expected here.
 2. Layout. Use the simplest possible skeleton of headings, sections and grids. Reserve space for fields and artwork. For a calendar, compute dates to size the grids now. Save labels and styling for later.
 3. Fields. For fillable documents, add the native editable controls to the established layout. Verify unique names and placement.
