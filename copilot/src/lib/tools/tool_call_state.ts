@@ -187,20 +187,21 @@ const hasUnparsableArguments = (part: ToolCallPart): boolean => {
   }
 }
 
-// A reply that ended while a call was still streaming its arguments leaves a call
-// that can never run. So does a reply cut off by the output limit, whose provider
-// closes the partial call and the SDK then rejects its unparsable arguments in the
-// last step. It
-// gets an error result, without its partial arguments, so it stops showing as
-// running and the model learns why. Calls waiting for their editor result are untouched.
+export const lastStepParts = (messages: UIMessage[]): Set<UIMessage['parts'][number]> => {
+  const replyParts = messages.filter((message) => message.role === 'assistant').at(-1)?.parts ?? []
+  return new Set(replyParts.slice(Math.max(0, replyParts.map((part) => part.type).lastIndexOf('step-start'))))
+}
+
+// A call that never got complete arguments can never run: one still streaming when
+// the reply ended, or one whose unparsable arguments the SDK rejected in the last
+// step of a reply cut off by the output limit. It gets an error result without its
+// partial arguments, so it stops showing as running and the model learns why. Calls
+// waiting for their editor result are untouched.
 export const settleTruncatedToolCalls = (
   messages: UIMessage[],
   { reason, reachedOutputLimit }: { reason: string; reachedOutputLimit: boolean },
 ): { messages: UIMessage[]; truncatedToolNames: string[] } => {
-  const replyParts = messages.at(-1)?.parts ?? []
-  const lastStep = new Set(
-    replyParts.slice(Math.max(0, replyParts.map((part) => part.type).lastIndexOf('step-start'))),
-  )
+  const lastStep = lastStepParts(messages)
   const isTruncated = (part: ToolCallPart): boolean =>
     isStreamingArguments(part) || (reachedOutputLimit && lastStep.has(part) && hasUnparsableArguments(part))
   const truncatedToolNames = messages.flatMap((message) =>

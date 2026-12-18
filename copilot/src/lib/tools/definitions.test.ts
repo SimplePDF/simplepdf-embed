@@ -1,7 +1,7 @@
 import { convertToModelMessages, type UIMessage } from 'ai'
 import { describe, expect, it } from 'vitest'
 import { CHAT_MODES, type ChatMode, ChatRequestSchema } from '../../server/tools'
-import { CLAUDE_HAIKU_5_5, type ModelTarget } from '../byok/providers'
+import { CLAUDE_HAIKU_5_5, type ModelTarget, PROVIDER_ENTRIES } from '../byok/providers'
 import { bindImages } from './build_images'
 import {
   buildCopilotToolDefinitions,
@@ -13,6 +13,9 @@ import {
 import { type BuildLint, wrapToolData } from './tool_output'
 
 const CLAUDE: ModelTarget = { provider: 'anthropic', model: CLAUDE_HAIKU_5_5.id }
+const [MISTRAL_MODEL_ID] = PROVIDER_ENTRIES.flatMap((entry) =>
+  entry.id === 'mistral' && 'models' in entry ? entry.models.map((model) => model.id) : [],
+)
 
 describe('copilot tool catalogue', () => {
   const toolNames = (mode: ChatMode): string[] =>
@@ -229,12 +232,9 @@ describe('build preview in the model view', () => {
     }
   })
 
-  // DeepSeek Pro has no vision; Mistral 5 has no verified tool-result vision yet.
-  it.each([
-    { provider: 'mistral', model: 'mistral-5-nano' },
-  ] satisfies ModelTarget[])('leaves the image out for $provider $model', async (target) => {
+  it('leaves the image out for Mistral, whose tool-result vision is unverified', async () => {
     const output = await toolResultOutput({
-      target,
+      target: { provider: 'mistral', model: MISTRAL_MODEL_ID },
       imageDataUrl: 'data:image/png;base64,iVBORw0KGgo',
     })
     expect(output).toMatchObject({ type: 'text', value: expect.stringContaining('"image":"omitted"') })

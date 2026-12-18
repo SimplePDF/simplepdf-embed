@@ -1,6 +1,7 @@
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { PROVIDER_ENTRIES } from '../../lib/byok'
 import { runByokStream } from '../../lib/byok/transport'
 import { monitoring } from '../../lib/monitoring'
 import { FINALISATION_ACTION } from '../../lib/tools/definitions'
@@ -11,11 +12,15 @@ import { chatPostHandler } from './chat'
 // Anthropic-compatible endpoint (ANTHROPIC_BASE_URL) that records what the model
 // would receive.
 const ProviderRequest = z.object({
-  system: z.array(z.object({ text: z.string() })),
+  system: z.array(z.object({ text: z.string(), cache_control: z.unknown().optional() })),
   tools: z.array(z.object({ name: z.string() })),
 })
 
 const providerRequests: Array<z.infer<typeof ProviderRequest>> = []
+
+const DEEPSEEK_MODEL_IDS = PROVIDER_ENTRIES.flatMap((entry) =>
+  entry.id === 'deepseek' && 'models' in entry ? entry.models.map((model) => model.id) : [],
+)
 
 const sse = (event: string, data: unknown): string => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 
@@ -186,7 +191,7 @@ describe('/api/chat prompt and tools per form', () => {
     } finally {
       vi.unstubAllEnvs()
     }
-    for (const model of ['deepseek-flash', 'deepseek-v4-pro']) {
+    for (const model of DEEPSEEK_MODEL_IDS) {
       const response = await runByokStream({
         config: { provider: 'deepseek', model, apiKey: 'test', customInstructions: null },
         init: { body: JSON.stringify(body) },
@@ -215,6 +220,7 @@ describe('/api/chat prompt and tools per form', () => {
     const [sent] = providerRequests
     const prompt = sent?.system.map((block) => block.text).join('\n')
     expect(prompt).toContain('designs a new PDF')
+    expect(sent?.system.map((block) => block.cache_control)).toEqual([{ type: 'ephemeral' }, undefined])
     for (const topic of ['build_pdf.graphics', 'build_pdf.shaders', 'build_pdf.forms']) {
       expect(prompt).toContain(topic)
     }

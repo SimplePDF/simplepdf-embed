@@ -113,8 +113,14 @@ export const DEEPSEEK_FLASH = {
 
 // The retired chat and reasoner aliases both selected Flash. Keep existing
 // vault entries usable without moving their credentials to another slot.
+const DEEPSEEK_REASONER_ALIAS = 'deepseek-reasoner'
+
 export const resolveDeepSeekModelId = (modelId: string): string =>
-  modelId === 'deepseek-chat' || modelId === 'deepseek-reasoner' ? DEEPSEEK_FLASH.id : modelId
+  modelId === 'deepseek-chat' || modelId === DEEPSEEK_REASONER_ALIAS ? DEEPSEEK_FLASH.id : modelId
+
+// Flash thinks by default; Fill turns it off unless the saved id asked for the reasoner.
+export const deepSeekThinksInFill = (modelId: string): boolean =>
+  modelId === DEEPSEEK_REASONER_ALIAS || resolveDeepSeekModelId(modelId) !== DEEPSEEK_FLASH.id
 
 export const CLAUDE_HAIKU_5_5 = {
   id: 'claude-haiku-5-5',

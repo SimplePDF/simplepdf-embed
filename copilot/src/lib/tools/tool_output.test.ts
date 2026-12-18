@@ -119,6 +119,7 @@ describe(prepareBuildHistory.name, () => {
 
   it('sends only the latest build source and reasoning when the model allows each', () => {
     const step = (n: number): UIMessage['parts'] => [
+      { type: 'step-start' },
       { type: 'reasoning', text: `THOUGHT${n}`, state: 'done' },
       {
         type: 'tool-buildPdf',
@@ -154,6 +155,35 @@ describe(prepareBuildHistory.name, () => {
     expect(sent('none', 'fromVisiblePdf')).not.toContain('THOUGHT')
     expect(sent('latest', 'all')).toMatch(/DRAFT1[\s\S]*ASSET1[\s\S]*DRAFT2[\s\S]*DRAFT3/)
     expect(JSON.stringify(messages)).toMatch(/DRAFT1[\s\S]*THOUGHT2/)
+  })
+
+  it('replays every reasoning part of the latest step only, and none when that step has none', () => {
+    const reasoning = (text: string): UIMessage['parts'][number] => ({
+      type: 'reasoning',
+      text,
+      state: 'done',
+    })
+    const sent = (parts: UIMessage['parts']): string =>
+      JSON.stringify(
+        prepareBuildHistory([{ id: 'a1', role: 'assistant', parts }], {
+          withPreviewImage: false,
+          replayReasoning: 'latest',
+          replaySources: 'fromVisiblePdf',
+        }),
+      )
+    const twoThoughts = sent([
+      { type: 'step-start' },
+      reasoning('EARLIER'),
+      { type: 'step-start' },
+      reasoning('FIRST'),
+      { type: 'text', text: 'Checking', state: 'done' },
+      reasoning('SECOND'),
+    ])
+    expect(twoThoughts).toMatch(/FIRST[\s\S]*SECOND/)
+    expect(twoThoughts).not.toContain('EARLIER')
+    expect(sent([{ type: 'step-start' }, reasoning('EARLIER'), { type: 'step-start' }])).not.toContain(
+      'EARLIER',
+    )
   })
 
   it('keeps the visible PDF source when the builds after it failed or were refused', () => {

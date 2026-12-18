@@ -207,7 +207,13 @@ export const createSessionChat = ({
     id: chatKey,
     messages,
     transport,
-    sendAutomaticallyWhen: continueWithinLiveTurn({ turns, chatKey }),
+    // A model that builds again after its refusal gets no further request; the calls
+    // already in its reply still settle.
+    sendAutomaticallyWhen: (options) => {
+      const turn = turns.current()
+      const refusedTwice = turn !== null && (buildsByTurn.get(turn) ?? 0) > BUILD_BUDGET + 1
+      return !refusedTwice && continueWithinLiveTurn({ turns, chatKey })(options)
+    },
     onError,
     // Runs before the SDK decides whether to continue: a reply the output limit
     // cut off ends the turn unless the editor still runs a complete call of it.
@@ -266,15 +272,12 @@ export const createSessionChat = ({
       }
       const isStillLive = (): boolean => turns.current() === turn
       const { toolName, toolCallId } = toolCall
-      const builds =
-        (buildsByTurn.get(turn) ?? 0) + (isBuildStart({ toolName, input: toolCall.input }) ? 1 : 0)
+      const isBuild = isBuildStart({ toolName, input: toolCall.input })
+      const builds = (buildsByTurn.get(turn) ?? 0) + (isBuild ? 1 : 0)
       buildsByTurn.set(turn, builds)
-      if (builds > BUILD_BUDGET) {
+      const pastBudget = isBuild && builds > BUILD_BUDGET
+      if (pastBudget) {
         monitoring.warn('chat.build_budget_spent', { refusals: builds - BUILD_BUDGET })
-        // A model that builds again after its refusal gets no further request.
-        if (builds > BUILD_BUDGET + 1) {
-          turns.end()
-        }
         void chat.addToolOutput({
           tool: toolName,
           toolCallId,

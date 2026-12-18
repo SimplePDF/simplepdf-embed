@@ -11,7 +11,7 @@ import {
 import { CHAT_REQUEST_MAX_BYTES, type ChatRequestBody } from '../api_envelope'
 import { monitoring } from '../monitoring'
 import type { ToolResultCapabilities } from './definitions'
-import { readToolOutput, replaceToolInput, replaceToolOutput } from './tool_call_state'
+import { lastStepParts, readToolOutput, replaceToolInput, replaceToolOutput } from './tool_call_state'
 
 // What the model reads back from a tool call. Iframe-sourced data (potentially
 // adversarial) travels in a structural envelope so the model can tell it apart
@@ -303,13 +303,13 @@ export const prepareBuildHistory = (
         return replaySources satisfies never
     }
   })()
-  const lastReasoning = allParts.filter((part) => part.type === 'reasoning').at(-1)
+  const latestStep = lastStepParts(messages)
   const keepsReasoning = (part: UIMessage['parts'][number]): boolean => {
     switch (replayReasoning) {
       case 'all':
         return true
       case 'latest':
-        return part === lastReasoning
+        return latestStep.has(part)
       case 'none':
         return false
       default:
