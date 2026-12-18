@@ -48,6 +48,17 @@ export const useSttProviderPanel = ({
   const currentKey = sttCredentialKey({ provider: 'openai', model: TRANSCRIPTION_MODEL.id })
   const provider = key === null ? null : key === 'custom' ? 'custom' : 'openai'
   const selected = key === null ? undefined : credentials[key]
+  const selectedGroup = ((): string | null => {
+    switch (provider) {
+      case 'openai':
+        return currentKey
+      case 'custom':
+      case null:
+        return provider
+      default:
+        return provider satisfies never
+    }
+  })()
   const openaiModel = selected?.model ?? TRANSCRIPTION_MODEL.id
   const [customModel, setCustomModel] = useState(activeStt?.provider === 'custom' ? activeStt.model : '')
   const [baseUrl, setBaseUrl] = useState(activeStt?.provider === 'custom' ? activeStt.baseUrl : '')
@@ -122,9 +133,9 @@ export const useSttProviderPanel = ({
       <ModelSelect
         groups={[
           {
+            kind: 'provider',
             key: currentKey,
             label: t('chat.modelPicker.providerOpenai'),
-            badge: null,
             models: [
               { key: currentKey, label: TRANSCRIPTION_MODEL.label, recommended: false },
               ...Object.entries(credentials)
@@ -133,13 +144,13 @@ export const useSttProviderPanel = ({
             ],
           },
           {
+            kind: 'choice',
             key: 'custom',
             label: t('chat.modelPicker.providerCustom'),
             badge: { label: t('chat.modelPicker.privacyBadge'), tone: 'highlight' },
-            models: [],
           },
         ]}
-        selectedGroup={provider === 'openai' ? currentKey : provider}
+        selectedGroup={selectedGroup}
         value={key}
         intro={t('chat.modelPicker.stt.intro')}
         onChange={selectModel}

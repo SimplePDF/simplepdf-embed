@@ -1,68 +1,84 @@
-import { type ReactElement, useRef, useSyncExternalStore } from 'react'
+import { type ReactElement, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isMobileLayout, subscribeToLayout } from '../ui/mobile_layout'
+import { useMobileLayout } from '../ui/mobile_layout'
 
 type ModelOption = { key: string; label: string; recommended: boolean }
 
-// A provider with no models is one choice of its own, picked by its key.
-export type ModelGroup = {
-  key: string
-  label: string
-  badge: { label: string; tone: 'highlight' | 'muted' } | null
-  models: ModelOption[]
-}
+type BadgeTone = 'highlight' | 'muted'
 
-const Badge = ({ badge }: { badge: NonNullable<ModelGroup['badge']> }): ReactElement => (
-  <span
-    className={`rounded-full px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide ${badge.tone === 'highlight' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}
-  >
-    {badge.label}
-  </span>
-)
+type Badge = { label: string; tone: BadgeTone }
 
-const ModelCards = ({
-  groups,
-  selectedGroup,
-  value,
-  intro,
-  onChange,
-}: {
+export type ModelGroup =
+  | { kind: 'choice'; key: string; label: string; badge: Badge }
+  | { kind: 'provider'; key: string; label: string; models: ModelOption[] }
+
+type ModelSelectProps = {
   groups: ModelGroup[]
   selectedGroup: string | null
   value: string | null
   intro: string
   onChange: (key: string) => void
-}): ReactElement => {
+}
+
+const BADGE_TONE_CLASS = {
+  highlight: 'bg-emerald-100 text-emerald-700',
+  muted: 'bg-slate-100 text-slate-500',
+} satisfies Record<BadgeTone, string>
+
+const BadgePill = ({ badge }: { badge: Badge }): ReactElement => (
+  <span
+    className={`rounded-full px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide ${BADGE_TONE_CLASS[badge.tone]}`}
+  >
+    {badge.label}
+  </span>
+)
+
+const SelectedTick = (): ReactElement => (
+  <span aria-hidden className="text-sky-600">
+    ✓
+  </span>
+)
+
+const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSelectProps): ReactElement => {
   const { t } = useTranslation()
   const root = useRef<HTMLDivElement>(null)
-  const pick = (key: string): void => {
-    onChange(key)
-    requestAnimationFrame(() => root.current?.parentElement?.querySelector('input')?.focus())
-  }
-  const models = groups.find((group) => group.key === selectedGroup)?.models ?? []
+  const handlePick = useCallback(
+    (key: string): void => {
+      onChange(key)
+      requestAnimationFrame(() => root.current?.parentElement?.querySelector('input')?.focus())
+    },
+    [onChange],
+  )
+  const selected = groups.find((group) => group.key === selectedGroup)
+  const models = selected?.kind === 'provider' ? selected.models : []
   return (
     <div ref={root}>
       <p className="border border-transparent px-3 py-2 text-xs text-slate-600">{intro}</p>
       <div className="mt-3 grid grid-cols-2 gap-2">
         {groups.map((group) => {
-          const selected = group.key === selectedGroup
+          const isSelected = group.key === selectedGroup
           return (
             <button
               key={group.key}
               type="button"
-              aria-pressed={selected}
-              onClick={() => pick(group.key)}
-              className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition ${selected ? 'border-sky-600 text-sky-700' : 'border-slate-200 text-slate-700 hover:border-sky-600'}`}
+              aria-pressed={isSelected}
+              onClick={isSelected ? undefined : () => handlePick(group.key)}
+              className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition ${isSelected ? 'border-sky-600 text-sky-700' : 'border-slate-200 text-slate-700 hover:border-sky-600'}`}
             >
-              <span className="flex items-center gap-2 font-medium">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                 {group.label}
-                {group.badge === null ? null : <Badge badge={group.badge} />}
+                {((): ReactElement | null => {
+                  switch (group.kind) {
+                    case 'choice':
+                      return <BadgePill badge={group.badge} />
+                    case 'provider':
+                      return null
+                    default:
+                      return group satisfies never
+                  }
+                })()}
               </span>
-              {selected ? (
-                <span aria-hidden className="text-sky-600">
-                  ✓
-                </span>
-              ) : null}
+              {isSelected ? <SelectedTick /> : null}
             </button>
           )
         })}
@@ -74,26 +90,24 @@ const ModelCards = ({
           </div>
           <div className="mt-1 space-y-1.5">
             {models.map((model) => {
-              const selected = model.key === value
+              const isSelected = model.key === value
               return (
                 <button
                   key={model.key}
                   type="button"
-                  aria-pressed={selected}
-                  onClick={() => pick(model.key)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition ${selected ? 'border-sky-600' : 'border-slate-200 hover:border-sky-600'}`}
+                  aria-pressed={isSelected}
+                  onClick={isSelected ? undefined : () => handlePick(model.key)}
+                  className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition ${isSelected ? 'border-sky-600' : 'border-slate-200 hover:border-sky-600'}`}
                 >
-                  <span className="flex items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-medium text-slate-900">{model.label}</span>
                     {model.recommended ? (
-                      <Badge badge={{ label: t('chat.modelPicker.recommendedBadge'), tone: 'highlight' }} />
+                      <BadgePill
+                        badge={{ label: t('chat.modelPicker.recommendedBadge'), tone: 'highlight' }}
+                      />
                     ) : null}
                   </span>
-                  {selected ? (
-                    <span aria-hidden className="text-sky-600">
-                      ✓
-                    </span>
-                  ) : null}
+                  {isSelected ? <SelectedTick /> : null}
                 </button>
               )
             })}
@@ -108,11 +122,7 @@ const NativeModelSelect = ({
   groups,
   value,
   onChange,
-}: {
-  groups: ModelGroup[]
-  value: string | null
-  onChange: (key: string) => void
-}): ReactElement => {
+}: Pick<ModelSelectProps, 'groups' | 'value' | 'onChange'>): ReactElement => {
   const { t } = useTranslation()
   return (
     <select
@@ -124,35 +134,51 @@ const NativeModelSelect = ({
       <option value="" disabled>
         {t('chat.modelPicker.selectModel')}
       </option>
-      {groups.map((group) =>
-        group.models.length === 0 ? (
-          <option key={group.key} value={group.key}>
-            {group.badge === null ? group.label : `${group.label} · ${group.badge.label}`}
-          </option>
-        ) : (
-          <optgroup key={group.key} label={group.label}>
-            {group.models.map((model) => (
-              <option key={model.key} value={model.key}>
-                {model.recommended
-                  ? `${model.label} · ${t('chat.modelPicker.recommendedBadge')}`
-                  : model.label}
+      {groups.map((group) => {
+        switch (group.kind) {
+          case 'choice':
+            return (
+              <option key={group.key} value={group.key}>
+                {`${group.label} · ${group.badge.label}`}
               </option>
-            ))}
-          </optgroup>
-        ),
-      )}
+            )
+          case 'provider':
+            return (
+              <optgroup key={group.key} label={group.label}>
+                {group.models.map((model) => (
+                  <option key={model.key} value={model.key}>
+                    {model.recommended
+                      ? `${model.label} · ${t('chat.modelPicker.recommendedBadge')}`
+                      : model.label}
+                  </option>
+                ))}
+              </optgroup>
+            )
+          default:
+            return group satisfies never
+        }
+      })}
     </select>
   )
 }
 
-// Desktop lays the choices out as provider and model cards; a phone gets the native picker.
-export const ModelSelect = (props: {
-  groups: ModelGroup[]
-  selectedGroup: string | null
-  value: string | null
-  intro: string
-  onChange: (key: string) => void
-}): ReactElement => {
-  const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
-  return mobile ? <NativeModelSelect {...props} /> : <ModelCards {...props} />
+export const ModelSelect = ({
+  groups,
+  selectedGroup,
+  value,
+  intro,
+  onChange,
+}: ModelSelectProps): ReactElement => {
+  const mobile = useMobileLayout()
+  return mobile ? (
+    <NativeModelSelect groups={groups} value={value} onChange={onChange} />
+  ) : (
+    <ModelCards
+      groups={groups}
+      selectedGroup={selectedGroup}
+      value={value}
+      intro={intro}
+      onChange={onChange}
+    />
+  )
 }

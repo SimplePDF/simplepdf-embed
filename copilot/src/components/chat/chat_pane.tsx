@@ -15,7 +15,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStickToBottom } from 'use-stick-to-bottom'
@@ -99,7 +98,7 @@ import { DocumentModal } from '../demo/document_modal'
 import { ErrorBanner, RateLimitPanel } from '../error_banner'
 import { FormPicker } from '../form_picker'
 import type { ChatNotice } from '../layout'
-import { isMobileLayout, subscribeToLayout } from '../ui/mobile_layout'
+import { isMobileLayout, useMobileLayout } from '../ui/mobile_layout'
 import { ChatLLMMessage } from './chat_llm_message'
 import { ChatPaneHeader } from './chat_pane_header'
 import { replyNotice } from './chat_reply'
@@ -487,7 +486,7 @@ export const ChatPane = ({
     // A linked document wins on initial load. An explicit choice replaces it.
     void navigate({ search: ({ url: _url, show: _show, ...rest }) => ({ ...rest, form: next }) })
   }
-  const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
+  const mobile = useMobileLayout()
   const [buildPreview, setBuildPreview] = useState<{ image?: string; dismissedBy?: string }>({})
   const chatMode = getChatMode(form)
   const createDraft = useState('')

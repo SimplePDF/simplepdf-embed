@@ -1,5 +1,5 @@
 import { Cog } from 'lucide-react'
-import { type ReactElement, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type ByokConfig,
@@ -22,7 +22,7 @@ import { FINALISATION_ACTION } from '../../lib/tools/definitions'
 import type { DemoGate, ModelTab } from '../../routes/index'
 import { type ChatMode, getDefaultSystemPrompt } from '../../server/tools'
 import { LabeledField } from '../ui/labeled_field'
-import { isMobileLayout, subscribeToLayout } from '../ui/mobile_layout'
+import { useMobileLayout } from '../ui/mobile_layout'
 import { Modal, ModalCloseButton } from '../ui/modal'
 import { DefaultPromptModal } from './default_prompt_modal'
 import { ModalFooterActions } from './modal_footer_actions'
@@ -194,7 +194,7 @@ export const ModelPicker = ({
   sttCredentials,
   chatMode,
 }: ModelPickerProps) => {
-  const inline = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
+  const inline = useMobileLayout()
   const { t, i18n } = useTranslation()
   const locale = i18n.language
   const [selectedProvider, setSelectedProvider] = useState<ByokProviderId | null>(
@@ -493,25 +493,25 @@ export const ModelPicker = ({
     const label = t(entry.labelKey)
     if (!entry.supported) {
       return {
+        kind: 'choice',
         key: entry.id,
         label,
         badge: { label: t('chat.modelPicker.comingSoon'), tone: 'muted' },
-        models: [],
       }
     }
     switch (entry.kind) {
       case 'custom':
         return {
+          kind: 'choice',
           key: entry.id,
           label,
           badge: { label: t('chat.modelPicker.privacyBadge'), tone: 'highlight' },
-          models: [],
         }
       case 'catalog':
         return {
+          kind: 'provider',
           key: entry.id,
           label,
-          badge: null,
           models: [
             ...entry.models.map((model) => ({
               key: credentialKey({ provider: entry.id, model: model.id }),
@@ -709,7 +709,7 @@ export const ModelPicker = ({
                 </div>
               ) : null}
 
-              {selectedProvider !== null ? (
+              {draftCredentialKey !== null ? (
                 <div className="mt-3 lg:mt-4 rounded-md border border-slate-200">
                   <button
                     type="button"
@@ -794,7 +794,7 @@ export const ModelPicker = ({
               ) : null}
             </section>
 
-            {selectedProvider !== null ? (
+            {draftCredentialKey !== null ? (
               <>
                 {sessionOnly ? (
                   <p className="text-xs text-slate-600">{t('chat.modelPicker.sessionOnly')}</p>
@@ -838,7 +838,7 @@ export const ModelPicker = ({
           open
           onClose={handleCancel}
           labelledBy="model-picker-title"
-          containerClassName="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
+          containerClassName="mt-[5vh] max-h-[90vh] w-full self-start max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
         >
           {controls}
         </Modal>
