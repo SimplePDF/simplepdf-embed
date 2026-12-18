@@ -8,7 +8,7 @@ import {
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import type { ServerErrorBody } from './api_envelope'
-import type { ByokConfig, ByokProviderId, CredentialKey } from './byok'
+import type { ByokConfig, CredentialKey, ModelTarget } from './byok'
 import { credentialKey } from './byok'
 import { runByokStream } from './byok/transport'
 import { DEMO_MODELS } from './demo/demo_model'
@@ -70,23 +70,28 @@ export const describeDestination = ({
 }: {
   destination: ChatDestination
   demoGate: DemoGate
-}): { provider: ByokProviderId | null; browserDirect: boolean } => {
+}): { target: ModelTarget | null; browserDirect: boolean } => {
   switch (destination.kind) {
     case 'byok':
-      return { provider: destination.config.provider, browserDirect: true }
+      return {
+        target: { provider: destination.config.provider, model: destination.config.model },
+        browserDirect: true,
+      }
     case 'hosted':
       switch (demoGate.kind) {
-        case 'demo':
-          return { provider: DEMO_MODELS[demoGate.model].provider, browserDirect: false }
+        case 'demo': {
+          const { provider, modelId } = DEMO_MODELS[demoGate.model]
+          return { target: { provider, model: modelId }, browserDirect: false }
+        }
         case 'byok':
-          return { provider: null, browserDirect: false }
+          return { target: null, browserDirect: false }
         default:
           demoGate satisfies never
-          return { provider: null, browserDirect: false }
+          return { target: null, browserDirect: false }
       }
     default:
       destination satisfies never
-      return { provider: null, browserDirect: false }
+      return { target: null, browserDirect: false }
   }
 }
 
@@ -167,6 +172,7 @@ const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => 
     case 'content-filter':
     case 'tool-calls':
     case 'error':
+    case 'interrupted':
     case 'other':
     case undefined:
       return false
@@ -215,14 +221,16 @@ export const createSessionChat = ({
         finishReason === undefined &&
         turn?.destination.kind === 'hosted' &&
         getChatMode(turn.form) === 'create'
+      const cutAtOutputLimit = reachedOutputLimit(finishReason)
       const settled = settleTruncatedToolCalls(finishedMessages, {
+        reachedOutputLimit: cutAtOutputLimit,
         reason: isError
           ? 'Not run: the stream failed before the call was complete.'
           : timedOut
             ? REPLY_TIMEOUT
             : REPLY_CUT_OFF,
       })
-      const wasCutOff = timedOut || reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
+      const wasCutOff = timedOut || cutAtOutputLimit || settled.truncatedToolNames.length > 0
       if (!wasCutOff) {
         return
       }

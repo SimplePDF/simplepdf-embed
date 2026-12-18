@@ -37,7 +37,10 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
   const languageLabel = parsed.data.language_label ?? 'English'
   const mode = getChatMode(parsed.data.form)
 
-  const tools = buildCopilotToolDefinitions({ provider: config.provider, mode })
+  const tools = buildCopilotToolDefinitions({
+    target: { provider: config.provider, model: config.model },
+    mode,
+  })
   const modelMessages = await convertToModelMessages(parsed.data.messages, { tools })
   const systemContent = buildSystemPrompt({
     action: FINALISATION_ACTION,
@@ -63,11 +66,11 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
   })
   const result = streamText({
     model,
-    messages: [
+    instructions: [
       { role: 'system', content: systemContent, providerOptions: cacheControl },
       { role: 'system', content: buildLanguageInstruction(languageLabel) },
-      ...modelMessages,
     ],
+    messages: modelMessages,
     // useChat.stop() aborts the signal on `init`. forwarding it to
     // streamText is what makes the Stop button actually kill the inflight
     // provider request on the BYOK path. `RequestInit.signal` is typed as

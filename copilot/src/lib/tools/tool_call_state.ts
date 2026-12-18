@@ -147,17 +147,25 @@ const isStreamingArguments = (part: ToolCallPart): boolean => {
   }
 }
 
-// A reply that ended while a call was still streaming its arguments (the
-// provider's output limit cut it off) leaves a call that can never run: it gets
-// an error result, without its partial arguments, so it stops showing as running
-// and the model learns why. Calls waiting for their editor result are untouched.
+// The SDK keeps arguments it could not parse as their raw text.
+const hasUnparsableArguments = (part: ToolCallPart): boolean =>
+  part.state === 'output-error' && typeof part.input === 'string'
+
+// A reply that ended while a call was still streaming its arguments leaves a call
+// that can never run. So does a reply cut off by the output limit, whose provider
+// closes the partial call and the SDK then rejects its unparsable arguments. It
+// gets an error result, without its partial arguments, so it stops showing as
+// running and the model learns why. Calls waiting for their editor result are untouched.
 export const settleTruncatedToolCalls = (
   messages: UIMessage[],
-  { reason }: { reason: string },
+  { reason, reachedOutputLimit }: { reason: string; reachedOutputLimit: boolean },
 ): { messages: UIMessage[]; truncatedToolNames: string[] } => {
+  const reply = messages.at(-1)
+  const isTruncated = (message: UIMessage, part: ToolCallPart): boolean =>
+    isStreamingArguments(part) || (reachedOutputLimit && message === reply && hasUnparsableArguments(part))
   const truncatedToolNames = messages.flatMap((message) =>
     message.parts.flatMap((part) =>
-      isToolUIPart(part) && isStreamingArguments(part) ? [getToolName(part)] : [],
+      isToolUIPart(part) && isTruncated(message, part) ? [getToolName(part)] : [],
     ),
   )
   if (truncatedToolNames.length === 0) {
@@ -168,7 +176,7 @@ export const settleTruncatedToolCalls = (
     messages: messages.map((message) => ({
       ...message,
       parts: message.parts.map((part) =>
-        isToolUIPart(part) && isStreamingArguments(part)
+        isToolUIPart(part) && isTruncated(message, part)
           ? toErrorResult({ ...part, input: {} }, reason)
           : part,
       ),

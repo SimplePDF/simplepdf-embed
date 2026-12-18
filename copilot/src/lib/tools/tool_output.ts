@@ -42,6 +42,11 @@ export const toToolErrorText = (error: BridgeError): string => {
 
 export const BUILD_PDF_TOOL_NAME = 'buildPdf' satisfies SimplePDFToolName
 
+// Every finished Create run in the evals used at most 13 builds; past that, rebuilds
+// polished one element in a loop instead of finishing the document.
+export const BUILD_BUDGET = 14
+export const BUILD_BUDGET_SPENT = `Not run: this reply has used its ${BUILD_BUDGET} builds. Do not build again. In one or two sentences, tell the user what the last visible PDF contains and what remains unfinished.`
+
 // The formats every image-reading provider accepts; any other image never reaches
 // the model as an image.
 const PREVIEW_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
@@ -168,7 +173,11 @@ export const toBuildPdfModelOutput = ({
     type: 'content',
     value: [
       { type: 'text', text: JSON.stringify(preview.outputWithMarker('attached')) },
-      { type: 'image-data', data: preview.image.base64, mediaType: preview.image.mediaType },
+      {
+        type: 'file',
+        mediaType: preview.image.mediaType,
+        data: { type: 'data', data: preview.image.base64 },
+      },
     ],
   }
 }
@@ -184,6 +193,21 @@ const buildOutput = (
   const output = readToolOutput(part)?.output
   if (!isRecord(output) || !isRecord(output.data)) return null
   return { part, output, job: output.data }
+}
+
+// Each build resubmits its complete source, so the model only needs the latest one.
+const SUPERSEDED_SOURCE = '[replaced by a later build]'
+
+const isBuildSubmission = (part: UIMessage['parts'][number]): boolean =>
+  isToolUIPart(part) &&
+  getToolName(part) === BUILD_PDF_TOOL_NAME &&
+  isRecord(part.input) &&
+  part.input.action === 'build'
+
+const withoutSource = (part: UIMessage['parts'][number]): UIMessage['parts'][number] => {
+  if (!isToolUIPart(part) || !isRecord(part.input)) return part
+  const { code: _code, assets: _assets, ...input } = part.input
+  return { ...part, input: { ...input, code: SUPERSEDED_SOURCE } }
 }
 
 const encoder = new TextEncoder()
@@ -256,27 +280,47 @@ export const prepareBuildHistory = (
       }
     }
   }
-  if (!hasBuild && replayReasoning) return messages
+  if (!hasBuild && replayReasoning === 'all') return messages
+  const allParts = messages.flatMap((message) => message.parts)
+  const lastSubmission = allParts.filter(isBuildSubmission).at(-1)
+  const lastReasoning = allParts.filter((part) => part.type === 'reasoning').at(-1)
+  const keepsReasoning = (part: UIMessage['parts'][number]): boolean => {
+    switch (replayReasoning) {
+      case 'all':
+        return true
+      case 'latest':
+        return part === lastReasoning
+      case 'none':
+        return false
+      default:
+        return replayReasoning satisfies never
+    }
+  }
+  const renderPart = (
+    part: UIMessage['parts'][number],
+    currentJob: Record<string, unknown> | null,
+  ): UIMessage['parts'][number] => {
+    if (latest !== null && part === latest.part) {
+      return replaceToolOutput(latest.part, { ...latest.output, data: currentJob })
+    }
+    const build = buildOutput(part)
+    if (!build) return part
+    const { job, output } = build
+    const preview = readPreviewImage(job)
+    if (!preview && !('lint' in job)) return part
+    const { lint: _lint, ...data } = preview?.withMarker('omitted') ?? job
+    return replaceToolOutput(build.part, { ...output, data })
+  }
   // Every request is a fresh copy carrying `currentJob` on the selected build. The
   // local chat is never edited.
   const render = (currentJob: Record<string, unknown> | null): UIMessage[] =>
     messages.map((message) => {
-      const parts = replayReasoning
-        ? message.parts
-        : message.parts.filter((part) => part.type !== 'reasoning')
+      const parts = message.parts.filter((part) => part.type !== 'reasoning' || keepsReasoning(part))
       return {
         ...message,
         parts: parts.map((part) => {
-          if (latest !== null && part === latest.part) {
-            return replaceToolOutput(latest.part, { ...latest.output, data: currentJob })
-          }
-          const build = buildOutput(part)
-          if (!build) return part
-          const { job, output } = build
-          const preview = readPreviewImage(job)
-          if (!preview && !('lint' in job)) return part
-          const { lint: _lint, ...data } = preview?.withMarker('omitted') ?? job
-          return replaceToolOutput(build.part, { ...output, data })
+          const rendered = renderPart(part, currentJob)
+          return isBuildSubmission(part) && part !== lastSubmission ? withoutSource(rendered) : rendered
         }),
       }
     })

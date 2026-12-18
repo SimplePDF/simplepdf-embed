@@ -1,8 +1,8 @@
 import { createDeepSeek, type DeepSeekLanguageModelOptions } from '@ai-sdk/deepseek'
-import type { LanguageModelV3 } from '@ai-sdk/provider'
+import type { LanguageModelV4 } from '@ai-sdk/provider'
 import { defaultSettingsMiddleware, wrapLanguageModel } from 'ai'
 import type { ChatMode } from '../server/tools'
-import { DEEPSEEK_FLASH } from './byok/providers'
+import { DEEPSEEK_FLASH, resolveDeepSeekModelId } from './byok/providers'
 
 export const buildDeepSeekModel = ({
   apiKey,
@@ -12,12 +12,10 @@ export const buildDeepSeekModel = ({
   apiKey: string
   modelId: string
   mode: ChatMode | undefined
-}): LanguageModelV3 => {
+}): LanguageModelV4 => {
   const deepseek = createDeepSeek({ apiKey })
-  // The retired chat and reasoner aliases both selected Flash. Keep existing
-  // vault entries usable without moving their credentials to another slot.
   const flash = DEEPSEEK_FLASH.id
-  const model = deepseek(modelId === 'deepseek-chat' || modelId === 'deepseek-reasoner' ? flash : modelId)
+  const model = deepseek(resolveDeepSeekModelId(modelId))
   let options: DeepSeekLanguageModelOptions
   switch (mode) {
     case 'create':

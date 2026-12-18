@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import { REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { i18n, i18nReady } from '../../lib/i18n'
 import { settleAbandonedToolCalls } from '../../lib/tools/tool_call_state'
-import { wrapToolData } from '../../lib/tools/tool_output'
+import { BUILD_BUDGET_SPENT, wrapToolData } from '../../lib/tools/tool_output'
 import { ChatLLMMessage } from './chat_llm_message'
 import { replyNotice } from './chat_reply'
 
@@ -107,6 +107,37 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
   expect(reviewed).toContain(i18n.t('toolInvocation.build.draft'))
   expect(reviewed).toContain(i18n.t('toolInvocation.build.replyTimeout'))
   expect(reviewed).not.toContain(i18n.t('toolInvocation.build.timeout'))
+})
+
+// The executor refuses builds past the budget; the refusal never ran, so the last
+// published PDF stays the reply's outcome.
+it('keeps the last build outcome when a build past the budget is refused', async () => {
+  await i18nReady
+  const message: UIMessage = {
+    id: 'budget',
+    role: 'assistant',
+    parts: [
+      {
+        type: 'tool-buildPdf',
+        toolCallId: 'last',
+        state: 'output-available',
+        input: {},
+        output: wrapToolData({ status: 'succeeded' }),
+      },
+      {
+        type: 'tool-buildPdf',
+        toolCallId: 'refused',
+        state: 'output-error',
+        input: { action: 'build', code: '= Again' },
+        errorText: BUILD_BUDGET_SPENT,
+      },
+      { type: 'text', text: 'The calendar is ready apart from the artwork polish.', state: 'done' },
+    ],
+  }
+  const html = renderToStaticMarkup(<ChatLLMMessage message={message} active={false} />)
+  expect(html).toContain(i18n.t('toolInvocation.build.succeeded'))
+  expect(html).not.toContain(i18n.t('toolInvocation.build.failed'))
+  expect(replyNotice(message)).toBe('info')
 })
 
 // Only the provider chooses the order and targets of tool retries in a reply.

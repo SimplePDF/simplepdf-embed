@@ -40,7 +40,7 @@ export const createChatTransport = ({
       const body: ChatRequestBody = {
         ...envelope,
         messages: prepareBuildHistory(history, {
-          ...toolResultCapabilities(target?.provider ?? null),
+          ...toolResultCapabilities(target?.target ?? null),
           hostedEnvelope: target && !target.browserDirect ? envelope : undefined,
         }),
       }

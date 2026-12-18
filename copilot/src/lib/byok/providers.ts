@@ -26,6 +26,9 @@ export type ByokConfig =
       customInstructions: CustomInstructions | null
     }
 
+// The model a request goes to, as far as the chat cares.
+export type ModelTarget = Pick<ByokConfig, 'provider' | 'model'>
+
 // Cap kept in sync with the textarea cap in the picker UI. Beyond ~8KB the
 // Anthropic prompt-cache breakpoint thrashes and the LLM starts getting
 // confused; values larger than this would also be a strong signal something
@@ -109,6 +112,11 @@ export const DEEPSEEK_FLASH = {
   recommended: true,
 } as const
 
+// The retired chat and reasoner aliases both selected Flash. Keep existing
+// vault entries usable without moving their credentials to another slot.
+export const resolveDeepSeekModelId = (modelId: string): string =>
+  modelId === 'deepseek-chat' || modelId === 'deepseek-reasoner' ? DEEPSEEK_FLASH.id : modelId
+
 export const CLAUDE_HAIKU_5_5 = {
   id: 'claude-haiku-5-5',
   label: 'Claude Haiku 5.5',
@@ -122,7 +130,7 @@ export const PROVIDER_ENTRIES: ProviderEntry[] = [
     labelKey: 'chat.modelPicker.providerOpenai',
     supported: true,
     models: [
-      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', recommended: true },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', recommended: true },
       { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', recommended: false },
     ],
   },
@@ -161,8 +169,8 @@ export const PROVIDER_ENTRIES: ProviderEntry[] = [
     labelKey: 'chat.modelPicker.providerMistral',
     supported: true,
     models: [
-      { id: 'mistral-small-latest', label: 'Mistral Small 4', recommended: true },
-      { id: 'mistral-large-4', label: 'Mistral Large 4', recommended: false },
+      { id: 'mistral-5-nano', label: 'Mistral 5 Nano', recommended: true },
+      { id: 'mistral-5-flash', label: 'Mistral 5 Flash', recommended: false },
     ],
   },
   {

@@ -1,11 +1,6 @@
 import { createServer, type Server, type ServerResponse } from 'node:http'
-import { Chat } from '@ai-sdk/react'
-import {
-  DefaultChatTransport,
-  isToolUIPart,
-  lastAssistantMessageIsCompleteWithToolCalls,
-  type UIMessage,
-} from 'ai'
+import type { Chat } from '@ai-sdk/react'
+import { DefaultChatTransport, isToolUIPart, type UIMessage } from 'ai'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,7 +10,6 @@ import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import { CHAT_REQUEST_MAX_BYTES } from './api_envelope'
 import { type ByokConfig, credentialKey } from './byok'
-import { runByokStream } from './byok/transport'
 import { createChatTransport } from './chat_transport'
 import {
   type ChatDestination,
@@ -279,32 +273,6 @@ it.runIf(creating)('forwards the full report to BYOK above the hosted cap', asyn
 })
 
 describe('a stopped turn never sends again', () => {
-  // The SDK evaluates sendAutomaticallyWhen after an aborted BYOK stream that
-  // ended cleanly, and a settled call counts as complete.
-  it('reproduces the SDK sending again after Stop when its own completeness check gates continuation', async () => {
-    const config = providerConfig()
-    const chat: Chat<UIMessage> = new Chat<UIMessage>({
-      transport: new DefaultChatTransport({
-        body: { form: TEST_FORM, language_label: 'English' },
-        fetch: (_input, init) => runByokStream({ config, init }),
-      }),
-      sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
-      onToolCall: ({ toolCall }) => {
-        void chat.addToolOutput({
-          tool: CALLS.toolName,
-          toolCallId: toolCall.toolCallId,
-          output: { status: 'succeeded' },
-        })
-      },
-    })
-    replies.push('build_call', 'slow_text', 'slow_text')
-    const continuation = nextArrival().then(nextArrival)
-    void chat.sendMessage({ text: 'Create an invoice' })
-    await continuation
-    void chat.stop()
-    await vi.waitFor(() => expect(providerRequests.length).toBeGreaterThan(2))
-  })
-
   it('sends nothing after Stop during the continuation that follows a build', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
