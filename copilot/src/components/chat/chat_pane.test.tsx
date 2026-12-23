@@ -161,11 +161,12 @@ const newerEditorFailure = (): BridgeResult => {
   return failure
 }
 // The editor going away (an editor-locale switch) settles what it still holds,
-// as the SDK's dispose does.
+// as the SDK's dispose does: a request already overdue settles as a timeout.
+const disposal: { code: 'unexpected:bridge_disposed' | 'unexpected:timeout' } = {
+  code: 'unexpected:bridge_disposed',
+}
 const disposeEditor = (): void => {
-  for (const finalisation of editorFinalisations) {
-    finalisation.answer(editorFailure('unexpected:bridge_disposed'))
-  }
+  for (const finalisation of editorFinalisations) finalisation.answer(editorFailure(disposal.code))
 }
 
 const unsupportedResult: BridgeResult<never> = {
@@ -528,6 +529,7 @@ beforeEach(() => {
   editorPolls.count = 0
   editorPolls.failing = 0
   editorFinalisations.length = 0
+  disposal.code = 'unexpected:bridge_disposed'
   editorBuilds.length = 0
   const realFetch = window.fetch.bind(window)
   vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
@@ -1069,7 +1071,7 @@ describe('finalisation', () => {
     },
   )
 
-  // The hold belongs to the editor that sent the submission: the visitor acting
+  // The hold belongs to the document that was submitted: the visitor acting
   // on another document leaves it, so a field hint back on this one cannot resubmit.
   it.runIf(holdsSubmissions)('keeps the hold of one document while the visitor acts on another', async () => {
     const home = await renderHome({ form: 'w4', lang: 'ga' })
@@ -1222,13 +1224,12 @@ describe('finalisation', () => {
     expect(home.view.queryByRole('alert')).toBeNull()
   })
 
-  // An editor language is a new editor on the same linked document.
-  it.runIf(holdsSubmissions)('keeps the hold of a linked document across editor languages', async () => {
-    const home = await renderHome({
-      form: 'w4',
-      lang: 'en',
-      url: 'https://demo.simplepdf.com/documents/held',
-    })
+  // An editor language is a new editor on the same document.
+  it.runIf(holdsSubmissions).each([
+    { document: 'a linked document', url: 'https://demo.simplepdf.com/documents/held' },
+    { document: 'a bundled form', url: undefined },
+  ])('keeps the hold of $document across editor languages', async ({ url }) => {
+    const home = await renderHome({ form: 'w4', lang: 'en', ...(url === undefined ? {} : { url }) })
     home.loadDocument()
     hosted.reply = 'ignores_fill_prompt'
     await home.send('Submit it')
@@ -1315,8 +1316,12 @@ describe('finalisation', () => {
   })
 
   // An editor-locale switch replaces the editor, which ends its pending requests.
-  it('shows no failure when the editor goes away during a finalisation', async () => {
-    const home = await renderHome({ form: 'w4', lang: 'fi' })
+  it.each<{ code: typeof disposal.code; lang: string }>([
+    { code: 'unexpected:bridge_disposed', lang: 'fi' },
+    { code: 'unexpected:timeout', lang: 'nb' },
+  ])('shows no failure when the editor goes away during a finalisation ($code)', async ({ code, lang }) => {
+    disposal.code = code
+    const home = await renderHome({ form: 'w4', lang })
     home.loadDocument()
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
     fireEvent.click(finaliseButton(home))
@@ -1327,6 +1332,10 @@ describe('finalisation', () => {
     expect(home.view.queryByRole('alert')).toBeNull()
     fireEvent.click(finaliseButton(home))
     await waitFor(() => expect(editorFinalisations).toHaveLength(2))
+    // The new editor's confirmation is its own submission's.
+    if (!holdsSubmissions) return
+    home.confirmSubmission()
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
   })
 })
 

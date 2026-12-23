@@ -932,8 +932,8 @@ export const ChatPane = ({
   // until the editor confirms it or the visitor acts (a click on Submit, a
   // message), so a model retrying on its own never sends a second SUBMIT.
   const heldSubmissions = useRef(new Map<string, BridgeResult>())
-  // A linked document is the same one in every editor language.
-  const heldDocument = search.url ?? resetKey
+  // A bundled form or a linked document is the same one in every language.
+  const heldDocument = search.url ?? form
   const confirmSubmission = (): void => {
     if (!FINALISATION.confirmedBySubmissionSent) return
     const [oldest, ...newer] = editorConfirmations.current.owed
@@ -1002,7 +1002,8 @@ export const ChatPane = ({
     if (owed === 'unconfirmed')
       rememberConversation(heldSubmissions.current, { chatKey: heldDocument, value: result })
     if (!result.success) monitoring.warn('chat.finalisation_failed', { code: result.error.code })
-    setFinalisationState(finalisationOutcome(result))
+    // An overdue request of a replaced editor settles as a timeout, which is not the next editor's.
+    setFinalisationState(editor === editorConfirmations.current ? finalisationOutcome(result) : 'idle')
     return result
   }, [actions, heldDocument])
   const finaliseForModel = useCallback(

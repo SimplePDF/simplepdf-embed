@@ -122,7 +122,7 @@ const unconfirmedClause = (action: FinalisationAction): string => {
     case 'download':
       return ''
     case 'submit':
-      return ' A timed-out submit may have gone through: when its error says so, never call submit again; tell them it may already be done and to check before trying again.'
+      return ' A timed-out submit may have gone through: when its error says so, never call submit again on your own; tell them it may already be done and to check first, and submit again only if they then ask.'
     default:
       action.toolName satisfies never
       return ''
