@@ -215,6 +215,8 @@
   },
   "download": {
     "failed": "İndirme başarısız oldu. Tekrar deneyin.",
+    "submitFailed": "Gönderilemedi. Yeniden deneyin.",
+    "submitUnconfirmed": "Gönderiminizi doğrulayamadık. Yeniden göndermeden önce kontrol edin.",
     "required": "Önce zorunlu alanları doldurun.",
     "upsellHeading": "Doldurulmuş formları çevrimiçi toplayın",
     "upsellLink": "Bağlantı paylaşın veya formu sitenize ekleyin.",

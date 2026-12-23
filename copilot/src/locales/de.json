@@ -215,6 +215,8 @@
   },
   "download": {
     "failed": "Download fehlgeschlagen. Bitte erneut versuchen.",
+    "submitFailed": "Senden fehlgeschlagen. Versuchen Sie es erneut.",
+    "submitUnconfirmed": "Wir konnten Ihre Übermittlung nicht bestätigen. Prüfen Sie das, bevor Sie erneut senden.",
     "required": "Bitte zuerst die Pflichtfelder ausfüllen.",
     "upsellHeading": "Ausgefüllte Formulare online erhalten",
     "upsellLink": "Teilen Sie einen Link oder betten Sie das Formular auf Ihrer Website ein.",

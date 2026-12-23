@@ -213,6 +213,8 @@
   },
   "download": {
     "failed": "下载失败，请重试。",
+    "submitFailed": "提交失败。请重试。",
+    "submitUnconfirmed": "我们无法确认您的提交。请先检查，再重新提交。",
     "required": "请先填写必填字段。",
     "upsellHeading": "在线收集已填写的表单",
     "upsellLink": "分享链接或将表单嵌入您的网站。",

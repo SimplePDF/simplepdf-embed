@@ -1,4 +1,4 @@
-import { createEmbed } from '@simplepdf/embed'
+import { createEmbed, type EditorEvent } from '@simplepdf/embed'
 import { type EmbedDocument, EmbedPDF, useEmbed } from '@simplepdf/react-embed-pdf'
 import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
 import { createFileRoute } from '@tanstack/react-router'
@@ -18,7 +18,7 @@ import {
   isFormId,
 } from '../lib/demo/forms'
 import { i18n, i18nReady, matchLocaleFromAcceptLanguage } from '../lib/i18n'
-import { DEFAULT_LANGUAGE_CODE, isLanguageCode } from '../lib/languages'
+import { DEFAULT_LANGUAGE_CODE, isEditorLocale, isLanguageCode } from '../lib/languages'
 import { bridgeLogger } from '../lib/monitoring'
 import {
   type DemoGate,
@@ -221,11 +221,6 @@ export const Route = createFileRoute('/')({
   },
 })
 
-// Unsupported UI locales fall back to the editor’s English route.
-const EDITOR_LOCALES = ['de', 'es', 'fr', 'it', 'nl', 'pt'] as const
-const isEditorLocale = (value: string): value is (typeof EDITOR_LOCALES)[number] =>
-  EDITOR_LOCALES.some((locale) => locale === value)
-
 function Home() {
   const { form, lang, url, show } = Route.useSearch()
   const { demoGate, welcomeDismissed } = Route.useLoaderData()
@@ -310,6 +305,18 @@ function Home() {
   if (noticeIsStale) {
     setNotice(null)
   }
+  // The editor's SUBMISSION_SENT reaches the finalisation owner as it arrives, never
+  // a render later: a confirmation delivered before the editor's reply must win.
+  const submissionListeners = useRef(new Set<() => void>())
+  const announceSubmission = useCallback((): void => {
+    for (const listener of submissionListeners.current) listener()
+  }, [])
+  const subscribeToSubmissions = useCallback((listener: () => void): (() => void) => {
+    submissionListeners.current.add(listener)
+    return () => {
+      submissionListeners.current.delete(listener)
+    }
+  }, [])
   const handleDocumentLoaded = useCallback(() => {
     setEditor((current) => (current.key === editorResetKey ? { ...current, documentLoaded: true } : current))
   }, [editorResetKey])
@@ -330,12 +337,29 @@ function Home() {
         embed.actions.submit('downloadCopy' in input ? input : { downloadCopy: input.downloadCopyOnDevice }),
     }
     const unsubscribe = embed.events.on('DOCUMENT_LOADED', handleDocumentLoaded)
+    const unsubscribeSubmission = embed.events.on('SUBMISSION_SENT', announceSubmission)
     return () => {
       unsubscribe()
+      unsubscribeSubmission()
       embed.lifecycle.dispose()
       embedRef.current = null
     }
-  }, [embedRef, handleDocumentLoaded])
+  }, [embedRef, handleDocumentLoaded, announceSubmission])
+  const handleEditorEvent = (event: EditorEvent): void => {
+    switch (event.type) {
+      case 'DOCUMENT_LOADED':
+        handleDocumentLoaded()
+        return
+      case 'SUBMISSION_SENT':
+        announceSubmission()
+        return
+      case 'EDITOR_READY':
+      case 'PAGE_FOCUSED':
+        return
+      default:
+        event satisfies never
+    }
+  }
   // The same deep link opens inline Settings on mobile and the model dialog on desktop.
   const showTab = (tab: MobileTab): void => {
     if (tab === 'settings') {
@@ -431,9 +455,7 @@ function Home() {
                 baseDomain={BASE_DOMAIN}
                 locale={editorLocale}
                 document={editorDocument}
-                onEmbedEvent={(event) => {
-                  if (event.type === 'DOCUMENT_LOADED') handleDocumentLoaded()
-                }}
+                onEmbedEvent={handleEditorEvent}
                 logger={bridgeLogger}
                 className="h-full w-full"
               />
@@ -454,6 +476,7 @@ function Home() {
             form={form}
             demoGate={demoGate}
             isCursorOverEditor={isCursorOverEditor}
+            subscribeToSubmissions={subscribeToSubmissions}
           />
         }
       />

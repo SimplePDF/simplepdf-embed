@@ -215,6 +215,8 @@
   },
   "download": {
     "failed": "Download non riuscito. Riprova.",
+    "submitFailed": "Invio non riuscito. Riprova.",
+    "submitUnconfirmed": "Non siamo riusciti a confermare l’invio. Verifica prima di inviare di nuovo.",
     "required": "Compila prima i campi obbligatori.",
     "upsellHeading": "Raccogli i moduli compilati online",
     "upsellLink": "Condividi un link o incorpora il modulo nel tuo sito.",
