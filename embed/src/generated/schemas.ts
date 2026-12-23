@@ -59,7 +59,7 @@ export const CreateFieldInput = z.object({
   value: z.string().describe("Optional initial value. A string for text/checkbox fields; a data URL or http(s) URL (fetched by the editor) for signature/picture fields, or plain text for a signature, drawn as a typed signature.").optional(),
 })
 export type CreateFieldInput = z.infer<typeof CreateFieldInput>
-export const DeleteFieldsInput = z.object({
+export const DeleteFieldsInput = z.strictObject({
   fieldIds: z.array(z.string()).describe("IDs of the fields to delete. Omit to delete every field on the target page.").optional(),
   page: z.number().int().describe("1-based page to scope the deletion to. Omit to target all pages.").optional(),
 })
@@ -80,7 +80,7 @@ export const GetAnnotatedPageInput = z.object({
   page: z.number().int().describe("1-based page to render, at its current position."),
 })
 export type GetAnnotatedPageInput = z.infer<typeof GetAnnotatedPageInput>
-export const GetDocumentContentInput = z.object({
+export const GetDocumentContentInput = z.strictObject({
   extractionMode: z.enum(["auto", "ocr"]).describe("Extraction strategy: 'auto' (default) or 'ocr' to force optical recognition.").optional(),
 })
 export type GetDocumentContentInput = z.infer<typeof GetDocumentContentInput>

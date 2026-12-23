@@ -94,6 +94,20 @@ describe(routeToolCall.name, () => {
     expect(actions.goTo).not.toHaveBeenCalled()
   })
 
+  it('rejects a misspelled key instead of deleting every field', async () => {
+    const actions = makeActionsStub()
+    const result = await routeToolCall(actions, 'deleteFields', { field_ids: ['a'] })
+    expect(result).toMatchObject({
+      success: false,
+      error: { code: 'bad_request:invalid_input', message: expect.stringContaining('field_ids') },
+    })
+    expect(actions.deleteFields).not.toHaveBeenCalled()
+    await routeToolCall(actions, 'deleteFields', { fieldIds: ['a'] })
+    expect(actions.deleteFields).toHaveBeenCalledWith({ fieldIds: ['a'] })
+    await routeToolCall(actions, 'deleteFields', {})
+    expect(actions.deleteFields).toHaveBeenLastCalledWith({})
+  })
+
   it('routes getAnnotatedPage to its action with the validated page', async () => {
     const actions = makeActionsStub()
     await routeToolCall(actions, 'getAnnotatedPage', { page: 1 })

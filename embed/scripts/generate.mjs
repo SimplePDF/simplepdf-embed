@@ -473,6 +473,13 @@ const discriminatorOf = (variants) =>
     return new Set(allValues).size === allValues.length
   }) ?? null
 
+// zod drops unknown keys, so an input whose every key is optional would read a misspelled one
+// as "no input": deleteFields would then delete every field. Such an input rejects them instead.
+const isAllOptional = (schema) =>
+  Object.keys(schema.properties ?? {}).length > 0 && (schema.required ?? []).length === 0
+
+const toToolInputSchema = (schema) => (isAllOptional(schema) ? { ...schema, additionalProperties: false } : schema)
+
 const inputSchemaLines = (stem, schema) => {
   const discriminator = schema.anyOf ? discriminatorOf(schema.anyOf) : null
   if (discriminator === null) {
@@ -488,7 +495,7 @@ const inputSchemaLines = (stem, schema) => {
 for (const op of contract.operations) {
   const stem = toPascal(op.request_type)
   // The description lives on the tool (src/generated/tools.ts); repeating it here sends it to the model twice
-  schemaLines.push(...inputSchemaLines(stem, op.input_schema))
+  schemaLines.push(...inputSchemaLines(stem, toToolInputSchema(op.input_schema)))
   // Value + type share the PascalCase name (the canonical zod idiom).
   schemaLines.push(`export type ${stem}Input = z.infer<typeof ${stem}Input>`)
 }

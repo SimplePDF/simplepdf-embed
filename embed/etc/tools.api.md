@@ -211,7 +211,7 @@ export const SIMPLEPDF_TOOLS: {
         readonly inputSchema: z.ZodObject<{
             fieldIds: z.ZodOptional<z.ZodArray<z.ZodString>>;
             page: z.ZodOptional<z.ZodNumber>;
-        }, z.core.$strip>;
+        }, z.core.$strict>;
     };
     readonly deletePages: {
         readonly description: "Delete pages from the document (it cannot delete every visible page). Returns no data. Destructive.";
@@ -246,7 +246,7 @@ export const SIMPLEPDF_TOOLS: {
                 auto: "auto";
                 ocr: "ocr";
             }>>;
-        }, z.core.$strip>;
+        }, z.core.$strict>;
     };
     readonly getFields: {
         readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
