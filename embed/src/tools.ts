@@ -35,9 +35,10 @@ const dispatch = <TSchema extends z.ZodType>(
 // Validate the agentic input against the tool schema, then call the matching
 // editor action. The switch is exhaustive over SimplePDFToolName: a new agentic
 // operation forces a matching arm at compile time. An arm validates with the registry's
-// schema, which refuses the unknown keys that would make a call destructive; buildPdf and
-// getDocumentation use the union it wraps, whose error names the failing variant. Takes the actions group (not the
-// whole Embed) so any actions-shaped handle works (e.g. the React flat ref).
+// schema, which refuses the unknown keys that would make a call destructive. buildPdf and
+// getDocumentation keep the union behind it, whose error carries the key path and the
+// allowed values. Takes the actions group (not the whole Embed) so any actions-shaped
+// handle works (e.g. the React flat ref).
 export const routeToolCall = (
   actions: IframeActions,
   toolName: SimplePDFToolName,

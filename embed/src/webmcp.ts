@@ -175,7 +175,9 @@ export const registerWebMCPTools = ({
       // no-input operations' wire shape).
       execute: async (input, options) => {
         options?.signal.throwIfAborted()
-        const unknownKey = Object.keys(Object(input)).find((key) => acceptedKeys?.includes(key) === false)
+        // A list or a text is not keys: the editor's own error for it is clearer.
+        const keys = typeof input === 'string' || Array.isArray(input) ? [] : Object.keys(Object(input))
+        const unknownKey = keys.find((key) => acceptedKeys?.includes(key) === false)
         if (unknownKey !== undefined) {
           return toTextToolResult({
             success: false,

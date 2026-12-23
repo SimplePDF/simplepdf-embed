@@ -448,7 +448,8 @@ describe('attachEmbed({ webMCP })', () => {
     }
     // Both spellings of a known key, and a call without input, still reach the editor; the
     // rejected calls never did.
-    for (const input of [{ field_ids: ['f1'] }, { fieldIds: ['f2'] }, {}]) {
+    // A list is left to the editor, which answers that it takes an object.
+    for (const input of [{ field_ids: ['f1'] }, { fieldIds: ['f2'] }, {}, ['f3']]) {
       void deleteFields.execute(input)
     }
     await vi.waitFor(() =>
@@ -456,6 +457,7 @@ describe('attachEmbed({ webMCP })', () => {
         { field_ids: ['f1'] },
         { field_ids: ['f2'] },
         {},
+        ['f3'],
       ]),
     )
   })

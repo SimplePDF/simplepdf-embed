@@ -532,7 +532,8 @@ writeFileSync(
 // --- webmcp-tools.ts (zero runtime deps, loaded only by the WebMCP module) ---
 // The manifest's `tool` record per operation, verbatim: the same record the editor
 // registers on its own page. The generator only checks the record's shape (a new key
-// or hint fails loud) and renames `input_schema` to WebMCP's `inputSchema`.
+// or hint fails loud) and renames `input_schema` to WebMCP's `inputSchema`. `wireType` and
+// `acceptedKeys` are for the SDK's own dispatch and never reach the page.
 
 const WEBMCP_ANNOTATION_KEYS = new Set(['destructiveHint', 'openWorldHint', 'readOnlyHint', 'untrustedContentHint'])
 
