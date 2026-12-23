@@ -837,7 +837,7 @@ export const ModelPicker = ({
           open
           onClose={handleCancel}
           labelledBy="model-picker-title"
-          containerClassName="mt-[5vh] max-h-[90vh] w-full self-start max-w-lg scroll-pb-6 overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
+          containerClassName="mt-[calc(5vh-1rem)] max-h-[90vh] w-full self-start max-w-lg scroll-pb-6 overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
         >
           {controls}
         </Modal>

@@ -369,7 +369,7 @@ test('desktop picks a provider then a model from cards, focusing the first input
 })
 
 test('desktop brings the models of a picked provider into view on a short screen', async ({ page }) => {
-  await page.goto('http://localhost:3001/?form=create&lang=de&show=model')
+  await page.goto(`${origin}/?form=create&lang=de&show=model`)
   await page.setViewportSize({ width: 1280, height: 640 })
   const dialog = page.getByRole('dialog')
   const anthropic = dialog.getByRole('button', { name: 'Anthropic', exact: true })
@@ -380,20 +380,14 @@ test('desktop brings the models of a picked provider into view on a short screen
 })
 
 test('desktop shows why a custom endpoint was refused, even on a short screen', async ({ page }) => {
-  await page.route('http://localhost:8000/**', (route) => route.fulfill({ status: 401, json: {} }))
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.setViewportSize({ width: 1280, height: 640 })
   const dialog = page.getByRole('dialog', { name: 'Use your own AI' })
   await dialog.getByRole('button', { name: /^Custom endpoint/ }).click()
-  await dialog.locator('#custom-base-url').fill('http://localhost:8000/v1')
+  await dialog.locator('#custom-base-url').fill(`${origin}/v1`)
   await dialog.locator('#custom-model-name').fill('local')
-  await dialog.locator('#custom-api-key').fill('wrong')
   await dialog.getByRole('button', { name: 'Use this AI' }).click()
-  await expect(
-    dialog.getByText(
-      'The server rejected the API key. Check the key, or leave it blank for local setups that do not enforce auth.',
-    ),
-  ).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByText(/Model not found on this server/)).toBeInViewport({ ratio: 1 })
 })
 
 test('desktop shows a failed save beside the button that caused it', async ({ page }) => {
