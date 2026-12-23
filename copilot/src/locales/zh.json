@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "未设置",
       "stt": {
+        "intro": "选择一个提供商并输入您的凭据，以便在聊天中口述。",
         "urlInvalid": "请输入有效的 URL（例如 https://host/v1）。",
         "urlScheme": "仅支持 http:// 和 https://。",
         "urlLoopback": "http:// 仅允许用于 localhost / 127.0.0.0/8 / [::1]。",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "当前使用中",
       "demoRateLimitedBadge": "演示 · 限额使用",
+      "byokIntro": "选择一个提供商并输入您的凭据，以便通过它聊天。",
       "byokSecurityTitle": "在此浏览器中加密保存",
       "byokSecurityBody": "密钥加密保存在此浏览器中，并直接发送给你的服务提供商。使用此浏览器的任何人都能使用这些密钥。连续 {{days}} 天未使用任何密钥后，浏览器会删除已保存的副本。",
       "sessionOnly": "无法使用浏览器存储。重新加载或关闭此标签页后，聊天配置将失效。",

@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Inte angiven",
       "stt": {
+        "intro": "Välj en leverantör och ange dina autentiseringsuppgifter för att diktera i chatten.",
         "urlInvalid": "Ange en giltig URL (t.ex. https://host/v1).",
         "urlScheme": "Endast http:// och https:// stöds.",
         "urlLoopback": "http:// tillåts endast för localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Används just nu",
       "demoRateLimitedBadge": "demo · begränsad användning",
+      "byokIntro": "Välj en leverantör och ange dina autentiseringsuppgifter för att chatta via den.",
       "byokSecurityTitle": "Krypterat i denna webbläsare",
       "byokSecurityBody": "Nycklar lagras krypterade i den här webbläsaren och skickas direkt till din leverantör. Alla som använder webbläsaren kan använda dem. Webbläsaren tar bort de sparade kopiorna om ingen nyckel används på {{days}} dagar.",
       "sessionOnly": "Lagring är inte tillgänglig. Chatten använder inställningarna tills du laddar om eller stänger fliken.",
