@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Ei asetettu",
       "stt": {
+        "intro": "Valitse palveluntarjoaja ja anna tunnistetietosi sanellaksesi keskusteluun.",
         "urlInvalid": "Anna kelvollinen URL (esim. https://host/v1).",
         "urlScheme": "Vain http:// ja https:// ovat tuettuja.",
         "urlLoopback": "http:// on sallittu vain osoitteille localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Parhaillaan käytössä",
       "demoRateLimitedBadge": "demo · rajoitettu käyttö",
+      "byokIntro": "Valitse palveluntarjoaja ja anna tunnistetietosi keskustellaksesi sen kautta.",
       "byokSecurityTitle": "Salattu tässä selaimessa",
       "byokSecurityBody": "Avaimet tallennetaan salattuina tähän selaimeen ja lähetetään suoraan palveluntarjoajallesi. Kaikki tämän selaimen käyttäjät voivat käyttää niitä. Selain poistaa tallennetut kopiot, jos mitään avainta ei käytetä {{days}} päivään.",
       "sessionOnly": "Tallennustila ei ole käytettävissä. Keskustelu käyttää tätä asetusta, kunnes lataat välilehden uudelleen tai suljet sen.",

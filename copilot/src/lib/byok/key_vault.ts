@@ -36,8 +36,8 @@ import {
 
 // Kept as `form-copilot-vault` after the rename so existing users don't lose
 // their stored BYOK credentials on first reload.
-const DB_NAME = 'form-copilot-vault'
-const DB_VERSION = 1
+export const DB_NAME = 'form-copilot-vault'
+export const DB_VERSION = 1
 const STORE_NAME = 'records'
 const CRYPTO_KEY_RECORD_ID = 'cryptoKey'
 const VAULT_RECORD_ID = 'vault'

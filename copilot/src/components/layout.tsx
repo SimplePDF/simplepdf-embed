@@ -1,13 +1,13 @@
 import { getRouteApi } from '@tanstack/react-router'
 import { ChatLines, ChatLinesSolid, Page, Settings } from 'iconoir-react'
 import { LoaderCircle } from 'lucide-react'
-import { type ReactNode, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FormId } from '../lib/demo/forms'
 import { buildSimplepdfUrl } from '../lib/simplepdf_url'
 import { InfoModal } from './demo/info_modal'
 import { CerfaDorModal } from './easter-eggs/cerfa_dor_modal'
-import { isMobileLayout, subscribeToLayout } from './ui/mobile_layout'
+import { useMobileLayout } from './ui/mobile_layout'
 
 const CERFA_DOR_LOGO_URL = 'https://cdn.simplepdf.com/simple-pdf/assets/form-copilot/cerfa-dor.jpeg'
 const homeRoute = getRouteApi('/')
@@ -36,7 +36,7 @@ type LayoutProps = {
 
 export const Layout = ({ locale, editor, chat, tab, notice, onTabChange }: LayoutProps) => {
   const { t } = useTranslation()
-  const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
+  const mobile = useMobileLayout()
   const tabClass =
     'flex h-11 w-16 items-center justify-center rounded-full text-slate-500 aria-pressed:bg-slate-100 aria-pressed:text-sky-600'
   const badge = notice && CHAT_NOTICES[notice]

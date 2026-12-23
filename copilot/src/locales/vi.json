@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Chưa đặt",
       "stt": {
+        "intro": "Chọn một nhà cung cấp và nhập thông tin xác thực của bạn để đọc chính tả vào cuộc trò chuyện.",
         "urlInvalid": "Nhập một URL hợp lệ (ví dụ https://host/v1).",
         "urlScheme": "Chỉ hỗ trợ http:// và https://.",
         "urlLoopback": "http:// chỉ được phép cho localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Đang được sử dụng",
       "demoRateLimitedBadge": "demo · giới hạn sử dụng",
+      "byokIntro": "Chọn một nhà cung cấp và nhập thông tin xác thực của bạn để trò chuyện qua nhà cung cấp đó.",
       "byokSecurityTitle": "Mã hóa trong trình duyệt này",
       "byokSecurityBody": "Khóa được lưu ở dạng mã hóa trong trình duyệt này và gửi thẳng đến nhà cung cấp. Bất kỳ ai dùng trình duyệt này cũng có thể sử dụng khóa. Trình duyệt xóa các bản sao đã lưu sau {{days}} ngày không sử dụng khóa nào.",
       "sessionOnly": "Không có bộ nhớ lưu trữ. Trò chuyện sẽ sử dụng cấu hình này cho đến khi bạn tải lại hoặc đóng thẻ.",

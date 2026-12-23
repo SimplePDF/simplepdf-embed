@@ -1,5 +1,5 @@
 import { Cog } from 'lucide-react'
-import { type ReactElement, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type ByokConfig,
@@ -22,10 +22,11 @@ import { FINALISATION_ACTION } from '../../lib/tools/definitions'
 import type { DemoGate, ModelTab } from '../../routes/index'
 import { type ChatMode, getDefaultSystemPrompt } from '../../server/tools'
 import { LabeledField } from '../ui/labeled_field'
-import { isMobileLayout, subscribeToLayout } from '../ui/mobile_layout'
+import { useMobileLayout } from '../ui/mobile_layout'
 import { Modal, ModalCloseButton } from '../ui/modal'
 import { DefaultPromptModal } from './default_prompt_modal'
 import { ModalFooterActions } from './modal_footer_actions'
+import { customEndpointChoice, type ModelGroup } from './model_group'
 import { ModelSelect } from './model_select'
 import { StoredOnDeviceNote } from './stored_on_device_note'
 import { useSttProviderPanel } from './stt_provider_panel'
@@ -177,6 +178,9 @@ const customErrorKey = (reason: ValidateFailureKind): string => {
   }
 }
 
+// The cards can fill the dialog, so a message under the button could appear out of view.
+const scrollIntoView = (message: HTMLElement | null): void => message?.scrollIntoView({ block: 'nearest' })
+
 export const ModelPicker = ({
   children,
   onClose,
@@ -194,7 +198,7 @@ export const ModelPicker = ({
   sttCredentials,
   chatMode,
 }: ModelPickerProps) => {
-  const inline = useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false)
+  const inline = useMobileLayout()
   const { t, i18n } = useTranslation()
   const locale = i18n.language
   const [selectedProvider, setSelectedProvider] = useState<ByokProviderId | null>(
@@ -489,6 +493,42 @@ export const ModelPicker = ({
     await commit(onApply(pending))
   }
 
+  const modelGroups = PROVIDER_ENTRIES.map((entry): ModelGroup => {
+    const label = t(entry.labelKey)
+    if (!entry.supported) {
+      return {
+        kind: 'choice',
+        key: entry.id,
+        label,
+        badge: { label: t('chat.modelPicker.comingSoon'), tone: 'muted' },
+      }
+    }
+    switch (entry.kind) {
+      case 'custom':
+        return customEndpointChoice({ key: entry.id, label, badgeLabel: t('chat.modelPicker.privacyBadge') })
+      case 'catalog':
+        return {
+          kind: 'provider',
+          key: entry.id,
+          label,
+          models: [
+            ...entry.models.map((model) => ({
+              key: credentialKey({ provider: entry.id, model: model.id }),
+              label: model.label,
+              recommended: model.recommended,
+            })),
+            ...Object.values(credentials)
+              .filter(
+                (config) => config.provider === entry.id && !entry.models.some((m) => m.id === config.model),
+              )
+              .map((config) => ({ key: credentialKey(config), label: config.model, recommended: false })),
+          ],
+        }
+      default:
+        return entry satisfies never
+    }
+  })
+
   // Keep the speech draft in the picker when rotation moves the controls into a portal.
   const speechPanel = useSttProviderPanel({
     activeStt: sttActive,
@@ -580,39 +620,13 @@ export const ModelPicker = ({
               demoBadgeLabel={t('chat.modelPicker.demoRateLimitedBadge')}
             />
             <section>
-              <ModelSelect value={comingSoon?.id ?? draftCredentialKey} onChange={handlePickModel}>
-                {PROVIDER_ENTRIES.map((entry) => {
-                  const label = t(entry.labelKey)
-                  if (!entry.supported || entry.kind === 'custom') {
-                    return (
-                      <option key={entry.id} value={entry.id}>
-                        {label} ·{' '}
-                        {t(entry.supported ? 'chat.modelPicker.privacyBadge' : 'chat.modelPicker.comingSoon')}
-                      </option>
-                    )
-                  }
-                  return (
-                    <optgroup key={entry.id} label={label}>
-                      {entry.models.map((model) => (
-                        <option key={model.id} value={credentialKey({ provider: entry.id, model: model.id })}>
-                          {model.label}
-                          {model.recommended ? ` · ${t('chat.modelPicker.recommendedBadge')}` : ''}
-                        </option>
-                      ))}
-                      {Object.values(credentials)
-                        .filter(
-                          (config) =>
-                            config.provider === entry.id && !entry.models.some((m) => m.id === config.model),
-                        )
-                        .map((config) => (
-                          <option key={config.model} value={credentialKey(config)}>
-                            {config.model}
-                          </option>
-                        ))}
-                    </optgroup>
-                  )
-                })}
-              </ModelSelect>
+              <ModelSelect
+                groups={modelGroups}
+                selectedGroup={comingSoon?.id ?? selectedProvider}
+                value={comingSoon?.id ?? draftCredentialKey}
+                intro={t('chat.modelPicker.byokIntro')}
+                onChange={handlePickModel}
+              />
               {comingSoon ? (
                 <a
                   href={buildSimplepdfUrl({
@@ -694,7 +708,7 @@ export const ModelPicker = ({
                 </div>
               ) : null}
 
-              {selectedProvider !== null ? (
+              {draftCredentialKey !== null ? (
                 <div className="mt-3 lg:mt-4 rounded-md border border-slate-200">
                   <button
                     type="button"
@@ -779,7 +793,7 @@ export const ModelPicker = ({
               ) : null}
             </section>
 
-            {selectedProvider !== null ? (
+            {draftCredentialKey !== null ? (
               <>
                 {sessionOnly ? (
                   <p className="text-xs text-slate-600">{t('chat.modelPicker.sessionOnly')}</p>
@@ -808,7 +822,7 @@ export const ModelPicker = ({
         )}
       </div>
       {storage === 'failed' ? (
-        <p role="alert" className="mt-2 text-sm text-rose-700">
+        <p ref={scrollIntoView} role="alert" className="mt-2 text-sm text-rose-700">
           {t('chat.modelPicker.storageError')}
         </p>
       ) : null}
@@ -823,7 +837,7 @@ export const ModelPicker = ({
           open
           onClose={handleCancel}
           labelledBy="model-picker-title"
-          containerClassName="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
+          containerClassName="mt-[calc(5vh-1rem)] max-h-[90vh] w-full self-start max-w-lg scroll-pb-6 overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
         >
           {controls}
         </Modal>

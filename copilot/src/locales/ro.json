@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Nesetat",
       "stt": {
+        "intro": "Alege un furnizor și introdu credențialele tale pentru a dicta în chat.",
         "urlInvalid": "Introdu un URL valid (de ex. https://host/v1).",
         "urlScheme": "Sunt acceptate doar http:// și https://.",
         "urlLoopback": "http:// este permis doar pentru localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Utilizat în prezent",
       "demoRateLimitedBadge": "demo · utilizare limitată",
+      "byokIntro": "Alege un furnizor și introdu credențialele tale pentru a discuta prin el.",
       "byokSecurityTitle": "Criptare în acest browser",
       "byokSecurityBody": "Cheile sunt stocate criptat în acest browser și trimise direct furnizorului tău. Oricine utilizează acest browser le poate folosi. Browserul șterge copiile salvate după {{days}} de zile în care nu folosești nicio cheie.",
       "sessionOnly": "Stocarea nu este disponibilă. Chatul va folosi aceste setări până când reîncarci sau închizi fila.",

@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Määramata",
       "stt": {
+        "intro": "Vali pakkuja ja sisesta oma mandaadid, et vestlusse dikteerida.",
         "urlInvalid": "Sisesta kehtiv URL (nt https://host/v1).",
         "urlScheme": "Toetatud on ainult http:// ja https://.",
         "urlLoopback": "http:// on lubatud ainult aadressidele localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Praegu kasutusel",
       "demoRateLimitedBadge": "demo · piiratud kasutus",
+      "byokIntro": "Vali teenusepakkuja ja sisesta oma mandaadid, et vestelda selle kaudu.",
       "byokSecurityTitle": "Selles brauseris krüptitud",
       "byokSecurityBody": "Võtmed salvestatakse selles brauseris krüptitult ja saadetakse otse teenusepakkujale. Kõik selle brauseri kasutajad saavad neid kasutada. Brauser kustutab salvestatud koopiad, kui ühtki võtit pole {{days}} päeva kasutatud.",
       "sessionOnly": "Salvestamine pole võimalik. Vestlus kasutab neid sätteid kuni vahekaardi uuesti laadimise või sulgemiseni.",

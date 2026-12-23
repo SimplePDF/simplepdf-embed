@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Nie ustawiono",
       "stt": {
+        "intro": "Wybierz dostawcę i wprowadź swoje dane uwierzytelniające, aby dyktować do czatu.",
         "urlInvalid": "Wprowadź prawidłowy adres URL (np. https://host/v1).",
         "urlScheme": "Obsługiwane są tylko http:// i https://.",
         "urlLoopback": "http:// jest dozwolone tylko dla localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Obecnie używany",
       "demoRateLimitedBadge": "demo · ograniczone użycie",
+      "byokIntro": "Wybierz dostawcę i wprowadź swoje dane uwierzytelniające, aby rozmawiać przez niego.",
       "byokSecurityTitle": "Szyfrowanie w tej przeglądarce",
       "byokSecurityBody": "Klucze są przechowywane w tej przeglądarce w postaci zaszyfrowanej i wysyłane bezpośrednio do dostawcy. Każdy użytkownik tej przeglądarki może z nich korzystać. Przeglądarka usuwa zapisane kopie po {{days}} dniach bez użycia żadnego klucza.",
       "sessionOnly": "Pamięć jest niedostępna. Czat będzie używać tych ustawień do odświeżenia lub zamknięcia karty.",
