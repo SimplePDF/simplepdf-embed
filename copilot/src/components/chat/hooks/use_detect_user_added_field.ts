@@ -134,7 +134,7 @@ export const useDetectUserAddedField = ({
     }
   }, [actions, resetKey, isReady, toolbarTool, isCursorOverEditor, isBusyRef, onFieldAddedRef])
 
-  // A field dropped within POLL_INTERVAL_MS before Stop, which no poll read yet, can still produce one hint, as after Stop.
+  // A field no poll read before Stop (polls pause while the pointer is off the editor) can still produce one hint, as after Stop.
   const forgetPendingFields = useCallback((): void => {
     if (observedIdsRef.current !== null) {
       seenIdsRef.current = observedIdsRef.current
