@@ -2,7 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createMistral } from '@ai-sdk/mistral'
 import { createOpenAI } from '@ai-sdk/openai'
-import type { SharedV2ProviderOptions } from '@ai-sdk/provider'
+import type { SharedV4ProviderOptions } from '@ai-sdk/provider'
 import type { ChatMode } from '../../server/tools'
 import { buildDeepSeekModel } from '../deepseek'
 import type { ByokConfig } from './providers'
@@ -30,12 +30,14 @@ const isOpenAiReasoningModel = (config: ByokConfig): boolean => {
 }
 
 type RequestTuning = {
-  providerOptions: SharedV2ProviderOptions | undefined
+  providerOptions: SharedV4ProviderOptions | undefined
 }
 
 export const getRequestTuning = (config: ByokConfig): RequestTuning => {
   if (isOpenAiReasoningModel(config)) {
-    return { providerOptions: { openai: { forceReasoning: true, reasoningEffort: 'low' } } }
+    return {
+      providerOptions: { openai: { forceReasoning: true, reasoningEffort: 'low', reasoningSummary: null } },
+    }
   }
   return { providerOptions: undefined }
 }

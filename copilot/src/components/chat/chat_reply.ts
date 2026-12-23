@@ -1,4 +1,4 @@
-import { BatchSetFieldValuesInput, SetFieldValueInput } from '@simplepdf/embed/schemas'
+import { BatchSetFieldValuesInput, BuildPdfInput, SetFieldValueInput } from '@simplepdf/embed/schemas'
 import {
   type DynamicToolUIPart,
   getToolName,
@@ -9,7 +9,7 @@ import {
 } from 'ai'
 import { REPLY_CUT_OFF, REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { ABANDONED_REPLY } from '../../lib/tools/tool_call_state'
-import { BUILD_PDF_TOOL_NAME, readBuildStatus } from '../../lib/tools/tool_output'
+import { BUILD_PDF_TOOL_NAME, isRefusedBuildError, readBuildStatus } from '../../lib/tools/tool_output'
 import type { ToolInvocationPart } from './tool_invocation_card'
 
 // The AI SDK's tool-part state union is wider than what
@@ -107,12 +107,13 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
       const last = blocks.at(-1)
       // A build, its status polls and retries are one operation to the reader.
       if (toolName === BUILD_PDF_TOOL_NAME) {
-        // A truncated retry never ran. Preserve the last real editor outcome
-        // and show the reply interruption once below.
+        // A truncated or rejected retry never ran. Preserve the last real editor
+        // outcome and show the reply interruption once below.
         if (
           part.state === 'output-error' &&
           (part.errorText === message.metadata ||
-            (message.metadata === REPLY_CUT_OFF && part.input === undefined))
+            isRefusedBuildError(part.errorText) ||
+            (message.metadata === REPLY_CUT_OFF && !BuildPdfInput.safeParse(part.input).success))
         )
           return
         // A retry can follow a documentation lookup or explanatory text.

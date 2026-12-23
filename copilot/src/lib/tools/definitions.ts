@@ -1,7 +1,7 @@
 import { type SimplePDFToolName, simplePDFToolDefinitions } from '@simplepdf/embed/ai-sdk'
 import { getToolName, isToolUIPart, type Tool, type UIMessage } from 'ai'
 import type { ChatMode, FinalisationAction } from '../../server/tools'
-import type { ByokProviderId } from '../byok/providers'
+import { DEEPSEEK_FLASH, type ModelTarget, resolveDeepSeekModelId } from '../byok/providers'
 import { IS_DEMO_MODE } from '../mode'
 import type { ToolInput } from './middleware'
 import { readToolOutput } from './tool_call_state'
@@ -95,25 +95,42 @@ export const withoutRejectedCallsOfOtherMode = (
   }))
 }
 
-// The other providers' AI SDK adapters serialize a tool-result image into the
-// prompt as base64 text: they get the build result without its preview.
-export type ToolResultCapabilities = { withPreviewImage: boolean; replayReasoning: boolean }
+export type ToolResultCapabilities = {
+  withPreviewImage: boolean
+  replayReasoning: 'all' | 'latest' | 'none'
+  replaySources: 'all' | 'fromVisiblePdf'
+}
 
-export const toolResultCapabilities = (provider: ByokProviderId | null): ToolResultCapabilities => {
-  switch (provider) {
+export const toolResultCapabilities = (target: ModelTarget | null): ToolResultCapabilities => {
+  if (target === null) {
+    return { withPreviewImage: false, replayReasoning: 'all', replaySources: 'all' }
+  }
+  switch (target.provider) {
     case 'anthropic':
       // Claude signs reasoning against the exact history, which each request rewrites (previews and reports).
-      return { withPreviewImage: true, replayReasoning: false }
+      return { withPreviewImage: true, replayReasoning: 'none', replaySources: 'all' }
     case 'google':
     case 'openai':
-      return { withPreviewImage: true, replayReasoning: true }
-    case null:
-    case 'custom':
+      // TODO: send only the visible PDF's source once a live multi-build Create run shows
+      // signed or referenced reasoning survives the rewritten earlier build inputs.
+      return { withPreviewImage: true, replayReasoning: 'all', replaySources: 'all' }
     case 'deepseek':
+      // Flash reads images; Pro has no vision. Both answer without earlier steps' reasoning
+      // and earlier builds' source, which otherwise fill most of a long Create request.
+      // CF: https://api-docs.deepseek.com/quick_start/pricing
+      return {
+        withPreviewImage: resolveDeepSeekModelId(target.model) === DEEPSEEK_FLASH.id,
+        replayReasoning: 'latest',
+        replaySources: 'fromVisiblePdf',
+      }
+    case 'custom':
+      // The `.chat()` adapter sends a tool-result image as text, and an arbitrary endpoint may read none.
+      return { withPreviewImage: false, replayReasoning: 'all', replaySources: 'all' }
     case 'mistral':
-      return { withPreviewImage: false, replayReasoning: true }
+      // TODO: send the preview once a live run shows Mistral 5 reads a tool-result image.
+      return { withPreviewImage: false, replayReasoning: 'all', replaySources: 'all' }
     default:
-      return provider satisfies never
+      return target.provider satisfies never
   }
 }
 
@@ -153,14 +170,14 @@ const withModelOutput = (
 }
 
 export const buildCopilotToolDefinitions = ({
-  provider,
+  target,
   mode,
 }: {
-  provider: ByokProviderId
+  target: ModelTarget
   mode: ChatMode
 }): Record<string, ToolDefinition> => {
   const all = simplePDFToolDefinitions()
-  const { withPreviewImage } = toolResultCapabilities(provider)
+  const { withPreviewImage } = toolResultCapabilities(target)
   return Object.fromEntries(
     toolNamesFor(mode).map((name): [string, ToolDefinition] => [
       name,
