@@ -38,9 +38,7 @@ export const useSttProviderPanel = ({
   credentials,
   onApply,
   onForget,
-  storageError,
 }: {
-  storageError: string | null
   activeStt: ByokSttConfig | null
   onApply: (config: ByokSttConfig) => void
   credentials: Record<CredentialKey, ByokSttConfig>
@@ -233,7 +231,6 @@ export const useSttProviderPanel = ({
             primaryLabel={t('chat.modelPicker.stt.save')}
             primaryDisabled={saveDisabled}
             onPrimary={handleSave}
-            error={storageError}
           />
         </>
       ) : null}

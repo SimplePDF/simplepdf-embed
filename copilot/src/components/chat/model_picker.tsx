@@ -178,6 +178,9 @@ const customErrorKey = (reason: ValidateFailureKind): string => {
   }
 }
 
+// The cards can fill the dialog, so a message under the button could appear out of view.
+const scrollIntoView = (message: HTMLElement | null): void => message?.scrollIntoView({ block: 'nearest' })
+
 export const ModelPicker = ({
   children,
   onClose,
@@ -527,9 +530,7 @@ export const ModelPicker = ({
   })
 
   // Keep the speech draft in the picker when rotation moves the controls into a portal.
-  const storageError = storage === 'failed' ? t('chat.modelPicker.storageError') : null
   const speechPanel = useSttProviderPanel({
-    storageError,
     activeStt: sttActive,
     credentials: sttCredentials,
     onApply: (config) => void commit(onApplyStt(config)),
@@ -814,13 +815,17 @@ export const ModelPicker = ({
                   onPrimary={() => {
                     void handleApply()
                   }}
-                  error={storageError}
                 />
               </>
             ) : null}
           </div>
         )}
       </div>
+      {storage === 'failed' ? (
+        <p ref={scrollIntoView} role="alert" className="mt-2 text-sm text-rose-700">
+          {t('chat.modelPicker.storageError')}
+        </p>
+      ) : null}
     </fieldset>
   )
   return (
@@ -832,7 +837,7 @@ export const ModelPicker = ({
           open
           onClose={handleCancel}
           labelledBy="model-picker-title"
-          containerClassName="mt-[5vh] max-h-[90vh] w-full self-start max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl lg:scroll-pb-24"
+          containerClassName="mt-[5vh] max-h-[90vh] w-full self-start max-w-lg scroll-pb-6 overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
         >
           {controls}
         </Modal>

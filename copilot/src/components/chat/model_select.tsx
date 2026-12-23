@@ -158,7 +158,10 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
       onChange(key)
       requestAnimationFrame(() => {
         if (document.activeElement !== picked) return
-        root.current?.parentElement?.querySelector('input')?.focus()
+        const firstField = root.current?.parentElement?.querySelector('input')
+        // Shows the button at the end of the form too; focus then scrolls back only when both cannot fit.
+        firstField?.closest('fieldset')?.scrollIntoView({ block: 'end' })
+        firstField?.focus()
       })
     },
     [onChange],

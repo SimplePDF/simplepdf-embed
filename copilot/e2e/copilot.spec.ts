@@ -337,9 +337,10 @@ test('desktop picks a provider then a model from cards, focusing the first input
   await expect(haiku).toHaveAttribute('aria-pressed', 'false')
   const anthropicKey = dialog.getByRole('textbox', { name: 'Paste your Anthropic API key' })
   await expect(anthropicKey).toBeFocused()
-  await expect(dialog.getByRole('button', { name: 'Use this AI' })).toBeInViewport()
+  await expect(anthropicKey).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByRole('button', { name: 'Use this AI' })).toBeInViewport({ ratio: 1 })
   await anthropicKey.fill('sk-ant-draft')
-  // Choosing what is already chosen keeps the draft, as the native select does.
+  // Choosing what is already chosen keeps the draft.
   await sonnet.click()
   await anthropic.click()
   await expect(sonnet).toHaveAttribute('aria-pressed', 'true')
@@ -350,23 +351,10 @@ test('desktop picks a provider then a model from cards, focusing the first input
   await page.keyboard.press('ArrowDown')
   await expect(azure).toBeFocused()
   await expect(dialog.getByRole('link', { name: 'Register your interest →' })).toBeVisible()
-  // A focused field never sits under the footer, even on a short screen.
-  await page.setViewportSize({ width: 1280, height: 640 })
-  const footer = dialog.locator('section').filter({ has: page.getByRole('button', { name: 'Use this AI' }) })
-  const expectFocusedAboveFooter = async (): Promise<void> => {
-    const focused = await page.locator(':focus').boundingBox()
-    const footerBox = await footer.boundingBox()
-    expect((focused?.y ?? Number.POSITIVE_INFINITY) + (focused?.height ?? 0)).toBeLessThanOrEqual(
-      footerBox?.y ?? Number.NEGATIVE_INFINITY,
-    )
-  }
   await providers.getByRole('button', { name: /^Custom endpoint/ }).click()
   await expect(dialog.locator('#custom-base-url')).toBeFocused()
-  await expectFocusedAboveFooter()
-  await page.keyboard.press('Tab')
-  await expect(dialog.locator('#custom-model-name')).toBeFocused()
-  await expectFocusedAboveFooter()
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(dialog.locator('#custom-base-url')).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByRole('button', { name: 'Use this AI' })).toBeInViewport({ ratio: 1 })
   await dialog.getByRole('tab', { name: 'Speech-to-Text' }).click()
   expect(await tabBarTop()).toBe(tabBarStart)
   await dialog.getByRole('button', { name: 'OpenAI', exact: true }).click()
@@ -378,6 +366,23 @@ test('desktop picks a provider then a model from cards, focusing the first input
   await expect(openaiKey).toHaveValue('sk-stt-draft')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('textbox', { name: 'Paste your OpenAI API key' })).toHaveValue('sk-stt-draft')
+})
+
+test('desktop shows why a custom endpoint was refused, even on a short screen', async ({ page }) => {
+  await page.route('http://localhost:8000/**', (route) => route.fulfill({ status: 401, json: {} }))
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.setViewportSize({ width: 1280, height: 640 })
+  const dialog = page.getByRole('dialog', { name: 'Use your own AI' })
+  await dialog.getByRole('button', { name: /^Custom endpoint/ }).click()
+  await dialog.locator('#custom-base-url').fill('http://localhost:8000/v1')
+  await dialog.locator('#custom-model-name').fill('local')
+  await dialog.locator('#custom-api-key').fill('wrong')
+  await dialog.getByRole('button', { name: 'Use this AI' }).click()
+  await expect(
+    dialog.getByText(
+      'The server rejected the API key. Check the key, or leave it blank for local setups that do not enforce auth.',
+    ),
+  ).toBeInViewport({ ratio: 1 })
 })
 
 test('desktop shows a failed save beside the button that caused it', async ({ page }) => {
