@@ -2528,6 +2528,7 @@
             "type": "integer"
           }
         },
+        "additionalProperties": false,
         "description": "Delete overlay fields: the ones listed, every one on a page, or every one in the document. Returns the number of fields deleted. Destructive."
       },
       "output_schema": {
@@ -2542,6 +2543,7 @@
       "error_codes": [
         "forbidden:editing_not_allowed",
         "bad_request:no_document_loaded",
+        "bad_request:invalid_value",
         "bad_request:invalid_field_ids",
         "bad_request:invalid_page",
         "bad_request:page_out_of_range",
@@ -2551,6 +2553,7 @@
         "name": "simplepdf_embed_delete_fields",
         "description": "Delete overlay fields: the ones listed, every one on a page, or every one in the document. Returns the number of fields deleted. Destructive.",
         "input_schema": {
+          "additionalProperties": false,
           "type": "object",
           "properties": {
             "field_ids": {
@@ -3557,7 +3560,7 @@
               {
                 "type": "string",
                 "const": "bad_request:invalid_field_ids",
-                "description": "field_ids is missing or is not an array of field id strings."
+                "description": "The provided field_ids is not an array of field id strings."
               },
               {
                 "type": "string",

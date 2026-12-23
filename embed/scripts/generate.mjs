@@ -345,8 +345,8 @@ const constArray = (name, values, typeName) => {
 }
 
 // A destructive tool whose every key is optional does the most when it gets none: deleteFields then
-// deletes every field, so a misspelled key must be an error, never ignored. Only the agent tools
-// refuse it: the exported schemas and the wire contract stay as published.
+// deletes every field, so a misspelled key must be an error, never ignored. The agent tools refuse
+// it before the editor does, naming the key as the agent spelled it.
 const isDestructiveWhenEmpty = (op) => {
   const { properties = {}, required = [] } = op.input_schema
   const isAllOptional = Object.keys(properties).length > 0 && required.length === 0
@@ -509,8 +509,9 @@ writeFileSync(join(GENERATED_DIR, 'schemas.ts'), renderFile(schemaLines))
 
 const methodNames = contract.operations.map((op) => toCamel(op.request_type))
 const isStrictInput = (schema) => (schema.anyOf ?? [schema]).every((variant) => variant.additionalProperties === false)
+// A destructive tool keeps the key conversion although its input is strict: both spellings of its keys are accepted
 const strictInputRequestTypes = contract.operations
-  .filter((op) => isStrictInput(op.input_schema))
+  .filter((op) => isStrictInput(op.input_schema) && !isDestructiveWhenEmpty(op))
   .map((op) => op.request_type)
 const codeWithoutPrefix = editorErrorCodes.find((code) => !code.includes(':'))
 if (codeWithoutPrefix !== undefined) {
