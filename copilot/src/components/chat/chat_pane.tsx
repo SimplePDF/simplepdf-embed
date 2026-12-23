@@ -39,13 +39,15 @@ import {
 import { createChatTransport } from '../../lib/chat_transport'
 import {
   type ChatDestination,
+  changeCredential,
   createSessionChat,
   createTurnController,
-  credentialChangeEndsTurn,
   describeDestination,
   type ExecuteToolCall,
+  rememberConversation,
   resolveChatDestination,
   sendFieldHint,
+  sendVisitorMessage,
   type TurnController,
 } from '../../lib/chat_turn'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
@@ -84,6 +86,7 @@ import {
 import type { TranscribeClientErrorCode, TranscribeFnResult } from '../../lib/voice/error_codes'
 import { isAcceptedRecordingMime, RECORDING_MAX_BYTES } from '../../lib/voice/recording_format'
 import {
+  isChatAvailable,
   resolveChat,
   resolveMicAction,
   resolveStt,
@@ -162,30 +165,15 @@ type ChatPaneProps = {
 // document and the bundled form of the same slot never share a history. The
 // same key names the SDK chat, so what is restored and what is persisted are
 // one conversation. It stays local: it can carry a document URL. Capped at
-// MAX_TRACKED_ENTRIES with LRU eviction.
+// MAX_TRACKED_CONVERSATIONS with LRU eviction.
 //
 // Why not the editor's document_id: a SimplePDF document_id is content-derived
 // (binary hash of the loaded PDF). When the user merges a new page in via the
 // editor's "Add document" button, the document changes and so does its id; the
 // chat would reset mid-session on a routine merge. The editor key only changes
 // when the visitor picks another form, locale or document.
-const MAX_TRACKED_ENTRIES = 50
 type ChatHistory = { messages: UIMessage[]; images: (LocalImage & { messageId: string })[] }
 const chatHistoryStore = new Map<string, ChatHistory>()
-
-const writeHistory = (conversationKey: string, history: ChatHistory): void => {
-  // Map iteration order is insertion order, so delete-then-set moves the key
-  // to the end, a poor-man's LRU. Evict the oldest when capacity exceeds the
-  // cap.
-  chatHistoryStore.delete(conversationKey)
-  chatHistoryStore.set(conversationKey, history)
-  if (chatHistoryStore.size > MAX_TRACKED_ENTRIES) {
-    const oldest = chatHistoryStore.keys().next().value
-    if (oldest !== undefined) {
-      chatHistoryStore.delete(oldest)
-    }
-  }
-}
 
 const toToolInput = (value: unknown): ToolInput => {
   if (typeof value !== 'object' || value === null) {
@@ -455,10 +443,15 @@ const resolveActiveModelLabel = ({
     }
     return spec.models.find((m) => m.id === byokConfig.model)?.label ?? byokConfig.model
   }
-  if (demoGate.kind === 'demo') {
-    return DEMO_MODELS[demoGate.model].label
+  switch (demoGate.kind) {
+    case 'demo':
+      return DEMO_MODELS[demoGate.model].label
+    case 'byok':
+      return null
+    default:
+      demoGate satisfies never
+      return null
   }
-  return null
 }
 
 export const ChatPane = ({
@@ -606,9 +599,32 @@ export const ChatPane = ({
   const [byokState, setByokState] = useState<ByokState>({ kind: 'loading', vault: EMPTY_VAULT })
   const byokVault = byokState.vault
   const sessionOnly = byokState.kind === 'session'
-  const byokConfig = byokVault.active === null ? null : (byokVault.credentials[byokVault.active] ?? null)
-  const isVaultLoading = byokState.kind === 'loading'
-  const chatDestination = resolveChatDestination({ isVaultLoading, byokConfig, demoGate })
+  const isVaultLoading = ((): boolean => {
+    switch (byokState.kind) {
+      case 'loading':
+        return true
+      case 'session':
+      case 'stored':
+        return false
+      default:
+        byokState.kind satisfies never
+        return true
+    }
+  })()
+  const chatCapability = useMemo(() => resolveChat({ vault: byokVault, demoGate }), [byokVault, demoGate])
+  const byokConfig = ((): ByokConfig | null => {
+    switch (chatCapability.kind) {
+      case 'byok':
+        return chatCapability.config
+      case 'demo':
+      case 'none':
+        return null
+      default:
+        chatCapability satisfies never
+        return null
+    }
+  })()
+  const chatDestination = resolveChatDestination({ chat: chatCapability, isVaultLoading })
   const chatDestinationRef = useRef<ChatDestination | null>(chatDestination)
   chatDestinationRef.current = chatDestination
   // The picker snapshots activeConfig at modal-body mount; opening it
@@ -635,11 +651,12 @@ export const ChatPane = ({
 
   const handleApplyByok = useCallback(
     async (next: ByokConfig): Promise<boolean> => {
+      const key = credentialKey(next)
+      const replaces = byokVault.credentials[key] ?? null
       if (!sessionOnly && (await saveCredential(next)).kind !== 'saved') return false
-      if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'apply', config: next } })) {
+      if (changeCredential({ turns, change: { kind: 'apply', config: next, replaces } }).endsLiveTurn) {
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
-      const key = credentialKey(next)
       setByokState((current) => {
         const baseVault = current.vault
         const vault: Vault = {
@@ -651,7 +668,7 @@ export const ChatPane = ({
       })
       return true
     },
-    [turns, sessionOnly],
+    [turns, sessionOnly, byokVault],
   )
 
   // Removes the credential at the given key (the one currently displayed in
@@ -661,7 +678,7 @@ export const ChatPane = ({
   const handleForgetByok = useCallback(
     async (key: CredentialKey): Promise<boolean> => {
       if (!sessionOnly && (await removeCredential(key)).kind !== 'removed') return false
-      if (credentialChangeEndsTurn({ turn: turns.current(), change: { kind: 'forget', key } })) {
+      if (changeCredential({ turns, change: { kind: 'forget', key } }).endsLiveTurn) {
         abandonLiveTurnRef.current(PROVIDER_CHANGED_REASON)
       }
       setByokState((current) => {
@@ -854,7 +871,7 @@ export const ChatPane = ({
   // Refs-not-props for busy + onFieldAdded: both come from useChat, called
   // further down; they are synced once its output is in scope.
   const onFieldAddedRef = useRef<(event: FieldAddedEvent) => void>(() => {})
-  useDetectUserAddedField({
+  const { forgetPendingFields } = useDetectUserAddedField({
     actions,
     resetKey,
     isReady: isReady && modeBehaviour.formFillingAids,
@@ -950,7 +967,7 @@ export const ChatPane = ({
   const executeToolCallRef = useRef(executeToolCall)
   executeToolCallRef.current = executeToolCall
 
-  const sessionChatRef = useRef<{ key: string; chat: Chat<UIMessage> } | null>(null)
+  const sessionChatRef = useRef<{ key: string; documentId: string; chat: Chat<UIMessage> } | null>(null)
   if (sessionChatRef.current === null || sessionChatRef.current.key !== conversationKey) {
     if (sessionChatRef.current !== null) {
       setBuildPreview({})
@@ -958,6 +975,9 @@ export const ChatPane = ({
     }
     sessionChatRef.current = {
       key: conversationKey,
+      // A file the visitor picks lives only in this editor: another upload
+      // under the same key is another document.
+      documentId: requiresUserUpload ? generateId() : conversationKey,
       chat: createSessionChat({
         chatKey: conversationKey,
         messages: settleAbandonedToolCalls(chatHistoryStore.get(conversationKey)?.messages ?? [], {
@@ -972,8 +992,8 @@ export const ChatPane = ({
       }),
     }
   }
-  const sessionChat = sessionChatRef.current.chat
-  const { messages, status, error, sendMessage, stop, setMessages } = useChat({ chat: sessionChat })
+  const { chat: sessionChat, documentId } = sessionChatRef.current
+  const { messages, status, error, stop, setMessages } = useChat({ chat: sessionChat })
 
   const turnStartAtRef = useRef<number | null>(null)
   const firstTokenLoggedRef = useRef(false)
@@ -1015,7 +1035,7 @@ export const ChatPane = ({
     chatMode === 'create' &&
     messages.at(-1)?.parts.some((part) => isToolUIPart(part) && getToolName(part) === BUILD_PDF_TOOL_NAME) ===
       true
-  // The hook polls only while not busy and calls this only then.
+  // The hook calls this only while the chat is not busy.
   onFieldAddedRef.current = ({ tools }) => {
     // get_fields reports the full FieldType set; the hint only renders the
     // placement-tool subset (the types a user can drop via the toolbar).
@@ -1027,6 +1047,7 @@ export const ChatPane = ({
       turns,
       chat: sessionChat,
       chatKey: conversationKey,
+      documentId,
       form: formRef.current,
       destination: chatDestination,
       message: buildNewFieldMessage({ tools: placementTools }),
@@ -1044,8 +1065,7 @@ export const ChatPane = ({
 
   // Access is blocked only until the visitor brings their own key. BYOK runs
   // the stream entirely in the browser via runByokStream and never hits /api/chat.
-  const unblockedByByok = byokConfig !== null
-  const serverLocked = demoGate.kind === 'byok' && !unblockedByByok
+  const serverLocked = !isChatAvailable(chatCapability)
   // Resolved label of the model that will run the next turn. Null means no
   // model in scope (no BYOK, no demo); the header reverts to the brand
   // heading instead of the clickable model affordance and the Welcome
@@ -1085,9 +1105,8 @@ export const ChatPane = ({
   // click; the recipient disclosure now shows in the recording view, before ✓).
   const micVisible = voiceInputSupported
   const handleMicClick = useCallback(() => {
-    const chat = resolveChat({ vault: byokVault, demoGate })
     const stt = resolveStt({ vault: byokVault, demoGate })
-    const action = resolveMicAction({ chat, stt })
+    const action = resolveMicAction({ chat: chatCapability, stt })
     if (action.kind === 'configure') {
       void navigate({ search: (prev) => ({ ...prev, show: 'model', tab: action.tab }) })
       return
@@ -1096,7 +1115,7 @@ export const ChatPane = ({
     voiceDraftRef.current = { draft, setDraft }
     setVoiceDestination(sttDestination(stt))
     void voice.record()
-  }, [byokVault, demoGate, navigate, voice.record, draft, setDraft])
+  }, [chatCapability, byokVault, demoGate, navigate, voice.record, draft, setDraft])
   const hasUserMessage = messages.some((message) => message.role === 'user')
   const chatStatusMessage = useMemo((): string => {
     if (!hasActiveModel) {
@@ -1146,7 +1165,7 @@ export const ChatPane = ({
   // `messages` always belongs to the chat of the current conversation key, the
   // same key it is written under.
   useEffect(() => {
-    writeHistory(conversationKey, { messages, images })
+    rememberConversation(chatHistoryStore, { chatKey: conversationKey, value: { messages, images } })
   }, [conversationKey, messages, images])
 
   // Synchronize the SDK's latest reply with the mobile navigation. A tab
@@ -1169,11 +1188,12 @@ export const ChatPane = ({
   const abandonLiveTurn = useCallback(
     (reason: string): void => {
       turns.end()
+      forgetPendingFields()
       void stop().then(() => {
         setMessages((current) => settleAbandonedToolCalls(current, { reason }))
       })
     },
-    [turns, stop, setMessages],
+    [turns, stop, setMessages, forgetPendingFields],
   )
   abandonLiveTurnRef.current = abandonLiveTurn
 
@@ -1191,20 +1211,29 @@ export const ChatPane = ({
 
   const handleStop = useCallback((): void => abandonLiveTurn(STOPPED_REASON), [abandonLiveTurn])
 
-  // Every message the visitor sends starts a turn bound to the current
-  // destination, form and chat; its automatic steps stay there.
   const sendUserMessage = useCallback(
     (text: string, id = generateId()): void => {
-      const destination = chatDestinationRef.current
-      if (destination === null) {
-        monitoring.info('chat.send_without_destination_dropped', {})
-        return
+      const sent = sendVisitorMessage({
+        turns,
+        chat: sessionChat,
+        chatKey: conversationKey,
+        documentId,
+        form: formRef.current,
+        destination: chatDestinationRef.current,
+        message: { id, parts: [{ type: 'text', text }] },
+      })
+      switch (sent) {
+        case 'sent':
+          if (hasPreview) setBuildPreview((preview) => ({ ...preview, dismissedBy: id }))
+          return
+        case 'dropped':
+          monitoring.info('chat.send_without_destination_dropped', {})
+          return
+        default:
+          sent satisfies never
       }
-      turns.start({ destination, form: formRef.current, chatKey: conversationKey })
-      if (hasPreview) setBuildPreview((preview) => ({ ...preview, dismissedBy: id }))
-      void sendMessage({ id, parts: [{ type: 'text', text }] })
     },
-    [turns, conversationKey, sendMessage, hasPreview],
+    [turns, sessionChat, conversationKey, documentId, hasPreview],
   )
 
   const canSubmit = (prompt: string) =>
@@ -1225,7 +1254,7 @@ export const ChatPane = ({
     voice.dismissError()
     // Genuine activity: refresh the vault's lastUsed so the 30-day idle
     // expiry only fires for users who actually stop coming back.
-    if (!sessionOnly && chatDestinationRef.current?.kind === 'byok') {
+    if (!sessionOnly && byokConfig !== null) {
       void touchLastUsed()
     }
     setDraft('')

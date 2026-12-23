@@ -3,17 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { ChatMode } from '../server/tools'
 import { CHAT_REQUEST_MAX_BYTES } from './api_envelope'
+import { CALLS, TEST_FORM } from './chat_test_fixtures'
 import { createChatTransport } from './chat_transport'
 import { createSessionChat, createTurnController } from './chat_turn'
 import type { DemoModel } from './demo/demo_model'
-import { type FormId, getChatMode } from './demo/forms'
+import { getChatMode } from './demo/forms'
 import { type BuildLint, wrapToolData } from './tools/tool_output'
 
-// A single-form fork sets TEST_FORM to its own form id; the rejected call below
-// is a tool of the other mode.
-const TEST_FORM: FormId = 'create'
-const OTHER_MODE_TOOL = { create: 'getFields', fill: 'buildPdf' } as const satisfies Record<ChatMode, string>
-const otherModeToolType: `tool-${string}` = `tool-${OTHER_MODE_TOOL[getChatMode(TEST_FORM)]}`
+const otherModeToolType: `tool-${string}` = `tool-${CALLS.otherModeToolName}`
 const RUNS_CREATE_CASES = { create: true, fill: false } satisfies Record<ChatMode, boolean>
 
 // Each buildPdf result the hosted route receives, by tool call.
@@ -69,7 +66,7 @@ const sendHosted = async ({
     executeToolCall: () => {},
     onError: () => {},
   })
-  turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey })
+  turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey, documentId: chatKey })
   void chat.sendMessage({ text: 'Create an invoice' })
   await vi.waitFor(() => expect(bodies).toHaveLength(1))
   return JSON.parse(bodies[0] ?? '{}')
