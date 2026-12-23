@@ -1,6 +1,7 @@
 ---
 '@simplepdf/embed': patch
 '@simplepdf/react-embed-pdf': patch
+'@simplepdf/web-embed-pdf': patch
 ---
 
 **An agent's `deleteFields` call with a misspelled key no longer deletes every field.**

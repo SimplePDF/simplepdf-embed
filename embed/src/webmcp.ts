@@ -1,6 +1,7 @@
 // Registers the editor operations as WebMCP tools on the HOST page's model context
 // and executes each call over the bridge's wire dispatch, so the
-// editor validates the agent's input exactly as it validates every other request.
+// editor validates the agent's input exactly as it validates every other request. The
+// editor ignores a key it does not know, so a tool that lists `acceptedKeys` refuses it here.
 // The host page is where an in-browser agent looks: tools registered inside the
 // editor iframe are not discovered, which is why the SDK lifts them here. Each tool
 // is the manifest's record, the one the editor registers on its own page: same name,
@@ -23,7 +24,7 @@ import { modelContextCandidates } from './webmcp-shared'
 // Result additionally flagged `isError`, a page render carried as an `image` block.
 type ToolContent = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' }
 type CallToolResult = { content: ToolContent[]; isError?: boolean }
-type WebMCPTool = Omit<WebMCPToolRecord, 'wireType'> & {
+type WebMCPTool = Omit<WebMCPToolRecord, 'wireType' | 'acceptedKeys'> & {
   execute: (input: unknown, options?: { signal: AbortSignal }) => Promise<CallToolResult>
 }
 type ModelContext = {
@@ -91,20 +92,6 @@ const toBuildPdfToolResult = (result: BridgeResult<unknown>): CallToolResult => 
   }
 }
 
-// The editor ignores a key it does not know, so a closed tool's payload is checked here.
-const findUnknownKey = ({
-  inputSchema: { properties, additionalProperties },
-  wireData,
-}: {
-  inputSchema: WebMCPToolRecord['inputSchema']
-  wireData: unknown
-}): string | null => {
-  if (additionalProperties !== false || properties === undefined) {
-    return null
-  }
-  return Object.keys(Object(wireData)).find((key) => !Object.hasOwn(properties, key)) ?? null
-}
-
 // One arm per operation on purpose: a new operation must decide here whether its result
 // is text or a picture instead of taking the text envelope unnoticed.
 const toCallToolResult = (wireType: WireType, result: BridgeResult<unknown>): CallToolResult => {
@@ -152,7 +139,6 @@ const freeTool = (name: string, owner: AbortSignal): void => {
 // the bridge can keep probing on later lifecycle transitions when it was not.
 export const registerWebMCPTools = ({
   dispatch,
-  toWireData,
   exclude,
   signal,
   logger,
@@ -160,8 +146,6 @@ export const registerWebMCPTools = ({
   // Resolves with the editor's wire-shaped Result (snake_case, what the record's
   // description promises), not the SDK's camelCased one.
   dispatch: (params: { wireType: WireType; data: unknown; signal: AbortSignal | undefined }) => Promise<BridgeResult<unknown>>
-  // The bridge's own key conversion, passed in: importing it would copy it into this lazy chunk.
-  toWireData: (input: unknown) => unknown
   exclude: readonly MethodName[]
   signal: AbortSignal
   logger: BridgeLogger
@@ -175,7 +159,7 @@ export const registerWebMCPTools = ({
     return false
   }
   const excluded = new Set<string>(exclude)
-  for (const [method, { wireType, ...record }] of Object.entries(WEBMCP_TOOLS)) {
+  for (const [method, { wireType, acceptedKeys, ...record }] of Object.entries<WebMCPToolRecord>(WEBMCP_TOOLS)) {
     if (excluded.has(method)) {
       continue
     }
@@ -191,8 +175,8 @@ export const registerWebMCPTools = ({
       // no-input operations' wire shape).
       execute: async (input, options) => {
         options?.signal.throwIfAborted()
-        const unknownKey = findUnknownKey({ inputSchema: record.inputSchema, wireData: toWireData(input) })
-        if (unknownKey !== null) {
+        const unknownKey = Object.keys(Object(input)).find((key) => acceptedKeys?.includes(key) === false)
+        if (unknownKey !== undefined) {
           return toTextToolResult({
             success: false,
             error: { code: 'bad_request:invalid_input', message: `Unrecognized key: "${unknownKey}"` },

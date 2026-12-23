@@ -436,12 +436,28 @@ describe('attachEmbed({ webMCP })', () => {
     const harness = mountReady({ webMCP: { enabled: true } })
     await waitForTools(modelContext, TOOL_COUNT)
     const deleteFields = findTool(modelContext, 'simplepdf_embed_delete_fields')
-    const rejected = await deleteFields.execute({ field_id: 'f1' })
-    expect(rejected.isError).toBe(true)
-    expect(JSON.stringify(rejected.content)).toMatch(/bad_request:invalid_input.*field_id/)
-    // Both spellings of a known key still reach the editor; the rejected call never did.
-    void deleteFields.execute({ fieldIds: ['f1'] })
-    expect((await waitForRequest(harness, 'DELETE_FIELDS')).data).toEqual({ field_ids: ['f1'] })
+    for (const key of ['field_id', 'fieldId']) {
+      const result = {
+        success: false,
+        error: { code: 'bad_request:invalid_input', message: `Unrecognized key: "${key}"` },
+      }
+      expect(await deleteFields.execute({ [key]: 'f1' })).toEqual({
+        isError: true,
+        content: [{ type: 'text', text: JSON.stringify(result) }],
+      })
+    }
+    // Both spellings of a known key, and a call without input, still reach the editor; the
+    // rejected calls never did.
+    for (const input of [{ field_ids: ['f1'] }, { fieldIds: ['f2'] }, {}]) {
+      void deleteFields.execute(input)
+    }
+    await vi.waitFor(() =>
+      expect(harness.posted.filter((message) => message.type === 'DELETE_FIELDS').map((message) => message.data)).toEqual([
+        { field_ids: ['f1'] },
+        { field_ids: ['f2'] },
+        {},
+      ]),
+    )
   })
 
   it('hands the agent the wire-shaped result its tool description promises (snake_case, not the SDK camelCase)', async () => {
