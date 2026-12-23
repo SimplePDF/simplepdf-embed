@@ -9,7 +9,7 @@ import {
   pinCopilotFlags,
   withoutRejectedCallsOfOtherMode,
 } from './definitions'
-import { wrapToolData } from './tool_output'
+import { type BuildLint, wrapToolData } from './tool_output'
 
 describe('copilot tool catalogue', () => {
   const toolNames = (mode: ChatMode): string[] =>
@@ -105,6 +105,45 @@ describe(pinCopilotFlags.name, () => {
 // A successful build through the real AI SDK message conversion: no model call
 // reveals what the provider receives, so the converted tool result is the observable.
 describe('build preview in the model view', () => {
+  const lint = {
+    coverage: 'partial',
+    skipped: [
+      {
+        rule: 'low_contrast',
+        reason: 'unknown_color',
+        pages: [1],
+        example: { x: 48, y: 100, width: 50, height: 12 },
+      },
+    ],
+    findings: [
+      {
+        rule: 'widget_overlap',
+        severity: 'error',
+        page: 1,
+        fieldBox: {
+          x: 48,
+          y: 212,
+          width: 220,
+          height: 28,
+          regionMarker: { line: 19, column: 81, instance: 1 },
+        },
+        otherFieldBox: { x: 48, y: 237, width: 220, height: 28 },
+        hint: 'Overlapping fields. Increase vertical separation by at least 3 pt.',
+      },
+      {
+        rule: 'low_contrast',
+        severity: 'warning',
+        page: 1,
+        textBox: { x: 25.138, y: 20.066, width: 32.582, height: 7.315 },
+        foreground: '#FFFFFF',
+        background: '#0099FF',
+        ratio: 2.9998,
+        minimum: 4.5,
+        suggestion: { background: '#007ACC', ratio: 4.5106 },
+        hint: 'Use the suggested background for at least 4.5:1 contrast. Check other uses before changing a shared color.',
+      },
+    ],
+  } satisfies BuildLint
   const buildMessages = (imageDataUrl: string): UIMessage[] => [
     { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Create an invoice' }] },
     {
@@ -118,6 +157,7 @@ describe('build preview in the model view', () => {
           input: { action: 'build', code: '= Invoice' },
           output: wrapToolData({
             jobId: 'job_1',
+            lint,
             status: 'succeeded',
             pageCount: 1,
             warnings: [],
@@ -162,6 +202,12 @@ describe('build preview in the model view', () => {
         ],
       })
       expect(JSON.stringify(output)).not.toContain('data:image/')
+      expect(output).toMatchObject({
+        value: [
+          { type: 'text', text: expect.stringContaining(JSON.stringify(lint)) },
+          { type: 'image-data' },
+        ],
+      })
       expect(JSON.stringify(output)).toContain('__untrusted_data')
     }
   })
@@ -173,6 +219,7 @@ describe('build preview in the model view', () => {
       imageDataUrl: 'data:image/png;base64,iVBORw0KGgo',
     })
     expect(output).toMatchObject({ type: 'text', value: expect.stringContaining('"image":"omitted"') })
+    expect(output).toMatchObject({ value: expect.stringContaining(JSON.stringify(lint)) })
     expect(JSON.stringify(output)).not.toContain('iVBORw0KGgo')
   })
 

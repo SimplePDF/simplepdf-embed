@@ -67,7 +67,7 @@ import {
   MAX_TOTAL_BYTES,
   pastedImages,
 } from '../../lib/tools/build_images'
-import { isCopilotToolName, pinCopilotFlags, readsToolResultImages } from '../../lib/tools/definitions'
+import { isCopilotToolName, pinCopilotFlags, toolResultCapabilities } from '../../lib/tools/definitions'
 import {
   composeMiddleware,
   type MiddlewareContext,
@@ -346,7 +346,7 @@ const createCompactionMiddleware = ({
         const destination = turn?.destination ?? null
         const provider =
           destination === null ? null : describeDestination({ destination, demoGate: demoGate() }).provider
-        if (provider === null || !readsToolResultImages(provider)) {
+        if (!toolResultCapabilities(provider).withPreviewImage) {
           return { success: true, data: omitPreviewImage(result.data) }
         }
         return { success: true, data: await reencodeBuildPreview(result.data) }

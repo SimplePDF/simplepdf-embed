@@ -92,6 +92,7 @@ export type EventPayloads = {
   'chat.reply_cut_off': { tool_names: string[] }
   'chat.reply_interrupted': { tool_names: string[]; finish_reason: FinishReason | null }
   'chat.send_without_destination_dropped': Record<string, never>
+  'chat.lint_shortened_for_cap': { excess_bytes: number; kept_findings: number | null }
   'chat.preview_dropped_for_cap': { request_bytes: number }
   'chat.turn_start': Record<string, never>
   'chat.first_token': { elapsed_ms: number }

@@ -1,7 +1,13 @@
 import { z } from 'zod'
+import type { ChatRequest } from '../server/tools'
+
+// The request envelope: exactly what ChatRequestSchema reads plus the SDK's
+// trigger and messageId. The chat id stays local: it names the editor (a ?url=
+// document's URL included) and never leaves the browser.
+export type ChatRequestBody = ChatRequest & { trigger: string; messageId: string | undefined }
 
 // /api/chat answers payload_too_large above this; the client drops build
-// previews from a request that would exceed it.
+// previews first, then shortens the latest layout report if needed.
 export const CHAT_REQUEST_MAX_BYTES = 256 * 1024
 
 // Shared shape of the JSON body the server returns for every non-2xx

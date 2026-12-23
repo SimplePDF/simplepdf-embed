@@ -1,5 +1,43 @@
 # @simplepdf/react-embed-pdf
 
+## 1.16.0
+
+### Minor Changes
+
+- 1ac2717: **A successful `buildPdf` result now types the layout report the editor returns with it, `lint`.**
+  - `BuildPdfOutput` gains an optional `lint`. A `complete` or `partial` report (which adds the `skipped` checks) carries `findings` and, when some were left out, `omittedFindingCount`; an `unavailable` one carries only a `reason`. Each finding has a `rule`, `severity`, 1-based `page` and `hint`, and every rule but `blank_page` adds boxes in PDF points from the page's top left. The report is advisory: a finding never blocks the build.
+  - `lint` is optional because a result from an editor older than the report has none; treat a missing report as unchecked.
+  - As before, the WebMCP `simplepdf_embed_build_pdf` tool passes the editor's report through wire-shaped in its text block, with or without the preview image.
+  - The `buildPdf` tool description now tells an agent to check the report and rebuild.
+- 2b9c567: **An action sent to an editor that `createEmbed` then reloads now ends at once with `unexpected:editor_reloaded`.**
+  - When the document given to `createEmbed` cannot be fetched from your page, the editor reloads through its `?open` loader. An action already sent to it, with no reply yet, used to wait out its 60-second timeout for `unexpected:timeout`; it now resolves at once with the new code `unexpected:editor_reloaded` (one already past its timeout still resolves `unexpected:timeout`).
+  - The action is never sent again: the previous page may already have run it. Never retry an irreversible one such as `submit` automatically; confirm the original outcome independently (a submission is confirmed by `SUBMISSION_SENT`, or by your own records). Actions not yet sent to the editor are unaffected.
+  - `BridgeErrorCode` gains `unexpected:editor_reloaded`: code that switches on error codes exhaustively should handle it.
+
+### Patch Changes
+
+- fc23ffa: **`createEmbed` stops waiting for a document host after 30 seconds without progress.**
+  - `createEmbed` fetches a `document.url` from your page first. If the host sends nothing for 30 seconds (no headers, or no new bytes), that fetch ends: in an iframe `createEmbed` created, the editor's `?open` loader takes over, as for any failed fetch; on an existing `<iframe>` target, the failure is reported to your logger as `load_document_failed`. A download that keeps receiving bytes is never cut by this deadline (the 50 MB cap still applies).
+  - A document given as a `file` that cannot be read is now reported to your logger (`load_document_failed`) instead of being dropped silently.
+- 17a81e9: **An action called right after `createEmbed` now waits for the editor instead of being lost.**
+  - An action called while the editor iframe still boots is held, then posted in call order at the editor's first answer: its `EDITOR_READY` or `DOCUMENT_LOADED` event, or its reply to the bridge's readiness probe. It used to reach an iframe that was not listening yet and fail with `unexpected:timeout` after 60 seconds.
+  - A held action is never posted into an editor that has not answered. The 60-second timeout counts from the call, time held included: if the editor has not answered by then, the action resolves with `unexpected:timeout`, unposted. The document given to `createEmbed` still gets the full 60 seconds to load once posted.
+  - The arguments are read when you call the action: changing the object you passed afterwards does not change what is posted.
+  - An editor that answers may not have loaded its document yet: wait for `DOCUMENT_LOADED` before an action that reads or changes the document.
+  - Disposing the embed while an action is held resolves it with `unexpected:bridge_disposed`, without posting it.
+  - An action on an iframe that is not in the page yet waits like one made while the editor boots (up to 60 seconds) instead of failing at once with `unexpected:iframe_not_mounted`, so an embed built off-page and inserted later keeps its document and its calls.
+  - In an iframe `createEmbed` created, when the document cannot be fetched from your page, the editor's `?open` loader takes over as soon as the fetch fails, instead of after the editor's first answer.
+- abff860: **A document you load yourself is no longer replaced by the one given to `createEmbed`.**
+  - Calling `loadDocument` (or an agent calling the `simplepdf_embed_load_document` WebMCP tool) ends the initial document load: a slow host fetch no longer posts the initial document over yours and its edits, and a failed one no longer reloads the editor through `?open`.
+  - If the initial document was already sent to the editor, it loads first and yours replaces it, as before.
+- Updated dependencies [fc23ffa]
+- Updated dependencies [1ac2717]
+- Updated dependencies [f1fafc5]
+- Updated dependencies [2b9c567]
+- Updated dependencies [17a81e9]
+- Updated dependencies [abff860]
+  - @simplepdf/embed@0.11.0
+
 ## 1.15.0
 
 ### Minor Changes
