@@ -491,7 +491,7 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
 })
 
 describe('a reply cut off before completion', () => {
-  // Only Create uses the hosted abort chunk as a timeout signal.
+  // The timeout notice asserted here is Create's; Fill's trace shows the unfinished call.
   it.each(
     ({ create: ['abort', 'error'], fill: ['error'] } satisfies Record<ChatMode, string[]>)[
       getChatMode(TEST_FORM)

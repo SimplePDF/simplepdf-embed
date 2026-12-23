@@ -226,7 +226,7 @@ npm run dev
 Open http://localhost:3001. Expected:
 
 - The iframe loads with a demo sample form.
-- The chat sidebar shows the Model Picker (BYOK) or is ready to send (demo mode, when the demo vars are configured).
+- The chat sidebar shows the **Use your own AI** prompt, which opens the Model Picker (BYOK), or is ready to send (demo mode, when the demo vars are configured).
 
 The dev script pins port 3001 deliberately. The SimplePDF workspace tied to the `companyIdentifier` whitelists exactly the origin `http://localhost:3001` and only that origin: any other port (3000, 5173) or any other host gets a blocked-origin error screen naming the offending origin (with a link to the embed settings). Don't override the port with `--port` flags.
 
