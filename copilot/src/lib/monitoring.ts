@@ -100,7 +100,7 @@ export type EventPayloads = {
   'chat.reply_interrupted': { tool_names: string[]; finish_reason: FinishReason | null }
   'chat.superseded_source_sent': { builds: number }
   'chat.thinking_ran_out': { output_tokens: number | undefined }
-  'chat.answer_without_thinking_failed': { message: string }
+  'chat.answer_without_thinking_failed': { status: number | null; detail: string }
   'chat.build_budget_spent': { refusals: number }
   'chat.send_without_destination_dropped': Record<string, never>
   'chat.lint_shortened_for_cap': { excess_bytes: number; kept_findings: number | null }

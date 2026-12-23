@@ -3,7 +3,8 @@ import type { LanguageModelV4, LanguageModelV4StreamPart, LanguageModelV4Usage }
 import { defaultSettingsMiddleware, type LanguageModelMiddleware, wrapLanguageModel } from 'ai'
 import type { ChatMode } from '../server/tools'
 import { deepSeekThinksInFill, resolveDeepSeekModelId } from './byok/providers'
-import { monitoring, normalizeError } from './monitoring'
+import { describeProviderError } from './error-classifier'
+import { monitoring } from './monitoring'
 
 const WITHOUT_THINKING = { thinking: { type: 'disabled' } } satisfies DeepSeekLanguageModelOptions
 
@@ -38,7 +39,7 @@ const answerAfterThinkingRanOut: LanguageModelMiddleware = {
       } catch (error) {
         // A Stop or the deadline is reported by whoever aborted.
         if (params.abortSignal?.aborted !== true) {
-          monitoring.error('chat.answer_without_thinking_failed', { message: normalizeError(error) })
+          monitoring.error('chat.answer_without_thinking_failed', describeProviderError(error))
         }
         return null
       }

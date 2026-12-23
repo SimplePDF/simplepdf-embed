@@ -212,6 +212,33 @@ describe('/api/chat prompt and tools per form', () => {
     ])
   })
 
+  it('logs an unreadable reply or an unusable key without quoting it', async () => {
+    using logs = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failWith = async (reply: () => Promise<Response>): Promise<void> => {
+      using _provider = vi.spyOn(globalThis, 'fetch').mockImplementation(reply)
+      vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
+      try {
+        await post({ ip: '10.1.0.9', body: { messages: [userMessage], form: 'create' } })
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    }
+    await failWith(
+      async () =>
+        new Response('data: {"choices":[{"delta":{"content":"PRIVATE\n\ndata: [DONE]\n\n', {
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+    )
+    await failWith(async () => {
+      throw new TypeError('Headers.append: "Bearer PRIVATE" is an invalid header value.')
+    })
+    expect(logs.mock.calls.map(([event]) => event)).toEqual([
+      '[copilot] chat.provider_failed',
+      '[copilot] chat.provider_failed',
+    ])
+    expect(JSON.stringify(logs.mock.calls)).not.toContain('PRIVATE')
+  })
+
   // Flash reads the build preview; Pro has no vision and gets the result without it.
   it('sends the build preview to DeepSeek Flash as an image on both chat paths, and never to Pro', async () => {
     using provider = vi

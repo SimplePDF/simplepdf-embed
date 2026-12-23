@@ -3,7 +3,7 @@ import { convertToModelMessages, streamText, type UIMessage, wrapLanguageModel }
 import { CHAT_REQUEST_MAX_BYTES, type ServerErrorBody } from '../../lib/api_envelope'
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
 import { getChatMode } from '../../lib/demo/forms'
-import { getUpstreamStatus } from '../../lib/error-classifier'
+import { describeProviderError } from '../../lib/error-classifier'
 import { monitoring, normalizeError } from '../../lib/monitoring'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { guardToolCalls } from '../../lib/tools/tool_call_guard'
@@ -220,8 +220,7 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
       monitoring.error('chat.provider_failed', {
         ip_hash: ipHash,
         provider: modelProvider,
-        status: getUpstreamStatus(error),
-        detail: normalizeError(error),
+        ...describeProviderError(error),
       })
     },
     onFinish: ({ usage }) => {
