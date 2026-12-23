@@ -431,6 +431,37 @@ describe('attachEmbed({ webMCP })', () => {
     expect(await pending).toEqual({ isError: true, content: [{ type: 'text', text: JSON.stringify(result) }] })
   })
 
+  it('rejects a misspelled key instead of asking the editor to delete every field', async () => {
+    const modelContext = installModelContext(document)
+    const harness = mountReady({ webMCP: { enabled: true } })
+    await waitForTools(modelContext, TOOL_COUNT)
+    const deleteFields = findTool(modelContext, 'simplepdf_embed_delete_fields')
+    for (const key of ['field_id', 'fieldId']) {
+      const result = {
+        success: false,
+        error: { code: 'bad_request:invalid_input', message: `Unrecognized key: "${key}"` },
+      }
+      expect(await deleteFields.execute({ [key]: 'f1' })).toEqual({
+        isError: true,
+        content: [{ type: 'text', text: JSON.stringify(result) }],
+      })
+    }
+    // Both spellings of a known key, and a call without input, still reach the editor; the
+    // rejected calls never did.
+    // A list is left to the editor, which answers that it takes an object.
+    for (const input of [{ field_ids: ['f1'] }, { fieldIds: ['f2'] }, {}, ['f3']]) {
+      void deleteFields.execute(input)
+    }
+    await vi.waitFor(() =>
+      expect(harness.posted.filter((message) => message.type === 'DELETE_FIELDS').map((message) => message.data)).toEqual([
+        { field_ids: ['f1'] },
+        { field_ids: ['f2'] },
+        {},
+        ['f3'],
+      ]),
+    )
+  })
+
   it('hands the agent the wire-shaped result its tool description promises (snake_case, not the SDK camelCase)', async () => {
     const modelContext = installModelContext(document)
     const harness = mountReady({ webMCP: { enabled: true } })
