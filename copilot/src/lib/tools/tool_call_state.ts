@@ -77,6 +77,28 @@ export const replaceToolOutput = (part: ToolCallPart, output: unknown): ToolCall
   }
 }
 
+// The same call with other arguments and its error, if any, cut to errorChars: an
+// error can quote the arguments it rejected.
+export const replaceToolInput = (
+  part: ToolCallPart,
+  { input, errorChars }: { input: unknown; errorChars: number },
+): ToolCallPart => {
+  switch (part.state) {
+    case 'output-error':
+      return { ...part, input, errorText: part.errorText.slice(0, errorChars) }
+    case 'input-streaming':
+    case 'input-available':
+    case 'approval-requested':
+    case 'approval-responded':
+    case 'output-available':
+    case 'output-denied':
+      return { ...part, input }
+    default:
+      part satisfies never
+      return part
+  }
+}
+
 // Until every call of the last turn has its result, the conversation cannot take
 // another turn: the next request would carry a tool call without a result.
 export const hasOutstandingToolCalls = (messages: UIMessage[]): boolean =>
@@ -145,6 +167,11 @@ const isStreamingArguments = (part: ToolCallPart): boolean => {
       phase satisfies never
       return false
   }
+}
+
+export const lastStepParts = (messages: UIMessage[]): Set<UIMessage['parts'][number]> => {
+  const replyParts = messages.filter((message) => message.role === 'assistant').at(-1)?.parts ?? []
+  return new Set(replyParts.slice(Math.max(0, replyParts.map((part) => part.type).lastIndexOf('step-start'))))
 }
 
 // A reply that ended while a call was still streaming its arguments (the

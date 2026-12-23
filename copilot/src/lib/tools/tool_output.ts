@@ -11,7 +11,7 @@ import {
 import { CHAT_REQUEST_MAX_BYTES, type ChatRequestBody } from '../api_envelope'
 import { monitoring } from '../monitoring'
 import type { ToolResultCapabilities } from './definitions'
-import { readToolOutput, replaceToolOutput } from './tool_call_state'
+import { lastStepParts, readToolOutput, replaceToolInput, replaceToolOutput } from './tool_call_state'
 
 // What the model reads back from a tool call. Iframe-sourced data (potentially
 // adversarial) travels in a structural envelope so the model can tell it apart
@@ -41,6 +41,11 @@ export const toToolErrorText = (error: BridgeError): string => {
 }
 
 export const BUILD_PDF_TOOL_NAME = 'buildPdf' satisfies SimplePDFToolName
+
+// Past this many builds, the evals' Create runs polished one element in a loop
+// instead of finishing the document.
+export const BUILD_BUDGET = 14
+export const BUILD_BUDGET_SPENT = `Not run: this reply has used its ${BUILD_BUDGET} builds. Do not build again. In one or two sentences, tell the user what the last visible PDF contains and what remains unfinished.`
 
 // The formats every image-reading provider accepts; any other image never reaches
 // the model as an image.
@@ -168,7 +173,11 @@ export const toBuildPdfModelOutput = ({
     type: 'content',
     value: [
       { type: 'text', text: JSON.stringify(preview.outputWithMarker('attached')) },
-      { type: 'image-data', data: preview.image.base64, mediaType: preview.image.mediaType },
+      {
+        type: 'file',
+        mediaType: preview.image.mediaType,
+        data: { type: 'data', data: preview.image.base64 },
+      },
     ],
   }
 }
@@ -184,6 +193,50 @@ const buildOutput = (
   const output = readToolOutput(part)?.output
   if (!isRecord(output) || !isRecord(output.data)) return null
   return { part, output, job: output.data }
+}
+
+// Each build resubmits its complete source, so the model needs only the visible PDF's
+// source and the attempts after it. An earlier attempt's error can quote its input.
+const SUPERSEDED_SOURCE = '[replaced by a later build]'
+const SUPERSEDED_ERROR_CHARS = 400
+
+// A model can send the stand-in back as if it were its document, which would replace a good PDF.
+export const SUPERSEDED_SOURCE_SENT = `Not run: ${SUPERSEDED_SOURCE} stands in for an older source and is not one. The visible PDF is unchanged. Send the complete source.`
+
+export const sendsSupersededSource = (input: unknown): boolean =>
+  isRecord(input) && typeof input.code === 'string' && input.code.trim() === SUPERSEDED_SOURCE
+
+// The error of a build that never reached the editor.
+export const isRefusedBuildError = (errorText: string): boolean =>
+  errorText === BUILD_BUDGET_SPENT || errorText === SUPERSEDED_SOURCE_SENT
+
+export const refusedBuilds = (builds: number): number => Math.max(0, builds - BUILD_BUDGET)
+
+export const isBuildStart = ({ toolName, input }: { toolName: string; input: unknown }): boolean =>
+  toolName === BUILD_PDF_TOOL_NAME && isRecord(input) && input.action === 'build'
+
+const isBuildSubmission = (part: UIMessage['parts'][number]): boolean =>
+  isToolUIPart(part) && isBuildStart({ toolName: getToolName(part), input: part.input })
+
+const argumentsObject = (input: unknown): Record<string, unknown> | null =>
+  isRecord(input) && !Array.isArray(input) ? input : null
+
+// A rejected build (no action, a wrong one, arguments that are not an object) still
+// carries its source; status and cancel carry none.
+const carriesSource = (part: UIMessage['parts'][number]): boolean => {
+  if (!isToolUIPart(part) || getToolName(part) !== BUILD_PDF_TOOL_NAME || part.input === undefined)
+    return false
+  const input = argumentsObject(part.input)
+  return input === null || input.code !== undefined || input.assets !== undefined
+}
+
+const withoutSource = (part: UIMessage['parts'][number]): UIMessage['parts'][number] => {
+  if (!isToolUIPart(part)) return part
+  const { code: _code, assets: _assets, ...input } = argumentsObject(part.input) ?? {}
+  return replaceToolInput(part, {
+    input: { ...input, code: SUPERSEDED_SOURCE },
+    errorChars: SUPERSEDED_ERROR_CHARS,
+  })
 }
 
 const encoder = new TextEncoder()
@@ -225,10 +278,12 @@ export const prepareBuildHistory = (
   {
     withPreviewImage,
     replayReasoning,
+    replaySources,
     hostedEnvelope,
   }: ToolResultCapabilities & { hostedEnvelope?: Omit<ChatRequestBody, 'messages'> },
 ): UIMessage[] => {
   const starts = new Map<string, number>()
+  const startParts = new Map<number, UIMessage['parts'][number]>()
   let latestOrder = -1
   let latest: ReturnType<typeof buildOutput> = null
   let order = 0
@@ -240,10 +295,11 @@ export const prepareBuildHistory = (
       hasBuild = true
       if (!isRecord(build.part.input)) continue
       const { job } = build
-      const isStart = build.part.input.action === 'build'
+      const isStart = isBuildSubmission(build.part)
       const id = typeof job.jobId === 'string' ? job.jobId : undefined
       if (isStart) {
         order++
+        startParts.set(order, part)
         if (id !== undefined) starts.set(id, order)
       }
       const started = ((): number | undefined => {
@@ -256,27 +312,67 @@ export const prepareBuildHistory = (
       }
     }
   }
-  if (!hasBuild && replayReasoning) return messages
+  if (!hasBuild && replayReasoning === 'all') return messages
+  const allParts = messages.flatMap((message) => message.parts)
+  const submissions = allParts.filter(carriesSource)
+  const visibleSubmission = startParts.get(latestOrder)
+  const firstKept = visibleSubmission === undefined ? 0 : submissions.indexOf(visibleSubmission)
+  const superseded = ((): Set<UIMessage['parts'][number]> => {
+    switch (replaySources) {
+      case 'all':
+        return new Set()
+      case 'fromVisiblePdf':
+        return new Set(submissions.slice(0, Math.max(0, firstKept)))
+      default:
+        return replaySources satisfies never
+    }
+  })()
+  // The OpenAI adapter keeps a copy of parallel calls' arguments, sources included, for its own
+  // replay. A rejected call has it as result metadata.
+  const withoutProviderCopy = (part: UIMessage['parts'][number]): UIMessage['parts'][number] => {
+    if (superseded.size === 0 || !isToolUIPart(part)) return part
+    return part.state === 'output-error'
+      ? { ...part, callProviderMetadata: undefined, resultProviderMetadata: undefined }
+      : { ...part, callProviderMetadata: undefined }
+  }
+  const latestStep = lastStepParts(messages)
+  const keepsReasoning = (part: UIMessage['parts'][number]): boolean => {
+    switch (replayReasoning) {
+      case 'all':
+        return true
+      case 'latest':
+        return latestStep.has(part)
+      case 'none':
+        return false
+      default:
+        return replayReasoning satisfies never
+    }
+  }
+  const renderPart = (
+    part: UIMessage['parts'][number],
+    currentJob: Record<string, unknown> | null,
+  ): UIMessage['parts'][number] => {
+    if (latest !== null && part === latest.part) {
+      return replaceToolOutput(latest.part, { ...latest.output, data: currentJob })
+    }
+    const build = buildOutput(part)
+    if (!build) return part
+    const { job, output } = build
+    const preview = readPreviewImage(job)
+    if (!preview && !('lint' in job)) return part
+    const { lint: _lint, ...data } = preview?.withMarker('omitted') ?? job
+    return replaceToolOutput(build.part, { ...output, data })
+  }
   // Every request is a fresh copy carrying `currentJob` on the selected build. The
   // local chat is never edited.
   const render = (currentJob: Record<string, unknown> | null): UIMessage[] =>
     messages.map((message) => {
-      const parts = replayReasoning
-        ? message.parts
-        : message.parts.filter((part) => part.type !== 'reasoning')
+      const parts = message.parts.filter((part) => part.type !== 'reasoning' || keepsReasoning(part))
       return {
         ...message,
         parts: parts.map((part) => {
-          if (latest !== null && part === latest.part) {
-            return replaceToolOutput(latest.part, { ...latest.output, data: currentJob })
-          }
-          const build = buildOutput(part)
-          if (!build) return part
-          const { job, output } = build
-          const preview = readPreviewImage(job)
-          if (!preview && !('lint' in job)) return part
-          const { lint: _lint, ...data } = preview?.withMarker('omitted') ?? job
-          return replaceToolOutput(build.part, { ...output, data })
+          const rendered = withoutProviderCopy(renderPart(part, currentJob))
+          return superseded.has(part) ? withoutSource(rendered) : rendered
         }),
       }
     })

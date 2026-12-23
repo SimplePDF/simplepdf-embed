@@ -1,20 +1,26 @@
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { PROVIDER_ENTRIES } from '../../lib/byok'
 import { runByokStream } from '../../lib/byok/transport'
 import { monitoring } from '../../lib/monitoring'
 import { FINALISATION_ACTION } from '../../lib/tools/definitions'
+import { wrapToolData } from '../../lib/tools/tool_output'
 import { chatPostHandler } from './chat'
 
 // The hosted route end to end, every gate real, against a local
 // Anthropic-compatible endpoint (ANTHROPIC_BASE_URL) that records what the model
 // would receive.
 const ProviderRequest = z.object({
-  system: z.array(z.object({ text: z.string() })),
+  system: z.array(z.object({ text: z.string(), cache_control: z.unknown().optional() })),
   tools: z.array(z.object({ name: z.string() })),
 })
 
 const providerRequests: Array<z.infer<typeof ProviderRequest>> = []
+
+const DEEPSEEK_MODEL_IDS = PROVIDER_ENTRIES.flatMap((entry) =>
+  entry.id === 'deepseek' && 'models' in entry ? entry.models.map((model) => model.id) : [],
+)
 
 const sse = (event: string, data: unknown): string => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 
@@ -99,7 +105,7 @@ const post = async ({ ip, body }: { ip: string; body: unknown }): Promise<Respon
       body: JSON.stringify(body),
     }),
   })
-  await response.text()
+  await response.clone().text()
   return response
 }
 
@@ -148,12 +154,158 @@ describe('/api/chat prompt and tools per form', () => {
     }
   })
 
+  it('answers without thinking when thinking used the whole reply, on both chat paths', async () => {
+    const chunk = (delta: object, finishReason: string | null) =>
+      `data: ${JSON.stringify({ id: 'r', choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`
+    using provider = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
+      const thinks = JSON.parse(String(init?.body)).thinking?.type !== 'disabled'
+      const bytes = thinks
+        ? chunk({ reasoning_content: 'Planning' }, null) + chunk({ content: ' ' }, null) + chunk({}, 'length')
+        : chunk({ content: 'Which logo?' }, null) + chunk({}, 'stop')
+      return new Response(`${bytes}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+    })
+    const body = { messages: [userMessage], form: 'create' }
+    vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
+    const hosted = await (async () => {
+      try {
+        return await (await post({ ip: '10.1.0.7', body })).text()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })()
+    const byok = await runByokStream({
+      config: { provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test', customInstructions: null },
+      init: { body: JSON.stringify(body) },
+    })
+    for (const reply of [hosted, await byok.text()]) {
+      expect(reply).toContain('Which logo?')
+      expect(reply).toContain('"finishReason":"stop"')
+      expect(reply).not.toContain('"finishReason":"length"')
+    }
+    expect(provider).toHaveBeenCalledTimes(4)
+  })
+
+  it('logs a request the provider refuses, once and without the conversation', async () => {
+    const message = 'The reasoning_content in the thinking mode must be passed back to the API.'
+    using provider = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ error: { message } }, { status: 400 }))
+    using logs = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
+    try {
+      const response = await post({ ip: '10.1.0.8', body: { messages: [userMessage], form: 'create' } })
+      expect(await response.text()).toContain(message)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(provider).toHaveBeenCalledTimes(1)
+    expect(logs.mock.calls).toEqual([
+      [
+        '[copilot] chat.provider_failed',
+        {
+          ip_hash: expect.any(String),
+          provider: 'deepseek',
+          status: 400,
+          detail: `AI_APICallError: ${message}`,
+        },
+      ],
+    ])
+  })
+
+  it('logs an unreadable reply or an unusable key without quoting it', async () => {
+    using logs = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failWith = async (reply: () => Promise<Response>): Promise<void> => {
+      using _provider = vi.spyOn(globalThis, 'fetch').mockImplementation(reply)
+      vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
+      try {
+        await post({ ip: '10.1.0.9', body: { messages: [userMessage], form: 'create' } })
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    }
+    await failWith(
+      async () =>
+        new Response('data: {"choices":[{"delta":{"content":"PRIVATE\n\ndata: [DONE]\n\n', {
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+    )
+    await failWith(async () => {
+      throw new TypeError('Headers.append: "Bearer PRIVATE" is an invalid header value.')
+    })
+    expect(logs.mock.calls.map(([event]) => event)).toEqual([
+      '[copilot] chat.provider_failed',
+      '[copilot] chat.provider_failed',
+    ])
+    expect(JSON.stringify(logs.mock.calls)).not.toContain('PRIVATE')
+  })
+
+  // Flash reads the build preview; Pro has no vision and gets the result without it.
+  it('sends the build preview to DeepSeek Flash as an image on both chat paths, and never to Pro', async () => {
+    using provider = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(
+        async () => new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }),
+      )
+    const imageDataUrl = 'data:image/png;base64,iVBORw0KGgo'
+    const build = {
+      id: 'a1',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-buildPdf',
+          toolCallId: 'call_1',
+          state: 'output-available',
+          input: { action: 'build', code: '= Invoice' },
+          output: wrapToolData({
+            jobId: 'job_1',
+            status: 'succeeded',
+            pageCount: 1,
+            warnings: [],
+            preview: {
+              success: true,
+              data: { page: 1, imageDataUrl, imageWidth: 860, imageHeight: 1216, badges: {} },
+            },
+          }),
+        },
+      ],
+    }
+    const body = { messages: [userMessage, build], form: 'create' }
+    vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
+    try {
+      await post({ ip: '10.1.0.5', body })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    for (const model of DEEPSEEK_MODEL_IDS) {
+      const response = await runByokStream({
+        config: { provider: 'deepseek', model, apiKey: 'test', customInstructions: null },
+        init: { body: JSON.stringify(body) },
+      })
+      await response.text()
+    }
+    const toolContents = provider.mock.calls.map(([, init]) => {
+      const sent = z
+        .object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })) })
+        .parse(JSON.parse(String(init?.body)))
+      return sent.messages.find((message) => message.role === 'tool')?.content
+    })
+    const image = { type: 'image_url', image_url: { url: imageDataUrl } }
+    expect(toolContents).toMatchObject([
+      expect.arrayContaining([image]),
+      expect.arrayContaining([image]),
+      expect.any(String),
+    ])
+    expect(toolContents[2]).toContain('"image":"omitted"')
+    expect(toolContents[2]).not.toContain('iVBORw0KGgo')
+  })
+
   it('runs the creation prompt and tools for the Create entry', async () => {
     const response = await post({ ip: '10.1.0.1', body: { messages: [userMessage], form: 'create' } })
     expect(response.status).toBe(200)
     const [sent] = providerRequests
     const prompt = sent?.system.map((block) => block.text).join('\n')
     expect(prompt).toContain('designs a new PDF')
+    expect(sent?.system.map((block) => block.cache_control)).toEqual([{ type: 'ephemeral' }, undefined])
     for (const topic of ['build_pdf.graphics', 'build_pdf.shaders', 'build_pdf.forms']) {
       expect(prompt).toContain(topic)
     }

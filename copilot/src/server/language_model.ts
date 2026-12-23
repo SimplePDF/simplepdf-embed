@@ -1,5 +1,5 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
-import type { LanguageModel } from 'ai'
+import type { LanguageModelV4 } from '@ai-sdk/provider'
 import { buildDeepSeekModel } from '../lib/deepseek'
 import { DEMO_MODELS, type DemoModel } from '../lib/demo/demo_model'
 import type { ChatMode } from './tools'
@@ -12,7 +12,7 @@ export const buildLanguageModel = ({
   model: DemoModel
   apiKey: string
   mode: ChatMode
-}): LanguageModel => {
+}): LanguageModelV4 => {
   const config = DEMO_MODELS[model]
   switch (config.provider) {
     case 'anthropic':
