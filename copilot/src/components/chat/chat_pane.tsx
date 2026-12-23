@@ -932,8 +932,9 @@ export const ChatPane = ({
   // until the editor confirms it or the visitor acts (a click on Submit, a
   // message), so a model retrying on its own never sends a second SUBMIT.
   const heldSubmissions = useRef(new Map<string, BridgeResult>())
-  // A bundled form or a linked document is the same one in every language.
-  const heldDocument = search.url ?? form
+  // A bundled form or a linked document is the same one in every language; an upload
+  // is a new document per editor.
+  const heldDocument = search.url ?? (requiresUserUpload ? resetKey : form)
   const confirmSubmission = (): void => {
     if (!FINALISATION.confirmedBySubmissionSent) return
     const [oldest, ...newer] = editorConfirmations.current.owed

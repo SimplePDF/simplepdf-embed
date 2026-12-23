@@ -1268,6 +1268,22 @@ describe('finalisation', () => {
     await waitFor(() => expect(editorFinalisations).toHaveLength(2))
   })
 
+  it.runIf(holdsSubmissions)("never holds a new upload's submit on an overdue one of the last", async () => {
+    disposal.code = 'unexpected:timeout'
+    const home = await renderHome({ form: 'custom', lang: 'hu' })
+    home.loadDocument()
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    await home.openLanguage('sk')
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    hosted.reply = 'finalise'
+    addField('next_upload_field', 'TEXT')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(2))
+  })
+
   // The route hands SUBMISSION_SENT to the owner as it arrives: one delivered just
   // before the editor's timeout, with no render between them, still wins.
   it('answers the model with success when the confirmation lands just before the timeout', async () => {
