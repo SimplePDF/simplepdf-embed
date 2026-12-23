@@ -103,8 +103,8 @@ export type FieldRecord = GetFieldsOutput['fields'][number]
 
 // Codes the bridge / adapters produce (transport / lifecycle / pre-flight). These
 // never travel on the wire; the editor never emits them. Owned by the package.
-// `bad_request:invalid_input` is emitted by the /tools router when an agentic call
-// fails schema validation before dispatch (the thin root bridge does not validate).
+// `bad_request:invalid_input` is emitted by the /tools router and the WebMCP tools when a call
+// fails validation before dispatch (the thin root bridge does not validate).
 export type BridgeOwnedErrorCode =
   | 'bad_request:invalid_input'
   | 'unexpected:timeout'

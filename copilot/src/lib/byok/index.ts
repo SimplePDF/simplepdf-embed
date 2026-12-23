@@ -25,6 +25,7 @@ export type {
   ByokProviderId,
   ByokSttConfig,
   CustomInstructions,
+  ModelTarget,
   ProviderEntry,
   SttProviderId,
   SupportedProviderSpec,

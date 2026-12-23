@@ -8,7 +8,7 @@ import {
 import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import type { ServerErrorBody } from './api_envelope'
-import type { ByokConfig, ByokProviderId, CredentialKey } from './byok'
+import type { ByokConfig, CredentialKey, ModelTarget } from './byok'
 import { credentialKey } from './byok'
 import { runByokStream } from './byok/transport'
 import { DEMO_MODELS } from './demo/demo_model'
@@ -16,6 +16,13 @@ import { type FormId, getChatMode } from './demo/forms'
 import { monitoring } from './monitoring'
 import { withoutRejectedCallsOfOtherMode } from './tools/definitions'
 import { hasOutstandingToolCalls, settleTruncatedToolCalls } from './tools/tool_call_state'
+import {
+  BUILD_BUDGET_SPENT,
+  isBuildStart,
+  refusedBuilds,
+  SUPERSEDED_SOURCE_SENT,
+  sendsSupersededSource,
+} from './tools/tool_output'
 
 // Where a turn's requests go: the provider the visitor configured in this browser,
 // or the hosted Copilot server (/api/chat).
@@ -70,23 +77,28 @@ export const describeDestination = ({
 }: {
   destination: ChatDestination
   demoGate: DemoGate
-}): { provider: ByokProviderId | null; browserDirect: boolean } => {
+}): { target: ModelTarget | null; browserDirect: boolean } => {
   switch (destination.kind) {
     case 'byok':
-      return { provider: destination.config.provider, browserDirect: true }
+      return {
+        target: { provider: destination.config.provider, model: destination.config.model },
+        browserDirect: true,
+      }
     case 'hosted':
       switch (demoGate.kind) {
-        case 'demo':
-          return { provider: DEMO_MODELS[demoGate.model].provider, browserDirect: false }
+        case 'demo': {
+          const { provider, modelId } = DEMO_MODELS[demoGate.model]
+          return { target: { provider, model: modelId }, browserDirect: false }
+        }
         case 'byok':
-          return { provider: null, browserDirect: false }
+          return { target: null, browserDirect: false }
         default:
           demoGate satisfies never
-          return { provider: null, browserDirect: false }
+          return { target: null, browserDirect: false }
       }
     default:
       destination satisfies never
-      return { provider: null, browserDirect: false }
+      return { target: null, browserDirect: false }
   }
 }
 
@@ -127,6 +139,13 @@ export const createTurnController = (): TurnController => {
   }
 }
 
+// The SDK never continues past text still marked as streaming, which a dropped
+// connection leaves behind for good.
+const withFinishedText = (message: UIMessage): UIMessage => ({
+  ...message,
+  parts: message.parts.map((part) => (part.type === 'text' ? { ...part, state: 'done' } : part)),
+})
+
 // The sendAutomaticallyWhen of the chat identified by chatKey: it sends the next
 // step only while a turn of that very chat is live, so a stopped turn, another
 // chat's late completion or a restored history never sends on its own. It judges
@@ -142,7 +161,9 @@ export const continueWithinLiveTurn =
       return false
     }
     const nextRequestMessages = withoutRejectedCallsOfOtherMode(messages, { mode: getChatMode(turn.form) })
-    return lastAssistantMessageIsCompleteWithToolCalls({ messages: nextRequestMessages })
+    return lastAssistantMessageIsCompleteWithToolCalls({
+      messages: nextRequestMessages.slice(-1).map(withFinishedText),
+    })
   }
 
 export type ToolCallReport = { kind: 'output'; output: unknown } | { kind: 'error'; errorText: string }
@@ -167,6 +188,7 @@ const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => 
     case 'content-filter':
     case 'tool-calls':
     case 'error':
+    case 'interrupted':
     case 'other':
     case undefined:
       return false
@@ -178,7 +200,7 @@ const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => 
 
 export const REPLY_TIMEOUT = 'Not run: the reply timed out before the call was complete.'
 export const REPLY_CUT_OFF =
-  'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
+  'Not run: this call arrived incomplete, usually because the reply reached its output limit. Do the work in smaller steps.'
 
 export const createSessionChat = ({
   chatKey,
@@ -195,11 +217,18 @@ export const createSessionChat = ({
   executeToolCall: ExecuteToolCall
   onError: (error: Error) => void
 }): Chat<UIMessage> => {
+  const buildsByTurn = new WeakMap<ChatTurn, number>()
   const chat: Chat<UIMessage> = new Chat<UIMessage>({
     id: chatKey,
     messages,
     transport,
-    sendAutomaticallyWhen: continueWithinLiveTurn({ turns, chatKey }),
+    // A model that builds again after its refusal gets no further request; the calls
+    // already in its reply still settle.
+    sendAutomaticallyWhen: (options) => {
+      const turn = turns.current()
+      const refusedTwice = turn !== null && refusedBuilds(buildsByTurn.get(turn) ?? 0) > 1
+      return !refusedTwice && continueWithinLiveTurn({ turns, chatKey })(options)
+    },
     onError,
     // Runs before the SDK decides whether to continue: a reply the output limit
     // cut off ends the turn unless the editor still runs a complete call of it.
@@ -256,6 +285,30 @@ export const createSessionChat = ({
       }
       const isStillLive = (): boolean => turns.current() === turn
       const { toolName, toolCallId } = toolCall
+      const isBuild = isBuildStart({ toolName, input: toolCall.input })
+      const builds = (buildsByTurn.get(turn) ?? 0) + (isBuild ? 1 : 0)
+      buildsByTurn.set(turn, builds)
+      const refusals = refusedBuilds(builds)
+      if (isBuild && refusals > 0) {
+        monitoring.warn('chat.build_budget_spent', { refusals })
+        void chat.addToolOutput({
+          tool: toolName,
+          toolCallId,
+          state: 'output-error',
+          errorText: BUILD_BUDGET_SPENT,
+        })
+        return
+      }
+      if (isBuild && sendsSupersededSource(toolCall.input)) {
+        monitoring.warn('chat.superseded_source_sent', { builds })
+        void chat.addToolOutput({
+          tool: toolName,
+          toolCallId,
+          state: 'output-error',
+          errorText: SUPERSEDED_SOURCE_SENT,
+        })
+        return
+      }
       executeToolCall({
         toolName,
         toolCallId,
