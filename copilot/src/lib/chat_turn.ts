@@ -200,7 +200,7 @@ const reachedOutputLimit = (finishReason: FinishReason | undefined): boolean => 
 
 export const REPLY_TIMEOUT = 'Not run: the reply timed out before the call was complete.'
 export const REPLY_CUT_OFF =
-  'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
+  'Not run: this call arrived incomplete, usually because the reply reached its output limit. Do the work in smaller steps.'
 
 export const createSessionChat = ({
   chatKey,
@@ -244,7 +244,6 @@ export const createSessionChat = ({
         finishReason === undefined &&
         turn?.destination.kind === 'hosted' &&
         getChatMode(turn.form) === 'create'
-      const cutAtOutputLimit = reachedOutputLimit(finishReason)
       const settled = settleTruncatedToolCalls(finishedMessages, {
         reason: isError
           ? 'Not run: the stream failed before the call was complete.'
@@ -252,7 +251,7 @@ export const createSessionChat = ({
             ? REPLY_TIMEOUT
             : REPLY_CUT_OFF,
       })
-      const wasCutOff = timedOut || cutAtOutputLimit || settled.truncatedToolNames.length > 0
+      const wasCutOff = timedOut || reachedOutputLimit(finishReason) || settled.truncatedToolNames.length > 0
       if (!wasCutOff) {
         return
       }

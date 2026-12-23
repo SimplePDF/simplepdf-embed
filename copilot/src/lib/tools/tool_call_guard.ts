@@ -1,4 +1,8 @@
-import type { LanguageModelV4FinishReason, LanguageModelV4StreamPart } from '@ai-sdk/provider'
+import type {
+  LanguageModelV4FinishReason,
+  LanguageModelV4StreamPart,
+  LanguageModelV4ToolCall,
+} from '@ai-sdk/provider'
 import type { SimplePDFToolName } from '@simplepdf/embed/ai-sdk'
 import type { LanguageModelMiddleware } from 'ai'
 import { z } from 'zod'
@@ -141,7 +145,8 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
       const streamedCalls = new Map<string, { toolName: string; streamed: string }>()
       const releasedIds = new Set<string>()
       const unfinishedIds: string[] = []
-      const heldCalls: Array<{ call: LanguageModelV4StreamPart; needsNormalFinish: boolean }> = []
+      const heldCalls: Array<{ call: LanguageModelV4ToolCall; needsNormalFinish: boolean }> = []
+      const deletionInputs: string[] = []
 
       const isDropped = ({
         id,
@@ -163,13 +168,6 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
 
       const deletesEverything = ({ toolName, input }: { toolName: string; input: string }): boolean =>
         toolName === DELETES_EVERYTHING_WITHOUT_ARGUMENTS && hasNoArguments(input)
-
-      // Some servers repeat a call: `{}` first, then the same tool with its arguments.
-      const namesFieldsToDelete = (): boolean =>
-        [...streamedCalls.values()].some(
-          ({ toolName, streamed }) =>
-            toolName === DELETES_EVERYTHING_WITHOUT_ARGUMENTS && !hasNoArguments(streamed),
-        )
 
       // Runs the calls an adapter holds as soon as they are complete, up to the first that is
       // not. `{}` is complete only once the model has moved on from the call.
@@ -229,8 +227,8 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
                   return
                 case 'tool-call': {
                   const { toolCallId: id, toolName, input } = part
+                  if (toolName === DELETES_EVERYTHING_WITHOUT_ARGUMENTS) deletionInputs.push(input)
                   if (releasedIds.has(id) || isDropped({ id, toolName, input })) return
-                  if (deletesEverything(part) && namesFieldsToDelete()) return
                   // A cut can leave either one looking like a call that needs no arguments.
                   const needsNormalFinish =
                     deletesEverything(part) ||
@@ -248,8 +246,12 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
                 }
                 case 'finish': {
                   const isComplete = finishedNormally(part.finishReason.unified)
+                  // An empty deletion beside one that names fields is a slip, or a server repeating the call.
+                  const namesFieldsToDelete = deletionInputs.some((input) => !hasNoArguments(input))
                   for (const { call, needsNormalFinish } of heldCalls) {
-                    if (isComplete || !needsNormalFinish) controller.enqueue(call)
+                    if (needsNormalFinish && !isComplete) continue
+                    if (deletesEverything(call) && namesFieldsToDelete) continue
+                    controller.enqueue(call)
                   }
                   controller.enqueue(part)
                   return

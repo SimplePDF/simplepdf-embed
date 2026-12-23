@@ -84,7 +84,7 @@ const openAiResponse = ({ deltas, end, toolName }: Reply): unknown[] => {
   ]
 }
 
-const anthropicMessage = ({ deltas, end, toolName }: Reply): unknown[] => [
+const anthropicMessage = ({ deltas, end, toolName, earlierToolName }: Reply): unknown[] => [
   {
     type: 'message_start',
     message: {
@@ -96,17 +96,27 @@ const anthropicMessage = ({ deltas, end, toolName }: Reply): unknown[] => [
       usage: { input_tokens: 1 },
     },
   },
+  ...(earlierToolName === undefined
+    ? []
+    : [
+        {
+          type: 'content_block_start',
+          index: 0,
+          content_block: { type: 'tool_use', id: 'toolu_0', name: earlierToolName, input: {} },
+        },
+        { type: 'content_block_stop', index: 0 },
+      ]),
   {
     type: 'content_block_start',
-    index: 0,
+    index: 1,
     content_block: { type: 'tool_use', id: 'toolu_1', name: toolName ?? NAME, input: {} },
   },
   ...deltas.map((delta) => ({
     type: 'content_block_delta',
-    index: 0,
+    index: 1,
     delta: { type: 'input_json_delta', partial_json: delta },
   })),
-  { type: 'content_block_stop', index: 0 },
+  { type: 'content_block_stop', index: 1 },
   {
     type: 'message_delta',
     delta: { stop_reason: end === 'output_limit' ? 'max_tokens' : 'tool_use' },
@@ -115,13 +125,14 @@ const anthropicMessage = ({ deltas, end, toolName }: Reply): unknown[] => [
   { type: 'message_stop' },
 ]
 
-const googleContent = ({ deltas, end, toolName }: Reply): unknown[] => [
+const googleContent = ({ deltas, end, toolName, earlierToolName }: Reply): unknown[] => [
   {
     candidates: [
       {
         content: {
           role: 'model',
           parts: [
+            ...(earlierToolName === undefined ? [] : [{ functionCall: { name: earlierToolName, args: {} } }]),
             {
               functionCall: {
                 name: toolName ?? NAME,
@@ -310,9 +321,11 @@ it.each([
 })
 
 it.each([
+  'anthropic',
   'custom',
+  'google',
   'mistral',
-] satisfies ByokProviderId[])('runs only the call that names fields when a server repeats it (%s)', async (provider) => {
+] satisfies ByokProviderId[])('runs only the call that names fields when an empty one comes first (%s)', async (provider) => {
   const calls = await callsOf({
     provider,
     reply: { deltas: [ONE_FIELD], end: 'finished', earlierToolName: NAME },
@@ -342,6 +355,20 @@ it('never runs a Google call cut before its arguments', async () => {
 it('waits for the arguments of a server that sends an empty object first', async () => {
   const calls = await callsOf({ provider: 'custom', reply: { deltas: ['{}', ONE_FIELD], end: 'finished' } })
   expect(calls).toEqual({ run: [], rejected: 0 })
+})
+
+it('runs only the call that names fields inside an OpenAI parallel call', async () => {
+  const call = (parameters: string): string =>
+    `{"recipient_name":"functions.${NAME}","parameters":${parameters}}`
+  const calls = await callsOf({
+    provider: 'openai',
+    reply: {
+      deltas: [`{"tool_uses":[${call('{}')},${call(ONE_FIELD)}]}`],
+      end: 'finished',
+      toolName: 'parallel',
+    },
+  })
+  expect(calls).toEqual({ run: [{ fieldIds: ['a'] }], rejected: 0 })
 })
 
 it.each([

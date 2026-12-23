@@ -166,7 +166,15 @@ describe(prepareBuildHistory.name, () => {
       callProviderMetadata: { openai: { parallelToolCall: { input: `= DRAFT${n}` } } },
       output: wrapToolData({ status: 'succeeded' }),
     })
-    const messages: UIMessage[] = [{ id: 'a1', role: 'assistant', parts: [build(1), build(2)] }]
+    const rejected: UIMessage['parts'][number] = {
+      type: 'tool-buildPdf',
+      toolCallId: 'rejected',
+      state: 'output-error',
+      input: { code: '= DRAFT1' },
+      errorText: 'Invalid input',
+      resultProviderMetadata: { openai: { parallelToolCall: { input: '= DRAFT1' } } },
+    }
+    const messages: UIMessage[] = [{ id: 'a1', role: 'assistant', parts: [build(1), rejected, build(2)] }]
     const sent = (replaySources: ToolResultCapabilities['replaySources']): string =>
       JSON.stringify(
         prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: 'all', replaySources }),

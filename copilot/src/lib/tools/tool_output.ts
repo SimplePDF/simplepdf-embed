@@ -232,11 +232,7 @@ const carriesSource = (part: UIMessage['parts'][number]): boolean => {
 
 const withoutSource = (part: UIMessage['parts'][number]): UIMessage['parts'][number] => {
   if (!isToolUIPart(part)) return part
-  const {
-    code: _code,
-    assets: _assets,
-    ...input
-  } = isRecord(part.input) && !Array.isArray(part.input) ? part.input : {}
+  const { code: _code, assets: _assets, ...input } = argumentsObject(part.input) ?? {}
   return replaceToolInput(part, {
     input: { ...input, code: SUPERSEDED_SOURCE },
     errorChars: SUPERSEDED_ERROR_CHARS,
@@ -331,9 +327,14 @@ export const prepareBuildHistory = (
         return replaySources satisfies never
     }
   })()
-  // The OpenAI adapter keeps a copy of parallel calls' arguments, sources included, for its own replay.
-  const withoutProviderCopy = (part: UIMessage['parts'][number]): UIMessage['parts'][number] =>
-    superseded.size > 0 && isToolUIPart(part) ? { ...part, callProviderMetadata: undefined } : part
+  // The OpenAI adapter keeps a copy of parallel calls' arguments, sources included, for its own
+  // replay. A rejected call has it as result metadata.
+  const withoutProviderCopy = (part: UIMessage['parts'][number]): UIMessage['parts'][number] => {
+    if (superseded.size === 0 || !isToolUIPart(part)) return part
+    return part.state === 'output-error'
+      ? { ...part, callProviderMetadata: undefined, resultProviderMetadata: undefined }
+      : { ...part, callProviderMetadata: undefined }
+  }
   const latestStep = lastStepParts(messages)
   const keepsReasoning = (part: UIMessage['parts'][number]): boolean => {
     switch (replayReasoning) {
