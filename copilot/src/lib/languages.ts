@@ -50,3 +50,8 @@ export const filterLanguages = (query: string): Language[] => {
     (language) => normalize(language.label).includes(needle) || normalize(language.native).includes(needle),
   )
 }
+
+// Unsupported UI locales fall back to the editor’s English route.
+const EDITOR_LOCALES = ['de', 'es', 'fr', 'it', 'nl', 'pt'] as const
+export const isEditorLocale = (value: string): value is (typeof EDITOR_LOCALES)[number] =>
+  EDITOR_LOCALES.some((locale) => locale === value)

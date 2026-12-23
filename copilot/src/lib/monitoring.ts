@@ -83,7 +83,7 @@ export type EventPayloads = {
 
   // chat_pane.tsx (client)
   'chat.error': { detail: string }
-  'chat.download_failed': { code: BridgeError['code'] }
+  'chat.finalisation_failed': { code: BridgeError['code'] }
   'chat.tool_call': { tool_name: string; input: Record<string, unknown> }
   'chat.tool_done': { tool_name: string; elapsed_ms: number; data: unknown }
   'chat.tool_failed': {
