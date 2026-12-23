@@ -368,6 +368,17 @@ test('desktop picks a provider then a model from cards, focusing the first input
   await expect(page.getByRole('textbox', { name: 'Paste your OpenAI API key' })).toHaveValue('sk-stt-draft')
 })
 
+test('desktop brings the models of a picked provider into view on a short screen', async ({ page }) => {
+  await page.goto('http://localhost:3001/?form=create&lang=de&show=model')
+  await page.setViewportSize({ width: 1280, height: 640 })
+  const dialog = page.getByRole('dialog')
+  const anthropic = dialog.getByRole('button', { name: 'Anthropic', exact: true })
+  await anthropic.click()
+  await expect(dialog.getByRole('button', { name: /^Claude Haiku 5\.5/ })).toBeInViewport({ ratio: 1 })
+  await expect(anthropic).toBeFocused()
+  await expect(anthropic).toBeInViewport({ ratio: 1 })
+})
+
 test('desktop shows why a custom endpoint was refused, even on a short screen', async ({ page }) => {
   await page.route('http://localhost:8000/**', (route) => route.fulfill({ status: 401, json: {} }))
   await page.getByRole('button', { name: 'Settings', exact: true }).click()

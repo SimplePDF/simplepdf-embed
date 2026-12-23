@@ -130,6 +130,8 @@ const columnCount = (group: HTMLElement): number => {
 }
 
 const handleCardGroupKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+  // Alt+Left is the browser's Back.
+  if (event.altKey || event.ctrlKey || event.metaKey) return
   const cards = [...event.currentTarget.querySelectorAll('button')]
   const current = cards.findIndex((card) => card.matches(':focus'))
   const target =
@@ -158,10 +160,10 @@ const ModelCards = ({ groups, selectedGroup, value, intro, onChange }: ModelSele
       onChange(key)
       requestAnimationFrame(() => {
         if (document.activeElement !== picked) return
-        const firstField = root.current?.parentElement?.querySelector('input')
-        // Shows the button at the end of the form too; focus then scrolls back only when both cannot fit.
-        firstField?.closest('fieldset')?.scrollIntoView({ block: 'end' })
-        firstField?.focus()
+        const form = root.current?.closest('fieldset')
+        // Shows what the pick added, down to the button when there is one; focus then scrolls back only when both cannot fit.
+        form?.scrollIntoView({ block: 'end' })
+        form?.querySelector('input')?.focus()
       })
     },
     [onChange],
