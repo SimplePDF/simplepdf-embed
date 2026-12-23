@@ -193,7 +193,8 @@ const isJson = (text: string): boolean => {
 }
 
 // Arguments the provider closed before they were complete: the SDK rejects the
-// call and keeps the partial text, which the next request would send back.
+// call and keeps the partial text, which the next request would send back. A complete
+// JSON string, kept parsed, counts too: no tool takes one.
 const hasPartialArguments = (part: ToolCallPart): boolean => {
   switch (part.state) {
     case 'output-error': {

@@ -18,6 +18,7 @@ import {
   type ChatTurn,
   type CredentialChange,
   changeCredential,
+  continueWithinLiveTurn,
   createSessionChat,
   createTurnController,
   type ExecuteToolCall,
@@ -490,7 +491,7 @@ describe('a call the SDK rejected still belongs to the live turn', () => {
 })
 
 describe('a reply cut off before completion', () => {
-  // Only Create uses the hosted abort chunk as a timeout signal.
+  // The timeout notice asserted here is Create's; Fill's trace shows the unfinished call.
   it.each(
     ({ create: ['abort', 'error'], fill: ['error'] } satisfies Record<ChatMode, string[]>)[
       getChatMode(TEST_FORM)
@@ -1505,6 +1506,29 @@ describe(resolveChatDestination.name, () => {
       }),
     ).toBeNull()
   })
+})
+
+// Claude's stream can end inside the text after a complete call, which leaves that text
+// marked as streaming for good.
+it('continues past text the provider never closed once its call reported', () => {
+  const turns = createTurnController()
+  turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey: TEST_CHAT_KEY, documentId: 'a' })
+  const reply: UIMessage = {
+    id: 'reply',
+    role: 'assistant',
+    parts: [
+      { type: 'step-start' },
+      {
+        type: `tool-${CALLS.toolName}`,
+        toolCallId: 'call_1',
+        state: 'output-available',
+        input: JSON.parse(CALLS.valid),
+        output: {},
+      },
+      { type: 'text', text: 'Your PDF', state: 'streaming' },
+    ],
+  }
+  expect(continueWithinLiveTurn({ turns, chatKey: TEST_CHAT_KEY })({ messages: [reply] })).toBe(true)
 })
 
 // AI SDK 7 calls a stream without a finish reason `interrupted` and never continues

@@ -160,7 +160,7 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
           part.state === 'output-error' &&
           (part.errorText === message.metadata ||
             isRefusedBuildError(part.errorText) ||
-            (message.metadata === REPLY_CUT_OFF && !BuildPdfInput.safeParse(part.input).success))
+            (cutOffStatus(message.metadata) !== null && !BuildPdfInput.safeParse(part.input).success))
         )
           return
         // A retry can follow a documentation lookup or explanatory text.

@@ -359,7 +359,7 @@ What you ship when you fork this repo onto your own [Pro](https://simplepdf.com/
   └─────────────────────────────────┘       └────────────────────────────────────────┘
 ```
 
-Chat messages traverse your server, your AI stack, your logs (or go browser-direct to the provider when a visitor brings their own key). With Bring Your Own Storage configured, completed PDFs go straight from the browser to your storage and the SimplePDF server only sees pre-signed upload URLs and submission metadata, never the PDF or its field values, except one opt-in, off by default: when an owner marks a field as the submission name, that field's value is stored by SimplePDF to label the submission. An optional webhook notifies your server when a submission lands. Without it, submissions are stored in SimplePDF-managed storage.
+Chat messages traverse your server, your AI stack, your logs (or go browser-direct to the provider when a visitor brings their own key). With Bring Your Own Storage configured, completed PDFs go straight from the browser to your storage and the SimplePDF server only sees pre-signed upload URLs and submission metadata, never the PDF or its field values, except one opt-in, off by default: when an owner marks a field as the submission name, that field's value is stored by SimplePDF to label the submission. An optional webhook notifies your server when a submission lands. Without Bring Your Own Storage, submissions are stored in SimplePDF-managed storage.
 
 ## Scripts
 
