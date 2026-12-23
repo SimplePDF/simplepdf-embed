@@ -312,6 +312,8 @@ const afterEditorPolls = async (polls: number): Promise<void> => {
 
 beforeAll(async () => {
   await i18nReady
+  // jsdom has no layout, so it has no scrollIntoView.
+  Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal(
     'ResizeObserver',
     class {
