@@ -1,11 +1,6 @@
 import { createServer, type Server, type ServerResponse } from 'node:http'
-import { Chat } from '@ai-sdk/react'
-import {
-  DefaultChatTransport,
-  isToolUIPart,
-  lastAssistantMessageIsCompleteWithToolCalls,
-  type UIMessage,
-} from 'ai'
+import type { Chat } from '@ai-sdk/react'
+import { DefaultChatTransport, isToolUIPart, type UIMessage } from 'ai'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +11,6 @@ import type { DemoGate } from '../routes/index'
 import type { ChatMode } from '../server/tools'
 import { CHAT_REQUEST_MAX_BYTES } from './api_envelope'
 import { type ByokConfig, credentialKey, EMPTY_VAULT } from './byok'
-import { runByokStream } from './byok/transport'
 import { CALLS, FIELD_HINT_FORM, TEST_FORM } from './chat_test_fixtures'
 import { createChatTransport } from './chat_transport'
 import {
@@ -40,8 +34,8 @@ import {
 import { type FormId, getChatMode } from './demo/forms'
 import { i18n, i18nReady } from './i18n'
 import { monitoring } from './monitoring'
-import { settleAbandonedToolCalls } from './tools/tool_call_state'
-import { type BuildLint, wrapToolData } from './tools/tool_output'
+import { hasOutstandingToolCalls, settleAbandonedToolCalls } from './tools/tool_call_state'
+import { BUILD_BUDGET, BUILD_BUDGET_SPENT, type BuildLint, wrapToolData } from './tools/tool_output'
 import { resolveChat } from './voice/resolve_capability'
 
 // The production chat wiring (createSessionChat, createChatTransport) on the real
@@ -50,6 +44,7 @@ import { resolveChat } from './voice/resolve_capability'
 // the provider.
 type ProviderReply =
   | 'tool_call'
+  | 'superseded_source_call'
   | 'invalid_call'
   | 'other_mode_tool_call'
   | 'empty_at_output_limit'
@@ -66,6 +61,19 @@ type ProviderReply =
   | 'slow_text'
   | 'text'
   | 'streaming_arguments'
+  | 'build_call_then_eof'
+  | 'truncated_build_call_then_eof'
+  | 'truncated_build_call_with_tool_calls_finish'
+  | 'argumentless_call_then_eof'
+  | 'argumentless_call_at_output_limit'
+  | 'argumentless_call'
+  | 'argumentless_call_with_stop'
+  | 'argumentless_call_at_content_filter'
+  | 'empty_object_call'
+  | 'truncated_build_call_at_content_filter'
+  | 'json_string_call'
+  | 'build_and_argumentless_calls'
+  | 'build_call_then_dropped_text'
 
 const providerRequests: string[] = []
 const replies: ProviderReply[] = []
@@ -89,6 +97,11 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'tool_call':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'superseded_source_call':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_copied', '{"action":"build","code":"[replaced by a later build]"}')] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
       )
       return
     case 'invalid_call':
@@ -161,6 +174,71 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
       response.write(chunk({ role: 'assistant', content: 'Your ' }))
       setTimeout(() => response.end(`${chunk({ content: 'PDF is ready.' }, 'stop')}data: [DONE]\n\n`), 300)
       return
+    case 'build_call_then_eof':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}data: [DONE]\n\n`,
+      )
+      return
+    case 'truncated_build_call_then_eof':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_cut', CALLS.truncated)] })}data: [DONE]\n\n`,
+      )
+      return
+    case 'truncated_build_call_with_tool_calls_finish':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_cut', CALLS.truncated)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'argumentless_call_then_eof':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '', CALLS.argumentlessToolName)] })}data: [DONE]\n\n`,
+      )
+      return
+    case 'argumentless_call_at_output_limit':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '', CALLS.argumentlessToolName)] })}${chunk({}, 'length')}data: [DONE]\n\n`,
+      )
+      return
+    case 'argumentless_call':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '', CALLS.argumentlessToolName)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'argumentless_call_with_stop':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '', CALLS.argumentlessToolName)] })}${chunk({}, 'stop')}data: [DONE]\n\n`,
+      )
+      return
+    case 'argumentless_call_at_content_filter':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '', CALLS.argumentlessToolName)] })}${chunk({}, 'content_filter')}data: [DONE]\n\n`,
+      )
+      return
+    case 'empty_object_call':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_bare', '{}', CALLS.argumentlessToolName)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'truncated_build_call_at_content_filter':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_cut', CALLS.truncated)] })}${chunk({}, 'content_filter')}data: [DONE]\n\n`,
+      )
+      return
+    case 'json_string_call':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_string', '"hello"')] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'build_and_argumentless_calls':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid), toolCall(1, 'call_bare', '{}', CALLS.argumentlessToolName)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'build_call_then_dropped_text':
+      response.write(chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] }))
+      response.write(chunk({ content: 'Your PDF' }))
+      setTimeout(() => response.destroy(), 100)
+      return
     case 'streaming_arguments':
       response.write(chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.truncated)] }))
       setTimeout(() => response.end(), 1000)
@@ -214,6 +292,7 @@ type Harness = {
   turns: TurnController
   hostedRequests: string[]
   pendingReports: Array<() => Promise<void>>
+  executed: string[]
   createChat: (options: {
     chatKey: string
     messages?: UIMessage[]
@@ -228,6 +307,7 @@ const createHarness = (): Harness => {
   const turns = createTurnController()
   const hostedRequests: string[] = []
   const pendingReports: Array<() => Promise<void>> = []
+  const executed: string[] = []
   const transport = createChatTransport({
     turns,
     getLanguageLabel: () => 'English',
@@ -239,7 +319,8 @@ const createHarness = (): Harness => {
     },
   })
   const createChat: Harness['createChat'] = ({ chatKey, messages, holdCalls, output }) => {
-    const executeToolCall: ExecuteToolCall = ({ report }) => {
+    const executeToolCall: ExecuteToolCall = ({ toolName, report }) => {
+      executed.push(toolName)
       const succeed = (): Promise<void> =>
         report({ kind: 'output', output: output ?? wrapToolData({ status: 'succeeded' }) })
       if (holdCalls === true) {
@@ -264,7 +345,7 @@ const createHarness = (): Harness => {
       chatKey,
       documentId: chatKey,
     })
-  return { turns, hostedRequests, pendingReports, createChat, startTurn }
+  return { turns, hostedRequests, pendingReports, executed, createChat, startTurn }
 }
 
 const applyCredentialChange = ({
@@ -327,32 +408,6 @@ it.runIf(creating)('forwards the full report to BYOK above the hosted cap', asyn
 })
 
 describe('a stopped turn never sends again', () => {
-  // The SDK evaluates sendAutomaticallyWhen after an aborted BYOK stream that
-  // ended cleanly, and a settled call counts as complete.
-  it('reproduces the SDK sending again after Stop when its own completeness check gates continuation', async () => {
-    const config = providerConfig()
-    const chat: Chat<UIMessage> = new Chat<UIMessage>({
-      transport: new DefaultChatTransport({
-        body: { form: TEST_FORM, language_label: 'English' },
-        fetch: (_input, init) => runByokStream({ config, init }),
-      }),
-      sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
-      onToolCall: ({ toolCall }) => {
-        void chat.addToolOutput({
-          tool: CALLS.toolName,
-          toolCallId: toolCall.toolCallId,
-          output: { status: 'succeeded' },
-        })
-      },
-    })
-    replies.push('tool_call', 'slow_text', 'slow_text')
-    const continuation = nextArrival().then(nextArrival)
-    void chat.sendMessage({ text: 'Create an invoice' })
-    await continuation
-    void chat.stop()
-    await vi.waitFor(() => expect(providerRequests.length).toBeGreaterThan(2))
-  })
-
   it('sends nothing after Stop during the continuation that follows a tool call', async () => {
     const harness = createHarness()
     const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
@@ -1450,4 +1505,262 @@ describe(resolveChatDestination.name, () => {
       }),
     ).toBeNull()
   })
+})
+
+// AI SDK 7 calls a stream without a finish reason `interrupted` and never continues
+// it; the transport restores what the chat did before.
+describe('a reply whose stream ends without a finish reason', () => {
+  it('runs a complete call and continues to the closing reply', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push('build_call_then_eof', 'slow_text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    await vi.waitFor(() =>
+      expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
+    )
+    expect(harness.executed).toEqual([CALLS.toolName])
+    expect(providerRequests).toHaveLength(2)
+  })
+
+  it('runs a complete call and waits for the visitor when the connection drops during the text after it', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY, holdCalls: true })
+    replies.push('build_call_then_dropped_text', 'slow_text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    expect(chat.error).toBeDefined()
+    expect(harness.executed).toEqual([CALLS.toolName])
+    await harness.pendingReports[0]?.()
+    await settle(300)
+    expect(harness.turns.current()).toBeNull()
+    expect(providerRequests).toHaveLength(1)
+  })
+
+  it('settles a call cut mid-arguments as interrupted and ends the turn', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push('truncated_build_call_then_eof', 'slow_text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    const cutCall = chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))
+    expect(cutCall).toMatchObject({ state: 'output-error', input: {}, errorText: REPLY_INTERRUPTED })
+    expect(harness.executed).toEqual([])
+    await settle(300)
+    expect(harness.turns.current()).toBeNull()
+    expect(providerRequests).toHaveLength(1)
+  })
+})
+
+// AI SDK 7 settles the first call with a given id; this provider numbers every call call_1.
+it('keeps each result on its own call when the provider reuses call ids across turns', async () => {
+  const harness = createHarness()
+  const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+  for (const text of ['Create an invoice', 'Make it blue']) {
+    replies.push('tool_call', 'slow_text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text })
+    await vi.waitFor(() =>
+      expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
+    )
+  }
+  const calls = chat.messages.flatMap((message) => message.parts.filter((part) => isToolUIPart(part)))
+  expect(calls).toHaveLength(2)
+  expect(calls.map((part) => part.state)).toEqual(['output-available', 'output-available'])
+  expect(new Set(calls.map((part) => part.toolCallId)).size).toBe(2)
+  expect(providerRequests).toHaveLength(4)
+})
+
+// Claude's adapter adds a bookkeeping part to each reply, and Mistral's refuses a history holding one.
+it('continues on Mistral a conversation started on Claude', async () => {
+  const usage = { input_tokens: 1, output_tokens: 1 }
+  const claudeEvents = [
+    {
+      type: 'message_start',
+      message: { id: 'm', type: 'message', role: 'assistant', content: [], model: 'm', usage },
+    },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'For whom?' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage },
+    { type: 'message_stop' },
+  ]
+  const claudeReply = claudeEvents.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')
+  using _providers = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(
+      async (url) =>
+        new Response(
+          String(url).includes('anthropic')
+            ? claudeReply
+            : chunk({ role: 'assistant', content: 'Done.' }, 'stop'),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    )
+  const { turns, createChat } = createHarness()
+  const chat = createChat({ chatKey: TEST_CHAT_KEY })
+  for (const provider of ['anthropic', 'mistral'] as const) {
+    const config: ByokConfig = { provider, model: 'm', apiKey: 'test', customInstructions: null }
+    turns.start({
+      destination: { kind: 'byok', config },
+      form: TEST_FORM,
+      chatKey: TEST_CHAT_KEY,
+      documentId: TEST_CHAT_KEY,
+    })
+    await chat.sendMessage({ text: 'Create an invoice' })
+  }
+  expect(chat.error).toBeUndefined()
+  expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ type: 'text', text: 'Done.' })
+})
+
+describe.runIf(creating)('the build budget of a reply', () => {
+  it('refuses the build past the budget and lets the model close the reply', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push(...Array.from({ length: BUILD_BUDGET + 1 }, (): ProviderReply => 'tool_call'), 'slow_text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    await vi.waitFor(
+      () => expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
+      {
+        timeout: 10_000,
+      },
+    )
+    expect(harness.executed).toHaveLength(BUILD_BUDGET)
+    const builds = chat.messages.at(-1)?.parts.filter((part) => isToolUIPart(part)) ?? []
+    expect(builds.at(-1)).toMatchObject({ state: 'output-error', errorText: BUILD_BUDGET_SPENT })
+    expect(providerRequests).toHaveLength(BUILD_BUDGET + 2)
+  })
+
+  it('still runs the other calls of the reply, and sends nothing after a second refusal', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push(
+      ...Array.from({ length: BUILD_BUDGET + 1 }, (): ProviderReply => 'tool_call'),
+      'build_and_argumentless_calls',
+      'slow_text',
+    )
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    await vi.waitFor(() => expect(harness.executed.at(-1)).toBe(CALLS.argumentlessToolName), {
+      timeout: 10_000,
+    })
+    await settle(300)
+    expect(harness.executed).toHaveLength(BUILD_BUDGET + 1)
+    expect(hasOutstandingToolCalls(chat.messages)).toBe(false)
+    expect(providerRequests).toHaveLength(BUILD_BUDGET + 2)
+  })
+})
+
+// The trimmed history shows this text in place of older sources, and DeepSeek has sent it back.
+it.runIf(creating)('keeps the PDF when the model builds the stand-in of an older source', async () => {
+  const harness = createHarness()
+  const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+  replies.push('superseded_source_call', 'tool_call', 'slow_text')
+  harness.startTurn(TEST_CHAT_KEY)
+  await chat.sendMessage({ text: 'Create an invoice' })
+  await vi.waitFor(() =>
+    expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
+  )
+  expect(harness.executed).toHaveLength(1)
+  expect(providerRequests[1]).toContain('Send the complete source')
+})
+
+it.runIf(creating)('sends every build source to a provider other than DeepSeek', async () => {
+  const { createChat, startTurn } = createHarness()
+  const build = (n: number): UIMessage => ({
+    id: `build_${n}`,
+    role: 'assistant',
+    parts: [
+      {
+        type: 'tool-buildPdf',
+        toolCallId: `build_${n}`,
+        state: 'output-available',
+        input: { action: 'build', code: `= DRAFT${n}` },
+        output: wrapToolData({ status: 'succeeded' }),
+      },
+    ],
+  })
+  const chat = createChat({ chatKey: TEST_CHAT_KEY, messages: [build(1), build(2)] })
+  replies.push('slow_text')
+  startTurn(TEST_CHAT_KEY)
+  await chat.sendMessage({ text: 'Make it blue' })
+  expect(providerRequests[0]).toMatch(/DRAFT1[\s\S]*DRAFT2/)
+  expect(providerRequests[0]).not.toContain('replaced by a later build')
+})
+
+// AI SDK 7 emits every call when the stream ends; arguments that never arrived parse
+// as `{}`, which deleteFields reads as "every field".
+describe('a call whose arguments never arrived', () => {
+  it.each([
+    ['argumentless_call_then_eof', REPLY_INTERRUPTED],
+    ['argumentless_call_at_output_limit', REPLY_CUT_OFF],
+    ['argumentless_call', REPLY_INTERRUPTED],
+    ['argumentless_call_with_stop', REPLY_INTERRUPTED],
+    ['argumentless_call_at_content_filter', REPLY_INTERRUPTED],
+  ] satisfies [
+    ProviderReply,
+    string,
+  ][])('never runs and ends the turn (%s)', async (providerReply, errorText) => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push(providerReply, 'slow_text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Clear the form' })
+    await settle(300)
+    expect(harness.executed).toEqual([])
+    expect(chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))).toMatchObject({
+      state: 'output-error',
+      errorText,
+    })
+    expect(harness.turns.current()).toBeNull()
+    expect(providerRequests).toHaveLength(1)
+  })
+
+  it('runs when the model sent empty arguments', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+    replies.push('empty_object_call', 'slow_text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Clear the form' })
+    await vi.waitFor(() =>
+      expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
+    )
+    expect(harness.executed).toEqual([CALLS.argumentlessToolName])
+  })
+})
+
+it.each([
+  'truncated_build_call_with_tool_calls_finish',
+  'truncated_build_call_at_content_filter',
+] satisfies ProviderReply[])('ends the turn on a call cut mid-arguments whatever the finish reason (%s)', async (providerReply) => {
+  const harness = createHarness()
+  const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+  replies.push(providerReply, 'slow_text')
+  harness.startTurn(TEST_CHAT_KEY)
+  await chat.sendMessage({ text: 'Create an invoice' })
+  await settle(300)
+  expect(chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))).toMatchObject({
+    state: 'output-error',
+    input: {},
+    errorText: REPLY_INTERRUPTED,
+  })
+  expect(harness.turns.current()).toBeNull()
+  expect(providerRequests).toHaveLength(1)
+})
+
+it('returns complete arguments of the wrong shape to the model to correct', async () => {
+  const harness = createHarness()
+  const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+  replies.push('json_string_call', 'slow_text')
+  harness.startTurn(TEST_CHAT_KEY)
+  await chat.sendMessage({ text: 'Create an invoice' })
+  await vi.waitFor(() =>
+    expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
+  )
+  expect(chat.messages.at(-1)?.parts.find((part) => isToolUIPart(part))).toMatchObject({
+    state: 'output-error',
+    input: {},
+  })
+  expect(providerRequests).toHaveLength(2)
 })

@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { PROVIDER_ENTRIES } from './providers'
 import { runByokStream } from './transport'
 
 // The browser-direct path builds the prompt itself; what reaches the provider is
@@ -97,4 +98,25 @@ describe('runByokStream prompt per form', () => {
     expect(status).toBe(400)
     expect(systemPrompt).toBeNull()
   })
+})
+
+// SDK 7's OpenAI adapter asks for a detailed reasoning summary whenever an effort is set.
+it('asks OpenAI for low reasoning effort and no reasoning summary', async () => {
+  using provider = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(
+      async () => new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }),
+    )
+  const [model] = PROVIDER_ENTRIES.flatMap((entry) =>
+    entry.id === 'openai' && 'models' in entry ? entry.models : [],
+  )
+  if (model === undefined) throw new Error('No OpenAI model in the catalog')
+  const response = await runByokStream({
+    config: { provider: 'openai', model: model.id, apiKey: 'test', customInstructions: null },
+    init: { body: JSON.stringify({ messages: [userMessage], form: 'create' }) },
+  })
+  await response.text()
+  const [, init] = provider.mock.calls[0] ?? []
+  const sent = z.object({ reasoning: z.unknown() }).parse(JSON.parse(String(init?.body)))
+  expect(sent.reasoning).toEqual({ effort: 'low' })
 })

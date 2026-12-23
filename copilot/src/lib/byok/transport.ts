@@ -1,4 +1,4 @@
-import { convertToModelMessages, streamText } from 'ai'
+import { convertToModelMessages, streamText, wrapLanguageModel } from 'ai'
 import {
   buildLanguageInstruction,
   buildSystemPrompt,
@@ -9,6 +9,7 @@ import { getChatMode } from '../demo/forms'
 import { formatStreamError } from '../error-classifier'
 import { monitoring, normalizeError } from '../monitoring'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../tools/definitions'
+import { guardToolCalls } from '../tools/tool_call_guard'
 import { buildBrowserModel, getRequestTuning } from './model'
 import type { ByokConfig } from './providers'
 
@@ -37,7 +38,10 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
   const languageLabel = parsed.data.language_label ?? 'English'
   const mode = getChatMode(parsed.data.form)
 
-  const tools = buildCopilotToolDefinitions({ provider: config.provider, mode })
+  const tools = buildCopilotToolDefinitions({
+    target: { provider: config.provider, model: config.model },
+    mode,
+  })
   const modelMessages = await convertToModelMessages(parsed.data.messages, { tools })
   const systemContent = buildSystemPrompt({
     action: FINALISATION_ACTION,
@@ -50,7 +54,10 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
     config.customInstructions === null
       ? { anthropic: { cacheControl: { type: 'ephemeral' as const } } }
       : undefined
-  const model = buildBrowserModel(config, mode)
+  const model = wrapLanguageModel({
+    model: buildBrowserModel(config, mode),
+    middleware: guardToolCalls(config.provider),
+  })
   const tuning = getRequestTuning(config)
   const { maxOutputTokens } = getChatLimits({ provider: config.provider, mode, destination: 'byok' })
   monitoring.info('byok.system_prompt_built', {
@@ -63,11 +70,11 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
   })
   const result = streamText({
     model,
-    messages: [
+    instructions: [
       { role: 'system', content: systemContent, providerOptions: cacheControl },
       { role: 'system', content: buildLanguageInstruction(languageLabel) },
-      ...modelMessages,
     ],
+    messages: modelMessages,
     // useChat.stop() aborts the signal on `init`. forwarding it to
     // streamText is what makes the Stop button actually kill the inflight
     // provider request on the BYOK path. `RequestInit.signal` is typed as

@@ -19,6 +19,7 @@
 import type { BridgeError, BridgeLogger, LogPayload } from '@simplepdf/embed'
 import type { FinishReason } from 'ai'
 import type { ChatMode } from '../server/tools'
+import type { ModelTarget } from './byok'
 
 type RateLimitReason = 'lifetime' | 'system_failure'
 
@@ -48,6 +49,12 @@ export type EventPayloads = {
     output_tokens: number | undefined
     cached_input_tokens: number | undefined
     elapsed_ms: number
+  }
+  'chat.provider_failed': {
+    ip_hash: string
+    provider: ModelTarget['provider']
+    status: number | null
+    detail: string
   }
   'chat.streaming': {
     ip_hash: string
@@ -91,6 +98,10 @@ export type EventPayloads = {
   'chat.field_hint_dropped': Record<string, never>
   'chat.reply_cut_off': { tool_names: string[] }
   'chat.reply_interrupted': { tool_names: string[]; finish_reason: FinishReason | null }
+  'chat.superseded_source_sent': { builds: number }
+  'chat.thinking_ran_out': { output_tokens: number | undefined }
+  'chat.answer_without_thinking_failed': { message: string }
+  'chat.build_budget_spent': { refusals: number }
   'chat.send_without_destination_dropped': Record<string, never>
   'chat.lint_shortened_for_cap': { excess_bytes: number; kept_findings: number | null }
   'chat.preview_dropped_for_cap': { request_bytes: number }

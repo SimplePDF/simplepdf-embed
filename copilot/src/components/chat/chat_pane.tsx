@@ -78,6 +78,7 @@ import { reencodeBuildPreview } from '../../lib/tools/preview_image'
 import { hasOutstandingToolCalls, settleAbandonedToolCalls } from '../../lib/tools/tool_call_state'
 import {
   BUILD_PDF_TOOL_NAME,
+  isBuildStart,
   omitPreviewImage,
   readPreviewImage,
   toToolErrorText,
@@ -344,9 +345,9 @@ const createCompactionMiddleware = ({
           onBuildPreview(preview?.image ? preview.imageDataUrl : undefined)
         }
         const destination = turn?.destination ?? null
-        const provider =
-          destination === null ? null : describeDestination({ destination, demoGate: demoGate() }).provider
-        if (!toolResultCapabilities(provider).withPreviewImage) {
+        const target =
+          destination === null ? null : describeDestination({ destination, demoGate: demoGate() }).target
+        if (!toolResultCapabilities(target).withPreviewImage) {
           return { success: true, data: omitPreviewImage(result.data) }
         }
         return { success: true, data: await reencodeBuildPreview(result.data) }
@@ -923,7 +924,7 @@ export const ChatPane = ({
       const callInput = toToolInput(input)
       // The editor needs animation frames to publish a new PDF. A hidden tab
       // can miss its 10-second deadline. Let the model and status polls run.
-      if (toolName === BUILD_PDF_TOOL_NAME && callInput.action === 'build' && document.hidden) {
+      if (isBuildStart({ toolName, input: callInput }) && document.hidden) {
         await new Promise<void>((resolve) => {
           document.addEventListener('visibilitychange', () => resolve(), { once: true })
         })
