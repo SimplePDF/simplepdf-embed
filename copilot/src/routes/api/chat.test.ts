@@ -105,7 +105,7 @@ const post = async ({ ip, body }: { ip: string; body: unknown }): Promise<Respon
       body: JSON.stringify(body),
     }),
   })
-  await response.text()
+  await response.clone().text()
   return response
 }
 
@@ -152,6 +152,37 @@ describe('/api/chat prompt and tools per form', () => {
         expect(request).not.toHaveProperty('reasoning_effort')
       }
     }
+  })
+
+  it('answers without thinking when thinking used the whole reply, on both chat paths', async () => {
+    const chunk = (delta: object, finishReason: string | null) =>
+      `data: ${JSON.stringify({ id: 'r', choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`
+    using provider = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
+      const thinks = JSON.parse(String(init?.body)).thinking?.type !== 'disabled'
+      const bytes = thinks
+        ? chunk({ reasoning_content: 'Planning' }, null) + chunk({}, 'length')
+        : chunk({ content: 'Which logo?' }, null) + chunk({}, 'stop')
+      return new Response(`${bytes}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+    })
+    const body = { messages: [userMessage], form: 'create' }
+    vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
+    const hosted = await (async () => {
+      try {
+        return await (await post({ ip: '10.1.0.7', body })).text()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })()
+    const byok = await runByokStream({
+      config: { provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test', customInstructions: null },
+      init: { body: JSON.stringify(body) },
+    })
+    for (const reply of [hosted, await byok.text()]) {
+      expect(reply).toContain('Which logo?')
+      expect(reply).toContain('"finishReason":"stop"')
+      expect(reply).not.toContain('"finishReason":"length"')
+    }
+    expect(provider).toHaveBeenCalledTimes(4)
   })
 
   // Flash reads the build preview; Pro has no vision and gets the result without it.
