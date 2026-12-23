@@ -1,0 +1,646 @@
+// @vitest-environment jsdom
+
+import { createServer, type Server } from 'node:http'
+import * as workerThreads from 'node:worker_threads'
+import type { BridgeResult, FieldRecord } from '@simplepdf/embed'
+import { type EmbedActions, useEmbed } from '@simplepdf/react-embed-pdf'
+import { useEmbedTools } from '@simplepdf/react-embed-pdf/ai-sdk'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import { IDBFactory } from 'fake-indexeddb'
+import { type ReactElement, useState } from 'react'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { type ByokConfig, saveCredential } from '../../lib/byok'
+import { DEFAULT_FORM_ID, type FormId, isFormId } from '../../lib/demo/forms'
+import { i18n, i18nReady } from '../../lib/i18n'
+import { FINALISATION_ACTION } from '../../lib/tools/definitions'
+import { ChatPane } from './chat_pane'
+
+// ChatPane as the home route mounts it, on the real AI SDK and the production
+// chat wiring. Two stand-ins: the editor is a cross-origin iframe jsdom cannot
+// load (it answers get_fields from a list the test grows, and builds when the
+// test answers them), and the hosted chat route answers with a scripted streamed
+// reply. A provider the visitor brought runs on this machine. What leaves the
+// browser is only observable at those routes; e2e cannot script the provider's
+// reply, and never mocks.
+const editorFields: FieldRecord[] = []
+const hostedRequests: string[] = []
+// A provider the visitor brought (a Custom endpoint), on this machine.
+const LOCAL_PROVIDER_PREFIX = 'http://127.0.0.1:'
+const providerChats: string[] = []
+// quick: the reply ends at once; open: it streams until Stop; held: it ends
+// when the test calls release; build_then_finalise: the model builds, then
+// downloads or submits the form; finalise_at_limit: the model downloads or
+// submits, and the reply ends at its output limit.
+const hosted: {
+  reply: 'quick' | 'open' | 'held' | 'build_then_finalise' | 'finalise_at_limit'
+  release: () => void
+} = {
+  reply: 'quick',
+  release: () => {},
+}
+
+const finalisationInput = ((): Record<string, unknown> => {
+  switch (FINALISATION_ACTION.toolName) {
+    case 'download':
+      return {}
+    case 'submit':
+      return { downloadCopy: true }
+    default:
+      FINALISATION_ACTION.toolName satisfies never
+      return {}
+  }
+})()
+
+const buildEvents = [
+  { type: 'tool-input-start', toolCallId: 'call_build', toolName: 'buildPdf' },
+  {
+    type: 'tool-input-available',
+    toolCallId: 'call_build',
+    toolName: 'buildPdf',
+    input: { action: 'build', code: '= Invoice' },
+  },
+]
+
+const finaliseEvents = (options: { afterBuild: boolean; finishReason: 'tool-calls' | 'length' }): string =>
+  [
+    { type: 'start' },
+    { type: 'start-step' },
+    ...(options.afterBuild ? buildEvents : []),
+    { type: 'tool-input-start', toolCallId: 'call_finalise', toolName: FINALISATION_ACTION.toolName },
+    {
+      type: 'tool-input-available',
+      toolCallId: 'call_finalise',
+      toolName: FINALISATION_ACTION.toolName,
+      input: finalisationInput,
+    },
+    { type: 'finish-step' },
+    { type: 'finish', finishReason: options.finishReason },
+  ]
+    .map((part) => `data: ${JSON.stringify(part)}\n\n`)
+    .join('')
+    .concat('data: [DONE]\n\n')
+// failing: how many of the next field reads fail.
+const editorPolls = { count: 0, failing: 0 }
+// The finalisations the editor received (the demo's download, a fork's submit),
+// answered when the test calls one.
+const editorFinalisations: Array<(result: BridgeResult) => void> = []
+const holdFinalisation = (): Promise<BridgeResult> =>
+  new Promise((resolve) => editorFinalisations.push(resolve))
+const unsupportedResult: BridgeResult<never> = {
+  success: false,
+  error: { code: 'bad_request:invalid_input', message: 'Not in this test' },
+}
+// The editor ends a build when the test releases it.
+const editorBuilds: Array<() => void> = []
+
+const unsupported = (): Promise<BridgeResult<never>> => Promise.resolve(unsupportedResult)
+
+const editor = {
+  batchSetFieldValues: unsupported,
+  buildPdf: (): Promise<BridgeResult<never>> =>
+    new Promise((resolve) => editorBuilds.push(() => resolve(unsupportedResult))),
+  createField: unsupported,
+  deleteFields: unsupported,
+  deletePages: unsupported,
+  detectFields: unsupported,
+  download: holdFinalisation,
+  focusField: unsupported,
+  getAnnotatedPage: unsupported,
+  getDocumentation: unsupported,
+  getDocumentContent: unsupported,
+  getFields: (): Promise<BridgeResult<{ fields: FieldRecord[] }>> => {
+    editorPolls.count += 1
+    if (editorPolls.failing > 0) {
+      editorPolls.failing -= 1
+      return unsupported()
+    }
+    return Promise.resolve({ success: true, data: { fields: [...editorFields] } })
+  },
+  goTo: unsupported,
+  loadDocument: unsupported,
+  movePage: unsupported,
+  rotatePage: unsupported,
+  selectTool: unsupported,
+  setFieldValue: unsupported,
+  submit: holdFinalisation,
+} satisfies EmbedActions
+
+const replyEvents = (): string =>
+  [
+    { type: 'start' },
+    { type: 'start-step' },
+    { type: 'text-start', id: 't' },
+    { type: 'text-delta', id: 't', delta: 'Noted.' },
+    { type: 'text-end', id: 't' },
+    { type: 'finish-step' },
+    { type: 'finish', finishReason: 'stop' },
+  ]
+    .map((part) => `data: ${JSON.stringify(part)}\n\n`)
+    .join('')
+    .concat('data: [DONE]\n\n')
+
+const STREAM_HEADERS = { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' }
+
+const heldReplyStream = (): Response =>
+  new Response(
+    new ReadableStream({
+      start: (controller) => {
+        hosted.release = () => {
+          controller.enqueue(new TextEncoder().encode(replyEvents()))
+          controller.close()
+        }
+      },
+    }),
+    { headers: STREAM_HEADERS },
+  )
+
+const hostedReply = (init: RequestInit | undefined): Response => {
+  switch (hosted.reply) {
+    case 'quick':
+      return new Response(replyEvents(), { headers: STREAM_HEADERS })
+    case 'open':
+      return openReplyStream(init?.signal)
+    case 'held':
+      return heldReplyStream()
+    case 'build_then_finalise':
+      return new Response(finaliseEvents({ afterBuild: true, finishReason: 'tool-calls' }), {
+        headers: STREAM_HEADERS,
+      })
+    case 'finalise_at_limit':
+      return new Response(finaliseEvents({ afterBuild: false, finishReason: 'length' }), {
+        headers: STREAM_HEADERS,
+      })
+    default:
+      hosted.reply satisfies never
+      return new Response(replyEvents(), { headers: STREAM_HEADERS })
+  }
+}
+
+// A reply still streaming when the visitor presses Stop.
+const openReplyStream = (signal: AbortSignal | null | undefined): Response =>
+  new Response(
+    new ReadableStream({
+      start: (controller) => {
+        const events = [{ type: 'start' }, { type: 'start-step' }, { type: 'text-start', id: 't' }]
+        controller.enqueue(
+          new TextEncoder().encode(events.map((part) => `data: ${JSON.stringify(part)}\n\n`).join('')),
+        )
+        signal?.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')))
+      },
+    }),
+    { headers: STREAM_HEADERS },
+  )
+
+type HomeSearch = { form: FormId; lang: string; url?: string; show?: 'model' }
+
+const Home = (): ReactElement => {
+  const { form, lang, url } = homeRoute.useSearch()
+  const { embedRef, actions } = useEmbed()
+  embedRef.current = editor
+  const tools = useEmbedTools(embedRef)
+  const resetKey = url ?? `${form}:${lang}`
+  const [loadedDocument, setLoadedDocument] = useState<string | null>(null)
+  return (
+    <>
+      <button type="button" onClick={() => setLoadedDocument(resetKey)}>
+        load document
+      </button>
+      <ChatPane
+        tools={tools}
+        actions={actions}
+        resetKey={resetKey}
+        isReady={loadedDocument === resetKey}
+        onViewPdf={() => {}}
+        onNotice={() => {}}
+        requiresUserUpload={url === undefined && form === 'custom'}
+        language={lang}
+        onLanguageChange={() => {}}
+        form={form}
+        demoGate={{ kind: 'demo', model: 'anthropic_haiku_4_5' }}
+        isCursorOverEditor
+      />
+    </>
+  )
+}
+
+const rootRoute = createRootRoute({ component: Outlet })
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  validateSearch: (raw: Record<string, unknown>): HomeSearch => ({
+    form: isFormId(raw.form) ? raw.form : DEFAULT_FORM_ID,
+    lang: typeof raw.lang === 'string' ? raw.lang : 'en',
+    ...(typeof raw.url === 'string' ? { url: raw.url } : {}),
+    ...(raw.show === 'model' ? { show: raw.show } : {}),
+  }),
+  component: Home,
+})
+
+// Each test opens its own language: the history store outlives a render, and
+// the conversation key holds the language.
+const renderHome = async ({ form, lang, url }: { form: FormId; lang: string; url?: string }) => {
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([homeRoute]),
+    history: createMemoryHistory({
+      initialEntries: [
+        `/?form=${form}&lang=${lang}${url === undefined ? '' : `&url=${encodeURIComponent(url)}`}`,
+      ],
+    }),
+  })
+  const view = render(<RouterProvider router={router} />)
+  const openSettings = async (): Promise<void> => {
+    await act(() =>
+      router.navigate({
+        to: '/',
+        search: { form, lang, show: 'model', ...(url === undefined ? {} : { url }) },
+      }),
+    )
+  }
+  const openLink = async (next: string): Promise<void> => {
+    await act(() => router.navigate({ to: '/', search: { form, lang, url: next } }))
+  }
+  const openForm = async (next: FormId): Promise<void> => {
+    await act(() => router.navigate({ to: '/', search: { form: next, lang } }))
+  }
+  const loadDocument = (): void => {
+    fireEvent.click(view.getByRole('button', { name: 'load document' }))
+  }
+  const send = async (text: string): Promise<void> => {
+    const input = await waitFor(() => {
+      const textarea = view.container.querySelector('textarea')
+      expect(textarea?.disabled).toBe(false)
+      return textarea
+    })
+    if (input === null) throw new Error('Missing composer')
+    fireEvent.change(input, { target: { value: text } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+  }
+  const pickTextTool = async (): Promise<void> => {
+    const textTool = await waitFor(() => {
+      const button = view.getByRole('button', { name: i18n.t('toolbar.text') })
+      expect(button).toHaveProperty('disabled', false)
+      return button
+    })
+    fireEvent.click(textTool)
+  }
+  await waitFor(() => expect(view.getByRole('button', { name: 'load document' })).toBeDefined())
+  return {
+    view,
+    openForm,
+    openLink,
+    openSettings,
+    loadDocument,
+    send,
+    pickTextTool,
+  }
+}
+
+// The field poll runs every POLL_INTERVAL_MS while its gates are open: waiting for a few
+// more polls is waiting for the editor to have been read after an action.
+const afterEditorPolls = async (polls: number): Promise<void> => {
+  const target = editorPolls.count + polls
+  await waitFor(() => expect(editorPolls.count).toBeGreaterThanOrEqual(target), { timeout: 3000 })
+}
+
+beforeAll(async () => {
+  await i18nReady
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  )
+  // jsdom has <dialog> but not its modal methods.
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement): void {
+    this.removeAttribute('open')
+  }
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+})
+
+beforeEach(() => {
+  editorFields.length = 0
+  hostedRequests.length = 0
+  hosted.reply = 'quick'
+  hosted.release = () => {}
+  editorPolls.count = 0
+  editorPolls.failing = 0
+  editorFinalisations.length = 0
+  editorBuilds.length = 0
+  const realFetch = window.fetch.bind(window)
+  vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.startsWith(LOCAL_PROVIDER_PREFIX)) {
+      // Node's fetch refuses jsdom's AbortSignal, another realm's; no test aborts these.
+      return realFetch(input, { ...init, signal: undefined })
+    }
+    hostedRequests.push(typeof init?.body === 'string' ? init.body : '')
+    return Promise.resolve(hostedReply(init))
+  })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const addField = (fieldId: string, type: FieldRecord['type']): void => {
+  editorFields.push({ fieldId, name: null, type, page: 1, value: null, options: null })
+}
+
+describe('a field added to a document whose conversation was restored', () => {
+  it("never sends one uploaded document's conversation for the next upload", async () => {
+    const home = await renderHome({ form: 'custom', lang: 'en' })
+    home.loadDocument()
+    await home.send('My name is Alice')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+    await home.openForm('create')
+    await home.openForm('custom')
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    addField('upload_b_field', 'TEXT')
+    await afterEditorPolls(3)
+    expect(hostedRequests).toHaveLength(1)
+    await home.send('Fill this one')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    await waitFor(() => expect(home.view.getAllByText('Noted.')).toHaveLength(2))
+    addField('upload_b_second_field', 'TEXT')
+    await waitFor(() => expect(hostedRequests).toHaveLength(3))
+    expect(hostedRequests[2]).toContain('A new TEXT field was just added')
+  })
+
+  it('sends the hint with its history for the same bundled form', async () => {
+    const home = await renderHome({ form: 'w9', lang: 'fr' })
+    home.loadDocument()
+    await home.send('My name is Ada')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+    await home.openForm('create')
+    await home.openForm('w9')
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    addField('w9_field', 'TEXT')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(hostedRequests[1]).toContain('My name is Ada')
+    expect(hostedRequests[1]).toContain('A new TEXT field was just added')
+  })
+})
+
+describe('Stop during a reply', () => {
+  it('never reports a field dropped before Stop, and still sends one dropped after', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'de' })
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    hosted.reply = 'open'
+    await home.send('Help me fill this')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    addField('during_reply', 'TEXT')
+    await afterEditorPolls(2)
+    fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.stop') }))
+    await afterEditorPolls(3)
+    expect(hostedRequests).toHaveLength(1)
+    hosted.reply = 'quick'
+    addField('after_stop', 'TEXT')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(hostedRequests[1]).toContain('A new TEXT field was just added')
+  })
+
+  it('sends only the field dropped after Stop when the editor cannot be read for a while', async () => {
+    const home = await renderHome({ form: 'healthcare', lang: 'es' })
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    hosted.reply = 'open'
+    await home.send('Help me fill this')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    addField('during_reply', 'TEXT')
+    await afterEditorPolls(2)
+    fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.stop') }))
+    editorPolls.failing = 3
+    hosted.reply = 'quick'
+    addField('after_stop', 'SIGNATURE')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    expect(hostedRequests[1]).toContain('A new SIGNATURE field was just added')
+    expect(hostedRequests[1]).not.toContain('TEXT field')
+  })
+
+  it('sends a field dropped during the next reply, sent right after Stop', async () => {
+    const home = await renderHome({ form: 'i9', lang: 'it' })
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    hosted.reply = 'open'
+    await home.send('Help me fill this')
+    await waitFor(() => expect(hostedRequests).toHaveLength(1))
+    fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.stop') }))
+    hosted.reply = 'held'
+    await home.send('Start with my name')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    addField('during_next_reply', 'TEXT')
+    hosted.release()
+    await waitFor(() => expect(hostedRequests).toHaveLength(3))
+    expect(hostedRequests[2]).toContain('A new TEXT field was just added')
+  })
+})
+
+describe('linked documents', () => {
+  // The conversation key holds the document's URL: it names the conversation and
+  // never leaves the browser.
+  it('restores each linked document its own conversation and sends no URL', async () => {
+    const documentA = 'https://demo.simplepdf.com/documents/a?link=private-a'
+    const documentB = 'https://demo.simplepdf.com/documents/b?link=private-b'
+    const home = await renderHome({ form: 'w9', lang: 'en', url: documentA })
+    home.loadDocument()
+    await home.send('Document A belongs to Ada')
+    await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+    await home.openLink(documentB)
+    home.loadDocument()
+    expect(home.view.queryByText('Document A belongs to Ada')).toBeNull()
+    await home.send('Document B belongs to Grace')
+    await waitFor(() => expect(hostedRequests).toHaveLength(2))
+    await home.openLink(documentA)
+    await waitFor(() => expect(home.view.getByText('Document A belongs to Ada')).toBeDefined())
+    expect(home.view.queryByText('Document B belongs to Grace')).toBeNull()
+    expect(hostedRequests[1]).not.toContain('Ada')
+    for (const body of hostedRequests) {
+      expect(body).not.toContain('private-a')
+      expect(body).not.toContain('private-b')
+    }
+  })
+})
+
+describe('leaving during a build', () => {
+  it('sends nothing more when the pane unmounts while the editor builds', async () => {
+    const home = await renderHome({ form: 'create', lang: 'sk' })
+    hosted.reply = 'build_then_finalise'
+    await home.send('Create an invoice')
+    await waitFor(() => expect(editorBuilds).toHaveLength(1))
+    hosted.reply = 'quick'
+    home.view.unmount()
+    act(() => editorBuilds[0]?.())
+    await act(async () => {})
+    expect(hostedRequests).toHaveLength(1)
+    expect(editorFinalisations).toHaveLength(0)
+  })
+})
+
+// A cut-off reply waits for the visitor, for every tool: the demo's Download or a
+// fork's Submit still runs its one editor action.
+describe('a cut-off reply that finalises', () => {
+  it('runs the editor action once and sends nothing more when the editor answers after the cut-off', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'sl' })
+    home.loadDocument()
+    hosted.reply = 'finalise_at_limit'
+    await home.send('Finish it')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    hosted.reply = 'quick'
+    await waitFor(() => expect(home.view.queryByText(i18n.t('chat.thinking'))).toBeNull())
+    act(() => editorFinalisations[0]?.({ success: true, data: null }))
+    await waitFor(() =>
+      expect(home.view.getByText(i18n.t('toolInvocation.states.output-available'))).toBeDefined(),
+    )
+    await act(async () => {})
+    expect(editorFinalisations).toHaveLength(1)
+    expect(hostedRequests).toHaveLength(1)
+  })
+})
+
+// The real credential vault: IndexedDB in memory, Node's Web Locks and jsdom's
+// Web Crypto, which jsdom alone lacks the first two of.
+describe('a credential saved in this browser', () => {
+  const chunk = (delta: unknown, finishReason: string | null): string =>
+    `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'local', choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`
+  const provider: Server = createServer((request, response) => {
+    const parts: Buffer[] = []
+    request.on('data', (part: Buffer) => parts.push(part))
+    request.on('end', () => {
+      const body = Buffer.concat(parts).toString('utf8')
+      if (!body.includes('"stream":true')) {
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(
+          JSON.stringify({
+            id: 'p',
+            object: 'chat.completion',
+            created: 0,
+            model: 'local',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'pong' }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+        )
+        return
+      }
+      providerChats.push(body)
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end(`${chunk({ role: 'assistant', content: 'Noted.' }, 'stop')}data: [DONE]\n\n`)
+    })
+  })
+  const providerConfig = (): Extract<ByokConfig, { provider: 'custom' }> => {
+    const address = provider.address()
+    if (address === null || typeof address === 'string') throw new Error('Local provider is not listening')
+    return {
+      provider: 'custom',
+      model: 'local',
+      apiKey: '',
+      baseUrl: `${LOCAL_PROVIDER_PREFIX}${address.port}/v1`,
+      customInstructions: null,
+    }
+  }
+
+  beforeAll(() => new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve)))
+  afterAll(() => new Promise<void>((resolve) => provider.close(() => resolve())))
+  beforeEach(async () => {
+    providerChats.length = 0
+    globalThis.indexedDB = new IDBFactory()
+    // Node 24 ships Web Locks; its type definitions here predate them.
+    const nodeLocks = 'locks' in workerThreads ? workerThreads.locks : undefined
+    Object.defineProperty(navigator, 'locks', { value: nodeLocks, configurable: true })
+    await saveCredential(providerConfig())
+  })
+
+  it('sends nothing before the vault has loaded, then sends to the saved provider', async () => {
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle)
+    const vaultRead: { release: () => void } = { release: () => {} }
+    const loaded = new Promise<void>((resolve) => {
+      vaultRead.release = resolve
+    })
+    vi.spyOn(crypto.subtle, 'decrypt').mockImplementation(async (...args) => {
+      await loaded
+      return decrypt(...args)
+    })
+    const home = await renderHome({ form: 'w4', lang: 'ja' })
+    home.loadDocument()
+    const composer = home.view.container.querySelector('textarea')
+    if (composer === null) throw new Error('Missing composer')
+    fireEvent.change(composer, { target: { value: 'Typed before the vault loaded' } })
+    fireEvent.keyDown(composer, { key: 'Enter' })
+    await act(async () => {})
+    expect(hostedRequests).toEqual([])
+    expect(providerChats).toEqual([])
+    vaultRead.release()
+    await home.send('My name is Ada')
+    await waitFor(() => expect(providerChats).toHaveLength(1))
+    expect(providerChats[0]).toContain('My name is Ada')
+    expect(hostedRequests).toEqual([])
+  })
+
+  it('forgets the restored conversation with the credential, even when the same key comes back', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'ko' })
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    await home.send('My name is Ada')
+    await waitFor(() => expect(providerChats).toHaveLength(1))
+    await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+    await home.openSettings()
+    fireEvent.click(
+      await waitFor(() => home.view.getByRole('button', { name: i18n.t('chat.modelPicker.forgetKey') })),
+    )
+    await waitFor(() =>
+      expect(home.view.queryByRole('button', { name: i18n.t('chat.modelPicker.forgetKey') })).toBeNull(),
+    )
+    const config = providerConfig()
+    fireEvent.change(
+      home.view.getByRole('combobox', { name: i18n.t('chat.modelPicker.modelSectionTitle') }),
+      {
+        target: { value: 'custom' },
+      },
+    )
+    const baseUrl = await waitFor(() => {
+      const input = document.querySelector('#custom-base-url')
+      if (!(input instanceof HTMLInputElement)) throw new Error('Missing base URL')
+      return input
+    })
+    fireEvent.change(baseUrl, { target: { value: config.baseUrl } })
+    const modelName = document.querySelector('#custom-model-name')
+    if (!(modelName instanceof HTMLInputElement)) throw new Error('Missing model name')
+    fireEvent.change(modelName, { target: { value: config.model } })
+    fireEvent.click(home.view.getByRole('button', { name: i18n.t('chat.modelPicker.applyButton') }))
+    await waitFor(() =>
+      expect(home.view.queryByRole('button', { name: i18n.t('chat.modelPicker.applyButton') })).toBeNull(),
+    )
+    addField('after_forget', 'TEXT')
+    await afterEditorPolls(3)
+    expect(providerChats).toHaveLength(1)
+    expect(hostedRequests).toEqual([])
+  })
+})

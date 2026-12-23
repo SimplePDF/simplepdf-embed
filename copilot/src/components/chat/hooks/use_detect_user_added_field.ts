@@ -1,5 +1,5 @@
 import type { EmbedActions, FieldType, OverlayToolType } from '@simplepdf/react-embed-pdf'
-import { type MutableRefObject, useEffect, useRef } from 'react'
+import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 
 // WORKAROUND: the SimplePDF editor does not currently emit an outbound
 // FIELD_ADDED event when the user drops a field via the toolbar. Until it
@@ -12,18 +12,22 @@ import { type MutableRefObject, useEffect, useRef } from 'react'
 //   - isReady (a document is loaded) AND toolbarTool is a placement tool AND
 //     the user's cursor is over the editor.
 // When any of those flip off, the loop pauses; when they flip back on,
-// it resumes. The SET OF SEEN FIELD IDS persists across gate flips —
-// only a resetKey change resets it. This is what gives the post-LLM-turn
-// reconciliation for free: while the LLM is streaming, the user's cursor
-// often moves to the chat panel and back. Without persistence, each
+// it resumes. The SET OF SEEN FIELD IDS persists across gate flips:
+// only a resetKey change or an abandoned turn resets it. This is what gives
+// the post-LLM-turn reconciliation for free: while the LLM is streaming, the
+// user's cursor often moves to the chat panel and back. Without persistence, each
 // cursor re-entry would re-seed the seen set with the (now-larger) field
 // set and the fields the user dropped during the stream would never
 // surface to the LLM. With persistence, the next post-stream poll diffs
 // the current set against the seen set and fires once.
 //
 // Busy safety: while the assistant is mid-response or a tool call still runs,
-// the poll skips the iframe call entirely and `onFieldAdded` is not called.
-// The first tick after that catches whatever was dropped meanwhile.
+// the poll still reads the editor but `onFieldAdded` is not called. The first
+// tick after that catches whatever was dropped meanwhile, unless the turn was
+// abandoned (forgetPendingFields): the fields the poll last read become the
+// baseline, so drops it saw before Stop are never reported and drops made
+// after Stop (even during the next reply) are. No editor read happens at Stop:
+// a read the editor queues behind other work could include a later drop.
 //
 // Per-type tracking: the hook diffs by field id, not by count. The fire
 // payload carries the list of tool types of the newly-added fields so
@@ -61,17 +65,20 @@ export const useDetectUserAddedField = ({
   isCursorOverEditor,
   isBusyRef,
   onFieldAddedRef,
-}: UseDetectUserAddedFieldArgs): void => {
+}: UseDetectUserAddedFieldArgs): { forgetPendingFields: () => void } => {
   const seenIdsRef = useRef<Set<string> | null>(null)
+  // The editor's fields at the poll's last read, reported or not.
+  const observedIdsRef = useRef<Set<string> | null>(null)
   const lastResetKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
-    // A resetKey change is the only event that invalidates the seen set; the
-    // ids belong to a different document context. Tool changes, cursor
-    // re-entry, and isReady transitions do NOT reset — see the file header
-    // for why persistence drives the post-stream reconciliation.
+    // A resetKey change invalidates the seen set: the ids belong to a different
+    // document context. Tool changes, cursor re-entry, and isReady transitions
+    // do NOT reset: see the file header for why persistence drives the
+    // post-stream reconciliation.
     if (lastResetKeyRef.current !== resetKey) {
       seenIdsRef.current = null
+      observedIdsRef.current = null
       lastResetKeyRef.current = resetKey
     }
 
@@ -82,29 +89,23 @@ export const useDetectUserAddedField = ({
     let cancelled = false
     let timeoutId: ReturnType<typeof setTimeout> | null = null
     const poll = async (): Promise<void> => {
-      if (isBusyRef.current) {
-        // No iframe traffic during a stream; the first post-stream tick
-        // will see whatever's currently in the editor and diff against
-        // the seen set.
-        return
-      }
       const result = await actions.getFields()
       if (cancelled || !result.success) {
         return
       }
       const currentFields = result.data.fields
       const currentIds = new Set(currentFields.map((field) => field.fieldId))
+      observedIdsRef.current = currentIds
       if (seenIdsRef.current === null) {
         seenIdsRef.current = currentIds
         return
       }
-      const seen = seenIdsRef.current
-      const addedFields = currentFields.filter((field) => !seen.has(field.fieldId))
       if (isBusyRef.current) {
-        // Race-safety: if the stream started between the top of poll and
-        // the get_fields resolve, hold the seen set for the next tick.
+        // The drops stay pending against the seen set until the turn ends.
         return
       }
+      const seen = seenIdsRef.current
+      const addedFields = currentFields.filter((field) => !seen.has(field.fieldId))
       // Always refresh the seen set to the live id set. Adds get reported,
       // deletes get pruned automatically — no stale ids accumulating over
       // a long session, no drift from "what's currently in the editor".
@@ -132,4 +133,12 @@ export const useDetectUserAddedField = ({
       }
     }
   }, [actions, resetKey, isReady, toolbarTool, isCursorOverEditor, isBusyRef, onFieldAddedRef])
+
+  // A field no poll read before Stop (polls pause while the pointer is off the editor) can still produce one hint, as after Stop.
+  const forgetPendingFields = useCallback((): void => {
+    if (observedIdsRef.current !== null) {
+      seenIdsRef.current = observedIdsRef.current
+    }
+  }, [])
+  return { forgetPendingFields }
 }

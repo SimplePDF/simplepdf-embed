@@ -26,7 +26,13 @@
 
 import { z } from 'zod'
 import { monitoring, normalizeError } from '../monitoring'
-import { type ByokConfig, ByokConfigSchema, type ByokSttConfig, ByokSttConfigSchema } from './providers'
+import {
+  type ByokConfig,
+  ByokConfigSchema,
+  type ByokSttConfig,
+  ByokSttConfigSchema,
+  type CustomInstructions,
+} from './providers'
 
 // Kept as `form-copilot-vault` after the rename so existing users don't lose
 // their stored BYOK credentials on first reload.
@@ -56,6 +62,53 @@ export const credentialKey = (config: Pick<ByokConfig, 'provider' | 'model'>): C
 
 export const sttCredentialKey = (config: Pick<ByokSttConfig, 'provider' | 'model'>): CredentialKey =>
   credentialKeyFor(config)
+
+const endpointOf = (config: ByokConfig): string | null => {
+  switch (config.provider) {
+    case 'custom':
+      return config.baseUrl
+    case 'anthropic':
+    case 'deepseek':
+    case 'google':
+    case 'mistral':
+    case 'openai':
+      return null
+    default:
+      config satisfies never
+      return null
+  }
+}
+
+type SameField = (first: ByokConfig, second: ByokConfig) => boolean
+// Every field of every configuration arm, not only the ones they share.
+type ConfigField<TConfig> = TConfig extends unknown ? keyof TConfig : never
+
+const SAME_INSTRUCTION = {
+  mode: (first, second) => first?.mode === second?.mode,
+  text: (first, second) => first?.text === second?.text,
+} satisfies Record<
+  keyof CustomInstructions,
+  (first: CustomInstructions | null, second: CustomInstructions | null) => boolean
+>
+
+// One comparison per configuration field, and per custom-instructions field: a
+// field added to either fails to compile here until it says whether it makes
+// another credential.
+const SAME_FIELD = {
+  apiKey: (first, second) => first.apiKey === second.apiKey,
+  baseUrl: (first, second) => endpointOf(first) === endpointOf(second),
+  customInstructions: (first, second) =>
+    Object.values(SAME_INSTRUCTION).every((same) =>
+      same(first.customInstructions, second.customInstructions),
+    ),
+  model: (first, second) => first.model === second.model,
+  provider: (first, second) => first.provider === second.provider,
+} satisfies Record<ConfigField<ByokConfig>, SameField>
+
+// Whether two configurations send the same requests the same way: a rotated
+// key, another endpoint or edited instructions make a different credential.
+export const isSameCredential = (first: ByokConfig, second: ByokConfig): boolean =>
+  Object.values(SAME_FIELD).every((sameField) => sameField(first, second))
 
 export type Vault = {
   // Chat capability (unchanged wire fields).

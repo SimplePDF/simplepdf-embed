@@ -5,7 +5,8 @@
 // toolbar button (Download vs Submit), so a customer deployment never exposes
 // the demo-only in-browser download flow and instead routes finalisation
 // through the real SimplePDF SUBMIT iframe event (which lands in the
-// customer's BYOS storage + webhook stack).
+// customer's own storage when Bring Your Own Storage is configured, in
+// SimplePDF-managed storage otherwise, and notifies any configured webhook).
 
 const COPILOT_DEMO_IDENTIFIER = 'spdf-copilot'
 
