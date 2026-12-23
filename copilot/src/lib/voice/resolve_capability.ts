@@ -17,15 +17,25 @@ export type TranscriptionDestination =
   | { kind: 'openai-byok' }
   | { kind: 'custom-byok'; host: string }
 
+// Without a configured provider, only the hosted demo serves a capability.
+const withoutByok = (demoGate: DemoGate): { kind: 'demo' } | { kind: 'none' } => {
+  switch (demoGate.kind) {
+    case 'demo':
+      return { kind: 'demo' }
+    case 'byok':
+      return { kind: 'none' }
+    default:
+      demoGate satisfies never
+      return { kind: 'none' }
+  }
+}
+
 export const resolveChat = ({ vault, demoGate }: { vault: Vault; demoGate: DemoGate }): ChatResolution => {
   const active = vault.active !== null ? (vault.credentials[vault.active] ?? null) : null
   if (active !== null) {
     return { kind: 'byok', config: active }
   }
-  if (demoGate.kind === 'demo') {
-    return { kind: 'demo' }
-  }
-  return { kind: 'none' }
+  return withoutByok(demoGate)
 }
 
 export const resolveStt = ({ vault, demoGate }: { vault: Vault; demoGate: DemoGate }): SttResolution => {
@@ -34,10 +44,7 @@ export const resolveStt = ({ vault, demoGate }: { vault: Vault; demoGate: DemoGa
   if (key !== null && active !== null) {
     return { kind: 'byok', config: active }
   }
-  if (demoGate.kind === 'demo') {
-    return { kind: 'demo' }
-  }
-  return { kind: 'none' }
+  return withoutByok(demoGate)
 }
 
 export const isChatAvailable = (resolution: ChatResolution): boolean => resolution.kind !== 'none'

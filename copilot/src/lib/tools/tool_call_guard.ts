@@ -133,7 +133,7 @@ const finishedNormally = (finishReason: LanguageModelV4FinishReason['unified']):
 }
 
 // Decides which calls of a reply reach the SDK, in the order the model made them. A
-// dropped call stays streaming, and settleTruncatedToolCalls ends it as cut off. Any
+// dropped call stays streaming, and settleUnrunnableToolCalls ends it as cut off. Any
 // other malformed call goes through: the SDK rejects it and the model corrects it.
 export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddleware => {
   const { heldUntilEnd, cutWithoutNotice, hidesUnfinishedCalls, missingArguments } = CALL_REPORTING[provider]

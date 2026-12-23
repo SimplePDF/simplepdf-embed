@@ -17,6 +17,7 @@
 // gating decision in one file.
 
 import type { BridgeError, BridgeLogger, LogPayload } from '@simplepdf/embed'
+import type { FinishReason } from 'ai'
 import type { ChatMode } from '../server/tools'
 import type { ModelTarget } from './byok'
 
@@ -96,6 +97,7 @@ export type EventPayloads = {
   'chat.tool_result_discarded': { tool_name: string; elapsed_ms: number }
   'chat.field_hint_dropped': Record<string, never>
   'chat.reply_cut_off': { tool_names: string[] }
+  'chat.reply_interrupted': { tool_names: string[]; finish_reason: FinishReason | null }
   'chat.superseded_source_sent': { builds: number }
   'chat.thinking_ran_out': { output_tokens: number | undefined }
   'chat.answer_without_thinking_failed': { status: number | null; detail: string }
