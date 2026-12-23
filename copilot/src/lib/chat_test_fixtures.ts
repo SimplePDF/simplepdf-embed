@@ -19,6 +19,7 @@ const CALL_FIXTURES = {
     lookupArguments: '{"topic":"build_pdf"}',
     otherModeToolName: 'getFields',
     otherModeArguments: '{}',
+    argumentlessToolName: 'getDocumentation',
   },
   fill: {
     toolName: 'setFieldValue',
@@ -29,6 +30,7 @@ const CALL_FIXTURES = {
     lookupArguments: '{}',
     otherModeToolName: 'buildPdf',
     otherModeArguments: '{"action":"build","code":"= Hi"}',
+    argumentlessToolName: 'deleteFields',
   },
 } as const satisfies Record<
   ChatMode,
@@ -40,11 +42,13 @@ const CALL_FIXTURES = {
     | 'lookupToolName'
     | 'lookupArguments'
     | 'otherModeToolName'
-    | 'otherModeArguments',
+    | 'otherModeArguments'
+    | 'argumentlessToolName',
     string
   >
 >
 
 // The tool calls of TEST_FORM's mode: a valid one, one the SDK rejects, one cut
-// off mid-arguments, a lookup, and a call of the other mode's tools.
+// off mid-arguments, a lookup, a call of the other mode's tools, and one
+// whose arguments are all optional.
 export const CALLS = CALL_FIXTURES[getChatMode(TEST_FORM)]

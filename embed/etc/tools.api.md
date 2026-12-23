@@ -211,7 +211,7 @@ export const SIMPLEPDF_TOOLS: {
         readonly inputSchema: z.ZodObject<{
             fieldIds: z.ZodOptional<z.ZodArray<z.ZodString>>;
             page: z.ZodOptional<z.ZodNumber>;
-        }, z.core.$strip>;
+        }, z.core.$strict>;
     };
     readonly deletePages: {
         readonly description: "Delete pages from the document (it cannot delete every visible page). Returns no data. Destructive.";

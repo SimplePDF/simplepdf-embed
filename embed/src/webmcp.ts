@@ -1,6 +1,7 @@
 // Registers the editor operations as WebMCP tools on the HOST page's model context
 // and executes each call over the bridge's wire dispatch, so the
-// editor validates the agent's input exactly as it validates every other request.
+// editor validates the agent's input exactly as it validates every other request. For
+// a tool that lists `acceptedKeys` the editor would ignore an unknown key, so it is refused here.
 // The host page is where an in-browser agent looks: tools registered inside the
 // editor iframe are not discovered, which is why the SDK lifts them here. Each tool
 // is the manifest's record, the one the editor registers on its own page: same name,
@@ -23,7 +24,7 @@ import { modelContextCandidates } from './webmcp-shared'
 // Result additionally flagged `isError`, a page render carried as an `image` block.
 type ToolContent = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' }
 type CallToolResult = { content: ToolContent[]; isError?: boolean }
-type WebMCPTool = Omit<WebMCPToolRecord, 'wireType'> & {
+type WebMCPTool = Omit<WebMCPToolRecord, 'wireType' | 'acceptedKeys'> & {
   execute: (input: unknown, options?: { signal: AbortSignal }) => Promise<CallToolResult>
 }
 type ModelContext = {
@@ -158,7 +159,7 @@ export const registerWebMCPTools = ({
     return false
   }
   const excluded = new Set<string>(exclude)
-  for (const [method, { wireType, ...record }] of Object.entries(WEBMCP_TOOLS)) {
+  for (const [method, { wireType, acceptedKeys, ...record }] of Object.entries<WebMCPToolRecord>(WEBMCP_TOOLS)) {
     if (excluded.has(method)) {
       continue
     }
@@ -174,6 +175,15 @@ export const registerWebMCPTools = ({
       // no-input operations' wire shape).
       execute: async (input, options) => {
         options?.signal.throwIfAborted()
+        // A list or a text is not keys: the editor's own error for it is clearer.
+        const keys = typeof input === 'string' || Array.isArray(input) ? [] : Object.keys(Object(input))
+        const unknownKey = keys.find((key) => acceptedKeys?.includes(key) === false)
+        if (unknownKey !== undefined) {
+          return toTextToolResult({
+            success: false,
+            error: { code: 'bad_request:invalid_input', message: `Unrecognized key: "${unknownKey}"` },
+          })
+        }
         return toCallToolResult(wireType, await dispatch({ wireType, data: input ?? {}, signal: options?.signal }))
       },
     }

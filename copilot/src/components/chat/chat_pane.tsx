@@ -77,7 +77,7 @@ import {
   FINALISATION_ACTION,
   isCopilotToolName,
   pinCopilotFlags,
-  readsToolResultImages,
+  toolResultCapabilities,
 } from '../../lib/tools/definitions'
 import {
   composeMiddleware,
@@ -89,6 +89,7 @@ import { reencodeBuildPreview } from '../../lib/tools/preview_image'
 import { hasOutstandingToolCalls, settleAbandonedToolCalls } from '../../lib/tools/tool_call_state'
 import {
   BUILD_PDF_TOOL_NAME,
+  isBuildStart,
   omitPreviewImage,
   readPreviewImage,
   toToolErrorText,
@@ -358,9 +359,9 @@ const createCompactionMiddleware = ({
           onBuildPreview(preview?.image ? preview.imageDataUrl : undefined)
         }
         const destination = turn?.destination ?? null
-        const provider =
-          destination === null ? null : describeDestination({ destination, demoGate: demoGate() }).provider
-        if (provider === null || !readsToolResultImages(provider)) {
+        const target =
+          destination === null ? null : describeDestination({ destination, demoGate: demoGate() }).target
+        if (!toolResultCapabilities(target).withPreviewImage) {
           return { success: true, data: omitPreviewImage(result.data) }
         }
         return { success: true, data: await reencodeBuildPreview(result.data) }
@@ -465,6 +466,7 @@ const FAILED_FINALISATION = {
   'not_found:job_expired': 'failed',
   'resource:session_limit': 'failed',
   'unexpected:bridge_disposed': 'idle',
+  'unexpected:editor_reloaded': 'unconfirmed',
   'unexpected:iframe_not_mounted': 'idle',
   'unexpected:internal_error': 'failed',
   'unexpected:malformed_result': 'failed',
@@ -1143,7 +1145,7 @@ export const ChatPane = ({
       const callInput = toToolInput(input)
       // The editor needs animation frames to publish a new PDF. A hidden tab
       // can miss its 10-second deadline. Let the model and status polls run.
-      if (toolName === BUILD_PDF_TOOL_NAME && callInput.action === 'build' && document.hidden) {
+      if (isBuildStart({ toolName, input: callInput }) && document.hidden) {
         await new Promise<void>((resolve) => {
           document.addEventListener('visibilitychange', () => resolve(), { once: true })
         })

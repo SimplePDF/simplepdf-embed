@@ -1,52 +1,18 @@
-import { DefaultChatTransport, type UIMessage } from 'ai'
+import {
+  type ChatTransport,
+  createIdGenerator,
+  DefaultChatTransport,
+  type FinishReason,
+  isToolUIPart,
+  type UIMessage,
+  type UIMessageChunk,
+} from 'ai'
 import type { DemoGate } from '../routes/index'
-import type { ChatRequest } from '../server/tools'
-import { CHAT_REQUEST_MAX_BYTES } from './api_envelope'
+import type { ChatRequestBody } from './api_envelope'
 import { describeDestination, fetchForLiveTurn, type TurnController } from './chat_turn'
 import { type FormId, getChatMode } from './demo/forms'
-import { monitoring } from './monitoring'
-import { readsToolResultImages, withoutRejectedCallsOfOtherMode } from './tools/definitions'
-import { dropBuildPreviews, keepLatestBuildPreview } from './tools/tool_output'
-
-// The request envelope: exactly what ChatRequestSchema reads plus the SDK's
-// trigger and messageId. The chat id stays local: it names the editor (a ?url=
-// document's URL included) and never leaves the browser.
-type ChatRequestBody = ChatRequest & { trigger: string; messageId: string | undefined }
-
-const prepareMessages = ({
-  messages,
-  form,
-  turns,
-  demoGate,
-}: {
-  messages: UIMessage[]
-  form: FormId
-  turns: TurnController
-  demoGate: DemoGate
-}): { messages: UIMessage[]; enforceRequestCap: boolean } => {
-  const ownModeMessages = withoutRejectedCallsOfOtherMode(messages, { mode: getChatMode(form) })
-  const destination = turns.current()?.destination ?? null
-  if (destination === null) {
-    return { messages: dropBuildPreviews(ownModeMessages), enforceRequestCap: false }
-  }
-  const { provider, browserDirect } = describeDestination({ destination, demoGate })
-  // Build previews leave the browser only for a provider that reads images, only
-  // the latest one, and on the hosted route only within its size cap.
-  if (provider === null || !readsToolResultImages(provider)) {
-    return { messages: dropBuildPreviews(ownModeMessages), enforceRequestCap: false }
-  }
-  // Claude signs thinking against the exact preceding messages. Replacing
-  // a page preview invalidates those signatures. Leave the local trace intact.
-  const history =
-    provider === 'anthropic' && getChatMode(form) === 'create'
-      ? ownModeMessages.map((message) => ({
-          ...message,
-          parts: message.parts.filter((part) => part.type !== 'reasoning'),
-        }))
-      : ownModeMessages
-  const latest = keepLatestBuildPreview(history)
-  return { messages: latest.messages, enforceRequestCap: !browserDirect && latest.keptPreview }
-}
+import { toolResultCapabilities, withoutRejectedCallsOfOtherMode } from './tools/definitions'
+import { prepareBuildHistory } from './tools/tool_output'
 
 export const createChatTransport = ({
   turns,
@@ -60,31 +26,101 @@ export const createChatTransport = ({
   getForm: () => FormId
   getDemoGate: () => DemoGate
   fetchHosted: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
-}): DefaultChatTransport<UIMessage> =>
-  new DefaultChatTransport({
+}): ChatTransport<UIMessage> => {
+  const http = new DefaultChatTransport({
     api: '/api/chat',
     prepareSendMessagesRequest: ({ messages, trigger, messageId }) => {
-      const form = turns.current()?.form ?? getForm()
-      const toBody = (requestMessages: UIMessage[]): ChatRequestBody => ({
-        messages: requestMessages,
-        language_label: getLanguageLabel(),
-        form,
-        trigger,
-        messageId,
-      })
-      const prepared = prepareMessages({ messages, form, turns, demoGate: getDemoGate() })
-      const requestBody = toBody(prepared.messages)
-      if (!prepared.enforceRequestCap) {
-        return { body: requestBody }
+      const turn = turns.current()
+      const form = turn?.form ?? getForm()
+      const mode = getChatMode(form)
+      const history = withoutRejectedCallsOfOtherMode(messages, { mode })
+      const envelope = { language_label: getLanguageLabel(), form, trigger, messageId }
+      const described = (() => {
+        switch (mode) {
+          case 'fill':
+            return null
+          case 'create':
+            return turn && describeDestination({ destination: turn.destination, demoGate: getDemoGate() })
+          default:
+            return mode satisfies never
+        }
+      })()
+      const body: ChatRequestBody = {
+        ...envelope,
+        messages: prepareBuildHistory(history, {
+          ...toolResultCapabilities(described?.target ?? null),
+          hostedEnvelope: described && !described.browserDirect ? envelope : undefined,
+        }),
       }
-      const requestBytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength
-      if (requestBytes <= CHAT_REQUEST_MAX_BYTES) {
-        return { body: requestBody }
-      }
-      monitoring.warn('chat.preview_dropped_for_cap', { request_bytes: requestBytes })
-      return { body: toBody(dropBuildPreviews(prepared.messages)) }
+      return { body }
     },
     // The hosted route's demo entitlement is config-gated server-side (no
     // `?share=` token rides on the request).
     fetch: fetchForLiveTurn({ turns, fetchHosted }),
   })
+  return {
+    sendMessages: async (options) =>
+      (await http.sendMessages(options)).pipeThrough(normalizeReplyStream({ messages: options.messages })),
+    reconnectToStream: (options) => http.reconnectToStream(options),
+  }
+}
+
+// A stream that ends without a finish reason reads as `interrupted`, after which the SDK
+// stops. The calls it carried still need the next step, as after `other`.
+const normalizedFinish = (finishReason: FinishReason | undefined): FinishReason | undefined => {
+  switch (finishReason) {
+    case 'interrupted':
+      return 'other'
+    case 'error':
+    case 'content-filter':
+    case 'length':
+    case 'stop':
+    case 'tool-calls':
+    case 'other':
+    case undefined:
+      return finishReason
+    default:
+      return finishReason satisfies never
+  }
+}
+
+// addToolOutput settles the first call with a given id. Some OpenAI-compatible servers
+// reuse ids across turns, so a new call with a known id gets a fresh one.
+// CF: https://github.com/vllm-project/vllm/issues/50295
+const normalizeReplyStream = ({
+  messages,
+}: {
+  messages: UIMessage[]
+}): TransformStream<UIMessageChunk, UIMessageChunk> => {
+  const usedIds = new Set(
+    messages.flatMap((message) =>
+      message.parts.flatMap((part) => (isToolUIPart(part) ? [part.toolCallId] : [])),
+    ),
+  )
+  const aliases = new Map<string, string>()
+  const generateId = createIdGenerator({ size: 9 })
+  const freshId = (): string => {
+    const id = generateId()
+    return usedIds.has(id) ? freshId() : id
+  }
+  const aliasOf = (toolCallId: string): string => {
+    const known = aliases.get(toolCallId)
+    if (known !== undefined) return known
+    const alias = usedIds.has(toolCallId) ? freshId() : toolCallId
+    usedIds.add(alias)
+    aliases.set(toolCallId, alias)
+    return alias
+  }
+  return new TransformStream({
+    transform: (chunk, controller) => {
+      // Provider bookkeeping that nothing reads: kept in the history, the Mistral adapter refuses it.
+      if (chunk.type === 'custom') return
+      const aliased = 'toolCallId' in chunk ? { ...chunk, toolCallId: aliasOf(chunk.toolCallId) } : chunk
+      controller.enqueue(
+        aliased.type === 'finish'
+          ? { ...aliased, finishReason: normalizedFinish(aliased.finishReason) }
+          : aliased,
+      )
+    },
+  })
+}

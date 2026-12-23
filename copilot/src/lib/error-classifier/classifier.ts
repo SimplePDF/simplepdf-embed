@@ -2,6 +2,7 @@
 // codes (recovered from the error object or from a JSON envelope we inject on
 // the server side when the SDK rebuilds stream errors without a status code).
 
+import { APICallError } from 'ai'
 import type { ServerErrorBody } from '../api_envelope'
 
 // Maps every server-side error kind (the discriminator on the shared
@@ -60,6 +61,19 @@ export const getUpstreamStatus = (value: unknown): number | null => {
     return getUpstreamStatus(value.cause)
   }
   return null
+}
+
+const LOGGED_REFUSAL_CHARS = 200
+
+// What a log may hold of a failed model request. Only a provider's own refusal keeps its
+// message: other errors quote the reply they could not read, or the key they could not send.
+export const describeProviderError = (error: unknown): { status: number | null; detail: string } => {
+  const status = getUpstreamStatus(error)
+  const isRefusal = APICallError.isInstance(error) && status !== null && status >= 400
+  if (isRefusal) {
+    return { status, detail: `${error.name}: ${error.message.slice(0, LOGGED_REFUSAL_CHARS)}` }
+  }
+  return { status, detail: error instanceof Error ? error.name : typeof error }
 }
 
 export const parseStreamErrorMessage = (message: string): StreamErrorEnvelope | null => {

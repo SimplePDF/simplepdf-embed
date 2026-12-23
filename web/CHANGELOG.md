@@ -1,5 +1,19 @@
 # @simplepdf/web-embed-pdf
 
+## 1.11.1
+
+### Patch Changes
+
+- 0ed3f19: **`openEditor` uses the configuration in effect when it is called.**
+  - A `setConfig` call, or a change made to the config `setConfig` returns, while the editor is still opening no longer changes that editor's company, locale or WebMCP settings (WebMCP exclusions included).
+- Updated dependencies [fc23ffa]
+- Updated dependencies [1ac2717]
+- Updated dependencies [f1fafc5]
+- Updated dependencies [2b9c567]
+- Updated dependencies [17a81e9]
+- Updated dependencies [abff860]
+  - @simplepdf/embed@0.11.0
+
 ## 1.11.0
 
 ### Minor Changes

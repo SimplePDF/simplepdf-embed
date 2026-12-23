@@ -17,6 +17,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { IDBFactory } from 'fake-indexeddb'
 import { type ReactElement, useEffect, useState } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { type ByokConfig, saveCredential } from '../../lib/byok'
 import { DEFAULT_FORM_ID, type FormId, isFormId } from '../../lib/demo/forms'
 import { i18n, i18nReady } from '../../lib/i18n'
@@ -260,6 +261,16 @@ const recoveringModel = (body: string, options: { obeysDoNotResubmit: boolean })
     : replyEvents()
 }
 
+const SentHistory = z.object({ messages: z.array(z.object({ role: z.string() })) })
+
+// The request that carries tool results back ends on the assistant's own message.
+const carriesResults = (init: RequestInit | undefined): boolean =>
+  SentHistory.parse(JSON.parse(z.string().parse(init?.body))).messages.at(-1)?.role === 'assistant'
+
+// A model that makes its calls once, then closes its reply with their results.
+const callsOnce = (init: RequestInit | undefined, calls: string): Response =>
+  new Response(carriesResults(init) ? replyEvents() : calls, { headers: STREAM_HEADERS })
+
 const hostedReply = (init: RequestInit | undefined): Response => {
   switch (hosted.reply) {
     case 'quick':
@@ -269,18 +280,14 @@ const hostedReply = (init: RequestInit | undefined): Response => {
     case 'held':
       return heldReplyStream()
     case 'finalise':
-      return new Response(
+      return callsOnce(
+        init,
         finalisationEvents({ afterBuild: false, toolCallIds: ['call_finalise'], finishReason: 'tool-calls' }),
-        {
-          headers: STREAM_HEADERS,
-        },
       )
     case 'build_then_finalise':
-      return new Response(
+      return callsOnce(
+        init,
         finalisationEvents({ afterBuild: true, toolCallIds: ['call_finalise'], finishReason: 'tool-calls' }),
-        {
-          headers: STREAM_HEADERS,
-        },
       )
     case 'follows_fill_prompt':
       return new Response(
@@ -293,13 +300,13 @@ const hostedReply = (init: RequestInit | undefined): Response => {
         { headers: STREAM_HEADERS },
       )
     case 'finalise_twice':
-      return new Response(
+      return callsOnce(
+        init,
         finalisationEvents({
           afterBuild: false,
           toolCallIds: ['call_finalise', 'call_again'],
           finishReason: 'tool-calls',
         }),
-        { headers: STREAM_HEADERS },
       )
     case 'ignores_fill_prompt': {
       const events = recoveringModel(typeof init?.body === 'string' ? init.body : '', {
@@ -782,6 +789,12 @@ describe('finalisation', () => {
       result: editorFailure('unexpected:timeout'),
       outcome: 'unconfirmed',
       lang: 'ar',
+    },
+    {
+      answer: 'unexpected:editor_reloaded',
+      result: editorFailure('unexpected:editor_reloaded'),
+      outcome: 'unconfirmed',
+      lang: 'el',
     },
     {
       answer: 'unexpected:internal_error',
