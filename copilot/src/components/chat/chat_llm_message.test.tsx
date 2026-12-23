@@ -1,12 +1,12 @@
 import type { UIMessage } from 'ai'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { REPLY_TIMEOUT } from '../../lib/chat_turn'
+import { REPLY_CUT_OFF, REPLY_INTERRUPTED, REPLY_STREAM_FAILED, REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { i18n, i18nReady } from '../../lib/i18n'
 import { settleAbandonedToolCalls } from '../../lib/tools/tool_call_state'
 import { BUILD_BUDGET_SPENT, wrapToolData } from '../../lib/tools/tool_output'
 import { ChatLLMMessage } from './chat_llm_message'
-import { replyNotice } from './chat_reply'
+import { cutOffStatus, replyNotice, toBlocks } from './chat_reply'
 
 // A provider controls how many status polls and retries land in a single
 // message. Exercise that sequence without depending on its timing.
@@ -107,6 +107,47 @@ it('shows only the latest build outcome and keeps editor diagnostics private', a
   expect(reviewed).toContain(i18n.t('toolInvocation.build.draft'))
   expect(reviewed).toContain(i18n.t('toolInvocation.build.replyTimeout'))
   expect(reviewed).not.toContain(i18n.t('toolInvocation.build.timeout'))
+})
+
+// The first PDF is still open in the editor when a rejected retry is followed by a call
+// the reply never finished.
+it.each([
+  REPLY_CUT_OFF,
+  REPLY_INTERRUPTED,
+  REPLY_STREAM_FAILED,
+  REPLY_TIMEOUT,
+])('keeps the build that ran beside a rejected retry and an unfinished call (%s)', async (cutOff) => {
+  await i18nReady
+  const message: UIMessage = {
+    id: 'cut',
+    role: 'assistant',
+    metadata: cutOff,
+    parts: [
+      {
+        type: 'tool-buildPdf',
+        toolCallId: 'built',
+        state: 'output-available',
+        input: { action: 'build', code: '= Invoice' },
+        output: wrapToolData({ status: 'succeeded' }),
+      },
+      {
+        type: 'tool-buildPdf',
+        toolCallId: 'rejected',
+        state: 'output-error',
+        input: { action: 'build' },
+        errorText: 'Invalid input',
+      },
+      {
+        type: 'tool-buildPdf',
+        toolCallId: 'unfinished',
+        state: 'output-error',
+        input: {},
+        errorText: cutOff,
+      },
+    ],
+  }
+  const kinds = toBlocks(message).map((block) => (block.kind === 'build' ? block.status : block.kind))
+  expect(kinds).toEqual(['succeeded', cutOffStatus(cutOff)])
 })
 
 // The executor refuses builds past the budget; the refusal never ran, so the last

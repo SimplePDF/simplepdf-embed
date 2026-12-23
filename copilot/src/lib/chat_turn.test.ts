@@ -18,6 +18,7 @@ import {
   type ChatTurn,
   type CredentialChange,
   changeCredential,
+  continueWithinLiveTurn,
   createSessionChat,
   createTurnController,
   type ExecuteToolCall,
@@ -1505,6 +1506,29 @@ describe(resolveChatDestination.name, () => {
       }),
     ).toBeNull()
   })
+})
+
+// Claude's stream can end inside the text after a complete call, which leaves that text
+// marked as streaming for good.
+it('continues past text the provider never closed once its call reported', () => {
+  const turns = createTurnController()
+  turns.start({ destination: { kind: 'hosted' }, form: TEST_FORM, chatKey: TEST_CHAT_KEY, documentId: 'a' })
+  const reply: UIMessage = {
+    id: 'reply',
+    role: 'assistant',
+    parts: [
+      { type: 'step-start' },
+      {
+        type: `tool-${CALLS.toolName}`,
+        toolCallId: 'call_1',
+        state: 'output-available',
+        input: JSON.parse(CALLS.valid),
+        output: {},
+      },
+      { type: 'text', text: 'Your PDF', state: 'streaming' },
+    ],
+  }
+  expect(continueWithinLiveTurn({ turns, chatKey: TEST_CHAT_KEY })({ messages: [reply] })).toBe(true)
 })
 
 // AI SDK 7 calls a stream without a finish reason `interrupted` and never continues

@@ -204,7 +204,8 @@ export const createTurnController = (): TurnController => {
 export const REPLY_TIMEOUT = 'Not run: the reply timed out before the call was complete.'
 export const REPLY_CUT_OFF =
   'Not run: the reply reached its output limit before this call was complete. Do the work in smaller steps.'
-export const REPLY_INTERRUPTED = 'Not run: the reply ended before this call was complete.'
+export const REPLY_INTERRUPTED =
+  'Not run: the reply ended before this call was complete. Do the work in smaller steps.'
 export const REPLY_STREAM_FAILED = 'Not run: the stream failed before the call was complete.'
 const MALFORMED_ARGUMENTS =
   'Not run: the arguments were not a complete JSON object. Send the complete call again.'
