@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Nenastaveno",
       "stt": {
+        "intro": "Vyberte poskytovatele a zadejte své přihlašovací údaje pro diktování do chatu.",
         "urlInvalid": "Zadejte platnou URL (např. https://host/v1).",
         "urlScheme": "Podporovány jsou pouze http:// a https://.",
         "urlLoopback": "http:// je povoleno pouze pro localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Aktuálně používaný",
       "demoRateLimitedBadge": "demo · omezené využití",
+      "byokIntro": "Vyberte poskytovatele a zadejte své přihlašovací údaje, abyste chatovali přes něj.",
       "byokSecurityTitle": "Šifrováno v tomto prohlížeči",
       "byokSecurityBody": "Klíče jsou v tomto prohlížeči uloženy šifrovaně a odesílají se přímo poskytovateli. Může je použít každý, kdo používá tento prohlížeč. Prohlížeč smaže uložené kopie, pokud {{days}} dní nepoužijete žádný klíč.",
       "sessionOnly": "Úložiště není dostupné. Chat použije toto nastavení pouze do obnovení nebo zavření karty.",

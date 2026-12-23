@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Ikke angivet",
       "stt": {
+        "intro": "Vælg en udbyder, og indtast dine legitimationsoplysninger for at diktere i chatten.",
         "urlInvalid": "Indtast en gyldig URL (f.eks. https://host/v1).",
         "urlScheme": "Kun http:// og https:// understøttes.",
         "urlLoopback": "http:// er kun tilladt for localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Aktuelt i brug",
       "demoRateLimitedBadge": "demo · begrænset brug",
+      "byokIntro": "Vælg en udbyder, og indtast dine legitimationsoplysninger for at chatte via den.",
       "byokSecurityTitle": "Krypteret i denne browser",
       "byokSecurityBody": "Nøgler gemmes krypteret i denne browser og sendes direkte til din udbyder. Alle, der bruger browseren, kan bruge dem. Browseren sletter de gemte kopier efter {{days}} dage uden brug af nogen nøgle.",
       "sessionOnly": "Lagerplads er ikke tilgængelig. Chatten bruger kun indstillingerne, indtil du genindlæser eller lukker fanen.",

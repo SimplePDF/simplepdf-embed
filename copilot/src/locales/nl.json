@@ -101,6 +101,7 @@
       "tabSpeechToText": "Speech-to-Text",
       "currentlyUsedNotSet": "Niet ingesteld",
       "stt": {
+        "intro": "Kies een provider en voer uw inloggegevens in om in de chat te dicteren.",
         "urlInvalid": "Voer een geldige URL in (bijv. https://host/v1).",
         "urlScheme": "Alleen http:// en https:// worden ondersteund.",
         "urlLoopback": "http:// is alleen toegestaan voor localhost / 127.0.0.0/8 / [::1].",
@@ -110,6 +111,7 @@
       },
       "currentlyUsedSectionTitle": "Momenteel in gebruik",
       "demoRateLimitedBadge": "demo · gebruik beperkt",
+      "byokIntro": "Kies een provider en voer uw inloggegevens in om via die provider te chatten.",
       "byokSecurityTitle": "Versleuteld in deze browser",
       "byokSecurityBody": "Sleutels worden versleuteld in deze browser opgeslagen en rechtstreeks naar je provider gestuurd. Iedereen die deze browser gebruikt, kan ze gebruiken. Deze browser verwijdert de opgeslagen kopieën als je {{days}} dagen geen sleutel gebruikt.",
       "sessionOnly": "Opslag is niet beschikbaar. De chat gebruikt deze instellingen totdat je dit tabblad opnieuw laadt of sluit.",
