@@ -185,6 +185,33 @@ describe('/api/chat prompt and tools per form', () => {
     expect(provider).toHaveBeenCalledTimes(4)
   })
 
+  it('logs a request the provider refuses, once and without the conversation', async () => {
+    const message = 'The reasoning_content in the thinking mode must be passed back to the API.'
+    using provider = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ error: { message } }, { status: 400 }))
+    using logs = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubEnv('DEMO_CHAT_MODEL', 'deepseek_v4_flash')
+    try {
+      const response = await post({ ip: '10.1.0.8', body: { messages: [userMessage], form: 'create' } })
+      expect(await response.text()).toContain(message)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(provider).toHaveBeenCalledTimes(1)
+    expect(logs.mock.calls).toEqual([
+      [
+        '[copilot] chat.provider_failed',
+        {
+          ip_hash: expect.any(String),
+          provider: 'deepseek',
+          status: 400,
+          detail: `AI_APICallError: ${message}`,
+        },
+      ],
+    ])
+  })
+
   // Flash reads the build preview; Pro has no vision and gets the result without it.
   it('sends the build preview to DeepSeek Flash as an image on both chat paths, and never to Pro', async () => {
     using provider = vi

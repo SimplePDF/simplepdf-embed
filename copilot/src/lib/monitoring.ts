@@ -18,6 +18,7 @@
 
 import type { BridgeError, BridgeLogger, LogPayload } from '@simplepdf/embed'
 import type { ChatMode } from '../server/tools'
+import type { ModelTarget } from './byok'
 
 type RateLimitReason = 'lifetime' | 'system_failure'
 
@@ -47,6 +48,12 @@ export type EventPayloads = {
     output_tokens: number | undefined
     cached_input_tokens: number | undefined
     elapsed_ms: number
+  }
+  'chat.provider_failed': {
+    ip_hash: string
+    provider: ModelTarget['provider']
+    status: number | null
+    detail: string
   }
   'chat.streaming': {
     ip_hash: string
