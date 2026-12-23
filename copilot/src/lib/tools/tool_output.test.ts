@@ -236,6 +236,36 @@ describe(prepareBuildHistory.name, () => {
     expect(sent).not.toContain('NOACTIONART')
   })
 
+  it('drops the source of an earlier rejected build whose arguments are not an object, once a PDF is visible', () => {
+    const rejected = (toolCallId: string, input: unknown): UIMessage['parts'][number] => ({
+      type: 'tool-buildPdf',
+      toolCallId,
+      state: 'output-error',
+      input,
+      errorText: 'Invalid input',
+    })
+    const rejectedParts = [rejected('text', '{"code":"= CUTTEXT'), rejected('list', [{ code: '= INLIST' }])]
+    const visible: UIMessage['parts'][number] = {
+      type: 'tool-buildPdf',
+      toolCallId: 'build',
+      state: 'output-available',
+      input: { action: 'build', code: '= VISIBLE' },
+      output: wrapToolData({ status: 'succeeded' }),
+    }
+    const send = (parts: UIMessage['parts']): string =>
+      JSON.stringify(
+        prepareBuildHistory([{ id: 'a1', role: 'assistant', parts }], {
+          withPreviewImage: false,
+          replayReasoning: 'latest',
+          replaySources: 'fromVisiblePdf',
+        }),
+      )
+    const afterSuccess = send([...rejectedParts, visible])
+    expect(afterSuccess).toContain('VISIBLE')
+    expect(afterSuccess).not.toMatch(/CUTTEXT|INLIST/)
+    expect(send(rejectedParts)).toMatch(/CUTTEXT[\s\S]*INLIST/)
+  })
+
   it('reports no preview for a conversation without builds', () => {
     const messages: UIMessage[] = [
       { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Fill my form' }] },

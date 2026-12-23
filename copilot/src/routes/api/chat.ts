@@ -4,8 +4,8 @@ import { CHAT_REQUEST_MAX_BYTES, type ServerErrorBody } from '../../lib/api_enve
 import { DEMO_MODELS } from '../../lib/demo/demo_model'
 import { getChatMode } from '../../lib/demo/forms'
 import { monitoring, normalizeError } from '../../lib/monitoring'
-import { completeToolCallsOnly } from '../../lib/tools/complete_tool_calls'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../../lib/tools/definitions'
+import { guardToolCalls } from '../../lib/tools/tool_call_guard'
 import { applyDemoPreflight } from '../../server/demo/gate'
 import { parseJsonBody } from '../../server/http'
 import { buildLanguageModel } from '../../server/language_model'
@@ -183,7 +183,7 @@ export const chatPostHandler = async ({ request }: { request: Request }): Promis
   const result = streamText({
     model: wrapLanguageModel({
       model: buildLanguageModel({ model: resolution.model, apiKey: resolution.apiKey, mode: chatMode }),
-      middleware: completeToolCallsOnly,
+      middleware: guardToolCalls(modelProvider),
     }),
     // The ONLY system messages are these two, both server-controlled: the prompt
     // of the validated form id's mode + a `languageInstruction` whose only variable

@@ -8,8 +8,8 @@ import {
 import { getChatMode } from '../demo/forms'
 import { formatStreamError } from '../error-classifier'
 import { monitoring, normalizeError } from '../monitoring'
-import { completeToolCallsOnly } from '../tools/complete_tool_calls'
 import { buildCopilotToolDefinitions, FINALISATION_ACTION } from '../tools/definitions'
+import { guardToolCalls } from '../tools/tool_call_guard'
 import { buildBrowserModel, getRequestTuning } from './model'
 import type { ByokConfig } from './providers'
 
@@ -56,7 +56,7 @@ export const runByokStream = async ({ config, init }: RunByokStreamArgs): Promis
       : undefined
   const model = wrapLanguageModel({
     model: buildBrowserModel(config, mode),
-    middleware: completeToolCallsOnly,
+    middleware: guardToolCalls(config.provider),
   })
   const tuning = getRequestTuning(config)
   const { maxOutputTokens } = getChatLimits({ provider: config.provider, mode, destination: 'byok' })

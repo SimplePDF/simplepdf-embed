@@ -56,6 +56,7 @@ type ProviderReply =
   | 'truncated_build_call_at_content_filter'
   | 'json_string_call'
   | 'build_and_argumentless_calls'
+  | 'build_call_then_dropped_text'
 
 const providerRequests: string[] = []
 const replies: ProviderReply[] = []
@@ -210,6 +211,11 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid), toolCall(1, 'call_bare', '{}', CALLS.argumentlessToolName)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
       )
+      return
+    case 'build_call_then_dropped_text':
+      response.write(chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] }))
+      response.write(chunk({ content: 'Your PDF' }))
+      setTimeout(() => response.destroy(), 100)
       return
     case 'streaming_arguments':
       response.write(chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.truncated)] }))
@@ -758,6 +764,21 @@ describe('a reply whose stream ends without a finish reason', () => {
       expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
     )
     expect(harness.executed).toEqual([CALLS.toolName])
+    expect(providerRequests).toHaveLength(2)
+  })
+
+  it('runs a complete call and continues when the connection drops during the text after it', async () => {
+    const harness = createHarness()
+    const chat = harness.createChat({ chatKey: TEST_CHAT_KEY, holdBuilds: true })
+    replies.push('build_call_then_dropped_text', 'slow_text')
+    harness.startTurn(TEST_CHAT_KEY)
+    await chat.sendMessage({ text: 'Create an invoice' })
+    expect(chat.error).toBeDefined()
+    expect(harness.executed).toEqual([CALLS.toolName])
+    await harness.pendingReports[0]?.()
+    await vi.waitFor(() =>
+      expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
+    )
     expect(providerRequests).toHaveLength(2)
   })
 

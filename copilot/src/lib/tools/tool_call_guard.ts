@@ -1,0 +1,159 @@
+import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
+import type { SimplePDFToolName } from '@simplepdf/embed/ai-sdk'
+import type { LanguageModelMiddleware } from 'ai'
+import { z } from 'zod'
+import type { ByokProviderId } from '../byok/providers'
+
+// How each AI SDK 7 adapter reports a call, where that differs from what a chat needs.
+type CallReporting = {
+  // The adapter holds every call until the stream ends: a dropped connection loses a complete one.
+  heldUntilEnd: boolean
+  // Local servers cut a call without saying so: arguments that are not JSON mean a cut call.
+  cutWithoutNotice: boolean
+  // What a call whose arguments never arrived looks like.
+  missingArguments: 'blank' | 'replaced_by_empty_object' | 'means_no_arguments'
+}
+
+const CALL_REPORTING: Record<ByokProviderId, CallReporting> = {
+  anthropic: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'means_no_arguments' },
+  custom: { heldUntilEnd: true, cutWithoutNotice: true, missingArguments: 'blank' },
+  deepseek: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'blank' },
+  google: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'replaced_by_empty_object' },
+  mistral: { heldUntilEnd: true, cutWithoutNotice: false, missingArguments: 'blank' },
+  openai: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'blank' },
+}
+
+// Without arguments, this tool deletes every field of the document.
+const DELETES_EVERYTHING_WITHOUT_ARGUMENTS = 'deleteFields' satisfies SimplePDFToolName
+
+const UnfinishedOpenAiCall = z.object({
+  type: z.literal('response.output_item.done'),
+  item: z.object({
+    type: z.literal('function_call'),
+    call_id: z.string(),
+    status: z.enum(['in_progress', 'incomplete']),
+  }),
+})
+
+const parseArguments = (text: string): { value: unknown } | null => {
+  try {
+    return { value: JSON.parse(text) }
+  } catch {
+    return null
+  }
+}
+
+// `{}` is left to the end of the stream: some servers send it before the real arguments.
+const isCompleteWithArguments = (text: string): boolean => {
+  if (!text.trimEnd().endsWith('}')) return false
+  const parsed = parseArguments(text)
+  return typeof parsed?.value === 'object' && parsed.value !== null && Object.keys(parsed.value).length > 0
+}
+
+const areArgumentsMissing = ({
+  input,
+  streamed,
+  missingArguments,
+}: {
+  input: string
+  streamed: string
+  missingArguments: CallReporting['missingArguments']
+}): boolean => {
+  switch (missingArguments) {
+    case 'blank':
+      return input.trim() === ''
+    case 'replaced_by_empty_object':
+      return streamed.trim() === ''
+    case 'means_no_arguments':
+      return false
+    default:
+      missingArguments satisfies never
+      return true
+  }
+}
+
+// Decides which calls of a reply reach the SDK. A dropped call stays streaming, and
+// settleTruncatedToolCalls ends it as cut off. Any other malformed call goes through:
+// the SDK rejects it and the model corrects it.
+export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddleware => {
+  const { heldUntilEnd, cutWithoutNotice, missingArguments } = CALL_REPORTING[provider]
+  // The OpenAI adapter reports an unfinished call like a finished one; only the raw event has its status.
+  const readsRawEvents = provider === 'openai'
+  return {
+    transformParams: async ({ params }) => (readsRawEvents ? { ...params, includeRawChunks: true } : params),
+    wrapStream: async ({ doStream }) => {
+      const { stream, ...rest } = await doStream()
+      const streamedCalls = new Map<string, { toolName: string; streamed: string }>()
+      const releasedIds = new Set<string>()
+      const unfinishedIds: string[] = []
+
+      const isDropped = ({
+        id,
+        toolName,
+        input,
+      }: {
+        id: string
+        toolName: string
+        input: string
+      }): boolean => {
+        // A `parallel` call is split into calls named <id>_0, <id>_1...
+        const isUnfinished = unfinishedIds.some((callId) => id === callId || id.startsWith(`${callId}_`))
+        const isCut = cutWithoutNotice && parseArguments(input) === null
+        const deletesEverythingByAccident =
+          toolName === DELETES_EVERYTHING_WITHOUT_ARGUMENTS &&
+          areArgumentsMissing({ input, streamed: streamedCalls.get(id)?.streamed ?? '', missingArguments })
+        return isUnfinished || isCut || deletesEverythingByAccident
+      }
+
+      return {
+        ...rest,
+        stream: stream.pipeThrough(
+          new TransformStream<LanguageModelV4StreamPart, LanguageModelV4StreamPart>({
+            transform: (part, controller) => {
+              switch (part.type) {
+                case 'raw': {
+                  const unfinished = UnfinishedOpenAiCall.safeParse(part.rawValue)
+                  if (unfinished.success) unfinishedIds.push(unfinished.data.item.call_id)
+                  return
+                }
+                case 'tool-input-start':
+                  streamedCalls.set(part.id, { toolName: part.toolName, streamed: '' })
+                  controller.enqueue(part)
+                  return
+                case 'tool-input-delta': {
+                  if (releasedIds.has(part.id)) return
+                  controller.enqueue(part)
+                  const call = streamedCalls.get(part.id)
+                  if (call === undefined) return
+                  const streamed = call.streamed + part.delta
+                  streamedCalls.set(part.id, { ...call, streamed })
+                  if (!heldUntilEnd || !isCompleteWithArguments(streamed)) return
+                  releasedIds.add(part.id)
+                  controller.enqueue({ type: 'tool-input-end', id: part.id })
+                  controller.enqueue({
+                    type: 'tool-call',
+                    toolCallId: part.id,
+                    toolName: call.toolName,
+                    input: streamed,
+                  })
+                  return
+                }
+                case 'tool-input-end':
+                  if (!releasedIds.has(part.id)) controller.enqueue(part)
+                  return
+                case 'tool-call': {
+                  const { toolCallId: id, toolName, input } = part
+                  if (releasedIds.has(id) || isDropped({ id, toolName, input })) return
+                  controller.enqueue(part)
+                  return
+                }
+                default:
+                  controller.enqueue(part)
+              }
+            },
+          }),
+        ),
+      }
+    },
+  }
+}

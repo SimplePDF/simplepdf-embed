@@ -16,7 +16,7 @@ import { type FormId, getChatMode } from './demo/forms'
 import { monitoring } from './monitoring'
 import { withoutRejectedCallsOfOtherMode } from './tools/definitions'
 import { hasOutstandingToolCalls, settleTruncatedToolCalls } from './tools/tool_call_state'
-import { BUILD_BUDGET, BUILD_BUDGET_SPENT, isBuildStart } from './tools/tool_output'
+import { BUILD_BUDGET_SPENT, isBuildStart, refusedBuilds } from './tools/tool_output'
 
 // Where a turn's requests go: the provider the visitor configured in this browser,
 // or the hosted Copilot server (/api/chat).
@@ -133,6 +133,13 @@ export const createTurnController = (): TurnController => {
   }
 }
 
+// The SDK never continues past text still marked as streaming, which a dropped
+// connection leaves behind for good.
+const withFinishedText = (message: UIMessage): UIMessage => ({
+  ...message,
+  parts: message.parts.map((part) => (part.type === 'text' ? { ...part, state: 'done' } : part)),
+})
+
 // The sendAutomaticallyWhen of the chat identified by chatKey: it sends the next
 // step only while a turn of that very chat is live, so a stopped turn, another
 // chat's late completion or a restored history never sends on its own. It judges
@@ -148,7 +155,9 @@ export const continueWithinLiveTurn =
       return false
     }
     const nextRequestMessages = withoutRejectedCallsOfOtherMode(messages, { mode: getChatMode(turn.form) })
-    return lastAssistantMessageIsCompleteWithToolCalls({ messages: nextRequestMessages })
+    return lastAssistantMessageIsCompleteWithToolCalls({
+      messages: nextRequestMessages.map(withFinishedText),
+    })
   }
 
 export type ToolCallReport = { kind: 'output'; output: unknown } | { kind: 'error'; errorText: string }
@@ -211,7 +220,7 @@ export const createSessionChat = ({
     // already in its reply still settle.
     sendAutomaticallyWhen: (options) => {
       const turn = turns.current()
-      const refusedTwice = turn !== null && (buildsByTurn.get(turn) ?? 0) > BUILD_BUDGET + 1
+      const refusedTwice = turn !== null && refusedBuilds(buildsByTurn.get(turn) ?? 0) > 1
       return !refusedTwice && continueWithinLiveTurn({ turns, chatKey })(options)
     },
     onError,
@@ -274,9 +283,9 @@ export const createSessionChat = ({
       const isBuild = isBuildStart({ toolName, input: toolCall.input })
       const builds = (buildsByTurn.get(turn) ?? 0) + (isBuild ? 1 : 0)
       buildsByTurn.set(turn, builds)
-      const pastBudget = isBuild && builds > BUILD_BUDGET
-      if (pastBudget) {
-        monitoring.warn('chat.build_budget_spent', { refusals: builds - BUILD_BUDGET })
+      const refusals = refusedBuilds(builds)
+      if (isBuild && refusals > 0) {
+        monitoring.warn('chat.build_budget_spent', { refusals })
         void chat.addToolOutput({
           tool: toolName,
           toolCallId,

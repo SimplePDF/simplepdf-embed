@@ -200,23 +200,33 @@ const buildOutput = (
 const SUPERSEDED_SOURCE = '[replaced by a later build]'
 const SUPERSEDED_ERROR_CHARS = 400
 
+export const refusedBuilds = (builds: number): number => Math.max(0, builds - BUILD_BUDGET)
+
 export const isBuildStart = ({ toolName, input }: { toolName: string; input: unknown }): boolean =>
   toolName === BUILD_PDF_TOOL_NAME && isRecord(input) && input.action === 'build'
 
 const isBuildSubmission = (part: UIMessage['parts'][number]): boolean =>
   isToolUIPart(part) && isBuildStart({ toolName: getToolName(part), input: part.input })
 
-// A rejected build (no action, a wrong one) still carries its source; status and cancel
-// carry none.
-const carriesSource = (part: UIMessage['parts'][number]): boolean =>
-  isToolUIPart(part) &&
-  getToolName(part) === BUILD_PDF_TOOL_NAME &&
-  isRecord(part.input) &&
-  (part.input.code !== undefined || part.input.assets !== undefined)
+const argumentsObject = (input: unknown): Record<string, unknown> | null =>
+  isRecord(input) && !Array.isArray(input) ? input : null
+
+// A rejected build (no action, a wrong one, arguments that are not an object) still
+// carries its source; status and cancel carry none.
+const carriesSource = (part: UIMessage['parts'][number]): boolean => {
+  if (!isToolUIPart(part) || getToolName(part) !== BUILD_PDF_TOOL_NAME || part.input === undefined)
+    return false
+  const input = argumentsObject(part.input)
+  return input === null || input.code !== undefined || input.assets !== undefined
+}
 
 const withoutSource = (part: UIMessage['parts'][number]): UIMessage['parts'][number] => {
-  if (!isToolUIPart(part) || !isRecord(part.input)) return part
-  const { code: _code, assets: _assets, ...input } = part.input
+  if (!isToolUIPart(part)) return part
+  const {
+    code: _code,
+    assets: _assets,
+    ...input
+  } = isRecord(part.input) && !Array.isArray(part.input) ? part.input : {}
   return replaceToolInput(part, {
     input: { ...input, code: SUPERSEDED_SOURCE },
     errorChars: SUPERSEDED_ERROR_CHARS,
@@ -299,7 +309,7 @@ export const prepareBuildHistory = (
   if (!hasBuild && replayReasoning === 'all') return messages
   const allParts = messages.flatMap((message) => message.parts)
   const submissions = allParts.filter(carriesSource)
-  const visibleSubmission = startParts.get(latestOrder) ?? submissions.at(-1)
+  const visibleSubmission = startParts.get(latestOrder)
   const firstKept = visibleSubmission === undefined ? 0 : submissions.indexOf(visibleSubmission)
   const superseded = ((): Set<UIMessage['parts'][number]> => {
     switch (replaySources) {
