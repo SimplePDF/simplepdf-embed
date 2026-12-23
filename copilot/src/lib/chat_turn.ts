@@ -162,7 +162,7 @@ export const continueWithinLiveTurn =
     }
     const nextRequestMessages = withoutRejectedCallsOfOtherMode(messages, { mode: getChatMode(turn.form) })
     return lastAssistantMessageIsCompleteWithToolCalls({
-      messages: nextRequestMessages.map(withFinishedText),
+      messages: nextRequestMessages.slice(-1).map(withFinishedText),
     })
   }
 

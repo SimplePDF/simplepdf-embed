@@ -10,17 +10,49 @@ type CallReporting = {
   heldUntilEnd: boolean
   // Local servers cut a call without saying so: arguments that are not JSON mean a cut call.
   cutWithoutNotice: boolean
+  // The adapter reports an unfinished call like a finished one: only the raw event has its status.
+  hidesUnfinishedCalls: boolean
   // What a call whose arguments never arrived looks like.
   missingArguments: 'blank' | 'replaced_by_empty_object' | 'means_no_arguments'
 }
 
 const CALL_REPORTING: Record<ByokProviderId, CallReporting> = {
-  anthropic: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'means_no_arguments' },
-  custom: { heldUntilEnd: true, cutWithoutNotice: true, missingArguments: 'blank' },
-  deepseek: { heldUntilEnd: true, cutWithoutNotice: false, missingArguments: 'blank' },
-  google: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'replaced_by_empty_object' },
-  mistral: { heldUntilEnd: true, cutWithoutNotice: false, missingArguments: 'blank' },
-  openai: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'blank' },
+  anthropic: {
+    heldUntilEnd: false,
+    cutWithoutNotice: false,
+    hidesUnfinishedCalls: false,
+    missingArguments: 'means_no_arguments',
+  },
+  custom: {
+    heldUntilEnd: true,
+    cutWithoutNotice: true,
+    hidesUnfinishedCalls: false,
+    missingArguments: 'blank',
+  },
+  deepseek: {
+    heldUntilEnd: true,
+    cutWithoutNotice: false,
+    hidesUnfinishedCalls: false,
+    missingArguments: 'blank',
+  },
+  google: {
+    heldUntilEnd: false,
+    cutWithoutNotice: false,
+    hidesUnfinishedCalls: false,
+    missingArguments: 'replaced_by_empty_object',
+  },
+  mistral: {
+    heldUntilEnd: true,
+    cutWithoutNotice: false,
+    hidesUnfinishedCalls: false,
+    missingArguments: 'blank',
+  },
+  openai: {
+    heldUntilEnd: false,
+    cutWithoutNotice: false,
+    hidesUnfinishedCalls: true,
+    missingArguments: 'blank',
+  },
 }
 
 // Without arguments, this tool deletes every field of the document.
@@ -72,7 +104,9 @@ const areArgumentsMissing = ({
   }
 }
 
-const isEmptyObject = (text: string): boolean => {
+// The SDK reads blank arguments as `{}`.
+const hasNoArguments = (text: string): boolean => {
+  if (text.trim() === '') return true
   const parsed = parseArguments(text)
   return typeof parsed?.value === 'object' && parsed.value !== null && Object.keys(parsed.value).length === 0
 }
@@ -94,15 +128,14 @@ const finishedNormally = (finishReason: LanguageModelV4FinishReason['unified']):
   }
 }
 
-// Decides which calls of a reply reach the SDK, in the order the model made them. A dropped call stays streaming, and
-// settleTruncatedToolCalls ends it as cut off. Any other malformed call goes through:
-// the SDK rejects it and the model corrects it.
+// Decides which calls of a reply reach the SDK, in the order the model made them. A
+// dropped call stays streaming, and settleTruncatedToolCalls ends it as cut off. Any
+// other malformed call goes through: the SDK rejects it and the model corrects it.
 export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddleware => {
-  const { heldUntilEnd, cutWithoutNotice, missingArguments } = CALL_REPORTING[provider]
-  // The OpenAI adapter reports an unfinished call like a finished one; only the raw event has its status.
-  const readsRawEvents = provider === 'openai'
+  const { heldUntilEnd, cutWithoutNotice, hidesUnfinishedCalls, missingArguments } = CALL_REPORTING[provider]
   return {
-    transformParams: async ({ params }) => (readsRawEvents ? { ...params, includeRawChunks: true } : params),
+    transformParams: async ({ params }) =>
+      hidesUnfinishedCalls ? { ...params, includeRawChunks: true } : params,
     wrapStream: async ({ doStream }) => {
       const { stream, ...rest } = await doStream()
       const streamedCalls = new Map<string, { toolName: string; streamed: string }>()
@@ -128,6 +161,40 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
         return isUnfinished || isCut || deletesEverythingByAccident
       }
 
+      const deletesEverything = ({ toolName, input }: { toolName: string; input: string }): boolean =>
+        toolName === DELETES_EVERYTHING_WITHOUT_ARGUMENTS && hasNoArguments(input)
+
+      // Some servers repeat a call: `{}` first, then the same tool with its arguments.
+      const namesFieldsToDelete = (): boolean =>
+        [...streamedCalls.values()].some(
+          ({ toolName, streamed }) =>
+            toolName === DELETES_EVERYTHING_WITHOUT_ARGUMENTS && !hasNoArguments(streamed),
+        )
+
+      // Runs the calls an adapter holds as soon as they are complete, up to the first that is
+      // not. `{}` is complete only once the model has moved on from the call.
+      const releaseCompleteCalls = ({
+        streamingId,
+        controller,
+      }: {
+        streamingId: string | null
+        controller: TransformStreamDefaultController<LanguageModelV4StreamPart>
+      }): void => {
+        if (!heldUntilEnd) return
+        for (const [id, { toolName, streamed }] of streamedCalls) {
+          if (releasedIds.has(id)) continue
+          const isComplete =
+            isCompleteWithArguments(streamed) ||
+            (id !== streamingId &&
+              streamed.trim() === '{}' &&
+              !deletesEverything({ toolName, input: streamed }))
+          if (!isComplete) return
+          releasedIds.add(id)
+          controller.enqueue({ type: 'tool-input-end', id })
+          controller.enqueue({ type: 'tool-call', toolCallId: id, toolName, input: streamed })
+        }
+      }
+
       return {
         ...rest,
         stream: stream.pipeThrough(
@@ -139,7 +206,12 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
                   if (unfinished.success) unfinishedIds.push(unfinished.data.item.call_id)
                   return
                 }
+                case 'text-delta':
+                  releaseCompleteCalls({ streamingId: null, controller })
+                  controller.enqueue(part)
+                  return
                 case 'tool-input-start':
+                  releaseCompleteCalls({ streamingId: null, controller })
                   streamedCalls.set(part.id, { toolName: part.toolName, streamed: '' })
                   controller.enqueue(part)
                   return
@@ -148,19 +220,8 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
                   controller.enqueue(part)
                   const call = streamedCalls.get(part.id)
                   if (call === undefined) return
-                  const streamed = call.streamed + part.delta
-                  streamedCalls.set(part.id, { ...call, streamed })
-                  const waitsForEarlierCall =
-                    [...streamedCalls.keys()].find((id) => !releasedIds.has(id)) !== part.id
-                  if (!heldUntilEnd || waitsForEarlierCall || !isCompleteWithArguments(streamed)) return
-                  releasedIds.add(part.id)
-                  controller.enqueue({ type: 'tool-input-end', id: part.id })
-                  controller.enqueue({
-                    type: 'tool-call',
-                    toolCallId: part.id,
-                    toolName: call.toolName,
-                    input: streamed,
-                  })
+                  streamedCalls.set(part.id, { ...call, streamed: call.streamed + part.delta })
+                  releaseCompleteCalls({ streamingId: part.id, controller })
                   return
                 }
                 case 'tool-input-end':
@@ -169,9 +230,10 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
                 case 'tool-call': {
                   const { toolCallId: id, toolName, input } = part
                   if (releasedIds.has(id) || isDropped({ id, toolName, input })) return
+                  if (deletesEverything(part) && namesFieldsToDelete()) return
                   // A cut can leave either one looking like a call that needs no arguments.
                   const needsNormalFinish =
-                    (toolName === DELETES_EVERYTHING_WITHOUT_ARGUMENTS && isEmptyObject(input)) ||
+                    deletesEverything(part) ||
                     areArgumentsMissing({
                       input,
                       streamed: streamedCalls.get(id)?.streamed ?? '',

@@ -255,8 +255,10 @@ describe('a call that deletes every field when its arguments are missing', () =>
   })
 
   it('never runs on Anthropic when the reply is cut before the arguments', async () => {
-    const calls = await callsOf({ provider: 'anthropic', reply: { deltas: [''], end: 'output_limit' } })
-    expect(calls).toEqual({ run: [], rejected: 0 })
+    for (const blank of ['', ' ']) {
+      const calls = await callsOf({ provider: 'anthropic', reply: { deltas: [blank], end: 'output_limit' } })
+      expect(calls).toEqual({ run: [], rejected: 0 })
+    }
   })
 
   // Claude has no other way to send a call without arguments.
@@ -305,6 +307,28 @@ it.each([
     reply: { deltas: [ONE_FIELD], end: 'finished', earlierToolName: 'detectFields' },
   })
   expect(calls).toEqual({ run: [{}, { fieldIds: ['a'] }], rejected: 0 })
+})
+
+it.each([
+  'custom',
+  'mistral',
+] satisfies ByokProviderId[])('runs only the call that names fields when a server repeats it (%s)', async (provider) => {
+  const calls = await callsOf({
+    provider,
+    reply: { deltas: [ONE_FIELD], end: 'finished', earlierToolName: NAME },
+  })
+  expect(calls).toEqual({ run: [{ fieldIds: ['a'] }], rejected: 0 })
+})
+
+it.each([
+  'custom',
+  'mistral',
+] satisfies ByokProviderId[])('keeps an earlier call without arguments when the connection drops during the next one (%s)', async (provider) => {
+  const calls = await callsOf({
+    provider,
+    reply: { deltas: ['{"fieldIds":["a'], end: 'dropped', earlierToolName: 'getFields' },
+  })
+  expect(calls).toEqual({ run: [{}], rejected: 0 })
 })
 
 it('never runs a Google call cut before its arguments', async () => {

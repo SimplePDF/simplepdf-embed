@@ -65,8 +65,8 @@ export const createChatTransport = ({
   }
 }
 
-// SDK 6 had no `interrupted`: a stream that ended without a finish reason read as
-// `other`, and the SDK still continued after the calls it carried.
+// A stream that ends without a finish reason reads as `interrupted`, after which the SDK
+// stops. The calls it carried still need the next step, as after `other`.
 const normalizedFinish = (finishReason: FinishReason | undefined): FinishReason | undefined => {
   switch (finishReason) {
     case 'interrupted':

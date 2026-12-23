@@ -157,6 +157,25 @@ describe(prepareBuildHistory.name, () => {
     expect(JSON.stringify(messages)).toMatch(/DRAFT1[\s\S]*THOUGHT2/)
   })
 
+  it('drops the copy of an older source that OpenAI keeps beside parallel calls', () => {
+    const build = (n: number): UIMessage['parts'][number] => ({
+      type: 'tool-buildPdf',
+      toolCallId: `build_${n}`,
+      state: 'output-available',
+      input: { action: 'build', code: `= DRAFT${n}` },
+      callProviderMetadata: { openai: { parallelToolCall: { input: `= DRAFT${n}` } } },
+      output: wrapToolData({ status: 'succeeded' }),
+    })
+    const messages: UIMessage[] = [{ id: 'a1', role: 'assistant', parts: [build(1), build(2)] }]
+    const sent = (replaySources: ToolResultCapabilities['replaySources']): string =>
+      JSON.stringify(
+        prepareBuildHistory(messages, { withPreviewImage: true, replayReasoning: 'all', replaySources }),
+      )
+    expect(sent('fromVisiblePdf')).not.toContain('DRAFT1')
+    expect(sent('fromVisiblePdf')).toContain('DRAFT2')
+    expect(sent('all')).toContain('parallelToolCall')
+  })
+
   it('replays every reasoning part of the latest step only, and none when that step has none', () => {
     const reasoning = (text: string): UIMessage['parts'][number] => ({
       type: 'reasoning',

@@ -331,6 +331,9 @@ export const prepareBuildHistory = (
         return replaySources satisfies never
     }
   })()
+  // The OpenAI adapter keeps a copy of parallel calls' arguments, sources included, for its own replay.
+  const withoutProviderCopy = (part: UIMessage['parts'][number]): UIMessage['parts'][number] =>
+    superseded.size > 0 && isToolUIPart(part) ? { ...part, callProviderMetadata: undefined } : part
   const latestStep = lastStepParts(messages)
   const keepsReasoning = (part: UIMessage['parts'][number]): boolean => {
     switch (replayReasoning) {
@@ -367,7 +370,7 @@ export const prepareBuildHistory = (
       return {
         ...message,
         parts: parts.map((part) => {
-          const rendered = renderPart(part, currentJob)
+          const rendered = withoutProviderCopy(renderPart(part, currentJob))
           return superseded.has(part) ? withoutSource(rendered) : rendered
         }),
       }

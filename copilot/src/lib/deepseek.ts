@@ -36,7 +36,10 @@ const answerAfterThinkingRanOut: LanguageModelMiddleware = {
         const providerOptions = { ...params.providerOptions, deepseek: WITHOUT_THINKING }
         return (await model.doStream({ ...params, providerOptions })).stream
       } catch (error) {
-        monitoring.error('chat.answer_without_thinking_failed', { message: normalizeError(error) })
+        // A Stop or the deadline is reported by whoever aborted.
+        if (params.abortSignal?.aborted !== true) {
+          monitoring.error('chat.answer_without_thinking_failed', { message: normalizeError(error) })
+        }
         return null
       }
     }
@@ -100,23 +103,20 @@ export const buildDeepSeekModel = ({
 }): LanguageModelV4 => {
   const deepseek = createDeepSeek({ apiKey })
   const model = deepseek(resolveDeepSeekModelId(modelId))
-  const options = ((): DeepSeekLanguageModelOptions | null => {
-    switch (mode) {
-      case 'create':
-        return { reasoningEffort: 'high' }
-      case 'fill':
-      case undefined:
-        return deepSeekThinksInFill(modelId) ? null : WITHOUT_THINKING
-      default:
-        return mode satisfies never
-    }
-  })()
-  if (options === null) return model
-  return wrapLanguageModel({
-    model,
-    middleware: [
-      ...(mode === 'create' ? [answerAfterThinkingRanOut] : []),
-      defaultSettingsMiddleware({ settings: { providerOptions: { deepseek: options } } }),
-    ],
-  })
+  const withOptions = (options: DeepSeekLanguageModelOptions): LanguageModelMiddleware =>
+    defaultSettingsMiddleware({ settings: { providerOptions: { deepseek: options } } })
+  switch (mode) {
+    case 'create':
+      return wrapLanguageModel({
+        model,
+        middleware: [answerAfterThinkingRanOut, withOptions({ reasoningEffort: 'high' })],
+      })
+    case 'fill':
+    case undefined:
+      return deepSeekThinksInFill(modelId)
+        ? model
+        : wrapLanguageModel({ model, middleware: withOptions(WITHOUT_THINKING) })
+    default:
+      return mode satisfies never
+  }
 }
