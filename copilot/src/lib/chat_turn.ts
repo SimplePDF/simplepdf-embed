@@ -16,7 +16,13 @@ import { type FormId, getChatMode } from './demo/forms'
 import { monitoring } from './monitoring'
 import { withoutRejectedCallsOfOtherMode } from './tools/definitions'
 import { hasOutstandingToolCalls, settleTruncatedToolCalls } from './tools/tool_call_state'
-import { BUILD_BUDGET_SPENT, isBuildStart, refusedBuilds } from './tools/tool_output'
+import {
+  BUILD_BUDGET_SPENT,
+  isBuildStart,
+  refusedBuilds,
+  SUPERSEDED_SOURCE_SENT,
+  sendsSupersededSource,
+} from './tools/tool_output'
 
 // Where a turn's requests go: the provider the visitor configured in this browser,
 // or the hosted Copilot server (/api/chat).
@@ -291,6 +297,16 @@ export const createSessionChat = ({
           toolCallId,
           state: 'output-error',
           errorText: BUILD_BUDGET_SPENT,
+        })
+        return
+      }
+      if (isBuild && sendsSupersededSource(toolCall.input)) {
+        monitoring.warn('chat.superseded_source_sent', { builds })
+        void chat.addToolOutput({
+          tool: toolName,
+          toolCallId,
+          state: 'output-error',
+          errorText: SUPERSEDED_SOURCE_SENT,
         })
         return
       }

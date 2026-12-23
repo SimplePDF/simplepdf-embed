@@ -1,11 +1,28 @@
 import { createDeepSeek, type DeepSeekLanguageModelOptions } from '@ai-sdk/deepseek'
-import type { LanguageModelV4, LanguageModelV4StreamPart } from '@ai-sdk/provider'
+import type { LanguageModelV4, LanguageModelV4StreamPart, LanguageModelV4Usage } from '@ai-sdk/provider'
 import { defaultSettingsMiddleware, type LanguageModelMiddleware, wrapLanguageModel } from 'ai'
 import type { ChatMode } from '../server/tools'
 import { deepSeekThinksInFill, resolveDeepSeekModelId } from './byok/providers'
-import { monitoring } from './monitoring'
+import { monitoring, normalizeError } from './monitoring'
 
 const WITHOUT_THINKING = { thinking: { type: 'disabled' } } satisfies DeepSeekLanguageModelOptions
+
+const addTokens = (first: number | undefined, second: number | undefined): number | undefined =>
+  first === undefined && second === undefined ? undefined : (first ?? 0) + (second ?? 0)
+
+const addUsage = (first: LanguageModelV4Usage, second: LanguageModelV4Usage): LanguageModelV4Usage => ({
+  inputTokens: {
+    total: addTokens(first.inputTokens.total, second.inputTokens.total),
+    noCache: addTokens(first.inputTokens.noCache, second.inputTokens.noCache),
+    cacheRead: addTokens(first.inputTokens.cacheRead, second.inputTokens.cacheRead),
+    cacheWrite: addTokens(first.inputTokens.cacheWrite, second.inputTokens.cacheWrite),
+  },
+  outputTokens: {
+    total: addTokens(first.outputTokens.total, second.outputTokens.total),
+    text: addTokens(first.outputTokens.text, second.outputTokens.text),
+    reasoning: addTokens(first.outputTokens.reasoning, second.outputTokens.reasoning),
+  },
+})
 
 // Thinking and the answer share one output limit, so a long plan can use it all before the
 // first word of the answer. The same request then goes out once more without thinking, and
@@ -18,7 +35,8 @@ const answerAfterThinkingRanOut: LanguageModelMiddleware = {
       try {
         const providerOptions = { ...params.providerOptions, deepseek: WITHOUT_THINKING }
         return (await model.doStream({ ...params, providerOptions })).stream
-      } catch {
+      } catch (error) {
+        monitoring.error('chat.answer_without_thinking_failed', { message: normalizeError(error) })
         return null
       }
     }
@@ -29,6 +47,9 @@ const answerAfterThinkingRanOut: LanguageModelMiddleware = {
           transform: async (part, controller) => {
             switch (part.type) {
               case 'text-delta':
+                if (part.delta.trim() !== '') reply.hasAnswer = true
+                controller.enqueue(part)
+                return
               case 'tool-input-start':
               case 'tool-call':
                 reply.hasAnswer = true
@@ -36,14 +57,25 @@ const answerAfterThinkingRanOut: LanguageModelMiddleware = {
                 return
               case 'finish': {
                 const thinkingRanOut = part.finishReason.unified === 'length' && !reply.hasAnswer
-                const answer = thinkingRanOut ? await answerWithoutThinking() : null
-                if (answer === null) {
+                if (!thinkingRanOut) {
                   controller.enqueue(part)
                   return
                 }
                 monitoring.warn('chat.thinking_ran_out', { output_tokens: part.usage.outputTokens.total })
+                const answer = await answerWithoutThinking()
+                if (answer === null) {
+                  controller.enqueue(part)
+                  return
+                }
                 await answer.pipeTo(
-                  new WritableStream({ write: (answerPart) => controller.enqueue(answerPart) }),
+                  new WritableStream<LanguageModelV4StreamPart>({
+                    write: (answerPart) =>
+                      controller.enqueue(
+                        answerPart.type === 'finish'
+                          ? { ...answerPart, usage: addUsage(part.usage, answerPart.usage) }
+                          : answerPart,
+                      ),
+                  }),
                 )
                 return
               }
@@ -83,7 +115,7 @@ export const buildDeepSeekModel = ({
   return wrapLanguageModel({
     model,
     middleware: [
-      answerAfterThinkingRanOut,
+      ...(mode === 'create' ? [answerAfterThinkingRanOut] : []),
       defaultSettingsMiddleware({ settings: { providerOptions: { deepseek: options } } }),
     ],
   })

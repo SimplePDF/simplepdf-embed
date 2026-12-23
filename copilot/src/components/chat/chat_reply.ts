@@ -9,7 +9,7 @@ import {
 } from 'ai'
 import { REPLY_CUT_OFF, REPLY_TIMEOUT } from '../../lib/chat_turn'
 import { ABANDONED_REPLY } from '../../lib/tools/tool_call_state'
-import { BUILD_BUDGET_SPENT, BUILD_PDF_TOOL_NAME, readBuildStatus } from '../../lib/tools/tool_output'
+import { BUILD_PDF_TOOL_NAME, isRefusedBuildError, readBuildStatus } from '../../lib/tools/tool_output'
 import type { ToolInvocationPart } from './tool_invocation_card'
 
 // The AI SDK's tool-part state union is wider than what
@@ -112,7 +112,7 @@ export const toBlocks = (message: UIMessage): RenderBlock[] => {
         if (
           part.state === 'output-error' &&
           (part.errorText === message.metadata ||
-            part.errorText === BUILD_BUDGET_SPENT ||
+            isRefusedBuildError(part.errorText) ||
             (message.metadata === REPLY_CUT_OFF && !BuildPdfInput.safeParse(part.input).success))
         )
           return

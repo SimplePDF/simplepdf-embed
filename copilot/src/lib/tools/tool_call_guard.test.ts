@@ -7,14 +7,17 @@ import { runByokStream } from '../byok/transport'
 // call, a missing argument or a dropped connection cannot be asked of a live provider.
 type Reply = {
   deltas: string[]
-  end: 'finished' | 'output_limit' | 'dropped'
+  // `closed` ends the stream without a finish reason.
+  end: 'finished' | 'output_limit' | 'dropped' | 'closed'
   toolName?: string
+  // A tool the same reply calls first, with `{}`.
+  earlierToolName?: string
 }
 
 const NAME = 'deleteFields'
 const ONE_FIELD = '{"fieldIds":["a"]}'
 
-const chatCompletion = ({ deltas, end, toolName }: Reply): unknown[] => {
+const chatCompletion = ({ deltas, end, toolName, earlierToolName }: Reply): unknown[] => {
   const chunk = (delta: unknown, finishReason: string | null): unknown => ({
     id: 'x',
     object: 'chat.completion.chunk',
@@ -23,9 +26,22 @@ const chatCompletion = ({ deltas, end, toolName }: Reply): unknown[] => {
     choices: [{ index: 0, delta, finish_reason: finishReason }],
   })
   const [first, ...others] = deltas
-  const call = { index: 0, id: 'call00001', type: 'function' }
-  const finishReason = { finished: 'tool_calls', output_limit: 'length', dropped: null }[end]
+  const index = earlierToolName === undefined ? 0 : 1
+  const call = { index, id: 'call00001', type: 'function' }
+  const finishReason = { finished: 'tool_calls', output_limit: 'length', dropped: null, closed: null }[end]
+  const earlierCall = { index: 0, id: 'call00000', type: 'function' }
   return [
+    ...(earlierToolName === undefined
+      ? []
+      : [
+          chunk(
+            {
+              role: 'assistant',
+              tool_calls: [{ ...earlierCall, function: { name: earlierToolName, arguments: '{}' } }],
+            },
+            null,
+          ),
+        ]),
     chunk(
       {
         role: 'assistant',
@@ -33,7 +49,7 @@ const chatCompletion = ({ deltas, end, toolName }: Reply): unknown[] => {
       },
       null,
     ),
-    ...others.map((delta) => chunk({ tool_calls: [{ index: 0, function: { arguments: delta } }] }, null)),
+    ...others.map((delta) => chunk({ tool_calls: [{ index, function: { arguments: delta } }] }, null)),
     ...(finishReason === null ? [] : [chunk({ content: '' }, finishReason)]),
   ]
 }
@@ -228,6 +244,21 @@ describe('a call that deletes every field when its arguments are missing', () =>
     }
   })
 
+  it.each(PROVIDERS)('never runs when the reply is cut after an empty object (%s)', async (provider) => {
+    const calls = await callsOf({ provider, reply: { deltas: ['{}'], end: 'output_limit' } })
+    expect(calls).toEqual({ run: [], rejected: 0 })
+  })
+
+  it('never runs when a local server stops after an empty object without a finish reason', async () => {
+    const calls = await callsOf({ provider: 'custom', reply: { deltas: ['{}'], end: 'closed' } })
+    expect(calls).toEqual({ run: [], rejected: 0 })
+  })
+
+  it('never runs on Anthropic when the reply is cut before the arguments', async () => {
+    const calls = await callsOf({ provider: 'anthropic', reply: { deltas: [''], end: 'output_limit' } })
+    expect(calls).toEqual({ run: [], rejected: 0 })
+  })
+
   // Claude has no other way to send a call without arguments.
   it('runs without arguments on Anthropic', async () => {
     const calls = await callsOf({ provider: 'anthropic', reply: { deltas: [''], end: 'finished' } })
@@ -257,10 +288,31 @@ it.each([
 
 it.each([
   'custom',
+  'deepseek',
   'mistral',
 ] satisfies ByokProviderId[])('keeps a complete call when the connection then drops (%s)', async (provider) => {
   const calls = await callsOf({ provider, reply: { deltas: [ONE_FIELD], end: 'dropped' } })
   expect(calls).toEqual({ run: [{ fieldIds: ['a'] }], rejected: 0 })
+})
+
+it.each([
+  'custom',
+  'deepseek',
+  'mistral',
+] satisfies ByokProviderId[])('runs the calls in the order the model made them (%s)', async (provider) => {
+  const calls = await callsOf({
+    provider,
+    reply: { deltas: [ONE_FIELD], end: 'finished', earlierToolName: 'detectFields' },
+  })
+  expect(calls).toEqual({ run: [{}, { fieldIds: ['a'] }], rejected: 0 })
+})
+
+it('never runs a Google call cut before its arguments', async () => {
+  const calls = await callsOf({
+    provider: 'google',
+    reply: { deltas: [], end: 'output_limit', toolName: 'detectFields' },
+  })
+  expect(calls).toEqual({ run: [], rejected: 0 })
 })
 
 it('waits for the arguments of a server that sends an empty object first', async () => {

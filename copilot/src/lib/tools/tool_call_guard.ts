@@ -1,4 +1,4 @@
-import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
+import type { LanguageModelV4FinishReason, LanguageModelV4StreamPart } from '@ai-sdk/provider'
 import type { SimplePDFToolName } from '@simplepdf/embed/ai-sdk'
 import type { LanguageModelMiddleware } from 'ai'
 import { z } from 'zod'
@@ -17,7 +17,7 @@ type CallReporting = {
 const CALL_REPORTING: Record<ByokProviderId, CallReporting> = {
   anthropic: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'means_no_arguments' },
   custom: { heldUntilEnd: true, cutWithoutNotice: true, missingArguments: 'blank' },
-  deepseek: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'blank' },
+  deepseek: { heldUntilEnd: true, cutWithoutNotice: false, missingArguments: 'blank' },
   google: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'replaced_by_empty_object' },
   mistral: { heldUntilEnd: true, cutWithoutNotice: false, missingArguments: 'blank' },
   openai: { heldUntilEnd: false, cutWithoutNotice: false, missingArguments: 'blank' },
@@ -72,7 +72,29 @@ const areArgumentsMissing = ({
   }
 }
 
-// Decides which calls of a reply reach the SDK. A dropped call stays streaming, and
+const isEmptyObject = (text: string): boolean => {
+  const parsed = parseArguments(text)
+  return typeof parsed?.value === 'object' && parsed.value !== null && Object.keys(parsed.value).length === 0
+}
+
+const finishedNormally = (finishReason: LanguageModelV4FinishReason['unified']): boolean => {
+  switch (finishReason) {
+    case 'stop':
+    case 'tool-calls':
+      return true
+    case 'content-filter':
+    case 'error':
+    case 'interrupted':
+    case 'length':
+    case 'other':
+      return false
+    default:
+      finishReason satisfies never
+      return false
+  }
+}
+
+// Decides which calls of a reply reach the SDK, in the order the model made them. A dropped call stays streaming, and
 // settleTruncatedToolCalls ends it as cut off. Any other malformed call goes through:
 // the SDK rejects it and the model corrects it.
 export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddleware => {
@@ -86,6 +108,7 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
       const streamedCalls = new Map<string, { toolName: string; streamed: string }>()
       const releasedIds = new Set<string>()
       const unfinishedIds: string[] = []
+      const heldCalls: Array<{ call: LanguageModelV4StreamPart; needsNormalFinish: boolean }> = []
 
       const isDropped = ({
         id,
@@ -127,7 +150,9 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
                   if (call === undefined) return
                   const streamed = call.streamed + part.delta
                   streamedCalls.set(part.id, { ...call, streamed })
-                  if (!heldUntilEnd || !isCompleteWithArguments(streamed)) return
+                  const waitsForEarlierCall =
+                    [...streamedCalls.keys()].find((id) => !releasedIds.has(id)) !== part.id
+                  if (!heldUntilEnd || waitsForEarlierCall || !isCompleteWithArguments(streamed)) return
                   releasedIds.add(part.id)
                   controller.enqueue({ type: 'tool-input-end', id: part.id })
                   controller.enqueue({
@@ -144,6 +169,26 @@ export const guardToolCalls = (provider: ByokProviderId): LanguageModelMiddlewar
                 case 'tool-call': {
                   const { toolCallId: id, toolName, input } = part
                   if (releasedIds.has(id) || isDropped({ id, toolName, input })) return
+                  // A cut can leave either one looking like a call that needs no arguments.
+                  const needsNormalFinish =
+                    (toolName === DELETES_EVERYTHING_WITHOUT_ARGUMENTS && isEmptyObject(input)) ||
+                    areArgumentsMissing({
+                      input,
+                      streamed: streamedCalls.get(id)?.streamed ?? '',
+                      missingArguments,
+                    })
+                  if (needsNormalFinish || heldCalls.length > 0) {
+                    heldCalls.push({ call: part, needsNormalFinish })
+                    return
+                  }
+                  controller.enqueue(part)
+                  return
+                }
+                case 'finish': {
+                  const isComplete = finishedNormally(part.finishReason.unified)
+                  for (const { call, needsNormalFinish } of heldCalls) {
+                    if (isComplete || !needsNormalFinish) controller.enqueue(call)
+                  }
                   controller.enqueue(part)
                   return
                 }

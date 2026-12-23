@@ -36,6 +36,7 @@ import { BUILD_BUDGET, BUILD_BUDGET_SPENT, type BuildLint, wrapToolData } from '
 // the provider.
 type ProviderReply =
   | 'build_call'
+  | 'superseded_source_call'
   | 'invalid_build_call'
   | 'other_mode_tool_call'
   | 'empty_at_output_limit'
@@ -118,6 +119,11 @@ const reply = (kind: ProviderReply, response: ServerResponse): void => {
     case 'build_call':
       response.end(
         `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_1', CALLS.valid)] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+      )
+      return
+    case 'superseded_source_call':
+      response.end(
+        `${chunk({ role: 'assistant', tool_calls: [toolCall(0, 'call_copied', '{"action":"build","code":"[replaced by a later build]"}')] })}${chunk({}, 'tool_calls')}data: [DONE]\n\n`,
       )
       return
     case 'invalid_build_call':
@@ -816,6 +822,43 @@ it('keeps each result on its own call when the provider reuses call ids across t
   expect(providerRequests).toHaveLength(4)
 })
 
+// Claude's adapter adds a bookkeeping part to each reply, and Mistral's refuses a history holding one.
+it('continues on Mistral a conversation started on Claude', async () => {
+  const usage = { input_tokens: 1, output_tokens: 1 }
+  const claudeEvents = [
+    {
+      type: 'message_start',
+      message: { id: 'm', type: 'message', role: 'assistant', content: [], model: 'm', usage },
+    },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'For whom?' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage },
+    { type: 'message_stop' },
+  ]
+  const claudeReply = claudeEvents.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')
+  using _providers = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(
+      async (url) =>
+        new Response(
+          String(url).includes('anthropic')
+            ? claudeReply
+            : chunk({ role: 'assistant', content: 'Done.' }, 'stop'),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    )
+  const { turns, createChat } = createHarness()
+  const chat = createChat({ chatKey: TEST_CHAT_KEY })
+  for (const provider of ['anthropic', 'mistral'] as const) {
+    const config: ByokConfig = { provider, model: 'm', apiKey: 'test', customInstructions: null }
+    turns.start({ destination: { kind: 'byok', config }, form: TEST_FORM, chatKey: TEST_CHAT_KEY })
+    await chat.sendMessage({ text: 'Create an invoice' })
+  }
+  expect(chat.error).toBeUndefined()
+  expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ type: 'text', text: 'Done.' })
+})
+
 describe.runIf(creating)('the build budget of a reply', () => {
   it('refuses the build past the budget and lets the model close the reply', async () => {
     const harness = createHarness()
@@ -853,6 +896,20 @@ describe.runIf(creating)('the build budget of a reply', () => {
     expect(hasOutstandingToolCalls(chat.messages)).toBe(false)
     expect(providerRequests).toHaveLength(BUILD_BUDGET + 2)
   })
+})
+
+// The trimmed history shows this text in place of older sources, and DeepSeek has sent it back.
+it.runIf(creating)('keeps the PDF when the model builds the stand-in of an older source', async () => {
+  const harness = createHarness()
+  const chat = harness.createChat({ chatKey: TEST_CHAT_KEY })
+  replies.push('superseded_source_call', 'build_call', 'slow_text')
+  harness.startTurn(TEST_CHAT_KEY)
+  await chat.sendMessage({ text: 'Create an invoice' })
+  await vi.waitFor(() =>
+    expect(chat.messages.at(-1)?.parts.at(-1)).toMatchObject({ text: 'Your PDF is ready.' }),
+  )
+  expect(harness.executed).toHaveLength(1)
+  expect(providerRequests[1]).toContain('Send the complete source')
 })
 
 it.runIf(creating)('sends every build source to a provider other than DeepSeek', async () => {

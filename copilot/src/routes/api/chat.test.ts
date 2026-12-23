@@ -160,7 +160,7 @@ describe('/api/chat prompt and tools per form', () => {
     using provider = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
       const thinks = JSON.parse(String(init?.body)).thinking?.type !== 'disabled'
       const bytes = thinks
-        ? chunk({ reasoning_content: 'Planning' }, null) + chunk({}, 'length')
+        ? chunk({ reasoning_content: 'Planning' }, null) + chunk({ content: ' ' }, null) + chunk({}, 'length')
         : chunk({ content: 'Which logo?' }, null) + chunk({}, 'stop')
       return new Response(`${bytes}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
     })

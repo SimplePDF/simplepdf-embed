@@ -200,6 +200,16 @@ const buildOutput = (
 const SUPERSEDED_SOURCE = '[replaced by a later build]'
 const SUPERSEDED_ERROR_CHARS = 400
 
+// A model can send the stand-in back as if it were its document, which would replace a good PDF.
+export const SUPERSEDED_SOURCE_SENT = `Not run: ${SUPERSEDED_SOURCE} stands in for an older source and is not one. The visible PDF is unchanged. Send the complete source.`
+
+export const sendsSupersededSource = (input: unknown): boolean =>
+  isRecord(input) && typeof input.code === 'string' && input.code.trim() === SUPERSEDED_SOURCE
+
+// The error of a build that never reached the editor.
+export const isRefusedBuildError = (errorText: string): boolean =>
+  errorText === BUILD_BUDGET_SPENT || errorText === SUPERSEDED_SOURCE_SENT
+
 export const refusedBuilds = (builds: number): number => Math.max(0, builds - BUILD_BUDGET)
 
 export const isBuildStart = ({ toolName, input }: { toolName: string; input: unknown }): boolean =>

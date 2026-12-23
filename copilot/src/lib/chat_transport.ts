@@ -113,6 +113,8 @@ const normalizeReplyStream = ({
   }
   return new TransformStream({
     transform: (chunk, controller) => {
+      // Provider bookkeeping that nothing reads: kept in the history, the Mistral adapter refuses it.
+      if (chunk.type === 'custom') return
       const aliased = 'toolCallId' in chunk ? { ...chunk, toolCallId: aliasOf(chunk.toolCallId) } : chunk
       controller.enqueue(
         aliased.type === 'finish'
