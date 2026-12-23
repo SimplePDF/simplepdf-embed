@@ -925,16 +925,19 @@ export const ChatPane = ({
   // The current editor's submissions still owed a SUBMISSION_SENT, oldest first:
   // confirmations carry nothing tying them to a request and arrive in submission
   // order, so the oldest owed one takes the next, and a newer request keeps its
-  // own reply.
-  const owedConfirmations = useRef<OwedConfirmation[]>([])
+  // own reply. One record per editor: a reply that outlives its editor lands on
+  // the old record, which nothing reads.
+  const editorConfirmations = useRef<{ owed: OwedConfirmation[] }>({ owed: [] })
   // Per document: an unconfirmed submission answers the model's next submit itself
   // until the editor confirms it or the visitor acts (a click on Submit, a
   // message), so a model retrying on its own never sends a second SUBMIT.
   const heldSubmissions = useRef(new Map<string, BridgeResult>())
+  // A linked document is the same one in every editor language.
+  const heldDocument = search.url ?? resetKey
   const confirmSubmission = (): void => {
     if (!FINALISATION.confirmedBySubmissionSent) return
-    const [oldest, ...newer] = owedConfirmations.current
-    owedConfirmations.current = newer
+    const [oldest, ...newer] = editorConfirmations.current.owed
+    editorConfirmations.current.owed = newer
     switch (oldest) {
       case undefined:
         pendingFinalisation.current?.confirm()
@@ -943,7 +946,7 @@ export const ChatPane = ({
         return
       case 'unconfirmed':
         if (newer.includes('unconfirmed')) return
-        heldSubmissions.current.delete(resetKey)
+        heldSubmissions.current.delete(heldDocument)
         setFinalisationState(clearUnconfirmed)
         return
       default:
@@ -953,17 +956,18 @@ export const ChatPane = ({
   const confirmSubmissionRef = useRef(confirmSubmission)
   confirmSubmissionRef.current = confirmSubmission
   useEffect(() => subscribeToSubmissions(() => confirmSubmissionRef.current()), [subscribeToSubmissions])
-  // A replaced editor never sends the confirmations it still owed.
+  // A replaced editor never sends the confirmations it still owed, nor does one that
+  // reloaded (see finalise).
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new resetKey is a new editor.
   useLayoutEffect(
     () => () => {
-      owedConfirmations.current = []
+      editorConfirmations.current = { owed: [] }
     },
     [resetKey],
   )
   const releaseHeldSubmission = useCallback((): void => {
-    heldSubmissions.current.delete(resetKey)
-  }, [resetKey])
+    heldSubmissions.current.delete(heldDocument)
+  }, [heldDocument])
   // The demo's Download or a customer's Submit, one at a time: a toolbar click
   // and a model call can overlap, and both await the same editor request,
   // answered by the editor's reply or its confirmation, whichever comes first.
@@ -971,6 +975,7 @@ export const ChatPane = ({
     const pending = pendingFinalisation.current
     if (pending !== null) return pending.request
     setFinalisationState('pending')
+    const editor = editorConfirmations.current
     const confirmation: { arrived: boolean; resolve: (result: BridgeResult) => void } = {
       arrived: false,
       resolve: () => {},
@@ -992,17 +997,17 @@ export const ChatPane = ({
     const result = await request
     pendingFinalisation.current = null
     const owed = owedConfirmation(result)
-    if (owed !== null && !confirmation.arrived)
-      owedConfirmations.current = [...owedConfirmations.current, owed]
+    if (owed !== null && !confirmation.arrived) editor.owed = [...editor.owed, owed]
+    if (!result.success && result.error.code === 'unexpected:editor_reloaded') editor.owed = []
     if (owed === 'unconfirmed')
-      rememberConversation(heldSubmissions.current, { chatKey: resetKey, value: result })
+      rememberConversation(heldSubmissions.current, { chatKey: heldDocument, value: result })
     if (!result.success) monitoring.warn('chat.finalisation_failed', { code: result.error.code })
     setFinalisationState(finalisationOutcome(result))
     return result
-  }, [actions, resetKey])
+  }, [actions, heldDocument])
   const finaliseForModel = useCallback(
-    (): Promise<BridgeResult> => Promise.resolve(heldSubmissions.current.get(resetKey) ?? finalise()),
-    [finalise, resetKey],
+    (): Promise<BridgeResult> => Promise.resolve(heldSubmissions.current.get(heldDocument) ?? finalise()),
+    [finalise, heldDocument],
   )
   const finaliseForVisitor = useCallback((): void => {
     releaseHeldSubmission()
@@ -1198,7 +1203,7 @@ export const ChatPane = ({
       setFinalisationState(keepPendingFinalisation)
     }
     // A new upload is another document: an earlier upload's hold is not its own.
-    if (requiresUserUpload) heldSubmissions.current.delete(resetKey)
+    if (requiresUserUpload) heldSubmissions.current.delete(heldDocument)
     sessionChatRef.current = {
       key: conversationKey,
       // A file the visitor picks lives only in this editor: another upload

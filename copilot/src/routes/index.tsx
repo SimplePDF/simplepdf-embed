@@ -18,7 +18,7 @@ import {
   isFormId,
 } from '../lib/demo/forms'
 import { i18n, i18nReady, matchLocaleFromAcceptLanguage } from '../lib/i18n'
-import { DEFAULT_LANGUAGE_CODE, isLanguageCode } from '../lib/languages'
+import { DEFAULT_LANGUAGE_CODE, isEditorLocale, isLanguageCode } from '../lib/languages'
 import { bridgeLogger } from '../lib/monitoring'
 import {
   type DemoGate,
@@ -220,11 +220,6 @@ export const Route = createFileRoute('/')({
     return { demoGate, welcomeDismissed }
   },
 })
-
-// Unsupported UI locales fall back to the editor’s English route.
-const EDITOR_LOCALES = ['de', 'es', 'fr', 'it', 'nl', 'pt'] as const
-const isEditorLocale = (value: string): value is (typeof EDITOR_LOCALES)[number] =>
-  EDITOR_LOCALES.some((locale) => locale === value)
 
 function Home() {
   const { form, lang, url, show } = Route.useSearch()

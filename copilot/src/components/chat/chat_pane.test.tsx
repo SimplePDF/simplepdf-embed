@@ -21,6 +21,7 @@ import { z } from 'zod'
 import { type ByokConfig, saveCredential } from '../../lib/byok'
 import { DEFAULT_FORM_ID, type FormId, isFormId } from '../../lib/demo/forms'
 import { i18n, i18nReady } from '../../lib/i18n'
+import { isEditorLocale } from '../../lib/languages'
 import { FINALISATION_ACTION } from '../../lib/tools/definitions'
 import { ChatPane } from './chat_pane'
 import { finalisationLabelKey } from './toolbar'
@@ -372,7 +373,8 @@ const Home = (): ReactElement => {
   const { embedRef, actions } = useEmbed()
   embedRef.current = editor
   const tools = useEmbedTools(embedRef)
-  const resetKey = url ?? `${form}:${lang}`
+  // As the route keys it: an editor locale change remounts the editor, on the same document for a link.
+  const resetKey = `${url ?? `${form}:${lang}`}:${isEditorLocale(lang) ? lang : 'en'}`
   const [loadedDocument, setLoadedDocument] = useState<string | null>(null)
   return (
     <>
@@ -783,7 +785,12 @@ describe('finalisation', () => {
     expect(editorFinalisations).toHaveLength(1)
   })
 
-  it.each([
+  it.each<{
+    answer: string
+    result: BridgeResult
+    outcome: Parameters<typeof expectedMessageKey>[0]
+    lang: string
+  }>([
     {
       answer: 'unexpected:timeout',
       result: editorFailure('unexpected:timeout'),
@@ -809,11 +816,7 @@ describe('finalisation', () => {
       outcome: 'required',
       lang: 'pl',
     },
-  ] as const)('shows the $outcome message when the editor answers $answer', async ({
-    result,
-    outcome,
-    lang,
-  }) => {
+  ])('shows the $outcome message when the editor answers $answer', async ({ result, outcome, lang }) => {
     const home = await renderHome({ form: 'w4', lang })
     home.loadDocument()
     await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
@@ -1184,8 +1187,8 @@ describe('finalisation', () => {
       await waitFor(() => expect(editorFinalisations).toHaveLength(1))
       act(() => editorFinalisations[0]?.answer(editorFailure('unexpected:timeout')))
       await waitFor(() => expect(home.view.queryByRole('alert')).not.toBeNull())
-      await home.openForm('i9')
-      await home.openForm('w4')
+      await home.openLink('https://demo.simplepdf.com/documents/another')
+      await home.closeLink()
       home.loadDocument()
       await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
       fireEvent.click(finaliseButton(home))
@@ -1197,6 +1200,52 @@ describe('finalisation', () => {
       expect(home.view.queryByRole('alert')).toBeNull()
     },
   )
+
+  // The SDK reloads its editor on the same resetKey: the reloaded one never confirms
+  // what the previous page was sent.
+  it.runIf(holdsSubmissions)('confirms a submission sent after the editor reloaded', async () => {
+    const home = await renderHome({ form: 'w4', lang: 'ca' })
+    home.loadDocument()
+    const submitAndAnswer = async (attempt: number, answer: BridgeResult): Promise<void> => {
+      await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+      fireEvent.click(finaliseButton(home))
+      await waitFor(() => expect(editorFinalisations).toHaveLength(attempt))
+      act(() => editorFinalisations[attempt - 1]?.answer(answer))
+      await waitFor(() => expect(home.view.queryByRole('alert')).not.toBeNull())
+    }
+    await submitAndAnswer(1, editorFailure('unexpected:timeout'))
+    await submitAndAnswer(2, editorFailure('unexpected:editor_reloaded'))
+    fireEvent.click(finaliseButton(home))
+    await waitFor(() => expect(editorFinalisations).toHaveLength(3))
+    home.confirmSubmission()
+    await waitFor(() => expect(finaliseButton(home)).toHaveProperty('disabled', false))
+    expect(home.view.queryByRole('alert')).toBeNull()
+  })
+
+  // An editor language is a new editor on the same linked document.
+  it.runIf(holdsSubmissions)('keeps the hold of a linked document across editor languages', async () => {
+    const home = await renderHome({
+      form: 'w4',
+      lang: 'en',
+      url: 'https://demo.simplepdf.com/documents/held',
+    })
+    home.loadDocument()
+    hosted.reply = 'ignores_fill_prompt'
+    await home.send('Submit it')
+    await waitFor(() => expect(editorFinalisations).toHaveLength(1))
+    act(() => editorFinalisations[0]?.answer(editorFailure('unexpected:timeout')))
+    await waitFor(() => expect(home.view.getByText('Noted.')).toBeDefined())
+    await home.openLanguage('fr')
+    home.loadDocument()
+    await home.pickTextTool()
+    await afterEditorPolls(2)
+    const sent = hostedRequests.length
+    hosted.reply = 'finalise'
+    addField('held_field', 'TEXT')
+    await waitFor(() => expect(hostedRequests.length).toBeGreaterThan(sent + 1))
+    expect(hostedRequests.at(-1)).toContain('do not resubmit')
+    expect(editorFinalisations).toHaveLength(1)
+  })
 
   // Each upload is its own document: an earlier upload's unconfirmed submission
   // never holds the model's submit of the next one.
