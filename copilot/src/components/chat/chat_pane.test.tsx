@@ -619,11 +619,8 @@ describe('a credential saved in this browser', () => {
       expect(home.view.queryByRole('button', { name: i18n.t('chat.modelPicker.forgetKey') })).toBeNull(),
     )
     const config = providerConfig()
-    fireEvent.change(
-      home.view.getByRole('combobox', { name: i18n.t('chat.modelPicker.modelSectionTitle') }),
-      {
-        target: { value: 'custom' },
-      },
+    fireEvent.click(
+      home.view.getByRole('button', { name: new RegExp(`^${i18n.t('chat.modelPicker.providerCustom')}`) }),
     )
     const baseUrl = await waitFor(() => {
       const input = document.querySelector('#custom-base-url')
