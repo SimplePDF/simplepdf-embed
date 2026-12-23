@@ -7,7 +7,7 @@
 //   - src/generated/contract.ts          : plain TS types + const tables (locales, error codes,
 //                                          operations, events), zero runtime deps.
 //   - src/generated/bridge-vocabulary.ts : the few runtime values the zero-dep root imports
-//                                          (method names, strict request types, error prefixes),
+//                                          (method names, unconverted request types, error prefixes),
 //                                          kept apart so the root never loads the operations table.
 //   - src/generated/schemas.ts           : zod schemas (peer dep), opt-in.
 //   - src/generated/webmcp-tools.ts      : each operation's WebMCP tool record, verbatim, read
@@ -509,8 +509,9 @@ writeFileSync(join(GENERATED_DIR, 'schemas.ts'), renderFile(schemaLines))
 
 const methodNames = contract.operations.map((op) => toCamel(op.request_type))
 const isStrictInput = (schema) => (schema.anyOf ?? [schema]).every((variant) => variant.additionalProperties === false)
-// A destructive tool keeps the key conversion although its input is strict: both spellings of its keys are accepted
-const strictInputRequestTypes = contract.operations
+// Strict operations take their keys as written, never converted. deleteFields took both spellings before its input
+// became strict, so it keeps the conversion.
+const unconvertedInputRequestTypes = contract.operations
   .filter((op) => isStrictInput(op.input_schema) && !isDestructiveWhenEmpty(op))
   .map((op) => op.request_type)
 const codeWithoutPrefix = editorErrorCodes.find((code) => !code.includes(':'))
@@ -525,7 +526,7 @@ writeFileSync(
     '// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.',
     '// Kept separate from the full manifest to preserve the root entry bundle boundary.',
     `export const METHOD_NAMES = ${toConstArray(methodNames)}`,
-    `export const STRICT_INPUT_REQUEST_TYPES = ${toConstArray(strictInputRequestTypes)}`,
+    `export const UNCONVERTED_INPUT_REQUEST_TYPES = ${toConstArray(unconvertedInputRequestTypes)}`,
     `export const EDITOR_ERROR_PREFIXES = ${toConstArray(editorErrorPrefixes)}`,
   ]),
 )
@@ -691,7 +692,7 @@ for (const op of agenticOperations) {
   const advertisement = toolInputObject(op.input_schema)
   const inputSchema = advertisement
     ? `${zodForObject(advertisement)}.refine((input): input is z.infer<typeof Schemas.${stem}Input> => Schemas.${stem}Input.safeParse(input).success, { error: (issue) => { const parsed = Schemas.${stem}Input.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } })`
-    : `Schemas.${stem}Input${isDestructiveWhenEmpty(op) ? '.strict()' : ''}`
+    : `Schemas.${stem}Input`
   toolLines.push(
     `  ${toCamel(op.request_type)}: { description: ${JSON.stringify(op.description)}, inputSchema: ${inputSchema} },`,
   )
