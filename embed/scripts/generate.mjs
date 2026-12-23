@@ -344,6 +344,15 @@ const constArray = (name, values, typeName) => {
   )
 }
 
+// A destructive tool whose every key is optional does the most when it gets none: deleteFields then
+// deletes every field, so a misspelled key must be an error, never ignored. Only the agent tools
+// refuse it: the exported schemas and the wire contract stay as published.
+const isDestructiveWhenEmpty = (op) => {
+  const { properties = {}, required = [] } = op.input_schema
+  const isAllOptional = Object.keys(properties).length > 0 && required.length === 0
+  return isAllOptional && op.tool.annotations.destructiveHint === true
+}
+
 // --- contract.ts (zero runtime deps) ---------------------------------------
 
 const contractLines = []
@@ -523,7 +532,8 @@ writeFileSync(
 // --- webmcp-tools.ts (zero runtime deps, loaded only by the WebMCP module) ---
 // The manifest's `tool` record per operation, verbatim: the same record the editor
 // registers on its own page. The generator only checks the record's shape (a new key
-// or hint fails loud) and renames `input_schema` to WebMCP's `inputSchema`.
+// or hint fails loud) and renames `input_schema` to WebMCP's `inputSchema`. `wireType` and
+// `acceptedKeys` are for the SDK's own dispatch and never reach the page.
 
 const WEBMCP_ANNOTATION_KEYS = new Set(['destructiveHint', 'openWorldHint', 'readOnlyHint', 'untrustedContentHint'])
 
@@ -559,7 +569,16 @@ const webmcpToolRecord = (op) => {
       throw new Error(`Unsupported tool annotation '${hint}' on ${op.request_type} — extend the generator to honor it`)
     }
   }
-  return { name, description, inputSchema, annotations, wireType: op.request_type.toUpperCase() }
+  // The bridge takes both spellings of a key from an agent.
+  const acceptedKeys = Object.keys(inputSchema.properties ?? {}).flatMap((key) => [...new Set([key, toCamel(key)])])
+  return {
+    name,
+    description,
+    inputSchema,
+    annotations,
+    wireType: op.request_type.toUpperCase(),
+    ...(isDestructiveWhenEmpty(op) ? { acceptedKeys } : {}),
+  }
 }
 
 const webmcpToolLines = []
@@ -574,6 +593,7 @@ webmcpToolLines.push("import type { MethodName, WireType } from './contract'")
 webmcpToolLines.push('')
 webmcpToolLines.push('export type WebMCPToolRecord = {')
 webmcpToolLines.push('  readonly wireType: WireType')
+webmcpToolLines.push('  readonly acceptedKeys?: readonly string[]')
 webmcpToolLines.push(`  readonly name: \`${WEBMCP_TOOL_NAME_PREFIX}${'${string}'}\``)
 webmcpToolLines.push('  readonly description: string')
 webmcpToolLines.push('  readonly inputSchema: {')
@@ -670,7 +690,7 @@ for (const op of agenticOperations) {
   const advertisement = toolInputObject(op.input_schema)
   const inputSchema = advertisement
     ? `${zodForObject(advertisement)}.refine((input): input is z.infer<typeof Schemas.${stem}Input> => Schemas.${stem}Input.safeParse(input).success, { error: (issue) => { const parsed = Schemas.${stem}Input.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } })`
-    : `Schemas.${stem}Input`
+    : `Schemas.${stem}Input${isDestructiveWhenEmpty(op) ? '.strict()' : ''}`
   toolLines.push(
     `  ${toCamel(op.request_type)}: { description: ${JSON.stringify(op.description)}, inputSchema: ${inputSchema} },`,
   )
