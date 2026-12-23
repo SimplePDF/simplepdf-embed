@@ -346,7 +346,7 @@ const constArray = (name, values, typeName) => {
 
 // A destructive tool whose every key is optional does the most when it gets none: deleteFields then
 // deletes every field, so a misspelled key must be an error, never ignored. Only the agent tools
-// refuse it: the wire contract stays as published, for the callers that post to the editor directly.
+// refuse it: the exported schemas and the wire contract stay as published.
 const isDestructiveWhenEmpty = (op) => {
   const { properties = {}, required = [] } = op.input_schema
   const isAllOptional = Object.keys(properties).length > 0 && required.length === 0
@@ -497,8 +497,7 @@ const inputSchemaLines = (stem, schema) => {
 for (const op of contract.operations) {
   const stem = toPascal(op.request_type)
   // The description lives on the tool (src/generated/tools.ts); repeating it here sends it to the model twice
-  const toolInputSchema = isDestructiveWhenEmpty(op) ? { ...op.input_schema, additionalProperties: false } : op.input_schema
-  schemaLines.push(...inputSchemaLines(stem, toolInputSchema))
+  schemaLines.push(...inputSchemaLines(stem, op.input_schema))
   // Value + type share the PascalCase name (the canonical zod idiom).
   schemaLines.push(`export type ${stem}Input = z.infer<typeof ${stem}Input>`)
 }
@@ -690,7 +689,7 @@ for (const op of agenticOperations) {
   const advertisement = toolInputObject(op.input_schema)
   const inputSchema = advertisement
     ? `${zodForObject(advertisement)}.refine((input): input is z.infer<typeof Schemas.${stem}Input> => Schemas.${stem}Input.safeParse(input).success, { error: (issue) => { const parsed = Schemas.${stem}Input.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } })`
-    : `Schemas.${stem}Input`
+    : `Schemas.${stem}Input${isDestructiveWhenEmpty(op) ? '.strict()' : ''}`
   toolLines.push(
     `  ${toCamel(op.request_type)}: { description: ${JSON.stringify(op.description)}, inputSchema: ${inputSchema} },`,
   )

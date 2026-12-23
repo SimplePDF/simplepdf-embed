@@ -77,7 +77,7 @@ export type CreateFieldInput = z.infer<typeof CreateFieldInput>;
 export const DeleteFieldsInput: z.ZodObject<{
     fieldIds: z.ZodOptional<z.ZodArray<z.ZodString>>;
     page: z.ZodOptional<z.ZodNumber>;
-}, z.core.$strict>;
+}, z.core.$strip>;
 
 // @public (undocumented)
 export type DeleteFieldsInput = z.infer<typeof DeleteFieldsInput>;

@@ -10,7 +10,6 @@ import {
   BatchSetFieldValuesInput,
   BuildPdfInput,
   CreateFieldInput,
-  DeleteFieldsInput,
   DeletePagesInput,
   DetectFieldsInput,
   DownloadInput,
@@ -70,7 +69,8 @@ export const routeToolCall = (
     case 'deleteFields':
       // All-optional: coerce a missing payload to {} (delete every field) like the
       // other no-required-input tools, so the model can omit it.
-      return dispatch(DeleteFieldsInput, input ?? {}, (value) => actions.deleteFields(value))
+      // The registry's schema refuses an unknown key; the exported one ignores it.
+      return dispatch(TOOL_DEFINITIONS.deleteFields.inputSchema, input ?? {}, (value) => actions.deleteFields(value))
     case 'deletePages':
       return dispatch(DeletePagesInput, input, (value) => actions.deletePages(value))
     // No-input + all-optional tools coerce a missing input to {} (the AI SDK

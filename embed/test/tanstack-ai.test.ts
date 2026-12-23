@@ -96,7 +96,7 @@ describe('createSimplePDFTools', () => {
         results.push(JSON.stringify(chunk))
       }
     }
-    expect(results.join()).toContain('field_ids')
+    expect(results.join()).toMatch(/Unrecognized key.*field_ids/)
     expect(embed.actions.deleteFields).not.toHaveBeenCalled()
   })
 })
