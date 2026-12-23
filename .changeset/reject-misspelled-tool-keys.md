@@ -1,8 +1,9 @@
 ---
 '@simplepdf/embed': patch
+'@simplepdf/react-embed-pdf': patch
 ---
 
-**A misspelled key in a `deleteFields` tool call no longer deletes every field.**
-- The agent tools (`@simplepdf/embed/tools`, `/ai-sdk`, `/tanstack-ai`, `/schemas`) dropped keys they did not know. A model that sent `{ field_ids: [...] }` instead of `{ fieldIds: [...] }` therefore asked for "no fields listed", which deletes every field of the document.
-- `deleteFields` and `getDocumentContent`, whose keys are all optional, now reject an unknown key with `bad_request:invalid_input`, naming the key, so the model can correct its call.
-- `deleteFields({})` still deletes every field, and calling `embed.actions` directly is unchanged.
+**An agent's `deleteFields` call with a misspelled key no longer deletes every field.**
+- `deleteFields` deletes every field when it gets no input, and an unknown key was ignored. A model that sent `{ field_ids: [...] }` to the AI SDK or TanStack AI tool, or `{ field_id: ... }` to the WebMCP tool, therefore cleared the document.
+- The tool now rejects any key it does not know, with an error naming the key so the model can correct its call: `bad_request:invalid_input` from `routeToolCall`, the tool executors and the WebMCP tool, or the framework's own invalid-input error when `streamText` or `chat` validates the call first. A call that carries an extra key next to a correct one is rejected too.
+- `deleteFields` without input still deletes every field, and calling `embed.actions.deleteFields` directly is unchanged.

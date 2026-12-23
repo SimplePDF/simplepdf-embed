@@ -59,6 +59,8 @@ const execute = createSimplePDFExecutor({ embed })
 
 `@simplepdf/embed/tools` exposes the same registry SDK-agnostically (`routeToolCall`, `isSimplePDFToolName`). In React, `@simplepdf/react-embed-pdf/ai-sdk`'s `useEmbedTools(embedRef)` is the same registry pre-bound to the live editor.
 
+`deleteFields` without input deletes every field, so the tool rejects a key it does not know (`field_ids` for `fieldIds`) instead of ignoring it.
+
 The registry includes `buildPdf` and `getDocumentation`, so a model can also design a new PDF, not only fill one. Mount an empty editor (no `document`) and ask, for example, "Design a one-page invoice for 48 nursing visits at $145": the model reads `getDocumentation({ topic: 'build_pdf' })` and calls `buildPdf({ action: 'build', code })`. Follow the [build status and preview steps](#actions) (poll a `running` job; a successful build carries a first-page preview, which can fail on its own, and a `lint` layout report any model can read) to let the model check the page before revising.
 
 For TanStack AI, the same registry is exposed via `@simplepdf/embed/tanstack-ai`:

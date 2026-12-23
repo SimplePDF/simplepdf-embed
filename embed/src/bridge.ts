@@ -341,6 +341,7 @@ export const attachEmbed = ({
       .then(({ registerWebMCPTools }) => {
         const registered = registerWebMCPTools({
           dispatch: ({ wireType, data, signal }) => postRequest({ wireType, data, payloadShape: 'wire', signal, fromMount: false }),
+          toWireData,
           exclude: webMCPOptions.exclude,
           signal: webMCPController.signal,
           logger,

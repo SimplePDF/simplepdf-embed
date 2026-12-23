@@ -147,7 +147,7 @@ export const GetDocumentContentInput: z.ZodObject<{
         auto: "auto";
         ocr: "ocr";
     }>>;
-}, z.core.$strict>;
+}, z.core.$strip>;
 
 // @public (undocumented)
 export type GetDocumentContentInput = z.infer<typeof GetDocumentContentInput>;

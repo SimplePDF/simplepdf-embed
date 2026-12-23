@@ -431,6 +431,19 @@ describe('attachEmbed({ webMCP })', () => {
     expect(await pending).toEqual({ isError: true, content: [{ type: 'text', text: JSON.stringify(result) }] })
   })
 
+  it('rejects a misspelled key instead of asking the editor to delete every field', async () => {
+    const modelContext = installModelContext(document)
+    const harness = mountReady({ webMCP: { enabled: true } })
+    await waitForTools(modelContext, TOOL_COUNT)
+    const deleteFields = findTool(modelContext, 'simplepdf_embed_delete_fields')
+    const rejected = await deleteFields.execute({ field_id: 'f1' })
+    expect(rejected.isError).toBe(true)
+    expect(JSON.stringify(rejected.content)).toMatch(/bad_request:invalid_input.*field_id/)
+    // Both spellings of a known key still reach the editor; the rejected call never did.
+    void deleteFields.execute({ fieldIds: ['f1'] })
+    expect((await waitForRequest(harness, 'DELETE_FIELDS')).data).toEqual({ field_ids: ['f1'] })
+  })
+
   it('hands the agent the wire-shaped result its tool description promises (snake_case, not the SDK camelCase)', async () => {
     const modelContext = installModelContext(document)
     const harness = mountReady({ webMCP: { enabled: true } })

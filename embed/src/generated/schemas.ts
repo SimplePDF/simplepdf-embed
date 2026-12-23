@@ -80,7 +80,7 @@ export const GetAnnotatedPageInput = z.object({
   page: z.number().int().describe("1-based page to render, at its current position."),
 })
 export type GetAnnotatedPageInput = z.infer<typeof GetAnnotatedPageInput>
-export const GetDocumentContentInput = z.strictObject({
+export const GetDocumentContentInput = z.object({
   extractionMode: z.enum(["auto", "ocr"]).describe("Extraction strategy: 'auto' (default) or 'ocr' to force optical recognition.").optional(),
 })
 export type GetDocumentContentInput = z.infer<typeof GetDocumentContentInput>

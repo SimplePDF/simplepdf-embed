@@ -75,4 +75,28 @@ describe('createSimplePDFTools', () => {
     }
     expect(embed.actions.deleteFields).toHaveBeenCalledWith({ page: 2 })
   })
+
+  // The chat loop validates against the advertised schema before the tool runs: a schema that
+  // drops the unknown key hands the tool an empty input, which deletes every field.
+  it('returns a misspelled key to the model instead of deleting every field', async () => {
+    const embed = makeEmbedStub()
+    const model = fakeText()
+    model.setResponses([
+      { toolCalls: [{ name: 'deleteFields', input: { field_ids: ['a'] } }] },
+      { text: 'Done.' },
+    ])
+    const results: string[] = []
+    for await (const chunk of chat({
+      adapter: model,
+      threadId: 'misspelled-key',
+      messages: [{ role: 'user', content: 'Delete the first field.' }],
+      tools: createSimplePDFTools({ embed }),
+    })) {
+      if (chunk.type === 'TOOL_CALL_RESULT') {
+        results.push(JSON.stringify(chunk))
+      }
+    }
+    expect(results.join()).toContain('field_ids')
+    expect(embed.actions.deleteFields).not.toHaveBeenCalled()
+  })
 })

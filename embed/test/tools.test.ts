@@ -101,6 +101,8 @@ describe(routeToolCall.name, () => {
       success: false,
       error: { code: 'bad_request:invalid_input', message: expect.stringContaining('field_ids') },
     })
+    // Without the check, this one deletes every field of page 2.
+    expect(await routeToolCall(actions, 'deleteFields', { page: 2, field_ids: ['a'] })).toMatchObject({ success: false })
     expect(actions.deleteFields).not.toHaveBeenCalled()
     await routeToolCall(actions, 'deleteFields', { fieldIds: ['a'] })
     expect(actions.deleteFields).toHaveBeenCalledWith({ fieldIds: ['a'] })

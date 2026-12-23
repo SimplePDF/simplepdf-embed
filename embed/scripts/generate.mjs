@@ -344,6 +344,16 @@ const constArray = (name, values, typeName) => {
   )
 }
 
+// A destructive tool whose every key is optional does the most when it gets none: deleteFields then
+// deletes every field, so a misspelled key must be an error, never ignored. Only the agent tools are
+// closed: the wire contract stays as published, for the callers that post to the editor directly.
+const closedWhenEmptyIsDestructive = (op, schema) => {
+  const isAllOptional = Object.keys(schema.properties ?? {}).length > 0 && (schema.required ?? []).length === 0
+  return isAllOptional && op.tool.annotations.destructiveHint === true
+    ? { ...schema, additionalProperties: false }
+    : schema
+}
+
 // --- contract.ts (zero runtime deps) ---------------------------------------
 
 const contractLines = []
@@ -473,13 +483,6 @@ const discriminatorOf = (variants) =>
     return new Set(allValues).size === allValues.length
   }) ?? null
 
-// zod drops unknown keys, so an input whose every key is optional would read a misspelled one
-// as "no input": deleteFields would then delete every field. Such an input rejects them instead.
-const isAllOptional = (schema) =>
-  Object.keys(schema.properties ?? {}).length > 0 && (schema.required ?? []).length === 0
-
-const toToolInputSchema = (schema) => (isAllOptional(schema) ? { ...schema, additionalProperties: false } : schema)
-
 const inputSchemaLines = (stem, schema) => {
   const discriminator = schema.anyOf ? discriminatorOf(schema.anyOf) : null
   if (discriminator === null) {
@@ -495,7 +498,7 @@ const inputSchemaLines = (stem, schema) => {
 for (const op of contract.operations) {
   const stem = toPascal(op.request_type)
   // The description lives on the tool (src/generated/tools.ts); repeating it here sends it to the model twice
-  schemaLines.push(...inputSchemaLines(stem, toToolInputSchema(op.input_schema)))
+  schemaLines.push(...inputSchemaLines(stem, closedWhenEmptyIsDestructive(op, op.input_schema)))
   // Value + type share the PascalCase name (the canonical zod idiom).
   schemaLines.push(`export type ${stem}Input = z.infer<typeof ${stem}Input>`)
 }
@@ -566,14 +569,20 @@ const webmcpToolRecord = (op) => {
       throw new Error(`Unsupported tool annotation '${hint}' on ${op.request_type} — extend the generator to honor it`)
     }
   }
-  return { name, description, inputSchema, annotations, wireType: op.request_type.toUpperCase() }
+  return {
+    name,
+    description,
+    inputSchema: closedWhenEmptyIsDestructive(op, inputSchema),
+    annotations,
+    wireType: op.request_type.toUpperCase(),
+  }
 }
 
 const webmcpToolLines = []
 webmcpToolLines.push('// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.')
 webmcpToolLines.push('// The WebMCP tool each operation publishes (the manifest `tool`: name, description,')
-webmcpToolLines.push('// input schema, behavior hints), verbatim, keyed by SDK method name so `webMCP.exclude`')
-webmcpToolLines.push('// maps straight onto it. The editor registers the same record on its own page. Read')
+webmcpToolLines.push('// input schema, behavior hints), keyed by SDK method name so `webMCP.exclude`')
+webmcpToolLines.push('// maps straight onto it. Verbatim, but for a destructive tool closed to unknown keys. Read')
 webmcpToolLines.push('// only by src/webmcp.ts, which is lazy-loaded, so this table never lands in an entry')
 webmcpToolLines.push('// that did not opt in. `wireType` is the operation the record dispatches to, carried')
 webmcpToolLines.push('// here so the lazy module needs nothing from the OPERATIONS table.')
