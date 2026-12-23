@@ -571,7 +571,7 @@ const webmcpToolRecord = (op) => {
       throw new Error(`Unsupported tool annotation '${hint}' on ${op.request_type} — extend the generator to honor it`)
     }
   }
-  // The bridge takes both spellings of a key from an agent.
+  // The bridge takes both spellings of these keys from an agent.
   const acceptedKeys = Object.keys(inputSchema.properties ?? {}).flatMap((key) => [...new Set([key, toCamel(key)])])
   return {
     name,

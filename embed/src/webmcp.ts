@@ -2,7 +2,7 @@
 // and executes each call over the bridge's wire dispatch, so the
 // editor validates the agent's input exactly as it validates every other request. For
 // a tool that lists `acceptedKeys` an unknown key is refused here, named as the agent spelled it:
-// the bridge converts keys, so the editor would name another spelling.
+// the bridge converts keys, so the editor could name another spelling.
 // The host page is where an in-browser agent looks: tools registered inside the
 // editor iframe are not discovered, which is why the SDK lifts them here. Each tool
 // is the manifest's record, the one the editor registers on its own page: same name,
