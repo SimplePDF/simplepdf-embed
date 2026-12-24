@@ -1,5 +1,12 @@
 # @simplepdf/web-embed-pdf
 
+## 1.11.3
+
+### Patch Changes
+
+- Updated dependencies [c40807a]
+  - @simplepdf/embed@0.12.0
+
 ## 1.11.2
 
 ### Patch Changes

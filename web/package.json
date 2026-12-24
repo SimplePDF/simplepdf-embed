@@ -1,6 +1,6 @@
 {
   "name": "@simplepdf/web-embed-pdf",
-  "version": "1.11.2",
+  "version": "1.11.3",
   "description": "SimplePDF straight into your website",
   "repository": {
     "type": "git",
@@ -56,6 +56,6 @@
     "pdf"
   ],
   "dependencies": {
-    "@simplepdf/embed": "0.11.1"
+    "@simplepdf/embed": "0.12.0"
   }
 }
