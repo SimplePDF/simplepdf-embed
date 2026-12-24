@@ -4,8 +4,8 @@
 //
 // KEYS ONLY: string / number / boolean values pass through untouched, so a field
 // value that happens to contain underscores is never mangled. Payload keys are the
-// contract's (SDK callers) or an agent's (non-strict operations' WebMCP input is key-normalized);
-// `__proto__` is dropped below (strict operations' WebMCP input skips this transform and
+// contract's (SDK callers) or an agent's (WebMCP input is key-normalized, except for SINGLE_SPELLING_REQUEST_TYPES);
+// `__proto__` is dropped below (the WebMCP input of those operations skips this transform and
 // the editor's strict parse rejects unknown keys) and the editor validates every payload, so a
 // data-controlled key can neither pollute a prototype nor reach an operation unchecked.
 // The editor `context` is baked into the iframe URL at mount and never travels as an op payload.
@@ -49,7 +49,7 @@ const transformKeysDeep = (value: unknown, mapKey: (key: string) => string): unk
 // SDK (camelCase) -> wire (snake_case), applied to every outbound request payload.
 export const toWireData = (input: unknown): unknown => transformKeysDeep(input, camelToSnakeKey)
 
-// Strict operations take camelCase keys from SDK callers: a snake_case key would collapse
+// SINGLE_SPELLING_REQUEST_TYPES take camelCase keys from SDK callers: a snake_case key would collapse
 // onto its camelCase twin in toWireData, so the bridge rejects the first one it finds.
 export const findSnakeCaseKey = (value: unknown): string | null => {
   if (Array.isArray(value)) {

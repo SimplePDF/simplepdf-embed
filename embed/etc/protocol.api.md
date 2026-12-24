@@ -63,7 +63,7 @@ export const OPERATIONS: readonly [{
     readonly wire_type: "DELETE_FIELDS";
     readonly method: "deleteFields";
     readonly description: "Delete overlay fields: the ones listed, every one on a page, or every one in the document. Returns the number of fields deleted. Destructive.";
-    readonly error_codes: readonly ["forbidden:editing_not_allowed", "bad_request:no_document_loaded", "bad_request:invalid_field_ids", "bad_request:invalid_page", "bad_request:page_out_of_range", "bad_request:page_not_found"];
+    readonly error_codes: readonly ["forbidden:editing_not_allowed", "bad_request:no_document_loaded", "bad_request:invalid_value", "bad_request:invalid_field_ids", "bad_request:invalid_page", "bad_request:page_out_of_range", "bad_request:page_not_found"];
     readonly is_agentic_tool: true;
     readonly has_output: true;
 }, {
