@@ -7,7 +7,7 @@
 //   - src/generated/contract.ts          : plain TS types + const tables (locales, error codes,
 //                                          operations, events), zero runtime deps.
 //   - src/generated/bridge-vocabulary.ts : the few runtime values the zero-dep root imports
-//                                          (method names, strict request types, error prefixes),
+//                                          (method names, single-spelling request types, error prefixes),
 //                                          kept apart so the root never loads the operations table.
 //   - src/generated/schemas.ts           : zod schemas (peer dep), opt-in.
 //   - src/generated/webmcp-tools.ts      : each operation's WebMCP tool record, verbatim, read
@@ -345,8 +345,8 @@ const constArray = (name, values, typeName) => {
 }
 
 // A destructive tool whose every key is optional does the most when it gets none: deleteFields then
-// deletes every field, so a misspelled key must be an error, never ignored. Only the agent tools
-// refuse it: the exported schemas and the wire contract stay as published.
+// deletes every field, so a misspelled key must be an error, never ignored. The agent tools refuse
+// it before the editor does, naming the key as the agent spelled it.
 const isDestructiveWhenEmpty = (op) => {
   const { properties = {}, required = [] } = op.input_schema
   const isAllOptional = Object.keys(properties).length > 0 && required.length === 0
@@ -509,8 +509,10 @@ writeFileSync(join(GENERATED_DIR, 'schemas.ts'), renderFile(schemaLines))
 
 const methodNames = contract.operations.map((op) => toCamel(op.request_type))
 const isStrictInput = (schema) => (schema.anyOf ?? [schema]).every((variant) => variant.additionalProperties === false)
-const strictInputRequestTypes = contract.operations
-  .filter((op) => isStrictInput(op.input_schema))
+// A strict operation takes one spelling of its keys: camelCase from SDK callers, snake_case from a WebMCP agent. A tool
+// with `acceptedKeys` (below) takes both, so the bridge has to convert them.
+const singleSpellingRequestTypes = contract.operations
+  .filter((op) => isStrictInput(op.input_schema) && !isDestructiveWhenEmpty(op))
   .map((op) => op.request_type)
 const codeWithoutPrefix = editorErrorCodes.find((code) => !code.includes(':'))
 if (codeWithoutPrefix !== undefined) {
@@ -524,7 +526,7 @@ writeFileSync(
     '// AUTO-GENERATED from embed-api.json by scripts/generate.mjs. Do not edit by hand.',
     '// Kept separate from the full manifest to preserve the root entry bundle boundary.',
     `export const METHOD_NAMES = ${toConstArray(methodNames)}`,
-    `export const STRICT_INPUT_REQUEST_TYPES = ${toConstArray(strictInputRequestTypes)}`,
+    `export const SINGLE_SPELLING_REQUEST_TYPES = ${toConstArray(singleSpellingRequestTypes)}`,
     `export const EDITOR_ERROR_PREFIXES = ${toConstArray(editorErrorPrefixes)}`,
   ]),
 )
@@ -569,7 +571,7 @@ const webmcpToolRecord = (op) => {
       throw new Error(`Unsupported tool annotation '${hint}' on ${op.request_type} — extend the generator to honor it`)
     }
   }
-  // The bridge takes both spellings of a key from an agent.
+  // The bridge takes both spellings of these keys from an agent.
   const acceptedKeys = Object.keys(inputSchema.properties ?? {}).flatMap((key) => [...new Set([key, toCamel(key)])])
   return {
     name,
@@ -690,7 +692,7 @@ for (const op of agenticOperations) {
   const advertisement = toolInputObject(op.input_schema)
   const inputSchema = advertisement
     ? `${zodForObject(advertisement)}.refine((input): input is z.infer<typeof Schemas.${stem}Input> => Schemas.${stem}Input.safeParse(input).success, { error: (issue) => { const parsed = Schemas.${stem}Input.safeParse(issue.input); return parsed.success ? undefined : z.prettifyError(parsed.error) } })`
-    : `Schemas.${stem}Input${isDestructiveWhenEmpty(op) ? '.strict()' : ''}`
+    : `Schemas.${stem}Input`
   toolLines.push(
     `  ${toCamel(op.request_type)}: { description: ${JSON.stringify(op.description)}, inputSchema: ${inputSchema} },`,
   )

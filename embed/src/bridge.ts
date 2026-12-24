@@ -1,5 +1,5 @@
 import { findSnakeCaseKey, fromWireData, toWireData } from './case-transform'
-import { STRICT_INPUT_REQUEST_TYPES } from './generated/bridge-vocabulary'
+import { SINGLE_SPELLING_REQUEST_TYPES } from './generated/bridge-vocabulary'
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
 import { isBridgeResultLike } from './result'
 import type { OutboundEventType, WireType } from './generated/contract'
@@ -188,8 +188,8 @@ const asPageFocused = (data: Record<string, unknown> | undefined): PageFocusedPa
   return null
 }
 
-// Serializing (circular / BigInt input) can throw; convert that into a Result. A strict
-// input's snake_case key is rejected before posting (case-transform.ts findSnakeCaseKey).
+// Serializing (circular / BigInt input) can throw; convert that into a Result. A
+// single-spelling operation's snake_case key is rejected before posting (case-transform.ts findSnakeCaseKey).
 const serializeRequest = (params: {
   wireType: WireType
   requestId: string
@@ -197,12 +197,12 @@ const serializeRequest = (params: {
   payloadShape: PayloadShape
 }): BridgeResult<string> => {
   const { wireType, requestId, data, payloadShape } = params
-  const strictInput = STRICT_INPUT_REQUEST_TYPES.some((type) => type === wireType)
+  const isSingleSpelling = SINGLE_SPELLING_REQUEST_TYPES.some((type) => type === wireType)
   try {
     const wireDataResult = ((): BridgeResult<unknown> => {
       switch (payloadShape) {
         case 'sdk': {
-          const snakeCaseKey = strictInput ? findSnakeCaseKey(data) : null
+          const snakeCaseKey = isSingleSpelling ? findSnakeCaseKey(data) : null
           return snakeCaseKey === null
             ? { success: true, data: toWireData(data) }
             : {
@@ -211,7 +211,7 @@ const serializeRequest = (params: {
               }
         }
         case 'wire':
-          return { success: true, data: strictInput ? data : toWireData(data) }
+          return { success: true, data: isSingleSpelling ? data : toWireData(data) }
         default:
           payloadShape satisfies never
           return { success: true, data }

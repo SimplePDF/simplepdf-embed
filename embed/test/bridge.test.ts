@@ -208,8 +208,19 @@ describe(attachEmbed.name, () => {
     }
   })
 
+  it('posts either spelling of a deleteFields key as the editor names it', () => {
+    const harness = makeHarness()
+    const wireSpelledInput = { field_ids: ['f1'], page: 1 }
+    void harness.embed.actions.deleteFields(wireSpelledInput)
+    void harness.embed.actions.deleteFields({ fieldIds: ['f2'], page: 1 })
+    expect(postedActions(harness)).toMatchObject([
+      { type: 'DELETE_FIELDS', data: { field_ids: ['f1'], page: 1 } },
+      { type: 'DELETE_FIELDS', data: { field_ids: ['f2'], page: 1 } },
+    ])
+  })
+
   // Conversion would collapse job_id onto jobId and post a payload the caller never wrote.
-  it('rejects a snake_case key on a strict SDK action without posting', async () => {
+  it('rejects a snake_case key on a single-spelling SDK action without posting', async () => {
     const harness = makeHarness()
     const postedBefore = harness.posted.length
     const input: BuildPdfInput & { job_id: string } = { action: 'cancel', jobId: 'job', job_id: 'other' }
