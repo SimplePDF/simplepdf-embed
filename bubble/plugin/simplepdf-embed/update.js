@@ -49,7 +49,8 @@ function(instance, properties, context, rest) {
 
         window.simplePDFEmbedCore
             .then(({ createEmbed }) => {
-                if (instance.data.inlineKey !== inlineKey) {
+                const isStale = instance.data.inlineKey !== inlineKey || instance.data.inlineEmbed !== null;
+                if (isStale) {
                     return;
                 }
 
