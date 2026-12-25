@@ -7,6 +7,8 @@ on:
     paths:
       - .github/workflows/bubble.yaml
       - bubble/**
+      - package-lock.json
+      - package.json
       - scripts/check-bubble-plugin.mjs
   schedule:
     - cron: "0 7 * * *"
@@ -28,7 +30,7 @@ jobs:
           node-version: "24"
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --workspaces=false
 
       - name: Compare the version live on the demo app with bubble/
         run: node scripts/check-bubble-plugin.mjs

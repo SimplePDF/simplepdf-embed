@@ -79,7 +79,7 @@ const newestHeading = readFileSync(CHANGELOG, 'utf8').match(/^## (.*)$/m)?.[1].t
 if (newestHeading !== liveVersion) {
   fail(
     'version_not_live',
-    `the demo app runs version ${liveVersion}, the newest heading of bubble/CHANGELOG.md is ${newestHeading ?? 'missing'}: publish that version, then upgrade the demo app to it`,
+    `the demo app runs version ${liveVersion}, the newest heading of bubble/CHANGELOG.md is ${newestHeading ?? 'missing'}: they must be the same version (publish the changelog's version and upgrade the demo app to it, or bring the changelog up to the live one)`,
   )
 }
 
@@ -137,6 +137,7 @@ for (const [elementId, directory] of Object.entries(elementDirectories)) {
       continue
     }
     if (repoFunction !== (await normalizeFunction(fn))) {
+      console.error(`${file} as Bubble serves it:\n${fn}`)
       differences.push(file)
     }
   }
