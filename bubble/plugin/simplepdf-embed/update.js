@@ -22,62 +22,75 @@ function(instance, properties, context, rest) {
       })();
 
     if (properties.display_as === 'Inline') {
-     	const companyIdentifier = context.keys.COMPANY_IDENTIFIER ?? 'bubble';
-     
-        const encodedContext = (() => {
-            const submissionContext = properties.context;
-            if (submissionContext === null) {
-              return null;
+        const pdfDocument = (() => {
+            if (!properties.pdf_url) {
+                return undefined;
             }
 
+            const url = (() => {
+                try {
+                    return new URL(properties.pdf_url, document.baseURI);
+                } catch (error) {
+                    return null;
+                }
+            })();
+            const isWebLink = url !== null && (url.protocol === 'https:' || url.protocol === 'http:');
+            if (!isWebLink) {
+                return undefined;
+            }
+
+            // An object key's %2F decodes to a folder separator: the name is what follows it, as the editor names a link
+            const fileName = url.pathname.substring(url.pathname.lastIndexOf('/') + 1);
             try {
-              return encodeURIComponent(btoa(JSON.stringify({ bubble: submissionContext })));
-            } catch (e) {
-              log(`Failed to encode the context: ${JSON.stringify(e)}`, { submissionContext });
-              return null;
+                const decodedFileName = decodeURIComponent(fileName);
+                return { url: url.href, name: decodedFileName.substring(decodedFileName.lastIndexOf('/') + 1) || undefined };
+            } catch (error) {
+                return { url: url.href };
             }
-          })();
-        
-        const pdfURL = (() => {
-            const url = properties.pdf_url;
-
-            if (url === null) {
-                return null;
-            }
-    
-            
-            const sanitizedUrl = url.startsWith('//') ? `https:${url}` : url;
-            
-            return sanitizedUrl;
         })();
-              
-        
-        const baseEditorURL = `https://${companyIdentifier}.simplePDF.com/${locale}/editor`;
 
-        const editorURL = pdfURL
-            ? `${baseEditorURL}?open=${pdfURL}${
-                encodedContext ? `&context=${encodedContext}` : ""
-              }`
-            : `${baseEditorURL}${encodedContext ? `?context=${encodedContext}` : ""}`;
-        
-     
-        instance.canvas.innerHTML = `<iframe src="${editorURL}" height="100%" width="100%" frameBorder="0"></iframe>`;
+        const inlineKey = JSON.stringify([locale, pdfDocument?.url, properties.context]);
+
+        if (instance.data.inlineKey === inlineKey) {
+            return;
+        }
+
+        instance.data.inlineKey = inlineKey;
+        instance.data.inlineEmbed?.lifecycle.dispose();
+        instance.data.inlineEmbed = null;
+        instance.canvas.innerHTML = '';
+
+        window.simplePDFEmbedCore
+            .then(({ createEmbed }) => {
+                const isStale = instance.data.inlineKey !== inlineKey || instance.data.inlineEmbed !== null;
+                if (isStale) {
+                    return;
+                }
+
+                instance.data.inlineEmbed = createEmbed({
+                    target: instance.canvas,
+                    companyIdentifier: instance.data.companyIdentifier,
+                    locale,
+                    context: properties.context === null ? undefined : { bubble: properties.context },
+                    document: pdfDocument,
+                    webMCP: { enabled: true },
+                });
+            })
+            .catch((error) => {
+                console.error('SimplePDF: the inline editor could not load', error);
+            });
         return;
     }
-    
-	if (
-        instance.canvas.dataset.pdf_url === properties.pdf_url && 
-        instance.canvas.dataset.context === properties.context && 
-        instance.canvas.dataset.button_text === properties.button_text &&
-        instance.canvas.dataset.locale === locale
-    ) {
-    	return;
-	} 
-    
+
+    instance.data.inlineEmbed?.lifecycle.dispose();
+    instance.data.inlineEmbed = null;
+    instance.data.inlineKey = null;
+
     instance.canvas.dataset.pdf_url = properties.pdf_url;
     instance.canvas.dataset.context = properties.context;
     instance.canvas.dataset.button_text = properties.button_text;
     instance.canvas.dataset.locale = locale;
+    instance.canvas.innerHTML = instance.canvas.dataset.button_text !== "null" ? `<span style="pointer-events:none">${instance.canvas.dataset.button_text}</span>` : null;
 
     if (instance.canvas.dataset.has_listener) {
        return;
@@ -85,7 +98,7 @@ function(instance, properties, context, rest) {
     
     const openEditorHandler = (e) => {
         const pdfURLDataset = e.target.dataset.pdf_url;
-        const context = e.target.dataset.context === "null" ? null :  { bubble: e.target.dataset.context };
+        const context = e.target.dataset.context === "null" ? undefined : { bubble: e.target.dataset.context };
         const pdfURL = pdfURLDataset === "null" ? "" : pdfURLDataset;
         
         const sanitizedUrl = pdfURL.startsWith('//') ? `https:${pdfURL}` : pdfURL;
@@ -97,6 +110,5 @@ function(instance, properties, context, rest) {
 
 	instance.canvas.addEventListener('click', openEditorHandler);
     instance.canvas.dataset.has_listener = true;
-    instance.canvas.innerHTML = instance.canvas.dataset.button_text !== "null" ? `<span style="pointer-events:none">${instance.canvas.dataset.button_text}</span>` : null;
 	
 }

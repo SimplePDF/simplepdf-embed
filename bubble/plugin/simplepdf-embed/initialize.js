@@ -1,7 +1,6 @@
 function(instance, context) {
-	if (context.keys.COMPANY_IDENTIFIER) {
-        window.simplePDF.setConfig({ companyIdentifier: context.keys.COMPANY_IDENTIFIER });
-	}
+    instance.data.companyIdentifier = ((context.keys.COMPANY_IDENTIFIER || '').trim() || 'bubble').toLowerCase();
+    window.simplePDF.setConfig({ companyIdentifier: instance.data.companyIdentifier });
     
  
     instance.canvas.classList.add("simplePDF_clickable");
