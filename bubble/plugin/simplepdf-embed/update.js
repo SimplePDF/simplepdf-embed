@@ -59,6 +59,7 @@ function(instance, properties, context, rest) {
         instance.data.inlineEmbed?.lifecycle.dispose();
         instance.data.inlineEmbed = null;
         instance.canvas.innerHTML = '';
+        delete instance.canvas.dataset.button_text;
 
         window.simplePDFEmbedCore
             .then(({ createEmbed }) => {
@@ -99,6 +100,7 @@ function(instance, properties, context, rest) {
     instance.canvas.dataset.context = properties.context;
     instance.canvas.dataset.button_text = properties.button_text;
     instance.canvas.dataset.locale = locale;
+    instance.canvas.innerHTML = instance.canvas.dataset.button_text !== "null" ? `<span style="pointer-events:none">${instance.canvas.dataset.button_text}</span>` : null;
 
     if (instance.canvas.dataset.has_listener) {
        return;
@@ -118,6 +120,5 @@ function(instance, properties, context, rest) {
 
 	instance.canvas.addEventListener('click', openEditorHandler);
     instance.canvas.dataset.has_listener = true;
-    instance.canvas.innerHTML = instance.canvas.dataset.button_text !== "null" ? `<span style="pointer-events:none">${instance.canvas.dataset.button_text}</span>` : null;
 	
 }
