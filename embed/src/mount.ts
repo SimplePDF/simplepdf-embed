@@ -55,7 +55,7 @@ export const encodeContext = (context: Record<string, unknown> | undefined): str
   // btoa throws on characters outside Latin-1 (emoji, CJK) and JSON.stringify throws
   // on a circular object. Context is best-effort metadata, so drop it on failure
   // rather than crash createEmbed. Plain base64: searchParams.set percent-encodes it
-  // once, and a second encoding corrupts an unpadded value.
+  // once, and a second encoding corrupts an unpadded value containing '/' or '+'.
   // CF: parseSubmissionContextInput in server/src/company_document_manager/index.ts (simple-pdf)
   try {
     return btoa(JSON.stringify(context))
