@@ -22,7 +22,7 @@ function(instance, properties, context, rest) {
       })();
 
     if (properties.display_as === 'Inline') {
-        const companyIdentifier = ((context.keys.COMPANY_IDENTIFIER || '').trim() || 'bubble').toLowerCase();
+        const companyIdentifier = instance.data.companyIdentifier;
 
         const pdfDocument = (() => {
             if (!properties.pdf_url) {
@@ -81,6 +81,10 @@ function(instance, properties, context, rest) {
             });
         return;
     }
+
+    instance.data.inlineEmbed?.lifecycle.dispose();
+    instance.data.inlineEmbed = null;
+    instance.data.inlineKey = null;
     
 	if (
         instance.canvas.dataset.pdf_url === properties.pdf_url && 
