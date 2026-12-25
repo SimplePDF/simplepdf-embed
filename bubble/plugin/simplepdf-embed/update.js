@@ -39,9 +39,11 @@ function(instance, properties, context, rest) {
                 return undefined;
             }
 
+            // An object key's %2F decodes to a folder separator: the name is what follows it, as the editor names a link
             const fileName = url.pathname.substring(url.pathname.lastIndexOf('/') + 1);
             try {
-                return { url: url.href, name: decodeURIComponent(fileName) || undefined };
+                const decodedFileName = decodeURIComponent(fileName);
+                return { url: url.href, name: decodedFileName.substring(decodedFileName.lastIndexOf('/') + 1) || undefined };
             } catch (error) {
                 return { url: url.href };
             }
@@ -96,7 +98,7 @@ function(instance, properties, context, rest) {
     
     const openEditorHandler = (e) => {
         const pdfURLDataset = e.target.dataset.pdf_url;
-        const context = e.target.dataset.context === "null" ? null :  { bubble: e.target.dataset.context };
+        const context = e.target.dataset.context === "null" ? undefined : { bubble: e.target.dataset.context };
         const pdfURL = pdfURLDataset === "null" ? "" : pdfURLDataset;
         
         const sanitizedUrl = pdfURL.startsWith('//') ? `https:${pdfURL}` : pdfURL;
