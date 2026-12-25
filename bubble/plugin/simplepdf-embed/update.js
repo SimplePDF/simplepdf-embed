@@ -22,21 +22,34 @@ function(instance, properties, context, rest) {
       })();
 
     if (properties.display_as === 'Inline') {
-        const companyIdentifier = (context.keys.COMPANY_IDENTIFIER ?? 'bubble').toLowerCase();
+        const companyIdentifier = (context.keys.COMPANY_IDENTIFIER || 'bubble').toLowerCase();
 
-        const pdfURL = (() => {
+        const pdfDocument = (() => {
             if (!properties.pdf_url) {
                 return null;
             }
 
-            try {
-                return new URL(properties.pdf_url, document.baseURI).href;
-            } catch (error) {
+            const url = (() => {
+                try {
+                    return new URL(properties.pdf_url, document.baseURI);
+                } catch (error) {
+                    return null;
+                }
+            })();
+            const isWebLink = url !== null && (url.protocol === 'https:' || url.protocol === 'http:');
+            if (!isWebLink) {
                 return null;
+            }
+
+            const fileName = url.pathname.substring(url.pathname.lastIndexOf('/') + 1);
+            try {
+                return { url: url.href, name: decodeURIComponent(fileName) || undefined };
+            } catch (error) {
+                return { url: url.href };
             }
         })();
 
-        const inlineKey = JSON.stringify([companyIdentifier, locale, pdfURL, properties.context]);
+        const inlineKey = JSON.stringify([companyIdentifier, locale, pdfDocument?.url, properties.context]);
 
         if (instance.data.inlineKey === inlineKey) {
             return;
@@ -59,7 +72,7 @@ function(instance, properties, context, rest) {
                     companyIdentifier,
                     locale,
                     context: properties.context === null ? undefined : { bubble: properties.context },
-                    document: pdfURL === null ? undefined : { url: pdfURL },
+                    document: pdfDocument ?? undefined,
                     webMCP: { enabled: true },
                 });
             })
