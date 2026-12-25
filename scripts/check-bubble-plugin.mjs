@@ -44,7 +44,7 @@ const listEntries = (directory) => {
 // Bubble may minify a published version's functions, and one terser pass is not a fixed point, so both sides get
 // several. null: the source does not parse.
 const normalizeFunction = (source) =>
-  minify(`__fn=${source}`, { mangle: false, compress: { passes: MINIFY_PASSES } }).then(
+  minify(`__fn=${source}`, { mangle: false, compress: { passes: MINIFY_PASSES }, format: { beautify: true } }).then(
     ({ code }) => code,
     () => null,
   )
@@ -58,9 +58,9 @@ const findFunctionPaths = (node, path) => {
 
 const listDifferences = ({ directory, expected }) => {
   const repoEntries = listEntries(directory)
-  return [...new Set([...expected, ...repoEntries])]
-    .filter((name) => !repoEntries.includes(name) || !expected.includes(name))
-    .map((name) => `${directory}${name} (${repoEntries.includes(name) ? 'not in Bubble' : 'missing'})`)
+  const missing = expected.filter((name) => !repoEntries.includes(name)).map((name) => `${directory}${name} (missing)`)
+  const extra = repoEntries.filter((name) => !expected.includes(name)).map((name) => `${directory}${name} (not in Bubble)`)
+  return [...missing, ...extra]
 }
 
 const pageHtml = await fetchText(DEMO_APP_URL)
@@ -136,8 +136,12 @@ for (const [elementId, directory] of Object.entries(elementDirectories)) {
       differences.push(`${file} (does not parse)`)
       continue
     }
-    if (repoFunction !== (await normalizeFunction(fn))) {
-      console.error(`${file} as Bubble serves it:\n${fn}`)
+    const liveFunction = await normalizeFunction(fn)
+    if (repoFunction !== liveFunction) {
+      const repoLines = repoFunction.split('\n')
+      const liveLines = (liveFunction ?? fn).split('\n')
+      const index = repoLines.findIndex((line, lineIndex) => line !== liveLines[lineIndex])
+      console.error(`${file}, first difference once both sides are minified:\n  repo: ${repoLines[index]?.trim()}\n  live: ${liveLines[index]?.trim()}`)
       differences.push(file)
     }
   }
