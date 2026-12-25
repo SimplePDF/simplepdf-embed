@@ -22,46 +22,46 @@ function(instance, properties, context, rest) {
       })();
 
     if (properties.display_as === 'Inline') {
-     	const companyIdentifier = context.keys.COMPANY_IDENTIFIER ?? 'bubble';
-     
-        const encodedContext = (() => {
-            const submissionContext = properties.context;
-            if (submissionContext === null) {
-              return null;
-            }
+        const companyIdentifier = (context.keys.COMPANY_IDENTIFIER ?? 'bubble').toLowerCase();
 
-            try {
-              return encodeURIComponent(btoa(JSON.stringify({ bubble: submissionContext })));
-            } catch (e) {
-              log(`Failed to encode the context: ${JSON.stringify(e)}`, { submissionContext });
-              return null;
-            }
-          })();
-        
         const pdfURL = (() => {
             const url = properties.pdf_url;
 
             if (url === null) {
                 return null;
             }
-    
-            
-            const sanitizedUrl = url.startsWith('//') ? `https:${url}` : url;
-            
-            return sanitizedUrl;
-        })();
-              
-        
-        const baseEditorURL = `https://${companyIdentifier}.simplePDF.com/${locale}/editor`;
 
-        const editorURL = pdfURL
-            ? `${baseEditorURL}?open=${pdfURL}${
-                encodedContext ? `&context=${encodedContext}` : ""
-              }`
-            : `${baseEditorURL}${encodedContext ? `?context=${encodedContext}` : ""}`;
-        
-     
-        instance.canvas.innerHTML = `<iframe src="${editorURL}" height="100%" width="100%" frameBorder="0"></iframe>`;
+            return url.startsWith('//') ? `https:${url}` : url;
+        })();
+
+        const inlineKey = JSON.stringify([companyIdentifier, locale, pdfURL, properties.context]);
+
+        if (instance.data.inlineKey === inlineKey) {
+            return;
+        }
+
+        instance.data.inlineKey = inlineKey;
+        instance.data.inlineEmbed?.lifecycle.dispose();
+        instance.data.inlineEmbed = null;
+        instance.canvas.innerHTML = '';
+
+        window.simplePDFEmbedCore
+            .then(({ createEmbed }) => {
+                if (instance.data.inlineKey !== inlineKey) {
+                    return;
+                }
+
+                instance.data.inlineEmbed = createEmbed({
+                    target: instance.canvas,
+                    companyIdentifier,
+                    locale,
+                    context: properties.context === null ? undefined : { bubble: properties.context },
+                    document: pdfURL === null ? undefined : { url: pdfURL },
+                });
+            })
+            .catch((error) => {
+                console.error('SimplePDF: the inline editor could not load', error);
+            });
         return;
     }
     
