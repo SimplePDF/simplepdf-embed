@@ -22,7 +22,7 @@ function(instance, properties, context, rest) {
       })();
 
     if (properties.display_as === 'Inline') {
-        const companyIdentifier = (context.keys.COMPANY_IDENTIFIER || 'bubble').toLowerCase();
+        const companyIdentifier = ((context.keys.COMPANY_IDENTIFIER || '').trim() || 'bubble').toLowerCase();
 
         const pdfDocument = (() => {
             if (!properties.pdf_url) {
