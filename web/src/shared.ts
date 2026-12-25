@@ -190,7 +190,15 @@ const resolveEmbedDocument = (href: string | null): Promise<EmbedDocument | unde
           .then((file) => ({ file }));
       case 'http:':
       case 'https:': {
-        const name = documentUrl.pathname.substring(documentUrl.pathname.lastIndexOf('/') + 1);
+        const encodedName = documentUrl.pathname.substring(documentUrl.pathname.lastIndexOf('/') + 1);
+        const decodedName = ((): string => {
+          try {
+            return decodeURIComponent(encodedName);
+          } catch {
+            return encodedName;
+          }
+        })();
+        const name = decodedName.substring(decodedName.lastIndexOf('/') + 1);
         return name === '' ? { url: documentUrl.href } : { url: documentUrl.href, name };
       }
       default:

@@ -64,9 +64,17 @@ export const encodeContext = (context: Record<string, unknown> | undefined): str
   }
 }
 
+// A link spells its file name percent-encoded, and an object key's %2F decodes to a folder separator
 const extractDocumentName = (url: string): string => {
-  const [name] = url.substring(url.lastIndexOf('/') + 1).split('?')
-  return name ?? ''
+  const [encodedName = ''] = url.substring(url.lastIndexOf('/') + 1).split('?')
+  const decodedName = ((): string => {
+    try {
+      return decodeURIComponent(encodedName)
+    } catch {
+      return encodedName
+    }
+  })()
+  return decodedName.substring(decodedName.lastIndexOf('/') + 1)
 }
 
 export type EmbedDocument =
