@@ -52,12 +52,13 @@ export const encodeContext = (context: Record<string, unknown> | undefined): str
   if (context === undefined) {
     return null
   }
-  // btoa throws on non-Latin1 chars (accents/emoji/CJK) and JSON.stringify throws
+  // btoa throws on characters outside Latin-1 (emoji, CJK) and JSON.stringify throws
   // on a circular object. Context is best-effort metadata, so drop it on failure
-  // rather than crash createEmbed — matching the shipped web/react encoders (and
-  // the editor decodes this exact `btoa(JSON.stringify(...))` shape).
+  // rather than crash createEmbed. Plain base64: searchParams.set percent-encodes it
+  // once, and a second encoding corrupts an unpadded value containing '/' or '+'.
+  // CF: parseSubmissionContextInput in server/src/company_document_manager/index.ts (simple-pdf)
   try {
-    return encodeURIComponent(btoa(JSON.stringify(context)))
+    return btoa(JSON.stringify(context))
   } catch {
     return null
   }
@@ -632,7 +633,7 @@ const mountIntoContainer = (
     documentsUrl !== null
       ? ((): string => {
           // Navigate straight to the stored document; carry the context through
-          // (the editor decodes ?context= on the documents route too) while
+          // (the documents route forwards ?context= to the submission too) while
           // preserving the URL's own query, e.g. ?link=.
           const src = new URL(documentsUrl.url.href)
           if (encodedContext !== null) {
