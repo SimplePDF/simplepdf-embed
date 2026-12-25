@@ -54,10 +54,11 @@ export const encodeContext = (context: Record<string, unknown> | undefined): str
   }
   // btoa throws on non-Latin1 chars (accents/emoji/CJK) and JSON.stringify throws
   // on a circular object. Context is best-effort metadata, so drop it on failure
-  // rather than crash createEmbed — matching the shipped web/react encoders (and
-  // the editor decodes this exact `btoa(JSON.stringify(...))` shape).
+  // rather than crash createEmbed. The value is plain base64: searchParams.set
+  // percent-encodes it once, and the editor forwards the decoded param verbatim to
+  // the submission, where it is base64-decoded.
   try {
-    return encodeURIComponent(btoa(JSON.stringify(context)))
+    return btoa(JSON.stringify(context))
   } catch {
     return null
   }

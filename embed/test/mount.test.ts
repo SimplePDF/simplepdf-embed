@@ -54,8 +54,10 @@ describe(buildEditorURL.name, () => {
     expect(openFallbackRoundTrip(documentUrl)).toBe(documentUrl)
   })
 
-  it('encodes context so the editor decodes it back to the original object', () => {
-    const context = { customerId: 'cus_9f3', ref: 'invoice-42' }
+  it('encodes context so the submission decodes it back to the original object', () => {
+    // Its base64 is unpadded and carries a '/', the shape a second percent-encoding corrupts
+    const context = { customerId: 'cus_9f3', ref: 'invoice-42?>' }
+    expect(btoa(JSON.stringify(context))).toMatch(/^[^=]*\/[^=]*$/)
     const editorUrl = buildEditorURL({
       editorOrigin: 'https://acme.simplepdf.com',
       locale: undefined,
@@ -63,10 +65,10 @@ describe(buildEditorURL.name, () => {
       hasDocumentUrl: false,
       openFallbackUrl: 'https://cdn.example.com/f.pdf',
     })
-    // The editor URL-decodes the context param once, then base64-decodes it back to the object.
+    // The editor forwards the URL-decoded param verbatim; the submission base64-decodes it.
     const contextParam = new URL(editorUrl).searchParams.get('context')
     expect(contextParam).not.toBeNull()
-    expect(JSON.parse(atob(decodeURIComponent(contextParam ?? '')))).toEqual(context)
+    expect(JSON.parse(atob(contextParam ?? ''))).toEqual(context)
   })
 })
 
@@ -84,13 +86,6 @@ describe(buildEditorDomain.name, () => {
 describe(encodeContext.name, () => {
   it('returns null for undefined context', () => {
     expect(encodeContext(undefined)).toBeNull()
-  })
-
-  it('base64-url-encodes a context object round-trip', () => {
-    const encoded = encodeContext({ ref: 'abc', n: 1 })
-    expect(encoded).not.toBeNull()
-    const decoded = JSON.parse(atob(decodeURIComponent(encoded ?? '')))
-    expect(decoded).toEqual({ ref: 'abc', n: 1 })
   })
 
   it('returns null (does not throw) on a non-Latin1 context (btoa limitation)', () => {
