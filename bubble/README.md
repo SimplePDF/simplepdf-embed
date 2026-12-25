@@ -26,14 +26,14 @@ Add a powerful PDF editor directly into your Bubble app.
 <br/>
 <br/>
 
-The plugin's code lives in [`plugin/`](./plugin), one file per section of the plugin editor, ready to paste: in `simplepdf-embed/`, `header.html` is the SimplePDF Embed element's header and `<function>.js` its function of that name (`initialize`, `update`, `preview`, `reset`). `plugin.json` holds the rest of what Bubble serves (fields, keys, element settings), set by hand. [`CHANGELOG.md`](./CHANGELOG.md) names the live version, newest first. Not in the repository, because Bubble does not serve them: the options of the Display mode and SimplePDF Language dropdowns, and the General tab (the marketplace description, categories and icons).
+The plugin's code lives in [`plugin/`](./plugin), one file per section of the plugin editor, ready to paste: in `simplepdf-embed/`, `header.html` is the SimplePDF Embed element's header and `<function>.js` its function of that name (`initialize`, `update`, `preview`, `reset`). `plugin.json` holds the rest of what Bubble serves (fields, keys, element settings), set by hand. [`CHANGELOG.md`](./CHANGELOG.md) names the live version, newest first. Not in the repository, because Bubble does not serve them: the options of the Display mode and SimplePDF Language dropdowns, and the General tab (categories and icons; the marketplace description and instructions are kept below by hand, not checked).
 
 Bubble keeps its own copy in the [plugin editor](https://bubble.io/plugin_editor?id=1673591701449x899138091362287600), and its GitHub sync can only create a repository of its own, so `main` holds what is live and a change ships this way:
 
 1. A pull request changes the files in `plugin/` and adds the version it will publish at the top of `CHANGELOG.md`, with its description. It is reviewed before anything is pasted.
-2. The changed files are pasted into the plugin editor, and the version is published from its Version tab with that description, picking the bump (major, minor or patch) that gives the number `CHANGELOG.md` names.
+2. The changed files are pasted into the plugin editor, and the version is published from its Version tab with that description, picking the change type that gives the number `CHANGELOG.md` names.
 3. The [demo app](https://simplepdf.bubbleapps.io/version-test) is upgraded to the new version, and the change is tried there.
-4. The pull request's Bubble plugin check is run again (after updating the branch from `main` if another plugin change merged meanwhile). It passes once the demo app runs the version `CHANGELOG.md` names and that version's code is `plugin/`; the pull request then merges. Any change after publishing needs a new version. The same check runs locally with `node scripts/check-bubble-plugin.mjs`, and every morning on `main`.
+4. The pull request's Bubble plugin check is run again (after updating the branch from `main` if another plugin change merged meanwhile). It passes once the demo app runs the version `CHANGELOG.md` names and that version's code is `plugin/`; the pull request then merges. Any change after publishing needs a new version. The same check runs locally with `node scripts/check-bubble-plugin.mjs` (after `npm ci` at the repository root), and every morning on `main`, which goes red when the demo app runs a version `main` does not hold: between a publish and its merge, or after a version published without a pull request.
 
 # Description
 

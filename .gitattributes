@@ -4,4 +4,4 @@
 *.api.md text eol=lf
 
 # Pasted into the Bubble plugin editor and compared with what Bubble serves: line endings stay LF on every platform.
-bubble/** text eol=lf
+bubble/plugin/** text eol=lf

@@ -10,13 +10,16 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { minify } from 'terser'
 
-const EXIT_CODES = { out_of_sync: 1, fetch_failed: 2, plugin_not_served: 3, version_not_live: 4 }
+const EXIT_CODES = { fetch_failed: 2, out_of_sync: 3, plugin_not_served: 4, version_not_live: 5 }
 
 const DEMO_APP_URL = 'https://simplepdf.bubbleapps.io/version-test'
 const PLUGIN_ID = '1673591701449x899138091362287600'
 const PLUGIN_DIR = new URL('../bubble/plugin/', import.meta.url)
 const CHANGELOG = new URL('../bubble/CHANGELOG.md', import.meta.url)
+const SETTINGS_FILE = 'plugin.json'
 const HEADER_FILE = 'header.html'
+const FETCH_TIMEOUT_MS = 30_000
+const MAX_MINIFY_PASSES = 5
 
 const fail = (code, message) => {
   console.error(`✗ ${message}`)
@@ -24,7 +27,9 @@ const fail = (code, message) => {
 }
 
 const fetchText = async (url) => {
-  const response = await fetch(url).catch((error) => fail('fetch_failed', `${url}: ${error.message}`))
+  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }).catch((error) =>
+    fail('fetch_failed', `${url}: ${error.message}`),
+  )
   if (!response.ok) {
     fail('fetch_failed', `${url} answered ${response.status}`)
   }
@@ -33,8 +38,37 @@ const fetchText = async (url) => {
 
 const readPluginFile = (path) => readFileSync(new URL(path, PLUGIN_DIR), 'utf8')
 
-// Bubble serves a published version minified: both sides go through the same minifier
-const normalizeFunction = async (source) => (await minify(`__fn=${source}`, { mangle: false })).code
+const listEntries = (directory) => {
+  try {
+    return readdirSync(new URL(directory, PLUGIN_DIR)).filter((name) => !name.startsWith('.'))
+  } catch {
+    return []
+  }
+}
+
+// Bubble may minify a published version's functions, and one terser pass is not a fixed point (a second pass still
+// folds branches), so both sides are minified until the output stops changing. null: the source does not parse.
+const normalizeFunction = async (source) => {
+  const minifyUntilStable = async (code, passesLeft) => {
+    const minified = (await minify(code, { mangle: false })).code
+    return minified === code || passesLeft === 1 ? minified : minifyUntilStable(minified, passesLeft - 1)
+  }
+  return minifyUntilStable(`__fn=${source}`, MAX_MINIFY_PASSES).catch(() => null)
+}
+
+const findFunctionPaths = (node, path) => {
+  if (typeof node !== 'object' || node === null) {
+    return []
+  }
+  return Object.entries(node).flatMap(([key, value]) => (key === 'fn' ? [path] : findFunctionPaths(value, [...path, key])))
+}
+
+const listDifferences = ({ directory, expected }) => {
+  const repoEntries = listEntries(directory)
+  return [...new Set([...expected, ...repoEntries])]
+    .filter((name) => !repoEntries.includes(name) || !expected.includes(name))
+    .map((name) => `${directory}${name} (${repoEntries.includes(name) ? 'not in Bubble' : 'missing'})`)
+}
 
 const pageHtml = await fetchText(DEMO_APP_URL)
 const staticJsPath = pageHtml.match(/src="(\/package\/static_js\/[^"]+)"/)?.[1]
@@ -58,31 +92,58 @@ if (newestHeading !== liveVersion) {
 
 const live = JSON.parse(liveJson)
 const liveSettings = JSON.parse(liveJson, (key, value) => (key === 'fn' ? undefined : value))
-const repoSettings = JSON.parse(readPluginFile('plugin.json'))
-const differences = isDeepStrictEqual(repoSettings, liveSettings) ? [] : ['plugin.json']
+const repoSettings = (() => {
+  try {
+    return JSON.parse(readPluginFile(SETTINGS_FILE))
+  } catch (error) {
+    return fail('out_of_sync', `bubble/plugin/${SETTINGS_FILE} cannot be read: ${error.message}`)
+  }
+})()
+const differences = isDeepStrictEqual(repoSettings, liveSettings) ? [] : [SETTINGS_FILE]
 
-for (const [elementId, element] of Object.entries(repoSettings.plugin_elements)) {
-  const directory = element.display.toLowerCase().replaceAll(' ', '-')
-  const liveFunctions = live.plugin_elements[elementId]?.code ?? {}
+const elementDirectories = Object.fromEntries(
+  Object.entries(liveSettings.plugin_elements ?? {}).map(([elementId, element]) => [
+    elementId,
+    element.display.toLowerCase().replaceAll(' ', '-'),
+  ]),
+)
+
+for (const path of findFunctionPaths(live, [])) {
+  const [section, , codeKey] = path
+  const isElementFunction = section === 'plugin_elements' && codeKey === 'code' && path.length === 4
+  if (!isElementFunction) {
+    differences.push(`${path.join('.')} (code that has no file in bubble/plugin/)`)
+  }
+}
+
+differences.push(...listDifferences({ directory: '', expected: [SETTINGS_FILE, ...Object.values(elementDirectories)] }))
+
+for (const [elementId, directory] of Object.entries(elementDirectories)) {
+  const liveFunctions = live.plugin_elements[elementId].code ?? {}
   // Bubble writes the element's header into the page after a comment naming the element, without its line breaks
-  const liveHeader = pageHtml.match(new RegExp(`^<!-- ${elementId} -->\\n(.*)$`, 'm'))?.[1]
+  const liveHeaders = [...pageHtml.matchAll(new RegExp(`^<!-- ${elementId} -->\\n(.*)$`, 'gm'))].map((match) => match[1])
+  if (liveHeaders.length > 1) {
+    fail('plugin_not_served', `the demo app writes ${liveHeaders.length} headers for element ${elementId}, expected one`)
+  }
+  const liveHeader = liveHeaders[0]
   const expectedFiles = [
     ...(liveHeader === undefined ? [] : [HEADER_FILE]),
     ...Object.keys(liveFunctions).map((name) => `${name}.js`),
   ]
-  const repoFiles = readdirSync(new URL(`${directory}/`, PLUGIN_DIR))
-  for (const file of new Set([...expectedFiles, ...repoFiles])) {
-    if (!repoFiles.includes(file) || !expectedFiles.includes(file)) {
-      differences.push(`${directory}/${file} (${repoFiles.includes(file) ? 'not in Bubble' : 'missing'})`)
-    }
-  }
+  differences.push(...listDifferences({ directory: `${directory}/`, expected: expectedFiles }))
+  const repoFiles = listEntries(`${directory}/`)
 
   for (const [name, { fn }] of Object.entries(liveFunctions)) {
     const file = `${directory}/${name}.js`
     if (!repoFiles.includes(`${name}.js`)) {
       continue
     }
-    if ((await normalizeFunction(readPluginFile(file))) !== (await normalizeFunction(fn))) {
+    const repoFunction = await normalizeFunction(readPluginFile(file))
+    if (repoFunction === null) {
+      differences.push(`${file} (does not parse)`)
+      continue
+    }
+    if (repoFunction !== (await normalizeFunction(fn))) {
       differences.push(file)
     }
   }
