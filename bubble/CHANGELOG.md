@@ -1,11 +1,7 @@
 # SimplePDF for Bubble
 
-Newest first. Each version is the number the plugin editor publishes, and its text is the description pasted into the editor when publishing it.
-
-## Unreleased
-
-- Inline mode passes the PDF URL to the editor URL-encoded, so a PDF URL with its own query string opens in full.
+Newest first. Each heading is the version number the plugin editor publishes, and the text under it is the description entered when publishing it.
 
 ## 1.8.1
 
-The version live when the plugin's code moved to this repository.
+The live version when the plugin's code moved to this repository; its published description is not recorded here.

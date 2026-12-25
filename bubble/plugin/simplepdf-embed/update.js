@@ -55,7 +55,7 @@ function(instance, properties, context, rest) {
         const baseEditorURL = `https://${companyIdentifier}.simplePDF.com/${locale}/editor`;
 
         const editorURL = pdfURL
-            ? `${baseEditorURL}?open=${encodeURIComponent(pdfURL)}${
+            ? `${baseEditorURL}?open=${pdfURL}${
                 encodedContext ? `&context=${encodedContext}` : ""
               }`
             : `${baseEditorURL}${encodedContext ? `?context=${encodedContext}` : ""}`;
