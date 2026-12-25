@@ -5,7 +5,7 @@ Newest first. Each heading is the version number the plugin editor publishes, an
 ## 1.9.0
 
 Inline mode now opens PDFs that used to show an error.
-- Inline mode loads the PDF in your page, as modal mode does: a PDF stored in your Bubble app, or on any host your page can download from, now opens in the editor instead of showing an error, even when SimplePDF's servers cannot reach it.
+- Inline mode loads the PDF in your page, as modal mode does: a PDF only your signed-in users can open, or one on a host SimplePDF's servers cannot reach, now opens in the editor instead of showing an error.
 - A PDF link with its own query parameters (such as a signed link) opens unchanged in inline mode, and the submission context still reaches your submission.
 - Changing the button text no longer reloads the inline editor.
 - In modal mode, a changed button text now shows on the button.

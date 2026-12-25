@@ -59,7 +59,6 @@ function(instance, properties, context, rest) {
         instance.data.inlineEmbed?.lifecycle.dispose();
         instance.data.inlineEmbed = null;
         instance.canvas.innerHTML = '';
-        delete instance.canvas.dataset.button_text;
 
         window.simplePDFEmbedCore
             .then(({ createEmbed }) => {
@@ -86,16 +85,7 @@ function(instance, properties, context, rest) {
     instance.data.inlineEmbed?.lifecycle.dispose();
     instance.data.inlineEmbed = null;
     instance.data.inlineKey = null;
-    
-	if (
-        instance.canvas.dataset.pdf_url === properties.pdf_url && 
-        instance.canvas.dataset.context === properties.context && 
-        instance.canvas.dataset.button_text === properties.button_text &&
-        instance.canvas.dataset.locale === locale
-    ) {
-    	return;
-	} 
-    
+
     instance.canvas.dataset.pdf_url = properties.pdf_url;
     instance.canvas.dataset.context = properties.context;
     instance.canvas.dataset.button_text = properties.button_text;
