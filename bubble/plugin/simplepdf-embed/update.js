@@ -25,13 +25,15 @@ function(instance, properties, context, rest) {
         const companyIdentifier = (context.keys.COMPANY_IDENTIFIER ?? 'bubble').toLowerCase();
 
         const pdfURL = (() => {
-            const url = properties.pdf_url;
-
-            if (url === null) {
+            if (!properties.pdf_url) {
                 return null;
             }
 
-            return url.startsWith('//') ? `https:${url}` : url;
+            try {
+                return new URL(properties.pdf_url, document.baseURI).href;
+            } catch (error) {
+                return null;
+            }
         })();
 
         const inlineKey = JSON.stringify([companyIdentifier, locale, pdfURL, properties.context]);
