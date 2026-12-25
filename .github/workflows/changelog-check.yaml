@@ -27,16 +27,20 @@ jobs:
         with:
           node-version: "24"
 
+      # Without a pending changeset there is no changelog to generate (`changeset version` exits 1)
       - name: Install dependencies
+        if: hashFiles('.changeset/*.md') != ''
         run: npm ci
 
       # The version PR is pure `changeset version` output. Running it here, then the formatting
       # checks the version PR runs, fails the pull request that adds a changeset whose generated
       # CHANGELOG is not formatted, so the release never needs a fix.
       - name: Generate the changelogs the release will write
+        if: hashFiles('.changeset/*.md') != ''
         run: npm run version
 
       - name: Check they are formatted
+        if: hashFiles('.changeset/*.md') != ''
         run: |
           npm run --prefix react test:format
           npm run --prefix web test:format

@@ -148,7 +148,9 @@ for (const [elementId, directory] of Object.entries(elementDirectories)) {
 
   const headerFile = `${directory}/${HEADER_FILE}`
   const isHeaderInBoth = liveHeader !== undefined && repoFiles.includes(HEADER_FILE)
-  if (isHeaderInBoth && readPluginFile(headerFile).replaceAll('\n', '') !== liveHeader) {
+  const repoHeader = isHeaderInBoth ? readPluginFile(headerFile).replaceAll('\n', '') : liveHeader
+  if (repoHeader !== liveHeader) {
+    console.error(`${headerFile}, without its line breaks:\n  repo: ${repoHeader}\n  live: ${liveHeader}`)
     differences.push(headerFile)
   }
 }
