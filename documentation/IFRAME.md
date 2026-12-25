@@ -65,7 +65,7 @@ _Do not store sensitive information in the context (!!) as it is available local
 </iframe>
 ```
 
-Where `CONTEXT` is a URL safe Base64 encoded stringified JSON.
+Where `CONTEXT` is a Base64-encoded stringified JSON, URL-encoded once:
 
 ```javascript
 const context = { customerId: "123", environment: "production" };
