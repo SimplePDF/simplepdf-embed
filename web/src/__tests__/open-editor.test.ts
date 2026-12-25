@@ -57,6 +57,31 @@ const announceEditorReady = ({ origin }: { origin: string }): void => {
   );
 };
 
+describe('openEditor document name', () => {
+  it.each([
+    { href: 'https://cdn.example.com/forms/Formul%C3%A1rio%20de%20inscri%C3%A7%C3%A3o.pdf', name: 'Formulário de inscrição.pdf' },
+    { href: 'https://cdn.example.com/forms/100%zz.pdf', name: '100%zz.pdf' },
+    { href: 'https://storage.example.com/v0/b/app/o/forms%2Fw9.pdf?alt=media', name: 'w9.pdf' },
+  ])('names a linked document $name, its link file name decoded', async ({ href, name }) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('%PDF-1.4', { headers: { 'content-type': 'application/pdf' } }));
+    window.simplePDF?.openEditor({ href });
+    await settle();
+    const iframe = document.getElementById('simplePDF_iframe');
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('The editor iframe was not created');
+    }
+    const posted: { type: string; data: unknown }[] = [];
+    vi.spyOn(iframe.contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+      if (typeof message === 'string') {
+        posted.push(JSON.parse(message));
+      }
+    });
+    announceEditorReady({ origin: readEditorOrigin() ?? '' });
+
+    await vi.waitFor(() => expect(posted.find((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject({ data: { name } }));
+  });
+});
+
 describe('openEditor timing', () => {
   it('opens with the configuration current when openEditor was called', async () => {
     window.simplePDF?.setConfig({ companyIdentifier: 'acme', locale: 'de' });

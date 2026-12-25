@@ -597,7 +597,7 @@ describe(createEmbed.name, () => {
   it.each([
     { url: 'https://cdn.example.com/forms/Formul%C3%A1rio%20de%20inscri%C3%A7%C3%A3o.pdf?sig=a%2Fb', name: 'Formulário de inscrição.pdf' },
     { url: 'https://cdn.example.com/forms/100%zz.pdf', name: '100%zz.pdf' },
-    { url: 'https://cdn.example.com/forms/lease.pdf?next=/account#page=2', name: 'lease.pdf' },
+    { url: 'https://storage.example.com/v0/b/app/o/forms%2Fw9.pdf?alt=media', name: 'w9.pdf' },
   ])('names a url document $name, its link file name decoded', async ({ url, name }) => {
     const fetchControl = deferredFetch()
     const readsSettled = fileReadsSettled()
