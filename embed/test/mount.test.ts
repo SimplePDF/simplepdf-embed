@@ -593,6 +593,21 @@ describe(createEmbed.name, () => {
     },
   )
 
+  // A link carries its file name percent-encoded; the editor shows, downloads and submits the name it is given
+  it.each([
+    { url: 'https://cdn.example.com/forms/Formul%C3%A1rio%20de%20inscri%C3%A7%C3%A3o.pdf?sig=a%2Fb', name: 'Formulário de inscrição.pdf' },
+    { url: 'https://cdn.example.com/forms/100%zz.pdf', name: '100%zz.pdf' },
+    { url: 'https://cdn.example.com/forms/lease.pdf?next=/account#page=2', name: 'lease.pdf' },
+  ])('names a url document $name, its link file name decoded', async ({ url, name }) => {
+    const fetchControl = deferredFetch()
+    const readsSettled = fileReadsSettled()
+    const { iframe, posted } = mountCapturingPosts({ document: { url } })
+    answerEditorReady(iframe)
+    fetchControl.settle({ response: new Response('%PDF-1.4', { headers: { 'content-type': 'application/pdf' } }) })
+    await readsSettled()
+    expect(posted.filter((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject([{ data: { name } }])
+  })
+
   it.each([
     {
       caller: 'the getFields action',

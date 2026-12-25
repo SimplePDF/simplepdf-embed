@@ -65,8 +65,13 @@ export const encodeContext = (context: Record<string, unknown> | undefined): str
 }
 
 const extractDocumentName = (url: string): string => {
-  const [name] = url.substring(url.lastIndexOf('/') + 1).split('?')
-  return name ?? ''
+  const { pathname } = new URL(url)
+  const name = pathname.substring(pathname.lastIndexOf('/') + 1)
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
 }
 
 export type EmbedDocument =

@@ -189,10 +189,8 @@ const resolveEmbedDocument = (href: string | null): Promise<EmbedDocument | unde
           .then((response) => response.blob())
           .then((file) => ({ file }));
       case 'http:':
-      case 'https:': {
-        const name = documentUrl.pathname.substring(documentUrl.pathname.lastIndexOf('/') + 1);
-        return name === '' ? { url: documentUrl.href } : { url: documentUrl.href, name };
-      }
+      case 'https:':
+        return { url: documentUrl.href };
       default:
         // A `simplepdf` element whose href is not a document (javascript:, mailto:) opens an empty editor.
         return undefined;
