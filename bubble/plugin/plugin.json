@@ -1,0 +1,88 @@
+{
+  "human": "PDF Editor and Filler",
+  "dependencies": {
+    "use_jquery": false,
+    "plugin_api_version": "4"
+  },
+  "shared_keys": {
+    "AAI": {
+      "caption": "COMPANY_IDENTIFIER",
+      "type": "client_safe"
+    }
+  },
+  "plugin_elements": {
+    "AAC": {
+      "display": "SimplePDF Embed",
+      "property_applications": {
+        "resizable": true,
+        "Background": true,
+        "MinWidth": true,
+        "Border": true,
+        "Padding": true,
+        "BoxShadow": true,
+        "Font": true
+      },
+      "add_hover_pressed": true,
+      "add_is_visible": true,
+      "support_autobinding": false,
+      "autobinding_value": "user",
+      "can_fit_width": true,
+      "can_fit_height": true,
+      "fields": {
+        "AAK": {
+          "caption": "PDF URL",
+          "name": "pdf_url",
+          "rank": 1,
+          "editor": "DynamicValue",
+          "optional": true,
+          "in_style": false,
+          "value": "file"
+        },
+        "AAP": {
+          "caption": "Submission context",
+          "name": "context",
+          "rank": 2,
+          "editor": "DynamicValue",
+          "value": "text",
+          "optional": true
+        },
+        "AAQ": {
+          "caption": "Button text",
+          "name": "button_text",
+          "rank": 0,
+          "editor": "DynamicValue",
+          "value": "text",
+          "default_val": "Edit me!",
+          "optional": true
+        },
+        "AAS": {
+          "caption": "Display mode",
+          "name": "display_as",
+          "rank": 3,
+          "editor": "Dropdown",
+          "in_style": false,
+          "optional": false
+        },
+        "AAT": {
+          "caption": "SimplePDF Language",
+          "name": "locale",
+          "rank": 4,
+          "editor": "Dropdown",
+          "value": "text",
+          "is_list": false,
+          "in_style": false,
+          "default_val": "English"
+        }
+      },
+      "code": {
+        "preview": {
+          "add_debugger": true
+        },
+        "initialize": {},
+        "update": {},
+        "reset": {}
+      },
+      "platform_type": "web"
+    }
+  }
+}

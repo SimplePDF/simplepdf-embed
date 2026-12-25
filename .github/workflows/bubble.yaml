@@ -1,0 +1,27 @@
+name: Bubble plugin
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - bubble/**
+      - scripts/check-bubble-plugin.mjs
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: The Bubble plugin editor and the demo app match bubble/
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Compare the plugin editor and the demo app's version with bubble/
+        run: node scripts/check-bubble-plugin.mjs
