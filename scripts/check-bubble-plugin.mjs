@@ -19,22 +19,17 @@ const CHANGELOG = new URL('../bubble/CHANGELOG.md', import.meta.url)
 const SETTINGS_FILE = 'plugin.json'
 const HEADER_FILE = 'header.html'
 const FETCH_TIMEOUT_MS = 30_000
-const MAX_MINIFY_PASSES = 5
+const MINIFY_PASSES = 5
 
 const fail = (code, message) => {
   console.error(`✗ ${message}`)
   process.exit(EXIT_CODES[code])
 }
 
-const fetchText = async (url) => {
-  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }).catch((error) =>
-    fail('fetch_failed', `${url}: ${error.message}`),
-  )
-  if (!response.ok) {
-    fail('fetch_failed', `${url} answered ${response.status}`)
-  }
-  return response.text()
-}
+const fetchText = (url) =>
+  fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+    .then((response) => (response.ok ? response.text() : Promise.reject(new Error(`answered ${response.status}`))))
+    .catch((error) => fail('fetch_failed', `${url}: ${error.cause?.message ?? error.message}`))
 
 const readPluginFile = (path) => readFileSync(new URL(path, PLUGIN_DIR), 'utf8')
 
@@ -46,15 +41,13 @@ const listEntries = (directory) => {
   }
 }
 
-// Bubble may minify a published version's functions, and one terser pass is not a fixed point (a second pass still
-// folds branches), so both sides are minified until the output stops changing. null: the source does not parse.
-const normalizeFunction = async (source) => {
-  const minifyUntilStable = async (code, passesLeft) => {
-    const minified = (await minify(code, { mangle: false })).code
-    return minified === code || passesLeft === 1 ? minified : minifyUntilStable(minified, passesLeft - 1)
-  }
-  return minifyUntilStable(`__fn=${source}`, MAX_MINIFY_PASSES).catch(() => null)
-}
+// Bubble may minify a published version's functions, and one terser pass is not a fixed point, so both sides get
+// several. null: the source does not parse.
+const normalizeFunction = (source) =>
+  minify(`__fn=${source}`, { mangle: false, compress: { passes: MINIFY_PASSES } }).then(
+    ({ code }) => code,
+    () => null,
+  )
 
 const findFunctionPaths = (node, path) => {
   if (typeof node !== 'object' || node === null) {
@@ -155,6 +148,9 @@ for (const [elementId, directory] of Object.entries(elementDirectories)) {
   }
 }
 
+if (differences.includes(SETTINGS_FILE)) {
+  console.error(`The plugin.json Bubble serves, without its functions:\n${JSON.stringify(liveSettings, null, 2)}`)
+}
 if (differences.length > 0) {
   fail('out_of_sync', `version ${liveVersion}, live on the demo app, differs from bubble/plugin/ in: ${differences.join(', ')}`)
 }
