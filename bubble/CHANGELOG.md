@@ -6,7 +6,6 @@ Newest first. Each heading is the version number the plugin editor publishes, an
 
 Modal mode now names a PDF after its file name as people read it.
 - A PDF opened from a link in modal mode is named `My form.pdf`, not `My%20form.pdf`, when it downloads and in your submissions, as in inline mode.
-- Both modes use the latest SimplePDF embed scripts.
 
 ## 1.9.0
 
@@ -21,7 +20,7 @@ Inline mode now opens PDFs that used to show an error.
 
 ## 1.8.2
 
-Do not use: published with 1.9.0's code but 1.8.1's header, inline mode shows nothing. Upgrade to 1.9.0 or later.
+Published by mistake with 1.9.0's functions and 1.8.1's header: inline mode shows nothing in this version, so upgrade to 1.9.0 or later. Its published description is not recorded here.
 
 ## 1.8.1
 
