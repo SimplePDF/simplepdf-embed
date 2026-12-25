@@ -22,11 +22,9 @@ function(instance, properties, context, rest) {
       })();
 
     if (properties.display_as === 'Inline') {
-        const companyIdentifier = instance.data.companyIdentifier;
-
         const pdfDocument = (() => {
             if (!properties.pdf_url) {
-                return null;
+                return undefined;
             }
 
             const url = (() => {
@@ -38,7 +36,7 @@ function(instance, properties, context, rest) {
             })();
             const isWebLink = url !== null && (url.protocol === 'https:' || url.protocol === 'http:');
             if (!isWebLink) {
-                return null;
+                return undefined;
             }
 
             const fileName = url.pathname.substring(url.pathname.lastIndexOf('/') + 1);
@@ -49,7 +47,7 @@ function(instance, properties, context, rest) {
             }
         })();
 
-        const inlineKey = JSON.stringify([companyIdentifier, locale, pdfDocument?.url, properties.context]);
+        const inlineKey = JSON.stringify([locale, pdfDocument?.url, properties.context]);
 
         if (instance.data.inlineKey === inlineKey) {
             return;
@@ -69,10 +67,10 @@ function(instance, properties, context, rest) {
 
                 instance.data.inlineEmbed = createEmbed({
                     target: instance.canvas,
-                    companyIdentifier,
+                    companyIdentifier: instance.data.companyIdentifier,
                     locale,
                     context: properties.context === null ? undefined : { bubble: properties.context },
-                    document: pdfDocument ?? undefined,
+                    document: pdfDocument,
                     webMCP: { enabled: true },
                 });
             })
