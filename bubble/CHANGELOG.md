@@ -8,7 +8,8 @@ Inline mode opens PDFs it could not reach, and both modes run SimplePDF's newest
 - Inline mode loads the PDF in your page, as modal mode does: a PDF your page can open, such as one your app serves only to signed-in users, opens in the editor instead of showing an error.
 - A PDF link with its own query parameters (such as a signed link) opens unchanged in inline mode, and the submission context still reaches your submission. Links relative to your page open too.
 - Changing the button text or another field that does not affect the editor no longer reloads the inline editor.
-- Modal mode: browser AI agents (WebMCP) can read, fill and submit the open form, and some submission context values that arrived as an error now arrive intact.
+- Browser AI agents (WebMCP) can read, fill and submit the open form, in both modes.
+- In modal mode, some submission context values that arrived as an error now arrive intact.
 - A COMPANY_IDENTIFIER key with spaces, dots or underscores now logs an error in the browser console and opens nothing, in both modes.
 
 ## 1.8.1

@@ -60,6 +60,7 @@ function(instance, properties, context, rest) {
                     locale,
                     context: properties.context === null ? undefined : { bubble: properties.context },
                     document: pdfURL === null ? undefined : { url: pdfURL },
+                    webMCP: { enabled: true },
                 });
             })
             .catch((error) => {
