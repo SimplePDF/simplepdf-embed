@@ -1,0 +1,352 @@
+// The PDFs of the host page: which elements hold one, and the WebMCP tools an in-browser agent
+// finds as soon as the page loads. Listing and opening run in the page, so they need no editor:
+// the client supplies how a document opens. The editor's own tools are there from the start too,
+// so an agent sees what opening a document makes possible, and reach whichever editor is open.
+//
+// The WordPress plugin mirrors the link rule in PHP; one fixture pins both.
+// CF: web/src/__tests__/fixtures/pdf-link-cases.json
+
+import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
+import { assertValidWebMCPOptions, extractDocumentName } from './mount'
+import { checkPageDocument, type PageDocumentCheck } from './page-document-check'
+import type { BridgeResult, Embed } from './types'
+import { type CallToolResult, findModelContext, registerTool, toTextToolResult, type WebMCPTool } from './webmcp-registry'
+import { normalizeWebMCPOptions, type WebMCPOptions } from './webmcp-shared'
+import { getWireDispatch, type WireDispatch } from './wire-dispatch'
+
+export { checkPageDocument, type PageDocumentCheck }
+
+const EXCLUDED_CLASS = 'exclude-simplepdf'
+const OPT_IN_CLASS = 'simplepdf'
+const SIMPLEPDF_LINK_PATTERN = /^https:\/\/[^.]+\.simplepdf\.com(\/[^/]+)?\/(form|documents)\/.+/
+const DOCUMENT_PROTOCOLS: readonly string[] = ['blob:', 'data:', 'http:', 'https:']
+const MAX_LABEL_LENGTH = 200
+// The list answers with what is known by then: one slow server must not hold every document back.
+const LIST_CHECKS_WAIT_MS = 5_000
+const OPEN_TIMEOUT_MS = 60_000
+
+export type PageDocument = {
+  // Stable while the page keeps the document: made from its URL and its rank among equal URLs.
+  id: string
+  url: string
+  name: string | null
+  label: string | null
+  // false: the page could not check that the URL is a PDF.
+  verified: boolean
+}
+
+// `opt_in`: the `simplepdf` class, the page author's own word that the element opens the editor.
+/** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
+export type PageElement = {
+  kind: 'opt_in' | 'pdf_frame' | 'pdf_link' | 'simplepdf_link'
+  url: string | null
+}
+
+const parseUrl = (url: string, base?: string): URL | null => {
+  try {
+    return new URL(url, base)
+  } catch {
+    return null
+  }
+}
+
+const readUrl = (element: Element, attributeName: string): string | null => {
+  const value = element.getAttribute(attributeName)
+  return value === null ? null : (parseUrl(value, element.baseURI)?.href ?? value)
+}
+
+const hasPDFExtension = (value: string): boolean => value.toLowerCase().endsWith('.pdf')
+
+const hasPDFPath = (url: string): boolean => {
+  const parsed = parseUrl(url)
+  return parsed !== null && hasPDFExtension(parsed.pathname)
+}
+
+const hasPDFType = (element: Element): boolean =>
+  element.getAttribute('type')?.split(';')[0]?.trim().toLowerCase() === 'application/pdf'
+
+const readFrameUrl = (element: Element): string | null => {
+  switch (element.localName) {
+    case 'embed':
+    case 'iframe':
+      return readUrl(element, 'src')
+    case 'object':
+      return readUrl(element, 'data')
+    default:
+      return null
+  }
+}
+
+// The one rule for what counts as a PDF on a page.
+/** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
+export const classifyPageElement = (element: Element): PageElement | null => {
+  if (element.classList.contains(EXCLUDED_CLASS)) {
+    return null
+  }
+  const frameUrl = readFrameUrl(element)
+  if (frameUrl !== null && (hasPDFType(element) || hasPDFPath(frameUrl))) {
+    return { kind: 'pdf_frame', url: frameUrl }
+  }
+  const url = readUrl(element, 'href')
+  if (element.classList.contains(OPT_IN_CLASS)) {
+    return { kind: 'opt_in', url }
+  }
+  if (element.localName !== 'a' || url === null) {
+    return null
+  }
+  if (SIMPLEPDF_LINK_PATTERN.test(url)) {
+    return { kind: 'simplepdf_link', url }
+  }
+  const isPDFLink =
+    hasPDFExtension(url) ||
+    hasPDFPath(url) ||
+    hasPDFType(element) ||
+    hasPDFExtension(element.getAttribute('download')?.trim() ?? '')
+  return isPDFLink ? { kind: 'pdf_link', url } : null
+}
+
+// Every element classifyPageElement can recognise.
+/** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
+export const PAGE_ELEMENT_SELECTOR = `a, embed, iframe, object, .${OPT_IN_CLASS}`
+
+const readLabel = (element: Element): string | null => {
+  const candidates = [
+    element.getAttribute('aria-label'),
+    element.textContent,
+    element.querySelector('img[alt]')?.getAttribute('alt'),
+    element.getAttribute('title'),
+  ]
+  const label = candidates.map((candidate) => candidate?.replace(/\s+/g, ' ').trim()).find((candidate) => candidate)
+  return label?.slice(0, MAX_LABEL_LENGTH) ?? null
+}
+
+const readName = (element: Element, url: URL): string | null => {
+  const downloadName = element.getAttribute('download')?.trim() ?? ''
+  if (hasPDFExtension(downloadName)) {
+    return downloadName
+  }
+  const isWebUrl = url.protocol === 'http:' || url.protocol === 'https:'
+  return isWebUrl ? extractDocumentName(url.pathname) || null : null
+}
+
+// 32-bit FNV-1a, enough for an id: equal hashes are ranked, so ids never repeat on a page.
+const hashUrl = (url: string): string =>
+  [...url]
+    .reduce((hash, character) => Math.imul(hash ^ (character.codePointAt(0) ?? 0), 0x01000193) >>> 0, 0x811c9dc5)
+    .toString(36)
+
+type ScannedDocument = Omit<PageDocument, 'verified'> & { kind: PageElement['kind'] }
+
+const scanPageDocuments = (document: Document): ScannedDocument[] => {
+  const countByHash = new Map<string, number>()
+  return [...document.querySelectorAll(PAGE_ELEMENT_SELECTOR)].flatMap((element): ScannedDocument[] => {
+    const pageElement = classifyPageElement(element)
+    const url = pageElement?.url ? parseUrl(pageElement.url) : null
+    if (pageElement === null || url === null || !DOCUMENT_PROTOCOLS.includes(url.protocol)) {
+      return []
+    }
+    const hash = hashUrl(url.href)
+    const rank = (countByHash.get(hash) ?? 0) + 1
+    countByHash.set(hash, rank)
+    return [
+      {
+        id: `pdf_${hash}_${rank}`,
+        kind: pageElement.kind,
+        url: url.href,
+        name: readName(element, url),
+        label: readLabel(element),
+      },
+    ]
+  })
+}
+
+const checkScannedDocument = ({ kind, url }: ScannedDocument): Promise<PageDocumentCheck> => {
+  switch (kind) {
+    case 'simplepdf_link':
+      // A page of SimplePDF that opens the document, never the PDF file itself.
+      return Promise.resolve('unknown')
+    case 'opt_in':
+    case 'pdf_frame':
+    case 'pdf_link':
+      return checkPageDocument(url)
+    default:
+      kind satisfies never
+      return Promise.resolve('unknown')
+  }
+}
+
+// The PDFs on the page now, scanned on every call; what the server says is not a PDF is left out.
+export const findPageDocuments = async (document: Document): Promise<PageDocument[]> => {
+  const scannedDocuments = scanPageDocuments(document)
+  const deadline = new AbortController()
+  const timeoutId = setTimeout(() => deadline.abort(), LIST_CHECKS_WAIT_MS)
+  const undecided = new Promise<PageDocumentCheck>((resolve) =>
+    deadline.signal.addEventListener('abort', () => resolve('unknown'), { once: true }),
+  )
+  const checks = await Promise.all(
+    scannedDocuments.map((scanned) => Promise.race([checkScannedDocument(scanned), undecided])),
+  )
+  clearTimeout(timeoutId)
+  return scannedDocuments.flatMap(({ kind: _kind, ...pageDocument }, index) => {
+    const check = checks[index] ?? 'unknown'
+    return check === 'not_pdf' ? [] : [{ ...pageDocument, verified: check === 'pdf' }]
+  })
+}
+
+// Resolves once the editor has loaded the document, or with why it did not.
+export type OpenPageDocument = (pageDocument: PageDocument) => Promise<BridgeResult>
+
+const LIST_TOOL = {
+  name: 'simplepdf_embed_list_page_documents',
+  description:
+    'List the PDFs on this web page: links to a PDF and PDFs shown in the page. Works before any editor is open. Scans the page on every call. Returns documents, each with an id to open it with, its url, its file name, its label (the link text) and verified: false when the page could not check that the url is a PDF, which is usual for a file on another site. name and label are null when there is none.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true, untrustedContentHint: true },
+} as const satisfies Omit<WebMCPTool, 'execute'>
+
+const OPEN_TOOL = {
+  name: 'simplepdf_embed_open_page_document',
+  description:
+    'Open a PDF of this web page in the SimplePDF editor, over the page, by its id from simplepdf_embed_list_page_documents. Destructive: a document already open in that editor is replaced and every edit in it is discarded. Replies once the document is loaded: the other simplepdf_embed tools then act on it. An id no longer on the page answers not_found:document. Returns no data.',
+  inputSchema: {
+    type: 'object',
+    properties: { id: { type: 'string', description: 'ID of the document, from the list of page documents.' } },
+    required: ['id'],
+    additionalProperties: false,
+  },
+  annotations: { destructiveHint: true, openWorldHint: true },
+} as const satisfies Omit<WebMCPTool, 'execute'>
+
+// data: URLs carry the file itself, which an agent has no use for.
+const toListedDocument = (pageDocument: PageDocument): PageDocument => ({
+  ...pageDocument,
+  url: pageDocument.url.startsWith('data:') ? (pageDocument.url.split(',')[0] ?? 'data:') : pageDocument.url,
+})
+
+const readDocumentId = (input: unknown): string | null => {
+  const isInputObject = typeof input === 'object' && input !== null
+  if (!isInputObject || !('id' in input) || typeof input.id !== 'string' || Object.keys(input).length !== 1) {
+    return null
+  }
+  return input.id
+}
+
+const withOpenTimeout = async (opening: Promise<BridgeResult>): Promise<BridgeResult> => {
+  const timer: { id?: ReturnType<typeof setTimeout> } = {}
+  const timedOut = new Promise<BridgeResult>((resolve) => {
+    timer.id = setTimeout(
+      () =>
+        resolve({
+          success: false,
+          error: { code: 'unexpected:timeout', message: `The document did not load within ${OPEN_TIMEOUT_MS}ms` },
+        }),
+      OPEN_TIMEOUT_MS,
+    )
+  })
+  try {
+    return await Promise.race([opening, timedOut])
+  } finally {
+    clearTimeout(timer.id)
+  }
+}
+
+const executeOpen = async (openDocument: OpenPageDocument, input: unknown): Promise<CallToolResult> => {
+  const documentId = readDocumentId(input)
+  if (documentId === null) {
+    return toTextToolResult({
+      success: false,
+      error: { code: 'bad_request:invalid_input', message: 'Expected { "id": string } and no other key' },
+    })
+  }
+  const pageDocument = (await findPageDocuments(document)).find(({ id }) => id === documentId)
+  if (pageDocument === undefined) {
+    return toTextToolResult({
+      success: false,
+      error: { code: 'not_found:document', message: `No PDF with the id "${documentId}" is on the page: list them again` },
+    })
+  }
+  return toTextToolResult(await withOpenTimeout(openDocument(pageDocument)))
+}
+
+// An arbitrary URL opens nothing here: with no editor, an agent starts from the page's own documents.
+const refuseWithoutEditor: WireDispatch = () =>
+  Promise.resolve({
+    success: false,
+    error: {
+      code: 'bad_request:no_document_loaded',
+      message: `No document is open. Call ${LIST_TOOL.name}, then ${OPEN_TOOL.name} with the id of the one to work on.`,
+    },
+  })
+
+// Registers every tool until `signal` aborts: an editor opened by the client while they are
+// registered is created without `webMCP`, or it would offer the same names twice. Returns whether
+// the page has a model context to hold them, so the caller can try again later. Withholding `loadDocument` withholds the open tool
+// too: both replace the document in the editor. Throws EmbedConfigError on a malformed `webMCP`.
+export const registerPageTools = ({
+  getEmbed,
+  openDocument,
+  webMCP,
+  signal,
+  logger = NOOP_LOGGER,
+}: {
+  // The editor open now, or null.
+  getEmbed: () => Embed | null
+  openDocument: OpenPageDocument
+  webMCP: WebMCPOptions
+  signal: AbortSignal
+  logger?: BridgeLogger
+}): boolean => {
+  assertValidWebMCPOptions(webMCP)
+  const webMCPOptions = normalizeWebMCPOptions(webMCP)
+  if (!webMCPOptions.enabled || signal.aborted) {
+    return false
+  }
+  const safeLogger = makeSafeLogger(logger)
+  const modelContext = ((): ReturnType<typeof findModelContext> => {
+    try {
+      return findModelContext()
+    } catch (error) {
+      safeLogger.error('webmcp.discovery_failed', { message: error instanceof Error ? error.message : String(error) })
+      return undefined
+    }
+  })()
+  if (modelContext === undefined) {
+    return false
+  }
+  const listTool: WebMCPTool = {
+    ...LIST_TOOL,
+    execute: async (_input, options) => {
+      options?.signal.throwIfAborted()
+      const documents = await findPageDocuments(document)
+      return toTextToolResult({ success: true, data: { documents: documents.map(toListedDocument) } })
+    },
+  }
+  const openTool: WebMCPTool = {
+    ...OPEN_TOOL,
+    execute: (input, options) => {
+      options?.signal.throwIfAborted()
+      return executeOpen(openDocument, input)
+    },
+  }
+  const tools = webMCPOptions.exclude.includes('loadDocument') ? [listTool] : [listTool, openTool]
+  for (const tool of tools) {
+    registerTool({ modelContext, tool, signal, logger: safeLogger })
+  }
+  void import('./webmcp')
+    .then(({ registerWebMCPTools }) =>
+      registerWebMCPTools({
+        dispatch: (params) => {
+          const embed = getEmbed()
+          const dispatch = embed === null ? undefined : getWireDispatch(embed)
+          return (dispatch ?? refuseWithoutEditor)(params)
+        },
+        exclude: webMCPOptions.exclude,
+        signal,
+        logger: safeLogger,
+      }),
+    )
+    .catch((error: unknown) => {
+      safeLogger.error('webmcp.load_failed', { message: error instanceof Error ? error.message : String(error) })
+    })
+  return true
+}

@@ -29,5 +29,16 @@
     "classes": [],
     "opens_in_simplepdf": false
   },
-  { "href": "https://www.app.pdf/some-url", "classes": [], "opens_in_simplepdf": false }
+  { "href": "https://www.app.pdf/some-url", "classes": [], "opens_in_simplepdf": false },
+  { "href": "https://example.com/documents/42", "type": "application/pdf", "classes": [], "opens_in_simplepdf": true },
+  { "href": "https://example.com/documents/42", "type": "text/html", "classes": [], "opens_in_simplepdf": false },
+  { "href": "https://example.com/export?id=42", "download": "Invoice.PDF", "classes": [], "opens_in_simplepdf": true },
+  { "href": "https://example.com/export?id=42", "download": "invoice.csv", "classes": [], "opens_in_simplepdf": false },
+  { "href": "https://example.com/export?id=42", "download": "", "classes": [], "opens_in_simplepdf": false },
+  {
+    "href": "https://example.com/documents/42",
+    "type": "application/pdf",
+    "classes": ["exclude-simplepdf"],
+    "opens_in_simplepdf": false
+  }
 ]

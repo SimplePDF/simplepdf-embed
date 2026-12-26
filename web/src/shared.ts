@@ -1,4 +1,11 @@
-import { createEmbed, type EmbedDocument, type WebMCPOptions } from '@simplepdf/embed';
+import { type BridgeResult, createEmbed, type EmbedDocument, NOOP_LOGGER, type WebMCPOptions } from '@simplepdf/embed';
+import {
+  checkPageDocument,
+  classifyPageElement,
+  PAGE_ELEMENT_SELECTOR,
+  type PageElement,
+  registerPageTools,
+} from '@simplepdf/embed/page-documents';
 import type { ConfigSetter, EditorConfig, EditorContext, Locale } from './types.js';
 
 const MODAL_ID = 'simplePDF_modal' as const;
@@ -35,26 +42,11 @@ const editorContext: EditorContext = {
   autoOpenListeners: window.simplePDF?._ctx.listenersMap ?? new Map(),
   activeEmbed: null,
   activeModal: null,
+  autoOpenObserver: null,
+  pageTools: null,
 };
 
 const readScriptAttribute = (name: string): string | null => document.currentScript?.getAttribute(name) ?? null;
-
-const isSimplePDFLink = (url: string) => {
-  const regex = /^https:\/\/[^.]+\.simplepdf\.com(\/[^\/]+)?\/(form|documents)\/.+/;
-  return regex.test(url);
-};
-
-const isPDFLink = (url: string): boolean => {
-  if (url.toLowerCase().endsWith('.pdf')) {
-    return true;
-  }
-
-  try {
-    return new URL(url).pathname.toLowerCase().endsWith('.pdf');
-  } catch {
-    return false;
-  }
-};
 
 const isLocale = (value: string): value is Locale => Object.prototype.hasOwnProperty.call(SUPPORTED_LOCALES, value);
 
@@ -129,35 +121,37 @@ export const setConfig: ConfigSetter = (params) => {
   if (params.webMCP !== undefined) {
     config.webMCP = params.webMCP;
   }
+  if (params.autoOpen !== undefined || params.webMCP !== undefined) {
+    updatePageTools();
+  }
 
   return config;
 };
 
-export const getSimplePDFElements = (document: Document): Element[] => {
-  const getAnchors = (): HTMLAnchorElement[] => {
-    const anchors = Array.from(document.getElementsByTagName('a'));
-
-    const anchorsWithPDF = anchors.filter((anchor) => {
-      if (anchor.classList.contains('exclude-simplepdf')) {
-        return false;
-      }
-
-      return isPDFLink(anchor.href) || anchor.classList.contains('simplepdf') || isSimplePDFLink(anchor.href);
-    });
-
-    return anchorsWithPDF;
-  };
-
-  const getNonAnchors = (): Element[] => {
-    const nonAnchorElements = Array.from(document.getElementsByClassName('simplepdf')).filter(
-      (element) => !isAnchor(element),
-    );
-
-    return nonAnchorElements;
-  };
-
-  return [...getNonAnchors(), ...getAnchors()];
+// A PDF shown in the page has no click to take over: an agent lists it, auto-open leaves it alone.
+const opensOnClick = ({ kind }: PageElement): boolean => {
+  switch (kind) {
+    case 'opt_in':
+    case 'pdf_link':
+    case 'simplepdf_link':
+      return true;
+    case 'pdf_frame':
+      return false;
+    default:
+      kind satisfies never;
+      return false;
+  }
 };
+
+const readAutoOpenElement = (element: Element): PageElement | null => {
+  const pageElement = classifyPageElement(element);
+  return pageElement !== null && opensOnClick(pageElement) ? pageElement : null;
+};
+
+export const getSimplePDFElements = (document: Document): Element[] =>
+  Array.from(document.querySelectorAll(PAGE_ELEMENT_SELECTOR)).filter(
+    (element) => readAutoOpenElement(element) !== null,
+  );
 
 const removeModal = (): void => {
   document.getElementById(MODAL_ID)?.remove();
@@ -165,10 +159,23 @@ const removeModal = (): void => {
   document.body.style.overflow = 'initial';
 };
 
-export const closeEditor = (): void => {
+const closedBeforeLoaded = (): BridgeResult => ({
+  success: false,
+  error: {
+    code: 'unexpected:bridge_disposed',
+    message: 'The editor was closed, or opened another document, before this one loaded',
+  },
+});
+
+const disposeActiveEditor = (): void => {
+  editorContext.activeModal?.settle(closedBeforeLoaded());
   editorContext.activeEmbed?.lifecycle.dispose();
   editorContext.activeEmbed = null;
   editorContext.activeModal = null;
+};
+
+export const closeEditor = (): void => {
+  disposeActiveEditor();
   removeModal();
 };
 
@@ -365,102 +372,209 @@ const snapshotEditorConfig = (
   }
 };
 
-export const openEditor = ({ href, context }: { href: string | null; context?: Record<string, unknown> }): void => {
-  const { log } = editorContext;
+const showModal = (): void => {
+  document.body.style.overflow = 'hidden';
+  document.body.insertAdjacentHTML('beforebegin', MODAL_HTML);
+  document.getElementById(MODAL_CLOSE_BUTTON_ID)?.addEventListener('click', closeEditor);
+};
 
-  if (document.getElementById(MODAL_ID)) {
-    log('Editor already opened', {});
-    return;
-  }
+type ModalDocument = { href: string | null; name?: string; context?: Record<string, unknown> };
 
+// Resolves once the editor has loaded the document, or with why it did not. An empty editor
+// (`href: null`) loads nothing, so it resolves when it closes. The document replaces the one in an open modal.
+const openInModal = ({ href, name, context }: ModalDocument): Promise<BridgeResult> => {
+  const refuse = (message: string): Promise<BridgeResult> => {
+    console.error(`@simplepdf/web-embed-pdf: ${message}`);
+    return Promise.resolve({ success: false, error: { code: 'unexpected:unknown', message } });
+  };
   const snapshot = snapshotEditorConfig(window.simplePDF?.config ?? config);
   if (!snapshot.success) {
-    console.error(`@simplepdf/web-embed-pdf: ${snapshot.error.message}`);
-    return;
+    return refuse(snapshot.error.message);
   }
   const editorConfig = snapshot.data;
   const baseDomain = normalizeBaseDomain(editorConfig.baseDomain);
   if (!baseDomain.success) {
-    console.error(`@simplepdf/web-embed-pdf: ${baseDomain.error.message}`);
-    return;
+    return refuse(baseDomain.error.message);
+  }
+  const isModalShown = document.getElementById(MODAL_ID) !== null;
+  if (isModalShown && editorContext.activeModal === null) {
+    return refuse('an editor opened by another copy of the script is on the page');
   }
 
-  log('Creating the modal', { companyIdentifier: editorConfig.companyIdentifier, href });
-  editorContext.activeEmbed?.lifecycle.dispose();
-  editorContext.activeEmbed = null;
-  document.body.style.overflow = 'hidden';
-  document.body.insertAdjacentHTML('beforebegin', MODAL_HTML);
-  document.getElementById(MODAL_CLOSE_BUTTON_ID)?.addEventListener('click', closeEditor);
-  const modal = {};
-  editorContext.activeModal = modal;
+  ensurePageTools();
+  editorContext.log('Opening the modal', { companyIdentifier: editorConfig.companyIdentifier, href });
+  disposeActiveEditor();
+  if (!isModalShown) {
+    showModal();
+  }
 
-  resolveEmbedDocument(href)
-    .then((embedDocument) => {
-      if (editorContext.activeModal !== modal) {
-        return;
-      }
+  return new Promise<BridgeResult>((settle) => {
+    const modal = { settle };
+    editorContext.activeModal = modal;
 
-      editorContext.activeEmbed = createEmbed({
-        target: IFRAME_CONTAINER_SELECTOR,
-        companyIdentifier: editorConfig.companyIdentifier.toLowerCase(),
-        baseDomain: baseDomain.data ?? undefined,
-        locale: editorConfig.locale,
-        context,
-        document: embedDocument,
-        iframeAttrs: { className: 'simplePDF_iframe' },
-        webMCP: editorConfig.webMCP ?? { enabled: true },
+    resolveEmbedDocument(href)
+      .then((embedDocument) => {
+        if (editorContext.activeModal !== modal) {
+          return;
+        }
+
+        const embed = createEmbed({
+          target: IFRAME_CONTAINER_SELECTOR,
+          companyIdentifier: editorConfig.companyIdentifier.toLowerCase(),
+          baseDomain: baseDomain.data ?? undefined,
+          locale: editorConfig.locale,
+          context,
+          document: embedDocument !== undefined && name !== undefined ? { ...embedDocument, name } : embedDocument,
+          iframeAttrs: { className: 'simplePDF_iframe' },
+          webMCP: editorContext.pageTools !== null ? { enabled: false } : (editorConfig.webMCP ?? { enabled: true }),
+          logger: {
+            ...NOOP_LOGGER,
+            error: (event) => {
+              if (event === 'load_document_failed') {
+                const message = 'The editor could not load the document';
+                settle({ success: false, error: { code: 'bad_request:failed_to_load_document', message } });
+              }
+            },
+          },
+        });
+        editorContext.activeEmbed = embed;
+        embed.events.on('DOCUMENT_LOADED', () => settle({ success: true, data: null }));
+        document.querySelector(`${IFRAME_CONTAINER_SELECTOR} iframe`)?.setAttribute('id', IFRAME_ID);
+      })
+      .catch((error: unknown) => {
+        console.error('@simplepdf/web-embed-pdf: the editor could not open', error);
+        const message = `The editor could not open: ${error instanceof Error ? error.message : String(error)}`;
+        settle({ success: false, error: { code: 'unexpected:unknown', message } });
+        if (editorContext.activeModal === modal) {
+          closeEditor();
+        }
       });
-      document.querySelector(`${IFRAME_CONTAINER_SELECTOR} iframe`)?.setAttribute('id', IFRAME_ID);
-    })
-    .catch((error: unknown) => {
-      console.error('@simplepdf/web-embed-pdf: the editor could not open', error);
-      if (editorContext.activeModal === modal) {
-        closeEditor();
-      }
-    });
+  });
 };
 
-const isAnchor = (element: HTMLAnchorElement | Element): element is HTMLAnchorElement => element.hasAttribute('href');
+export const openEditor = ({ href, context }: { href: string | null; context?: Record<string, unknown> }): void => {
+  if (document.getElementById(MODAL_ID)) {
+    editorContext.log('Editor already opened', {});
+    return;
+  }
+  void openInModal({ href, context });
+};
 
-const getListenersCount = (): number => editorContext.autoOpenListeners.size;
+const detachAutoOpen = (element: Element): void => {
+  const handler = editorContext.autoOpenListeners.get(element);
+  if (handler === undefined) {
+    return;
+  }
+  element.removeEventListener('click', handler);
+  editorContext.autoOpenListeners.delete(element);
+};
 
-const enableAutoOpen = () => {
-  const listenersCount = getListenersCount();
-  if (listenersCount > 0) {
-    editorContext.log('Listeners already attached', { listenersCount });
+// The click is taken over at once; a link whose server answers something else than a PDF is
+// handed back to the browser when the answer comes.
+const attachAutoOpen = (element: Element): void => {
+  const pageElement = readAutoOpenElement(element);
+  if (pageElement === null) {
+    return;
+  }
+  const { kind, url } = pageElement;
+  const handler: EventListener = (event) => {
+    event.preventDefault();
+    openEditor({ href: url });
+  };
+  element.addEventListener('click', handler);
+  editorContext.autoOpenListeners.set(element, handler);
+
+  if (kind !== 'pdf_link' || url === null) {
+    return;
+  }
+  void checkPageDocument(url).then((check) => {
+    const isNotPDF = check === 'not_pdf' && editorContext.autoOpenListeners.get(element) === handler;
+    if (isNotPDF) {
+      editorContext.log('Not a PDF, left to the browser', { url });
+      detachAutoOpen(element);
+    }
+  });
+};
+
+const refreshAutoOpen = (element: Element): void => {
+  detachAutoOpen(element);
+  if (element.isConnected) {
+    attachAutoOpen(element);
+  }
+};
+
+const readChangedElements = (record: MutationRecord): Element[] => {
+  if (record.type === 'attributes') {
+    return record.target instanceof Element ? [record.target] : [];
+  }
+  return [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].flatMap((node) =>
+    node instanceof Element ? [node, ...Array.from(node.querySelectorAll(PAGE_ELEMENT_SELECTOR))] : [],
+  );
+};
+
+const enableAutoOpen = (): void => {
+  const listenersCount = editorContext.autoOpenListeners.size;
+  // Another copy of the script on the page shares its listeners through `_ctx`.
+  if (editorContext.autoOpenObserver !== null || listenersCount > 0) {
+    editorContext.log('Auto-open is already on', { listenersCount });
     return;
   }
 
   const elements = getSimplePDFElements(document);
+  editorContext.log('Attaching listeners', { elementsCount: elements.length });
+  elements.forEach(attachAutoOpen);
 
-  editorContext.log('Attaching listeners to anchors', {
-    anchorsCount: elements.length,
+  const observer = new MutationObserver((records) => {
+    new Set(records.flatMap(readChangedElements)).forEach(refreshAutoOpen);
   });
-
-  elements.forEach((element) => {
-    const handler: EventListenerOrEventListenerObject = (e) => {
-      e.preventDefault();
-      openEditor({ href: isAnchor(element) ? element.href : null });
-    };
-
-    element.addEventListener('click', handler);
-
-    editorContext.autoOpenListeners.set(element, handler);
+  observer.observe(document, {
+    attributeFilter: ['class', 'download', 'href', 'type'],
+    childList: true,
+    subtree: true,
   });
+  editorContext.autoOpenObserver = observer;
 };
 
-const disableAutoOpen = () => {
-  const listenersCount = getListenersCount();
+const disableAutoOpen = (): void => {
+  editorContext.log('Removing listeners', { listenersCount: editorContext.autoOpenListeners.size });
+  editorContext.autoOpenObserver?.disconnect();
+  editorContext.autoOpenObserver = null;
+  Array.from(editorContext.autoOpenListeners.keys()).forEach(detachAutoOpen);
+};
 
-  if (listenersCount === 0) {
-    editorContext.log('No listeners to remove', {});
+const registerTools = (controller: AbortController): boolean => {
+  try {
+    return registerPageTools({
+      getEmbed: () => editorContext.activeEmbed,
+      openDocument: ({ url, name }) => openInModal({ href: url, ...(name !== null ? { name } : {}) }),
+      webMCP: snapshotWebMCP(config.webMCP) ?? { enabled: true },
+      signal: controller.signal,
+    });
+  } catch (error) {
+    console.error('@simplepdf/web-embed-pdf: no tool is offered to agents', error);
+    return false;
+  }
+};
+
+// A browser agent can install its model context after the script ran: looked for again when the
+// page has loaded and when an editor opens.
+const ensurePageTools = (): void => {
+  const isDone = !config.autoOpen || editorContext.pageTools !== null;
+  if (isDone) {
     return;
   }
+  const controller = new AbortController();
+  if (registerTools(controller)) {
+    editorContext.pageTools = controller;
+  }
+};
 
-  editorContext.log('Removing listeners', { listenersCount });
-
-  editorContext.autoOpenListeners.forEach((handler, element) => {
-    element.removeEventListener('click', handler);
-  });
-  editorContext.autoOpenListeners.clear();
+// The page's PDFs are SimplePDF's to open while auto-open is on: an agent gets them on the same condition.
+const updatePageTools = (): void => {
+  editorContext.pageTools?.abort();
+  editorContext.pageTools = null;
+  ensurePageTools();
+  if (document.readyState !== 'complete') {
+    window.addEventListener('load', ensurePageTools, { once: true });
+  }
 };

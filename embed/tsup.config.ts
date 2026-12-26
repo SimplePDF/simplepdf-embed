@@ -9,6 +9,7 @@ import { defineConfig } from 'tsup'
 export default defineConfig({
   entry: {
     index: 'src/index.ts',
+    'page-documents': 'src/page-documents.ts',
     protocol: 'src/protocol.ts',
     schemas: 'src/schemas.ts',
     tools: 'src/tools.ts',
