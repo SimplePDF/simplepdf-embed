@@ -33,13 +33,20 @@ Every plan starts with a 7-day free trial: [see the plans](https://simplepdf.com
 
 Visitors fill and sign your PDFs, then download them. The document is filled in their browser.
 
+**Your visitors can ask their AI assistant for your forms**
+
+A visitor asks ChatGPT's browser for "the intake form". It finds the PDF on your page and opens it, ready to fill.
+
+With a SimplePDF account, from the Basic plan, the assistant also fills in what they tell it. They check every answer and click Submit, and the filled PDF lands in your dashboard.
+
+Works with ChatGPT's browser and Chrome with WebMCP. One checkbox turns it off.
+
 **Works the way your site already works**
 
 * Every PDF link opens in SimplePDF by default, whatever the extension case (`Consent.PDF`) or query string (`form.pdf?ver=2`)
 * Or limit it to the pages and posts you pick, and try it on a draft before going live
 * The settings page lists the PDF links on your pages, posts, Site Editor templates, patterns and menus, and where each one opens
 * Add the `exclude-simplepdf` class to a link to keep the browser's own PDF viewer
-* Visitors who browse with an AI assistant (ChatGPT's browser, Chrome with WebMCP) can ask it to find and open the right PDF on your page. With a SimplePDF account on Pro or above, it can also fill the form for them, and they check every answer before they submit. One checkbox turns it off.
 
 **What visitors can do in the editor**
 
@@ -57,7 +64,7 @@ https://wordpress.simplepdf.co/
 1. Filled PDFs land in your SimplePDF dashboard
 2. The settings page: the PDF links on your site and where each one opens
 3. Every PDF link visitors can reach, on pages, templates and menus, and where each one opens
-4. Where it runs: everywhere, or only on the pages and posts you pick, and whether AI assistants can use your forms
+4. Where it runs: everywhere, or only on the pages and posts you pick
 5. What a SimplePDF account adds
 6. Adding a PDF link using the block editor
 7. Adding a PDF link using the classic editor
@@ -112,9 +119,9 @@ Add the `exclude-simplepdf` class to that link.
 
 = Can AI assistants fill my forms? =
 
-Yes, with a SimplePDF account on Pro or above, when a visitor browses with one (ChatGPT's browser, Chrome with WebMCP). The assistant finds the PDF on your page, opens it and fills it in the editor, where the visitor checks every answer, and required and read-only fields still apply.
+Yes, with a SimplePDF account from the Basic plan, when a visitor browses with one (ChatGPT's browser, Chrome with WebMCP). The assistant finds the PDF on your page, opens it and fills it in the editor, where the visitor checks every answer, and required and read-only fields still apply.
 
-On any other site, the assistant can find and open your PDFs, and the visitor fills them. To turn it off, untick "Give AI assistants direct access to your forms" in Settings > SimplePDF Embed. Assistants that click and type like a person can still fill your forms, as on any website.
+On any other site, the assistant can find and open your PDFs, and the visitor fills them. To turn it off, untick "Let AI assistants use your forms" in Settings > SimplePDF Embed. Assistants that click and type like a person can still fill your forms, as on any website.
 
 = Where do I send a feature request or a bug report? =
 
@@ -138,9 +145,9 @@ This plugin uses [SimplePDF](https://simplepdf.com/?ref=wordpress_plugin_directo
 
 = 1.3.0 =
 * AI assistants in your visitors' browser can now find the PDFs on your page and open one, as soon as the page loads. Before, a visitor had to open the PDF first
-* With a SimplePDF account on Pro or above, they can also create a new PDF on your page
-* To turn all of this off, untick "Give AI assistants direct access to your forms" in Settings > SimplePDF Embed. If you already did, it stays off
-* The settings page and this page now say that filling a form with an AI assistant needs a SimplePDF account on Pro or above
+* With a SimplePDF account, from the Basic plan, they can also fill the PDF and create a new one on your page. Before, this needed the Pro plan
+* To turn all of this off, untick "Let AI assistants use your forms" in Settings > SimplePDF Embed. If you already did, it stays off
+* The settings page shows what a visitor's AI assistant can do with your forms
 * Fixed: a PDF named `My form.pdf` no longer opens as `My%20form.pdf`
 * Fixed: a link inside an SVG image no longer stops PDF links from opening in SimplePDF
 * Update web-embed-pdf to 1.12.0
@@ -160,7 +167,7 @@ This plugin uses [SimplePDF](https://simplepdf.com/?ref=wordpress_plugin_directo
 * Choose where it runs: everywhere, or only on the pages and posts you pick, drafts included
 * Your company identifier is checked, so a typo shows up right away
 * PDF links open in SimplePDF whatever the extension case (`Consent.PDF`), query string or `#page` fragment
-* AI assistants in your visitors' browser can now fill your forms (WebMCP). This is on after the update: to turn it off, untick "Give AI assistants direct access to your forms" in Settings > SimplePDF Embed
+* AI assistants in your visitors' browser can now fill your forms (WebMCP). This is on after the update: to turn it off, untick "Let AI assistants use your forms" in Settings > SimplePDF Embed
 * Uninstalling the plugin removes its settings
 * Update web-embed-pdf to 1.9.0
 * Plugin tested with the latest WordPress version (7.1.2)
