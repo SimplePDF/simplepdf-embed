@@ -313,21 +313,26 @@ const startsAuthoring = ({ wireType, data }: Parameters<WireDispatch>[0]): boole
 // starts from the page's own documents, or creates one.
 const makeDispatchWithoutEditor = ({
   canAuthor,
+  canOpen,
   getDispatch,
   openEmptyEditor,
 }: {
   canAuthor: boolean
+  canOpen: boolean
   getDispatch: () => WireDispatch | undefined
   openEmptyEditor: () => Promise<BridgeResult>
 }): WireDispatch => {
   // Shared by the calls made while it opens: a second editor would replace the first.
   const emptyEditor: { opening: Promise<BridgeResult> | null } = { opening: null }
+  const nextStep = canOpen
+    ? `Call ${LIST_TOOL.name}, then ${OPEN_TOOL.name} with the id of the one to work on`
+    : "Ask the person to open one of the page's PDFs"
   const refuse: WireDispatch = () =>
     Promise.resolve({
       success: false,
       error: {
         code: 'bad_request:no_document_loaded',
-        message: `No document is open. Call ${LIST_TOOL.name}, then ${OPEN_TOOL.name} with the id of the one to work on${canAuthor ? ', or simplepdf_embed_build_pdf to create a PDF' : ''}.`,
+        message: `No document is open. ${nextStep}${canAuthor ? ', or simplepdf_embed_build_pdf to create a PDF' : ''}.`,
       },
     })
   return async (params) => {
@@ -400,7 +405,8 @@ export const registerPageTools = ({
       return executeOpen({ hasEditorTools, openDocument, input, signals: options === undefined ? [signal] : [signal, options.signal] })
     },
   }
-  const tools = webMCPOptions.exclude.includes('loadDocument') ? [listTool] : [listTool, openTool]
+  const canOpen = !webMCPOptions.exclude.includes('loadDocument')
+  const tools = canOpen ? [listTool, openTool] : [listTool]
   for (const tool of tools) {
     registerTool({ modelContext, tool, signal, logger: safeLogger })
   }
@@ -414,7 +420,7 @@ export const registerPageTools = ({
       addPageOverlay({ getDispatch, wireTypes: listOfferedWireTypes(exclude) }, signal)
       if (!hasOtherEditor) {
         const canAuthor = !exclude.includes('buildPdf')
-        const dispatch = makeDispatchWithoutEditor({ canAuthor, getDispatch, openEmptyEditor })
+        const dispatch = makeDispatchWithoutEditor({ canAuthor, canOpen, getDispatch, openEmptyEditor })
         registerWebMCPTools({ dispatch, exclude, signal, logger: safeLogger })
       }
     })

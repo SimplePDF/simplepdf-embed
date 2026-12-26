@@ -418,6 +418,9 @@ describe('registerPageTools', () => {
         [LIST_TOOL_NAME, ...EDITOR_TOOL_NAMES.filter((name) => !withheld.includes(name))].sort(),
       ),
     )
+    expect(await callTool(tools, 'simplepdf_embed_get_fields', {})).toMatchObject({
+      error: { code: 'bad_request:no_document_loaded', message: expect.not.stringContaining(OPEN_TOOL_NAME) },
+    })
     const { tools: noTools, hasModelContext } = registerTools({ webMCP: { enabled: false } })
     expect({ size: noTools.size, hasModelContext }).toEqual({ size: 0, hasModelContext: false })
   })
