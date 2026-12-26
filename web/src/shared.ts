@@ -1,6 +1,7 @@
 import { type BridgeResult, createEmbed, type EmbedDocument, NOOP_LOGGER, type WebMCPOptions } from '@simplepdf/embed';
 import {
   classifyPageElement,
+  leadsToFile,
   PAGE_ELEMENT_SELECTOR,
   type PageElement,
   registerPageTools,
@@ -120,7 +121,7 @@ export const setConfig: ConfigSetter = (params) => {
   if (params.webMCP !== undefined) {
     config.webMCP = params.webMCP;
   }
-  if (params.webMCP !== undefined) {
+  if (params.webMCP !== undefined && !isSameWebMCP(editorContext.pageTools?.webMCP, params.webMCP)) {
     updatePageTools();
   }
   if (params.autoOpen !== undefined) {
@@ -370,6 +371,15 @@ const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | und
   return Object.assign(carried, { enabled, exclude: isArrayValue(exclude) ? exclude.slice() : exclude });
 };
 
+// A page can set the same options again and again: the agent keeps its tools.
+const isSameWebMCP = (current: WebMCPOptions | undefined, next: WebMCPOptions): boolean => {
+  try {
+    return JSON.stringify(current) === JSON.stringify(snapshotWebMCP(next));
+  } catch {
+    return false;
+  }
+};
+
 // setConfig returns the live config: the editor being opened keeps the settings of the call, each read once
 const snapshotEditorConfig = (
   current: EditorConfig,
@@ -485,11 +495,22 @@ const attachAutoOpen = (element: Element): void => {
   editorContext.autoOpenListeners.set(element, handler);
 };
 
-// The browser draws these above everything, the editor included.
-const isAboveEditor = (element: Element): boolean => {
+// Where the page or the browser has a use for the click that the editor would take away.
+const isClickReserved = ({ clicked, path }: { clicked: Element; path: EventTarget[] }): boolean => {
   const { documentElement, fullscreenElement } = document;
-  const isInFullscreen = fullscreenElement !== documentElement && fullscreenElement?.contains(element) === true;
-  return isInFullscreen || element.closest('dialog[open], [popover]') !== null;
+  const elements = path.filter((target): target is Element => target instanceof Element);
+  // Drawn above everything, the editor included.
+  const isAboveEditor = elements.some(
+    (element) =>
+      element.matches('dialog[open], [popover]') || (element === fullscreenElement && element !== documentElement),
+  );
+  // A checkbox on a document card.
+  const isOnControl = elements
+    .slice(0, elements.indexOf(clicked))
+    .some((element) => element.matches('input, label, select, textarea'));
+  // A link in a text being written: the click places the cursor.
+  const isBeingEdited = clicked instanceof HTMLElement && clicked.isContentEditable;
+  return isAboveEditor || isOnControl || isBeingEdited;
 };
 
 // Every other link: added since the page loaded, or a PDF by its `type` or `download` alone. The
@@ -502,16 +523,21 @@ const openUnhandledClick = (event: MouseEvent): void => {
   }
   // A link inside a web component stays with the browser. One its own click removed (a menu that
   // closes) is still opened.
-  const clicked = event.composedPath().find((target): target is Element => {
+  const path = event.composedPath();
+  const clicked = path.find((target): target is Element => {
     return (
       target instanceof Element && !(target.getRootNode() instanceof ShadowRoot) && readAutoOpenElement(target) !== null
     );
   });
-  if (clicked === undefined || isAboveEditor(clicked)) {
+  if (clicked === undefined || isClickReserved({ clicked, path })) {
     return;
   }
   const pageElement = readAutoOpenElement(clicked);
   if (pageElement === null) {
+    return;
+  }
+  // `#/files/form.pdf` is a route of the page, `mailto:` an email.
+  if (pageElement.kind === 'pdf_link' && !leadsToFile(pageElement.url ?? '', document.URL)) {
     return;
   }
   event.preventDefault();
@@ -582,7 +608,7 @@ const isOtherEditor = (element: Element): boolean => {
   // By its path, whatever its domain: a site can serve the editor from its own. An iframe wrongly
   // counted only delays the editor's tools until a document is open.
   try {
-    return /\/(?:editor|documents\/[^/]+)\/?$/.test(new URL(element.src).pathname);
+    return /\/(?:editor|(?:documents|form)\/[\da-f-]{36})\/?$/i.test(new URL(element.src).pathname);
   } catch {
     return false;
   }
@@ -602,9 +628,11 @@ const openEmptyEditor = (): Promise<BridgeResult> => {
 const registerTools = ({
   controller,
   hasOtherEditor,
+  webMCP,
 }: {
   controller: AbortController;
   hasOtherEditor: boolean;
+  webMCP: WebMCPOptions;
 }): boolean => {
   try {
     return registerPageTools({
@@ -612,7 +640,7 @@ const registerTools = ({
       hasOtherEditor,
       openEmptyEditor,
       openDocument: ({ url, name }) => openInModal({ href: url, ...(name !== null ? { name } : {}) }),
-      webMCP: snapshotWebMCP(config.webMCP) ?? { enabled: true },
+      webMCP,
       signal: controller.signal,
     });
   } catch (error) {
@@ -628,7 +656,8 @@ const ensurePageTools = (): void => {
   if (isDone) {
     return;
   }
-  const pageTools = { controller: new AbortController(), hasOtherEditor: findOtherEditor() };
+  const webMCP = snapshotWebMCP(config.webMCP) ?? { enabled: true };
+  const pageTools = { controller: new AbortController(), hasOtherEditor: findOtherEditor(), webMCP };
   if (registerTools(pageTools)) {
     editorContext.pageTools = pageTools;
   }

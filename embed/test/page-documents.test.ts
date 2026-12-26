@@ -198,7 +198,7 @@ describe('findPageDocuments', () => {
   it('lists a document library whole without asking its server about each document', async () => {
     document.body.innerHTML = Array.from(
       { length: 200 },
-      (_, index) => `<a href="${folder.url}/library-${index}/form.pdf">Form ${index}</a>`,
+      (_, index) => `<a href="${folder.url}/library-${index}/missing.pdf">Form ${index}</a>`,
     ).join('')
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const pageDocuments = await findPageDocuments(document)
@@ -206,6 +206,12 @@ describe('findPageDocuments', () => {
     expect(new Set(fetchSpy.mock.calls.map(([url]) => url)).size).toBe(50)
     expect(pageDocuments.length).toBeGreaterThanOrEqual(150)
     fetchSpy.mockRestore()
+
+    // One it did not check turns out to be no PDF: the agent is not sent back to the same list.
+    const { tools } = registerTools()
+    expect(await callTool(tools, OPEN_TOOL_NAME, { id: pageDocuments.at(-1)?.id })).toMatchObject({
+      error: { code: 'not_found:document', message: expect.stringContaining('leads to no PDF') },
+    })
   })
 
   it('asks a server once per URL, and again only after a temporary failure', async () => {

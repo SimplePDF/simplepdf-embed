@@ -70,7 +70,8 @@ const hasPDFType = (element: Element): boolean =>
   isPDFContentType(element.getAttribute('type'))
 
 // `#` and `javascript:` lead to no file: the page's own script makes it at the click.
-const leadsToFile = (url: string, pageUrl: string): boolean => {
+/** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
+export const leadsToFile = (url: string, pageUrl: string): boolean => {
   const withoutHash = (address: string): string => address.split('#')[0] ?? address
   return /^(?:blob|data|https?):/i.test(url) && withoutHash(url) !== withoutHash(pageUrl)
 }
@@ -98,7 +99,7 @@ export const classifyPageElement = (element: Element): PageElement | null => {
     return { kind: 'pdf_frame', url: frameUrl }
   }
   const url = readUrl(element, 'href')
-  if (element.classList.contains(OPT_IN_CLASS)) {
+  if (element.matches(`.${OPT_IN_CLASS}`)) {
     return { kind: 'opt_in', url }
   }
   if (element.localName !== 'a' || url === null) {
@@ -292,11 +293,17 @@ const executeOpen = async ({
     })
   }
   // Only this one is checked: a slow server elsewhere on the page does not hold it back.
-  const [pageDocument] = await keepPDFs(scanPageDocuments(document).filter(({ id }) => id === documentId))
+  const matches = scanPageDocuments(document).filter(({ id }) => id === documentId)
+  const [pageDocument] = await keepPDFs(matches)
   if (pageDocument === undefined) {
+    // A long list holds links it did not check: listing again would only show this one again.
+    const message =
+      matches.length === 0
+        ? `No PDF with the id "${documentId}" is on the page: list them again`
+        : `"${documentId}" leads to no PDF: try another one`
     return toTextToolResult({
       success: false,
-      error: { code: 'not_found:document', message: `No PDF with the id "${documentId}" is on the page: list them again` },
+      error: { code: 'not_found:document', message },
     })
   }
   // Cancelled during the check: opening now would discard the edits of the document on screen.

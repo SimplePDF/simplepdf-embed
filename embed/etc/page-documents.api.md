@@ -12,6 +12,11 @@ export const classifyPageElement: (element: Element) => PageElement | null;
 // @public (undocumented)
 export const findPageDocuments: (document: Document) => Promise<PageDocument[]>;
 
+// Warning: (ae-internal-missing-underscore) The name "leadsToFile" should be prefixed with an underscore because the declaration is marked as @internal
+//
+// @internal
+export const leadsToFile: (url: string, pageUrl: string) => boolean;
+
 // Warning: (ae-forgotten-export) The symbol "BridgeResult" needs to be exported by the entry point page-documents.d.ts
 //
 // @public (undocumented)
@@ -51,9 +56,9 @@ export const registerPageTools: (input: {
 
 // Warnings were encountered during analysis:
 //
-// dist/page-documents.d.ts:23:5 - (ae-forgotten-export) The symbol "Embed" needs to be exported by the entry point page-documents.d.ts
-// dist/page-documents.d.ts:27:5 - (ae-forgotten-export) The symbol "WebMCPOptions" needs to be exported by the entry point page-documents.d.ts
-// dist/page-documents.d.ts:29:5 - (ae-forgotten-export) The symbol "BridgeLogger" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:25:5 - (ae-forgotten-export) The symbol "Embed" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:29:5 - (ae-forgotten-export) The symbol "WebMCPOptions" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:31:5 - (ae-forgotten-export) The symbol "BridgeLogger" needs to be exported by the entry point page-documents.d.ts
 
 // (No @packageDocumentation comment for this package)
 
