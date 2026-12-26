@@ -106,6 +106,13 @@ const toCallToolResult = (wireType: WireType, result: BridgeResult<unknown>): Ca
   }
 }
 
+const listOfferedTools = (exclude: readonly MethodName[]): WebMCPToolRecord[] => {
+  const excluded = new Set<string>(exclude)
+  return Object.entries<WebMCPToolRecord>(WEBMCP_TOOLS).flatMap(([method, record]) =>
+    excluded.has(method) ? [] : [record],
+  )
+}
+
 // Returns whether a usable model context was found (and the tools handed to it), so
 // the bridge can keep probing on later lifecycle transitions when it was not.
 export const registerWebMCPTools = ({
@@ -129,11 +136,7 @@ export const registerWebMCPTools = ({
     logger.info('webmcp.unavailable', { reason: 'invalid_model_context' })
     return false
   }
-  const excluded = new Set<string>(exclude)
-  for (const [method, { wireType, acceptedKeys, ...record }] of Object.entries<WebMCPToolRecord>(WEBMCP_TOOLS)) {
-    if (excluded.has(method)) {
-      continue
-    }
+  for (const { wireType, acceptedKeys, ...record } of listOfferedTools(exclude)) {
     const tool: WebMCPTool = {
       ...record,
       // A call the runtime aborted before it was posted (already, or while the bridge held
@@ -160,14 +163,8 @@ export const registerWebMCPTools = ({
   return true
 }
 
-export const listOfferedWireTypes = (exclude: readonly MethodName[]): Set<WireType> => {
-  const excluded = new Set<string>(exclude)
-  return new Set(
-    Object.entries<WebMCPToolRecord>(WEBMCP_TOOLS).flatMap(([method, { wireType }]) =>
-      excluded.has(method) ? [] : [wireType],
-    ),
-  )
-}
+export const listOfferedWireTypes = (exclude: readonly MethodName[]): Set<WireType> =>
+  new Set(listOfferedTools(exclude).map(({ wireType }) => wireType))
 
 const TOOLS_WAIT_MS = 1_000
 const TOOLS_POLL_MS = 50
@@ -175,10 +172,7 @@ const TOOLS_POLL_MS = 50
 // Whether this package holds every tool offered. An editor registers its own just after it answers,
 // so they are waited for; an SDK that does not share the registry keeps them out of it for good.
 export const waitForOfferedTools = async (exclude: readonly MethodName[]): Promise<boolean> => {
-  const excluded = new Set<string>(exclude)
-  const names = Object.entries<WebMCPToolRecord>(WEBMCP_TOOLS).flatMap(([method, { name }]) =>
-    excluded.has(method) ? [] : [name],
-  )
+  const names = listOfferedTools(exclude).map(({ name }) => name)
   const deadline = Date.now() + TOOLS_WAIT_MS
   while (!hasLiveTools(names) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, TOOLS_POLL_MS))

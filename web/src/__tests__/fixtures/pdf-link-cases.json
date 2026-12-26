@@ -40,5 +40,8 @@
     "type": "application/pdf",
     "classes": ["exclude-simplepdf"],
     "opens_in_simplepdf": false
-  }
+  },
+  { "href": "#", "download": "report.pdf", "classes": [], "opens_in_simplepdf": false },
+  { "href": "#", "type": "application/pdf", "classes": [], "opens_in_simplepdf": false },
+  { "href": "javascript:void(0)", "download": "report.pdf", "classes": [], "opens_in_simplepdf": false }
 ]

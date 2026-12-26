@@ -133,6 +133,7 @@ export const setConfig: ConfigSetter = (params) => {
 // A PDF shown in the page has no click to take over: an agent lists it, auto-open leaves it alone.
 const opensOnClick = ({ kind }: PageElement): boolean => {
   switch (kind) {
+    case 'declared_pdf_link':
     case 'opt_in':
     case 'pdf_link':
     case 'simplepdf_link':
@@ -152,7 +153,9 @@ const readAutoOpenElement = (element: Element): PageElement | null => {
   }
   // A file the page made itself and offers as a download ("Export PDF"): the visitor wants the file.
   const isGeneratedDownload =
-    pageElement.kind === 'pdf_link' && /^(blob|data):/i.test(pageElement.url ?? '') && element.hasAttribute('download');
+    pageElement.kind === 'declared_pdf_link' &&
+    /^(blob|data):/i.test(pageElement.url ?? '') &&
+    element.hasAttribute('download');
   return isGeneratedDownload ? null : pageElement;
 };
 
@@ -471,15 +474,6 @@ export const openEditor = ({ href, context }: { href: string | null; context?: R
   void openInModal({ href, context });
 };
 
-const detachAutoOpen = (element: Element): void => {
-  const handler = editorContext.autoOpenListeners.get(element);
-  if (handler === undefined) {
-    return;
-  }
-  element.removeEventListener('click', handler);
-  editorContext.autoOpenListeners.delete(element);
-};
-
 const attachAutoOpen = (element: Element): void => {
   // Read at the click: a page can change a link's address just before it.
   const handler: EventListener = (event) => {
@@ -494,51 +488,43 @@ const attachAutoOpen = (element: Element): void => {
   editorContext.autoOpenListeners.set(element, handler);
 };
 
-// A handler already in place is kept: replaced during a click, it would miss that click, and it
-// would run after handlers the page added since.
-const refreshAutoOpen = (element: Element): void => {
-  if (!element.isConnected || readAutoOpenElement(element) === null) {
-    detachAutoOpen(element);
+// Every other link: added since the page loaded, or a PDF by its `type` or `download` alone. The
+// page comes first with those: a click it handled, or made itself to download a file, stays its own.
+const openUnhandledClick = (event: MouseEvent): void => {
+  if (event.defaultPrevented || !event.isTrusted) {
     return;
   }
-  if (!editorContext.autoOpenListeners.has(element)) {
-    attachAutoOpen(element);
+  // A link inside a web component stays with the browser. One its own click removed (a menu that
+  // closes) is still opened.
+  const clicked = event.composedPath().find((target): target is Element => {
+    return (
+      target instanceof Element && !(target.getRootNode() instanceof ShadowRoot) && readAutoOpenElement(target) !== null
+    );
+  });
+  const pageElement = clicked === undefined ? null : readAutoOpenElement(clicked);
+  if (pageElement === null) {
+    return;
   }
-};
-
-const readChangedElements = (record: MutationRecord): Element[] => {
-  if (record.type === 'attributes') {
-    return record.target instanceof Element ? [record.target] : [];
-  }
-  return [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].flatMap((node) =>
-    node instanceof Element ? [node, ...Array.from(node.querySelectorAll(PAGE_ELEMENT_SELECTOR))] : [],
-  );
+  event.preventDefault();
+  openEditor({ href: pageElement.url });
 };
 
 const enableAutoOpen = (): void => {
-  const listenersCount = editorContext.autoOpenListeners.size;
-  // Another copy of the script on the page shares its listeners through `_ctx`.
-  if (editorContext.autoOpenObserver !== null || listenersCount > 0) {
-    editorContext.log('Auto-open is already on', { listenersCount });
+  if (editorContext.autoOpenObserver !== null) {
+    editorContext.log('Auto-open is already on', {});
     return;
   }
 
-  const elements = getSimplePDFElements(document);
+  const elements = getSimplePDFElements(document).filter(
+    (element) => readAutoOpenElement(element)?.kind !== 'declared_pdf_link',
+  );
   editorContext.log('Attaching listeners', { elementsCount: elements.length });
-  elements.forEach(refreshAutoOpen);
+  elements.forEach(attachAutoOpen);
+  window.addEventListener('click', openUnhandledClick);
 
-  const observer = new MutationObserver((records) => {
-    const elements = new Set(records.flatMap(readChangedElements));
-    elements.forEach(refreshAutoOpen);
-    if (Array.from(elements).some((element) => element instanceof HTMLIFrameElement)) {
-      followOtherEditor();
-    }
-  });
-  observer.observe(document, {
-    attributeFilter: ['class', 'download', 'href', 'src', 'type'],
-    childList: true,
-    subtree: true,
-  });
+  // An editor the site embeds itself can come and go.
+  const observer = new MutationObserver(followOtherEditor);
+  observer.observe(document, { attributeFilter: ['src'], childList: true, subtree: true });
   editorContext.autoOpenObserver = observer;
 };
 
@@ -546,7 +532,9 @@ const disableAutoOpen = (): void => {
   editorContext.log('Removing listeners', { listenersCount: editorContext.autoOpenListeners.size });
   editorContext.autoOpenObserver?.disconnect();
   editorContext.autoOpenObserver = null;
-  Array.from(editorContext.autoOpenListeners.keys()).forEach(detachAutoOpen);
+  window.removeEventListener('click', openUnhandledClick);
+  editorContext.autoOpenListeners.forEach((handler, element) => element.removeEventListener('click', handler));
+  editorContext.autoOpenListeners.clear();
 };
 
 // An editor the site embeds itself, with the SDK or a plain iframe. An SDK published before 0.13.0

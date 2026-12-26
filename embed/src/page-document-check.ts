@@ -32,7 +32,7 @@ const withSlot = async <TOutcome>(task: () => Promise<TOutcome>): Promise<TOutco
   }
 }
 
-const isPDFContentType = (contentType: string | null): boolean =>
+export const isPDFContentType = (contentType: string | null): boolean =>
   contentType?.split(';')[0]?.trim().toLowerCase() === 'application/pdf'
 
 const readHeader = async (body: ReadableStream<Uint8Array>): Promise<string> => {

@@ -60,7 +60,7 @@ See [Data Privacy & companyIdentifier](../README.md#data-privacy--companyidentif
 
 **Anchor links (`a`) with an href pointing to a PDF file (`.pdf`, in any case, with or without a query string or fragment) or [SimplePDF forms](https://simplepdf.com/portal) are automatically opened in [SimplePDF](https://simplepdf.com)**
 
-A link without `.pdf` in its address is recognised too when it says it is a PDF: `type="application/pdf"`, or a `download` name ending in `.pdf`. Links added to the page after it loads are covered.
+A link without `.pdf` in its address is recognised too when it says it is a PDF: `type="application/pdf"`, or a `download` name ending in `.pdf`. Links added to the page after it loads are covered. For both, your page comes first: a click your own code handles, a click made by a script, and a file your page generates stay as they are.
 
 ### I don't want every PDF document to be opened in SimplePDF
 

@@ -3,12 +3,13 @@
 // the client supplies how a document opens. The editor's own tools are there from the start too,
 // so an agent sees what opening a document makes possible, and reach whichever editor is open.
 //
-// The WordPress plugin mirrors the link rule in PHP; one fixture pins both.
+// The WordPress plugin mirrors the link rule of the script version it bundles in PHP, pinned by its
+// own copy of the fixture.
 // CF: web/src/__tests__/fixtures/pdf-link-cases.json
 
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
 import { assertValidWebMCPOptions, extractDocumentName } from './mount'
-import { checkPageDocument, type PageDocumentCheck } from './page-document-check'
+import { checkPageDocument, isPDFContentType, type PageDocumentCheck } from './page-document-check'
 import type { BridgeResult, Embed } from './types'
 import { addPageOverlay, type CallToolResult, findModelContext, registerTool, toTextToolResult, type WebMCPTool } from './webmcp-registry'
 import { normalizeWebMCPOptions, type WebMCPOptions } from './webmcp-shared'
@@ -31,10 +32,11 @@ export type PageDocument = {
   label: string | null
 }
 
+// `declared_pdf_link`: only its `type` or `download` says PDF, not its address.
 // `opt_in`: the `simplepdf` class, the page author's own word that the element opens the editor.
 /** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
 export type PageElement = {
-  kind: 'opt_in' | 'pdf_frame' | 'pdf_link' | 'simplepdf_link'
+  kind: 'declared_pdf_link' | 'opt_in' | 'pdf_frame' | 'pdf_link' | 'simplepdf_link'
   url: string | null
 }
 
@@ -47,6 +49,10 @@ const parseUrl = (url: string, base?: string): URL | null => {
 }
 
 const readUrl = (element: Element, attributeName: string): string | null => {
+  // The browser's own reading of a link follows the page's charset, which `new URL` does not.
+  if (element instanceof HTMLAnchorElement && element.hasAttribute('href')) {
+    return element.href
+  }
   const value = element.getAttribute(attributeName)
   return value === null ? null : (parseUrl(value, element.baseURI)?.href ?? value)
 }
@@ -59,7 +65,13 @@ const hasPDFPath = (url: string): boolean => {
 }
 
 const hasPDFType = (element: Element): boolean =>
-  element.getAttribute('type')?.split(';')[0]?.trim().toLowerCase() === 'application/pdf'
+  isPDFContentType(element.getAttribute('type'))
+
+// `#` and `javascript:` lead to no file: the page's own script makes it at the click.
+const leadsToFile = (url: string, pageUrl: string): boolean => {
+  const withoutHash = (address: string): string => address.split('#')[0] ?? address
+  return /^(?:blob|data|https?):/i.test(url) && withoutHash(url) !== withoutHash(pageUrl)
+}
 
 const readFrameUrl = (element: Element): string | null => {
   switch (element.localName) {
@@ -93,12 +105,11 @@ export const classifyPageElement = (element: Element): PageElement | null => {
   if (SIMPLEPDF_LINK_PATTERN.test(url)) {
     return { kind: 'simplepdf_link', url }
   }
-  const isPDFLink =
-    hasPDFExtension(url) ||
-    hasPDFPath(url) ||
-    hasPDFType(element) ||
-    hasPDFExtension(element.getAttribute('download')?.trim() ?? '')
-  return isPDFLink ? { kind: 'pdf_link', url } : null
+  if (hasPDFExtension(url) || hasPDFPath(url)) {
+    return { kind: 'pdf_link', url }
+  }
+  const isDeclaredPDF = hasPDFType(element) || hasPDFExtension(element.getAttribute('download')?.trim() ?? '')
+  return isDeclaredPDF && leadsToFile(url, element.ownerDocument.URL) ? { kind: 'declared_pdf_link', url } : null
 }
 
 // Every element classifyPageElement can recognise.
@@ -166,6 +177,7 @@ const checkScannedDocument = ({ kind, url }: ScannedDocument): Promise<PageDocum
     case 'simplepdf_link':
       // A page of SimplePDF that opens the document, never the PDF file itself.
       return Promise.resolve('possible_pdf')
+    case 'declared_pdf_link':
     case 'opt_in':
     case 'pdf_frame':
     case 'pdf_link':
