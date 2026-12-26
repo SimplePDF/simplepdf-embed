@@ -7,8 +7,8 @@ const CHECK_TIMEOUT_MS = 10_000
 const HEADER_BYTES = 1024
 const TEMPORARY_STATUSES: readonly number[] = [408, 425, 429]
 
-// `unknown`: the page cannot tell (another site's file, a sign-in, a server in trouble).
-export type PageDocumentCheck = 'pdf' | 'not_pdf' | 'unknown'
+// `possible_pdf`: a PDF, or the page cannot tell (another site's file, a sign-in, a server in trouble).
+export type PageDocumentCheck = 'not_pdf' | 'possible_pdf'
 type CheckOutcome = { check: PageDocumentCheck; isTemporary: boolean }
 
 const waitingChecks: Array<() => void> = []
@@ -60,7 +60,7 @@ const checkFirstBytes = async (url: string, signal: AbortSignal): Promise<CheckO
     signal,
   })
   if (TEMPORARY_STATUSES.includes(response.status) || response.status >= 500) {
-    return { check: 'unknown', isTemporary: true }
+    return { check: 'possible_pdf', isTemporary: true }
   }
   if (response.status === 404 || response.status === 410) {
     // The file can be published later.
@@ -69,10 +69,10 @@ const checkFirstBytes = async (url: string, signal: AbortSignal): Promise<CheckO
   // A refusal (a firewall, a sign-in) says nothing about the file, nor does a redirect, not followed:
   // it can lead to another site.
   if (!response.ok || response.body === null) {
-    return { check: 'unknown', isTemporary: false }
+    return { check: 'possible_pdf', isTemporary: false }
   }
   const header = await readHeader(response.body)
-  return { check: header.includes('%PDF-') ? 'pdf' : 'not_pdf', isTemporary: false }
+  return { check: header.includes('%PDF-') ? 'possible_pdf' : 'not_pdf', isTemporary: false }
 }
 
 const requestCheck = async (url: string): Promise<CheckOutcome> => {
@@ -88,12 +88,12 @@ const requestCheck = async (url: string): Promise<CheckOutcome> => {
         signal: controller.signal,
       })
       if (response.ok && isPDFContentType(response.headers.get('content-type'))) {
-        return { check: 'pdf', isTemporary: false }
+        return { check: 'possible_pdf', isTemporary: false }
       }
     }
     return await checkFirstBytes(url, controller.signal)
   } catch {
-    return { check: 'unknown', isTemporary: controller.signal.aborted }
+    return { check: 'possible_pdf', isTemporary: controller.signal.aborted }
   } finally {
     clearTimeout(timeoutId)
   }
@@ -112,7 +112,7 @@ const isOnThisSite = (url: string): boolean => {
 // One check per URL for the page's life; a temporary answer is asked again the next time.
 export const checkPageDocument = (url: string): Promise<PageDocumentCheck> => {
   if (!isOnThisSite(url)) {
-    return Promise.resolve('unknown')
+    return Promise.resolve('possible_pdf')
   }
   const [checkedUrl = url] = url.split('#')
   const known = checksByUrl.get(checkedUrl)

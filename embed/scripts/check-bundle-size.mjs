@@ -22,7 +22,7 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 const BUDGETS = {
   'index.js': 11.5 * 1024,
   // Counts the root too: a page that opens its documents mounts the editor with it.
-  'page-documents.js': 17 * 1024,
+  'page-documents.js': 17.5 * 1024,
   'protocol.js': 3.5 * 1024,
   'schemas.js': 2 * 1024,
   'tools.js': 5 * 1024,

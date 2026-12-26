@@ -7,14 +7,12 @@
 // CF: web/src/__tests__/fixtures/pdf-link-cases.json
 
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
-import type { WireType } from './generated/contract'
 import { assertValidWebMCPOptions, extractDocumentName } from './mount'
 import { checkPageDocument, type PageDocumentCheck } from './page-document-check'
 import type { BridgeResult, Embed } from './types'
 import { addPageOverlay, type CallToolResult, findModelContext, registerTool, toTextToolResult, type WebMCPTool } from './webmcp-registry'
 import { normalizeWebMCPOptions, type WebMCPOptions } from './webmcp-shared'
 import { getWireDispatch, type WireDispatch } from './wire-dispatch'
-
 
 const EXCLUDED_CLASS = 'exclude-simplepdf'
 const OPT_IN_CLASS = 'simplepdf'
@@ -167,14 +165,14 @@ const checkScannedDocument = ({ kind, url }: ScannedDocument): Promise<PageDocum
   switch (kind) {
     case 'simplepdf_link':
       // A page of SimplePDF that opens the document, never the PDF file itself.
-      return Promise.resolve('unknown')
+      return Promise.resolve('possible_pdf')
     case 'opt_in':
     case 'pdf_frame':
     case 'pdf_link':
       return checkPageDocument(url)
     default:
       kind satisfies never
-      return Promise.resolve('unknown')
+      return Promise.resolve('possible_pdf')
   }
 }
 
@@ -182,7 +180,7 @@ const keepPDFs = async (scannedDocuments: ScannedDocument[]): Promise<PageDocume
   const deadline = new AbortController()
   const timeoutId = setTimeout(() => deadline.abort(), LIST_CHECKS_WAIT_MS)
   const undecided = new Promise<PageDocumentCheck>((resolve) =>
-    deadline.signal.addEventListener('abort', () => resolve('unknown'), { once: true }),
+    deadline.signal.addEventListener('abort', () => resolve('possible_pdf'), { once: true }),
   )
   const checks = await Promise.all(
     scannedDocuments.map((scanned) => Promise.race([checkScannedDocument(scanned), undecided])),
@@ -256,10 +254,13 @@ const withOpenTimeout = async (opening: Promise<BridgeResult>): Promise<BridgeRe
 }
 
 const executeOpen = async ({
+  hasEditorTools,
   openDocument,
   input,
   signals,
 }: {
+  // Whether the editor tools act on what `openDocument` opens.
+  hasEditorTools: () => Promise<boolean>
   openDocument: OpenPageDocument
   input: unknown
   signals: AbortSignal[]
@@ -282,11 +283,31 @@ const executeOpen = async ({
   // Cancelled during the check: opening now would discard the edits of the document on screen.
   signals.forEach((signal) => signal.throwIfAborted())
   const opened = await withOpenTimeout(openDocument(pageDocument))
-  return toTextToolResult(opened.success ? { success: true, data: toListedDocument(pageDocument) } : opened)
+  if (!opened.success) {
+    return toTextToolResult(opened)
+  }
+  // An SDK published before 0.13.0 keeps its tools on its own document: a success here would send
+  // the agent's next fill or submit there.
+  if (!(await hasEditorTools())) {
+    return toTextToolResult({
+      success: false,
+      error: {
+        code: 'conflict:tools_held_by_page_editor',
+        message:
+          "The document is open for the person, but the simplepdf_embed tools act on the page's own editor, not on it: do not use them for this document",
+      },
+    })
+  }
+  return toTextToolResult({ success: true, data: toListedDocument(pageDocument) })
 }
 
 // Creating a PDF needs no document: these open an empty editor when there is none.
-const AUTHORING_WIRE_TYPES: readonly WireType[] = ['BUILD_PDF', 'GET_DOCUMENTATION']
+// Following up on a build does not: its job closed with its editor.
+const startsAuthoring = ({ wireType, data }: Parameters<WireDispatch>[0]): boolean => {
+  const isBuild =
+    wireType === 'BUILD_PDF' && typeof data === 'object' && data !== null && 'action' in data && data.action === 'build'
+  return isBuild || wireType === 'GET_DOCUMENTATION'
+}
 
 // Answers the editor tools while no editor is open. An arbitrary URL opens nothing here: an agent
 // starts from the page's own documents, or creates one.
@@ -310,7 +331,7 @@ const makeDispatchWithoutEditor = ({
       },
     })
   return async (params) => {
-    if (!canAuthor || !AUTHORING_WIRE_TYPES.includes(params.wireType)) {
+    if (!canAuthor || !startsAuthoring(params)) {
       return refuse(params)
     }
     emptyEditor.opening ??= openEmptyEditor().finally(() => {
@@ -362,6 +383,8 @@ export const registerPageTools = ({
   if (modelContext === undefined) {
     return false
   }
+  const hasEditorTools = async (): Promise<boolean> =>
+    !hasOtherEditor || (await import('./webmcp')).waitForOfferedTools(webMCPOptions.exclude)
   const listTool: WebMCPTool = {
     ...LIST_TOOL,
     execute: async (_input, options) => {
@@ -374,7 +397,7 @@ export const registerPageTools = ({
     ...OPEN_TOOL,
     execute: (input, options) => {
       options?.signal.throwIfAborted()
-      return executeOpen({ openDocument, input, signals: options === undefined ? [signal] : [signal, options.signal] })
+      return executeOpen({ hasEditorTools, openDocument, input, signals: options === undefined ? [signal] : [signal, options.signal] })
     },
   }
   const tools = webMCPOptions.exclude.includes('loadDocument') ? [listTool] : [listTool, openTool]

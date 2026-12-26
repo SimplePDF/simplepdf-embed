@@ -8,16 +8,17 @@
 // is the manifest's record, the one the editor registers on its own page: same name,
 // description, snake_case input schema and hints, and the same wire-shaped Result.
 //
-// Loaded lazily: by page-documents.ts when the page registers every tool up front, or by the bridge, once the editor answers (or at the end of its
-// readiness-probe window) and only when `webMCP` is enabled and the page exposes a model
-// context, so nothing here (nor the record table it reads) is downloaded otherwise.
+// Loaded lazily, and only when `webMCP` is enabled and the page exposes a model context, so nothing
+// here (nor the record table it reads) is downloaded otherwise: by page-documents.ts when the page
+// registers every tool up front, or by the bridge once the editor answers (or at the end of its
+// readiness-probe window).
 // CF: https://webmachinelearning.github.io/webmcp/
 
 import type { MethodName, WireType } from './generated/contract'
 import { WEBMCP_TOOLS, type WebMCPToolRecord } from './generated/webmcp-tools'
 import type { BridgeLogger } from './logger'
 import type { BridgeResult } from './types'
-import { type CallToolResult, findModelContext, findOverlayDispatch, registerTool, type ToolContent, toTextToolResult, type WebMCPTool } from './webmcp-registry'
+import { type CallToolResult, findModelContext, findOverlayDispatch, hasLiveTools, registerTool, type ToolContent, toTextToolResult, type WebMCPTool } from './webmcp-registry'
 import type { WireDispatch } from './wire-dispatch'
 
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
@@ -166,4 +167,21 @@ export const listOfferedWireTypes = (exclude: readonly MethodName[]): Set<WireTy
       excluded.has(method) ? [] : [wireType],
     ),
   )
+}
+
+const TOOLS_WAIT_MS = 1_000
+const TOOLS_POLL_MS = 50
+
+// Whether this package holds every tool offered. An editor registers its own just after it answers,
+// so they are waited for; an SDK that does not share the registry keeps them out of it for good.
+export const waitForOfferedTools = async (exclude: readonly MethodName[]): Promise<boolean> => {
+  const excluded = new Set<string>(exclude)
+  const names = Object.entries<WebMCPToolRecord>(WEBMCP_TOOLS).flatMap(([method, { name }]) =>
+    excluded.has(method) ? [] : [name],
+  )
+  const deadline = Date.now() + TOOLS_WAIT_MS
+  while (!hasLiveTools(names) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, TOOLS_POLL_MS))
+  }
+  return hasLiveTools(names)
 }

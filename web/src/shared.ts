@@ -123,6 +123,9 @@ export const setConfig: ConfigSetter = (params) => {
   if (params.autoOpen !== undefined || params.webMCP !== undefined) {
     updatePageTools();
   }
+  if (params.baseDomain !== undefined) {
+    followOtherEditor();
+  }
 
   return config;
 };
@@ -527,13 +530,12 @@ const enableAutoOpen = (): void => {
   const observer = new MutationObserver((records) => {
     const elements = new Set(records.flatMap(readChangedElements));
     elements.forEach(refreshAutoOpen);
-    const hasEditorChange = Array.from(elements).some(isOtherEditor);
-    if (hasEditorChange) {
-      updatePageTools();
+    if (Array.from(elements).some((element) => element instanceof HTMLIFrameElement)) {
+      followOtherEditor();
     }
   });
   observer.observe(document, {
-    attributeFilter: ['class', 'download', 'href', 'type'],
+    attributeFilter: ['class', 'download', 'href', 'src', 'type'],
     childList: true,
     subtree: true,
   });
@@ -553,16 +555,24 @@ const isOtherEditor = (element: Element): boolean => {
   if (!(element instanceof HTMLIFrameElement) || element.closest(`#${MODAL_ID}`) !== null) {
     return false;
   }
-  const source = element.getAttribute('src');
-  if (source === null || !URL.canParse(source, document.baseURI)) {
+  const editorUrl = ((): URL | null => {
+    try {
+      return new URL(element.src);
+    } catch {
+      return null;
+    }
+  })();
+  if (editorUrl === null) {
     return false;
   }
-  const { hostname, pathname } = new URL(source, document.baseURI);
+  const { hostname, pathname } = editorUrl;
   const baseDomain = normalizeBaseDomain(config.baseDomain);
   const customHost = baseDomain.success && baseDomain.data !== null ? baseDomain.data.split(':')[0] : undefined;
   const isEditorHost = ['simplepdf.com', customHost].some((host) => host && hostname.endsWith(`.${host}`));
   return isEditorHost && /\/(?:editor|documents\/[^/]+)\/?$/.test(pathname);
 };
+
+const findOtherEditor = (): boolean => Array.from(document.querySelectorAll('iframe')).some(isOtherEditor);
 
 // A document on its way into the modal is not discarded for an empty editor.
 const openEmptyEditor = (): Promise<BridgeResult> => {
@@ -573,11 +583,17 @@ const openEmptyEditor = (): Promise<BridgeResult> => {
   return openInModal({ href: null });
 };
 
-const registerTools = (controller: AbortController): boolean => {
+const registerTools = ({
+  controller,
+  hasOtherEditor,
+}: {
+  controller: AbortController;
+  hasOtherEditor: boolean;
+}): boolean => {
   try {
     return registerPageTools({
       getEmbed: () => editorContext.activeEmbed,
-      hasOtherEditor: Array.from(document.querySelectorAll('iframe')).some(isOtherEditor),
+      hasOtherEditor,
       openEmptyEditor,
       openDocument: ({ url, name }) => openInModal({ href: url, ...(name !== null ? { name } : {}) }),
       webMCP: snapshotWebMCP(config.webMCP) ?? { enabled: true },
@@ -596,18 +612,26 @@ const ensurePageTools = (): void => {
   if (isDone) {
     return;
   }
-  const controller = new AbortController();
-  if (registerTools(controller)) {
-    editorContext.pageTools = controller;
+  const pageTools = { controller: new AbortController(), hasOtherEditor: findOtherEditor() };
+  if (registerTools(pageTools)) {
+    editorContext.pageTools = pageTools;
   }
 };
 
 // The page's PDFs are SimplePDF's to open while auto-open is on: an agent gets them on the same condition.
 const updatePageTools = (): void => {
-  editorContext.pageTools?.abort();
+  editorContext.pageTools?.controller.abort();
   editorContext.pageTools = null;
   ensurePageTools();
   if (document.readyState !== 'complete') {
     window.addEventListener('load', ensurePageTools, { once: true });
+  }
+};
+
+// Only a change of answer registers again: an agent keeps the tools it already holds otherwise.
+const followOtherEditor = (): void => {
+  const { pageTools } = editorContext;
+  if (pageTools !== null && pageTools.hasOtherEditor !== findOtherEditor()) {
+    updatePageTools();
   }
 };

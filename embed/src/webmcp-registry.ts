@@ -90,6 +90,11 @@ export const findOverlayDispatch = (wireType: WireType): WireDispatch | undefine
   return openOverlay.wireTypes.has(wireType) ? openOverlay.dispatch : withheldByOverlay
 }
 
+export const hasLiveTools = (names: readonly string[]): boolean => {
+  const { liveTools } = getPageRegistry()
+  return names.every((name) => liveTools.get(name)?.aborted === false)
+}
+
 // The first registration of a name wins; a later one is reported, and takes the name once it is free.
 export const registerTool = ({
   modelContext,

@@ -331,6 +331,17 @@ describe('registerPageTools', () => {
     await Promise.all([inlineCall, modalCall])
   })
 
+  // An SDK published before 0.13.0 keeps its tools on its own document, outside the shared registry.
+  it("does not answer success when the page's own editor holds the tools", async () => {
+    document.body.innerHTML = `<a href="${folder.url}/form.pdf">Intake form</a>`
+    const [pageDocument] = await findPageDocuments(document)
+    const { tools } = registerTools({ hasOtherEditor: true })
+    expect(await callTool(tools, OPEN_TOOL_NAME, { id: pageDocument?.id })).toMatchObject({
+      success: false,
+      error: { code: 'conflict:tools_held_by_page_editor' },
+    })
+  })
+
   it('answers when the document never loads', async () => {
     document.body.innerHTML = `<a href="${folder.url}/form.pdf">Intake form</a>`
     const [pageDocument] = await findPageDocuments(document)
@@ -378,7 +389,7 @@ describe('registerPageTools', () => {
     const { tools } = registerTools({ openEmptyEditor })
     await vi.waitFor(() => expect(tools.size).toBe(EDITOR_TOOL_NAMES.length + 2))
     const calls = ['simplepdf_embed_get_documentation', 'simplepdf_embed_build_pdf'].map((name) =>
-      callTool(tools, name, {}),
+      callTool(tools, name, { action: 'build', code: '= Form' }),
     )
     await vi.waitFor(() => expect(openEmptyEditor).toHaveBeenCalled())
     opened.resolve({ success: false, error: { code: 'unexpected:unknown', message: 'No room' } })

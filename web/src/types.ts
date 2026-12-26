@@ -8,7 +8,7 @@ export type EditorContext = {
   activeEmbed: Embed | null;
   activeModal: { settle: (result: BridgeResult) => void } | null;
   autoOpenObserver: MutationObserver | null;
-  pageTools: AbortController | null;
+  pageTools: { controller: AbortController; hasOtherEditor: boolean } | null;
 };
 
 export type EditorConfig = {
