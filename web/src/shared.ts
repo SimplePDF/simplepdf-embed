@@ -522,7 +522,7 @@ const isOtherEditor = (element: Element): boolean => {
   // By its path, whatever its domain: a site can serve the editor from its own. An iframe wrongly
   // counted only delays the editor's tools until a document is open.
   try {
-    return /\/(?:editor|(?:documents|form)\/[\da-f-]{36})\/?$/i.test(new URL(element.src).pathname);
+    return /\/(?:editor|(?:documents|form)\/(?:[\da-f-]{36}|[\da-f]{64}))\/?$/i.test(new URL(element.src).pathname);
   } catch {
     return false;
   }

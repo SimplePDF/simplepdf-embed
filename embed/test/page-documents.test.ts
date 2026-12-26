@@ -18,10 +18,11 @@ const LIST_TOOL_NAME = 'simplepdf_embed_list_page_documents'
 const OPEN_TOOL_NAME = 'simplepdf_embed_open_page_document'
 
 // A real server per answer a customer's site gives; every request is recorded.
-const site: { server: Server | null; origin: string; requests: string[]; temporaryFailures: number } = {
+const site: { server: Server | null; origin: string; requests: string[]; isSignedIn: boolean; temporaryFailures: number } = {
   server: null,
   origin: '',
   requests: [],
+  isSignedIn: false,
   temporaryFailures: 0,
 }
 
@@ -43,6 +44,8 @@ const answer = (request: IncomingMessage, response: ServerResponse): void => {
       return request.method === 'HEAD' ? send(405, 'text/plain', '') : send(200, 'application/pdf', PDF_BYTES)
     case '/page.pdf':
       return send(200, 'text/html', '<!doctype html><title>Not a PDF</title>')
+    case '/contract.pdf':
+      return site.isSignedIn ? send(200, 'application/pdf', PDF_BYTES) : send(200, 'text/html', 'Sign in')
     case '/protected.pdf':
       return send(401, 'text/plain', '')
     case '/forbidden.pdf':
@@ -229,6 +232,15 @@ describe('findPageDocuments', () => {
     expect(await findPageDocuments(document)).toHaveLength(3)
     expect(countRequests('/recovering.pdf')).toBe(requestsOnceRecovered)
     expect(countRequests('/form.pdf')).toBe(1)
+  })
+
+  it('lists a PDF whose address showed a sign-in page before', async () => {
+    site.isSignedIn = false
+    document.body.innerHTML = `<a href="${folder.url}/contract.pdf">Contract</a>`
+    expect(await findPageDocuments(document)).toHaveLength(0)
+
+    site.isSignedIn = true
+    expect(await findPageDocuments(document)).toHaveLength(1)
   })
 
   it('keeps the id of a document when others are added before it, and never gives one id twice', async () => {

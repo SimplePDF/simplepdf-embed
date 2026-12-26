@@ -72,7 +72,10 @@ const checkFirstBytes = async (url: string, signal: AbortSignal): Promise<CheckO
     return { check: 'possible_pdf', isTemporary: false }
   }
   const header = await readHeader(response.body)
-  return { check: header.includes('%PDF-') ? 'possible_pdf' : 'not_pdf', isTemporary: false }
+  // A web page in place of the file can be a sign-in the visitor is about to pass.
+  return header.includes('%PDF-')
+    ? { check: 'possible_pdf', isTemporary: false }
+    : { check: 'not_pdf', isTemporary: true }
 }
 
 const requestCheck = async (url: string): Promise<CheckOutcome> => {
