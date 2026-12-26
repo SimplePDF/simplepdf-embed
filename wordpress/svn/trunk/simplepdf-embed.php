@@ -200,7 +200,8 @@ function simplepdf_add_webmcp_attribute($script_tag, $handle) {
         return $script_tag;
     }
 
-    return str_replace(' src=', ' webmcp="false" src=', $script_tag);
+    // $script_tag also holds the inline scripts other plugins attach to it: only the tag of the script changes.
+    return preg_replace('/(<script\b[^>]*?)\ssrc=(?=[^>]*web-embed-pdf\.js)/i', '$1 webmcp="false" src=', $script_tag);
 }
 
 function simplepdf_should_show_review_notice() {
