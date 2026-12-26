@@ -65,7 +65,7 @@ export const encodeContext = (context: Record<string, unknown> | undefined): str
 }
 
 // A link spells its file name percent-encoded, and an object key's %2F decodes to a folder separator
-const extractDocumentName = (url: string): string => {
+export const extractDocumentName = (url: string): string => {
   const [encodedName = ''] = url.substring(url.lastIndexOf('/') + 1).split('?')
   const decodedName = ((): string => {
     try {
@@ -223,7 +223,7 @@ const WEBMCP_OPTION_KEYS: ReadonlySet<string> = new Set(
 // `webMCP.exclude` withholds irreversible operations from an agent, so a malformed
 // value or a misspelled name from an untyped JS caller must fail loud rather than
 // register the operation it meant to withhold.
-const assertValidWebMCPOptions = (webMCP: unknown): void => {
+export const assertValidWebMCPOptions = (webMCP: unknown): void => {
   if (webMCP === undefined) {
     return
   }

@@ -33,6 +33,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./page-documents": {
+      "import": {
+        "types": "./dist/page-documents.d.ts",
+        "default": "./dist/page-documents.js"
+      },
+      "require": {
+        "types": "./dist/page-documents.d.cts",
+        "default": "./dist/page-documents.cjs"
+      }
+    },
     "./protocol": {
       "import": {
         "types": "./dist/protocol.d.ts",
@@ -83,6 +93,9 @@
   },
   "typesVersions": {
     "*": {
+      "page-documents": [
+        "./dist/page-documents.d.ts"
+      ],
       "protocol": [
         "./dist/protocol.d.ts"
       ],

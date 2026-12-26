@@ -8,7 +8,11 @@ import pdfLinkCases from './fixtures/pdf-link-cases.json';
 describe('getSimplePDFElements', () => {
   it('opens exactly the links the shared cases expect in SimplePDF', () => {
     const anchors = pdfLinkCases
-      .map(({ href, classes }, index) => `<a href="${href}" class="${classes.join(' ')}">case ${index}</a>`)
+      .map((linkCase, index) => {
+        const type = 'type' in linkCase ? ` type="${linkCase.type}"` : '';
+        const download = 'download' in linkCase ? ` download="${linkCase.download}"` : '';
+        return `<a href="${linkCase.href}" class="${linkCase.classes.join(' ')}"${type}${download}>case ${index}</a>`;
+      })
       .join('');
     const dom = new JSDOM(`<!doctype html><html><body>${anchors}</body></html>`, { url: 'http://localhost' });
 
@@ -18,6 +22,18 @@ describe('getSimplePDFElements', () => {
     );
 
     expect(detectedCases).toStrictEqual(expectedCases);
+  });
+
+  it('leaves to the browser what only an agent opens', () => {
+    const dom = new JSDOM(
+      `<!doctype html><html><body><iframe src="/form.pdf"></iframe>
+        <a href="/invoices/42" type="application/pdf">Declared</a><a href="/invoices/42" download="invoice.pdf">Download</a>
+        <svg><a href="/plan.pdf"><text>Plan</text></a></svg><my-button class="simplepdf" href="/form.pdf">Component</my-button>
+      </body></html>`,
+      { url: 'http://localhost' },
+    );
+
+    expect(getSimplePDFElements(dom.window.document)).toStrictEqual([]);
   });
 
   it('opens a non-link element with the simplepdf class', () => {
