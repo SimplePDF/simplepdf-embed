@@ -121,6 +121,7 @@ const registerTools = (
     getEmbed: () => null,
     hasOtherEditor: false,
     openDocument: () => Promise.resolve({ success: true, data: null }),
+    openEmptyEditor: () => Promise.reject(new Error('No empty editor in this test')),
     webMCP: { enabled: true },
     signal: controller.signal,
     ...overrides,
@@ -368,6 +369,34 @@ describe('registerPageTools', () => {
     expect(JSON.parse(request ?? '{}')).toMatchObject({ type: 'SET_FIELD_VALUE', data: { field_id: 'f_1', value: 'Ada' } })
     embed.lifecycle.dispose()
     expect(await pendingResult).toMatchObject({ success: false, error: { code: 'unexpected:bridge_disposed' } })
+  })
+
+  // The browser journey covers the build itself; two calls at once are a race it cannot hold open.
+  it('opens one empty editor for the calls that create a PDF, and none when building is withheld', async () => {
+    const opened = Promise.withResolvers<{ success: false; error: { code: 'unexpected:unknown'; message: string } }>()
+    const openEmptyEditor = vi.fn(() => opened.promise)
+    const { tools } = registerTools({ openEmptyEditor })
+    await vi.waitFor(() => expect(tools.size).toBe(EDITOR_TOOL_NAMES.length + 2))
+    const calls = ['simplepdf_embed_get_documentation', 'simplepdf_embed_build_pdf'].map((name) =>
+      callTool(tools, name, {}),
+    )
+    await vi.waitFor(() => expect(openEmptyEditor).toHaveBeenCalled())
+    opened.resolve({ success: false, error: { code: 'unexpected:unknown', message: 'No room' } })
+    for (const refusal of await Promise.all(calls)) {
+      expect(refusal).toMatchObject({ success: false, error: { message: 'No room' } })
+    }
+    expect(openEmptyEditor).toHaveBeenCalledTimes(1)
+
+    controllers.at(-1)?.abort()
+    const { tools: withoutBuild } = registerTools({
+      openEmptyEditor,
+      webMCP: { enabled: true, exclude: ['buildPdf'] },
+    })
+    await vi.waitFor(() => expect(withoutBuild.size).toBe(EDITOR_TOOL_NAMES.length + 1))
+    expect(await callTool(withoutBuild, 'simplepdf_embed_get_documentation', {})).toMatchObject({
+      error: { code: 'bad_request:no_document_loaded', message: expect.not.stringContaining('build_pdf') },
+    })
+    expect(openEmptyEditor).toHaveBeenCalledTimes(1)
   })
 
   it('withholds what the page excludes, the open tool with loadDocument, and everything when WebMCP is off', async () => {

@@ -7,6 +7,7 @@
 // CF: web/src/__tests__/fixtures/pdf-link-cases.json
 
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
+import type { WireType } from './generated/contract'
 import { assertValidWebMCPOptions, extractDocumentName } from './mount'
 import { checkPageDocument, type PageDocumentCheck } from './page-document-check'
 import type { BridgeResult, Embed } from './types'
@@ -284,22 +285,50 @@ const executeOpen = async ({
   return toTextToolResult(opened.success ? { success: true, data: toListedDocument(pageDocument) } : opened)
 }
 
-// An arbitrary URL opens nothing here: with no editor, an agent starts from the page's own documents.
-const refuseWithoutEditor: WireDispatch = () =>
-  Promise.resolve({
-    success: false,
-    error: {
-      code: 'bad_request:no_document_loaded',
-      message: `No document is open. Call ${LIST_TOOL.name}, then ${OPEN_TOOL.name} with the id of the one to work on.`,
-    },
-  })
+// Creating a PDF needs no document: these open an empty editor when there is none.
+const AUTHORING_WIRE_TYPES: readonly WireType[] = ['BUILD_PDF', 'GET_DOCUMENTATION']
+
+// Answers the editor tools while no editor is open. An arbitrary URL opens nothing here: an agent
+// starts from the page's own documents, or creates one.
+const makeDispatchWithoutEditor = ({
+  canAuthor,
+  getDispatch,
+  openEmptyEditor,
+}: {
+  canAuthor: boolean
+  getDispatch: () => WireDispatch | undefined
+  openEmptyEditor: () => Promise<BridgeResult>
+}): WireDispatch => {
+  // Shared by the calls made while it opens: a second editor would replace the first.
+  const emptyEditor: { opening: Promise<BridgeResult> | null } = { opening: null }
+  const refuse: WireDispatch = () =>
+    Promise.resolve({
+      success: false,
+      error: {
+        code: 'bad_request:no_document_loaded',
+        message: `No document is open. Call ${LIST_TOOL.name}, then ${OPEN_TOOL.name} with the id of the one to work on${canAuthor ? ', or simplepdf_embed_build_pdf to create a PDF' : ''}.`,
+      },
+    })
+  return async (params) => {
+    if (!canAuthor || !AUTHORING_WIRE_TYPES.includes(params.wireType)) {
+      return refuse(params)
+    }
+    emptyEditor.opening ??= openEmptyEditor().finally(() => {
+      emptyEditor.opening = null
+    })
+    const opened = await emptyEditor.opening
+    return opened.success ? (getDispatch() ?? refuse)(params) : opened
+  }
+}
 
 // Registers every tool until `signal` aborts. Returns whether the page has a model context to hold
-// them, so the caller can try again later. Withholding `loadDocument` withholds the open tool too: both replace the document in the editor. Throws EmbedConfigError on a malformed `webMCP`.
+// them, so the caller can try again later. Withholding `loadDocument` withholds the open tool too: both
+// replace the document in the editor. Throws EmbedConfigError on a malformed `webMCP`.
 export const registerPageTools = ({
   getEmbed,
   hasOtherEditor,
   openDocument,
+  openEmptyEditor,
   webMCP,
   signal,
   logger = NOOP_LOGGER,
@@ -310,6 +339,8 @@ export const registerPageTools = ({
   // editor the client opens.
   hasOtherEditor: boolean
   openDocument: OpenPageDocument
+  // Resolves once `getEmbed` returns the empty editor, or with why it did not open.
+  openEmptyEditor: () => Promise<BridgeResult>
   webMCP: WebMCPOptions
   signal: AbortSignal
   logger?: BridgeLogger
@@ -359,7 +390,9 @@ export const registerPageTools = ({
       }
       addPageOverlay({ getDispatch, wireTypes: listOfferedWireTypes(exclude) }, signal)
       if (!hasOtherEditor) {
-        registerWebMCPTools({ dispatch: refuseWithoutEditor, exclude, signal, logger: safeLogger })
+        const canAuthor = !exclude.includes('buildPdf')
+        const dispatch = makeDispatchWithoutEditor({ canAuthor, getDispatch, openEmptyEditor })
+        registerWebMCPTools({ dispatch, exclude, signal, logger: safeLogger })
       }
     })
     .catch((error: unknown) => {

@@ -43,6 +43,7 @@ export const registerPageTools: (input: {
     getEmbed: () => Embed | null;
     hasOtherEditor: boolean;
     openDocument: OpenPageDocument;
+    openEmptyEditor: () => Promise<BridgeResult>;
     webMCP: WebMCPOptions;
     signal: AbortSignal;
     logger?: BridgeLogger;
@@ -51,8 +52,8 @@ export const registerPageTools: (input: {
 // Warnings were encountered during analysis:
 //
 // dist/page-documents.d.ts:23:5 - (ae-forgotten-export) The symbol "Embed" needs to be exported by the entry point page-documents.d.ts
-// dist/page-documents.d.ts:26:5 - (ae-forgotten-export) The symbol "WebMCPOptions" needs to be exported by the entry point page-documents.d.ts
-// dist/page-documents.d.ts:28:5 - (ae-forgotten-export) The symbol "BridgeLogger" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:27:5 - (ae-forgotten-export) The symbol "WebMCPOptions" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:29:5 - (ae-forgotten-export) The symbol "BridgeLogger" needs to be exported by the entry point page-documents.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -386,7 +386,7 @@ const showModal = (): void => {
 type ModalDocument = { href: string | null; name?: string; context?: Record<string, unknown> };
 
 // Resolves once the editor has loaded the document, or with why it did not. An empty editor
-// (`href: null`) loads nothing, so it resolves when it closes. The document replaces the one in an open modal.
+// (`href: null`) loads nothing, so it resolves as soon as it is on the page. The document replaces the one in an open modal.
 const openInModal = ({ href, name, context }: ModalDocument): Promise<BridgeResult> => {
   const refuse = (message: string): Promise<BridgeResult> => {
     console.error(`@simplepdf/web-embed-pdf: ${message}`);
@@ -445,6 +445,9 @@ const openInModal = ({ href, name, context }: ModalDocument): Promise<BridgeResu
         editorContext.activeEmbed = embed;
         embed.events.on('DOCUMENT_LOADED', () => settle({ success: true, data: null }));
         document.querySelector(`${IFRAME_CONTAINER_SELECTOR} iframe`)?.setAttribute('id', IFRAME_ID);
+        if (embedDocument === undefined) {
+          settle({ success: true, data: null });
+        }
       })
       .catch((error: unknown) => {
         console.error('@simplepdf/web-embed-pdf: the editor could not open', error);
@@ -561,11 +564,21 @@ const isOtherEditor = (element: Element): boolean => {
   return isEditorHost && /\/(?:editor|documents\/[^/]+)\/?$/.test(pathname);
 };
 
+// A document on its way into the modal is not discarded for an empty editor.
+const openEmptyEditor = (): Promise<BridgeResult> => {
+  if (editorContext.activeModal !== null) {
+    const message = 'A document is opening: call again once it is loaded';
+    return Promise.resolve({ success: false, error: { code: 'bad_request:no_document_loaded', message } });
+  }
+  return openInModal({ href: null });
+};
+
 const registerTools = (controller: AbortController): boolean => {
   try {
     return registerPageTools({
       getEmbed: () => editorContext.activeEmbed,
       hasOtherEditor: Array.from(document.querySelectorAll('iframe')).some(isOtherEditor),
+      openEmptyEditor,
       openDocument: ({ url, name }) => openInModal({ href: url, ...(name !== null ? { name } : {}) }),
       webMCP: snapshotWebMCP(config.webMCP) ?? { enabled: true },
       signal: controller.signal,
