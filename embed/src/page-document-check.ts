@@ -54,6 +54,7 @@ const readHeader = async (body: ReadableStream<Uint8Array>): Promise<string> => 
 const checkFirstBytes = async (url: string, signal: AbortSignal): Promise<CheckOutcome> => {
   const response = await fetch(url, {
     credentials: 'omit',
+    redirect: 'manual',
     headers: { Range: `bytes=0-${HEADER_BYTES - 1}` },
     priority: 'low',
     signal,
@@ -65,16 +66,13 @@ const checkFirstBytes = async (url: string, signal: AbortSignal): Promise<CheckO
     // The file can be published later.
     return { check: 'not_pdf', isTemporary: true }
   }
-  // A refusal (a firewall, a sign-in) says nothing about the file.
+  // A refusal (a firewall, a sign-in) says nothing about the file, nor does a redirect, not followed:
+  // it can lead to another site.
   if (!response.ok || response.body === null) {
     return { check: 'unknown', isTemporary: false }
   }
   const header = await readHeader(response.body)
-  if (header.includes('%PDF-')) {
-    return { check: 'pdf', isTemporary: false }
-  }
-  // A redirect to something else is most often a sign-in page.
-  return { check: response.redirected ? 'unknown' : 'not_pdf', isTemporary: false }
+  return { check: header.includes('%PDF-') ? 'pdf' : 'not_pdf', isTemporary: false }
 }
 
 const requestCheck = async (url: string): Promise<CheckOutcome> => {
@@ -85,6 +83,7 @@ const requestCheck = async (url: string): Promise<CheckOutcome> => {
       const response = await fetch(url, {
         method: 'HEAD',
         credentials: 'omit',
+        redirect: 'manual',
         priority: 'low',
         signal: controller.signal,
       })
@@ -111,7 +110,6 @@ const isOnThisSite = (url: string): boolean => {
 }
 
 // One check per URL for the page's life; a temporary answer is asked again the next time.
-/** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
 export const checkPageDocument = (url: string): Promise<PageDocumentCheck> => {
   if (!isOnThisSite(url)) {
     return Promise.resolve('unknown')

@@ -62,8 +62,6 @@ See [Data Privacy & companyIdentifier](../README.md#data-privacy--companyidentif
 
 A link without `.pdf` in its address is recognised too when it says it is a PDF: `type="application/pdf"`, or a `download` name ending in `.pdf`. Links added to the page after it loads are covered.
 
-Each of these links is checked with its server in the background: one that turns out not to be a PDF (a web page, a dead link) is left to the browser. A PDF on another site that does not let your page read it cannot be checked, and still opens in SimplePDF.
-
 ### I don't want every PDF document to be opened in SimplePDF
 
 Exclude any anchor tags from opening SimplePDF by adding the class `exclude-simplepdf`:
@@ -114,9 +112,9 @@ SimplePDF automatically detects the language of the page (using the `lang` attri
 
 The script tag is all it takes: an agent running in the visitor's browser (ChatGPT's browser, Chrome with WebMCP) finds these tools on your page as soon as it loads.
 
-- `simplepdf_embed_list_page_documents` lists the PDFs of the page: the links above, and the PDFs shown in an `iframe`, `embed` or `object`. Each comes with an id, its address, its file name and its label.
+- `simplepdf_embed_list_page_documents` lists the PDFs of the page: the links above, and the PDFs shown in an `iframe`, `embed` or `object`. Each comes with an id, its address, its file name and its label. The links to your own site are checked first, without the visitor's cookies: one that answers a web page or a 404 is left out. A PDF that only a signed-in visitor can reach is therefore missing from the list when your site answers that way.
 - `simplepdf_embed_open_page_document` opens one of them in the editor, over your page, by its id. If a document is already open there, it is replaced and its edits are lost. This tool takes no address, only a PDF of your page. Once a document is open, `simplepdf_embed_load_document` accepts any address: withhold both with `setConfig({ webMCP: { enabled: true, exclude: ['loadDocument'] } })`.
-- The editor's operations: read and fill fields, move between pages, submit. Called before a document is open, they tell the agent to open one first.
+- The editor's operations: read and fill fields, move between pages, submit. Called before a document is open, they tell the agent to open one first. If your page also embeds a SimplePDF editor itself, they are that editor's to offer until a document is opened over the page.
 
 Links with the class `exclude-simplepdf` are not listed. With `autoOpen: false`, nothing is offered before you open the editor yourself: the editor's operations are there while it is open.
 
@@ -147,7 +145,7 @@ window.simplePDF.setConfig({ webMCP: { enabled: true, exclude: ['submit'] } });
 
 Excluding `loadDocument` also withholds `simplepdf_embed_open_page_document`: both replace the document in the editor.
 
-The option applies at once. With `autoOpen: false`, it applies to the next editor opened.
+The option applies at once to the page's tools; an editor already open keeps its own until it closes. With `autoOpen: false`, it applies to the next editor opened.
 
 ### Opening the editor programmatically
 

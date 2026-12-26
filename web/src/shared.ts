@@ -1,6 +1,5 @@
 import { type BridgeResult, createEmbed, type EmbedDocument, NOOP_LOGGER, type WebMCPOptions } from '@simplepdf/embed';
 import {
-  checkPageDocument,
   classifyPageElement,
   PAGE_ELEMENT_SELECTOR,
   type PageElement,
@@ -466,52 +465,26 @@ export const openEditor = ({ href, context }: { href: string | null; context?: R
   void openInModal({ href, context });
 };
 
-// Addresses whose server answered something else than a PDF: their links are left to the browser.
-const notPDFUrls = new Set<string>();
-
-// Asked when the visitor reaches for a link, never when the page loads: a page can hold thousands.
-const checkLink = async ({ kind, url }: PageElement): Promise<void> => {
-  if (kind !== 'pdf_link' || url === null) {
-    return;
-  }
-  if ((await checkPageDocument(url)) === 'not_pdf') {
-    editorContext.log('Not a PDF, left to the browser', { url });
-    notPDFUrls.add(url);
-    return;
-  }
-  notPDFUrls.delete(url);
-};
-
-const AUTO_OPEN_EVENTS = ['click', 'focus', 'pointerenter'] as const;
-
 const detachAutoOpen = (element: Element): void => {
   const handler = editorContext.autoOpenListeners.get(element);
   if (handler === undefined) {
     return;
   }
-  AUTO_OPEN_EVENTS.forEach((type) => element.removeEventListener(type, handler));
+  element.removeEventListener('click', handler);
   editorContext.autoOpenListeners.delete(element);
 };
 
 const attachAutoOpen = (element: Element): void => {
-  // The element is read at each event: a page can change a link's address just before the click.
+  // Read at the click: a page can change a link's address just before it.
   const handler: EventListener = (event) => {
     const pageElement = readAutoOpenElement(element);
     if (pageElement === null) {
       return;
     }
-    if (event.type !== 'click') {
-      void checkLink(pageElement);
-      return;
-    }
-    const { kind, url } = pageElement;
-    if (kind === 'pdf_link' && url !== null && notPDFUrls.has(url)) {
-      return;
-    }
     event.preventDefault();
-    openEditor({ href: url });
+    openEditor({ href: pageElement.url });
   };
-  AUTO_OPEN_EVENTS.forEach((type) => element.addEventListener(type, handler));
+  element.addEventListener('click', handler);
   editorContext.autoOpenListeners.set(element, handler);
 };
 
@@ -549,7 +522,12 @@ const enableAutoOpen = (): void => {
   elements.forEach(refreshAutoOpen);
 
   const observer = new MutationObserver((records) => {
-    new Set(records.flatMap(readChangedElements)).forEach(refreshAutoOpen);
+    const elements = new Set(records.flatMap(readChangedElements));
+    elements.forEach(refreshAutoOpen);
+    const hasEditorChange = Array.from(elements).some(isOtherEditor);
+    if (hasEditorChange) {
+      updatePageTools();
+    }
   });
   observer.observe(document, {
     attributeFilter: ['class', 'download', 'href', 'type'],
@@ -566,10 +544,28 @@ const disableAutoOpen = (): void => {
   Array.from(editorContext.autoOpenListeners.keys()).forEach(detachAutoOpen);
 };
 
+// An editor the site embeds itself, with the SDK or a plain iframe. An SDK published before 0.13.0
+// loses its tools to whoever registered their names first, so the page must not hold them beside it.
+const isOtherEditor = (element: Element): boolean => {
+  if (!(element instanceof HTMLIFrameElement) || element.closest(`#${MODAL_ID}`) !== null) {
+    return false;
+  }
+  const source = element.getAttribute('src');
+  if (source === null || !URL.canParse(source, document.baseURI)) {
+    return false;
+  }
+  const { hostname, pathname } = new URL(source, document.baseURI);
+  const baseDomain = normalizeBaseDomain(config.baseDomain);
+  const customHost = baseDomain.success && baseDomain.data !== null ? baseDomain.data.split(':')[0] : undefined;
+  const isEditorHost = ['simplepdf.com', customHost].some((host) => host && hostname.endsWith(`.${host}`));
+  return isEditorHost && /\/(?:editor|documents\/[^/]+)\/?$/.test(pathname);
+};
+
 const registerTools = (controller: AbortController): boolean => {
   try {
     return registerPageTools({
       getEmbed: () => editorContext.activeEmbed,
+      hasOtherEditor: Array.from(document.querySelectorAll('iframe')).some(isOtherEditor),
       openDocument: ({ url, name }) => openInModal({ href: url, ...(name !== null ? { name } : {}) }),
       webMCP: snapshotWebMCP(config.webMCP) ?? { enabled: true },
       signal: controller.signal,

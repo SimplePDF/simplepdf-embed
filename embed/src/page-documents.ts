@@ -7,15 +7,13 @@
 // CF: web/src/__tests__/fixtures/pdf-link-cases.json
 
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
-import type { WireType } from './generated/contract'
 import { assertValidWebMCPOptions, extractDocumentName } from './mount'
 import { checkPageDocument, type PageDocumentCheck } from './page-document-check'
 import type { BridgeResult, Embed } from './types'
-import { type CallToolResult, findModelContext, listPageEditors, registerTool, toTextToolResult, type WebMCPTool } from './webmcp-registry'
+import { addPageOverlay, type CallToolResult, findModelContext, registerTool, toTextToolResult, type WebMCPTool } from './webmcp-registry'
 import { normalizeWebMCPOptions, type WebMCPOptions } from './webmcp-shared'
 import { getWireDispatch, type WireDispatch } from './wire-dispatch'
 
-export { checkPageDocument, type PageDocumentCheck }
 
 const EXCLUDED_CLASS = 'exclude-simplepdf'
 const OPT_IN_CLASS = 'simplepdf'
@@ -296,28 +294,11 @@ const refuseWithoutEditor: WireDispatch = () =>
     },
   })
 
-const withheldByEditor: WireDispatch = ({ wireType }) =>
-  Promise.resolve({
-    success: false,
-    error: { code: 'bad_request:event_not_allowed', message: `The page withholds '${wireType}' from agents` },
-  })
-
-// The client's own editor first (the one an agent opens documents in), then the first editor
-// embedded in the page that offers the operation.
-const findDispatch = (embed: Embed | null, wireType: WireType): WireDispatch => {
-  const ownDispatch = embed === null ? undefined : getWireDispatch(embed)
-  if (ownDispatch !== undefined) {
-    return ownDispatch
-  }
-  const pageEditors = listPageEditors()
-  const pageEditor = pageEditors.find(({ wireTypes }) => wireTypes.has(wireType))
-  return pageEditor?.dispatch ?? (pageEditors.length === 0 ? refuseWithoutEditor : withheldByEditor)
-}
-
 // Registers every tool until `signal` aborts. Returns whether the page has a model context to hold
 // them, so the caller can try again later. Withholding `loadDocument` withholds the open tool too: both replace the document in the editor. Throws EmbedConfigError on a malformed `webMCP`.
 export const registerPageTools = ({
   getEmbed,
+  hasOtherEditor,
   openDocument,
   webMCP,
   signal,
@@ -325,6 +306,9 @@ export const registerPageTools = ({
 }: {
   // The editor the client opened, or null.
   getEmbed: () => Embed | null
+  // Another SimplePDF editor is embedded in the page: the editor tools are left to it, and to the
+  // editor the client opens.
+  hasOtherEditor: boolean
   openDocument: OpenPageDocument
   webMCP: WebMCPOptions
   signal: AbortSignal
@@ -367,14 +351,17 @@ export const registerPageTools = ({
     registerTool({ modelContext, tool, signal, logger: safeLogger })
   }
   void import('./webmcp')
-    .then(({ registerWebMCPTools }) =>
-      registerWebMCPTools({
-        dispatch: (params) => findDispatch(getEmbed(), params.wireType)(params),
-        exclude: webMCPOptions.exclude,
-        signal,
-        logger: safeLogger,
-      }),
-    )
+    .then(({ listOfferedWireTypes, registerWebMCPTools }) => {
+      const { exclude } = webMCPOptions
+      const getDispatch = (): WireDispatch | undefined => {
+        const embed = getEmbed()
+        return embed === null ? undefined : getWireDispatch(embed)
+      }
+      addPageOverlay({ getDispatch, wireTypes: listOfferedWireTypes(exclude) }, signal)
+      if (!hasOtherEditor) {
+        registerWebMCPTools({ dispatch: refuseWithoutEditor, exclude, signal, logger: safeLogger })
+      }
+    })
     .catch((error: unknown) => {
       safeLogger.error('webmcp.load_failed', { message: error instanceof Error ? error.message : String(error) })
     })

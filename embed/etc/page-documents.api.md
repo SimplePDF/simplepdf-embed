@@ -4,11 +4,6 @@
 
 ```ts
 
-// Warning: (ae-internal-missing-underscore) The name "checkPageDocument" should be prefixed with an underscore because the declaration is marked as @internal
-//
-// @internal
-export const checkPageDocument: (url: string) => Promise<PageDocumentCheck>;
-
 // Warning: (ae-internal-missing-underscore) The name "classifyPageElement" should be prefixed with an underscore because the declaration is marked as @internal
 //
 // @internal
@@ -35,9 +30,6 @@ export type PageDocument = {
     label: string | null;
 };
 
-// @public (undocumented)
-export type PageDocumentCheck = 'pdf' | 'not_pdf' | 'unknown';
-
 // Warning: (ae-internal-missing-underscore) The name "PageElement" should be prefixed with an underscore because the declaration is marked as @internal
 //
 // @internal
@@ -49,6 +41,7 @@ export type PageElement = {
 // @public (undocumented)
 export const registerPageTools: (input: {
     getEmbed: () => Embed | null;
+    hasOtherEditor: boolean;
     openDocument: OpenPageDocument;
     webMCP: WebMCPOptions;
     signal: AbortSignal;
@@ -57,9 +50,9 @@ export const registerPageTools: (input: {
 
 // Warnings were encountered during analysis:
 //
-// dist/page-documents.d.ts:27:5 - (ae-forgotten-export) The symbol "Embed" needs to be exported by the entry point page-documents.d.ts
-// dist/page-documents.d.ts:29:5 - (ae-forgotten-export) The symbol "WebMCPOptions" needs to be exported by the entry point page-documents.d.ts
-// dist/page-documents.d.ts:31:5 - (ae-forgotten-export) The symbol "BridgeLogger" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:23:5 - (ae-forgotten-export) The symbol "Embed" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:26:5 - (ae-forgotten-export) The symbol "WebMCPOptions" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:28:5 - (ae-forgotten-export) The symbol "BridgeLogger" needs to be exported by the entry point page-documents.d.ts
 
 // (No @packageDocumentation comment for this package)
 

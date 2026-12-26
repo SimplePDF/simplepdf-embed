@@ -50,7 +50,7 @@ const answer = (request: IncomingMessage, response: ServerResponse): void => {
     case '/no-range.pdf':
       return request.method === 'HEAD' ? send(405, 'text/plain', '') : send(416, 'text/plain', '')
     case '/members.pdf':
-      response.setHeader('location', 'page.pdf')
+      response.setHeader('location', 'redirected.pdf')
       return send(302, 'text/html', '')
     case '/hanging.pdf':
       return
@@ -119,6 +119,7 @@ const registerTools = (
   controllers.push(controller)
   const hasModelContext = registerPageTools({
     getEmbed: () => null,
+    hasOtherEditor: false,
     openDocument: () => Promise.resolve({ success: true, data: null }),
     webMCP: { enabled: true },
     signal: controller.signal,
@@ -175,6 +176,8 @@ describe('findPageDocuments', () => {
       'On another site',
       'A SimplePDF document',
     ])
+    // A redirect can lead to another site: it is not followed.
+    expect(site.requests.some((request) => request.includes('redirected'))).toBe(false)
   })
 
   // Anyone can post a link: a request carrying the visitor's session would act on their behalf
@@ -279,38 +282,52 @@ describe('registerPageTools', () => {
   }, 15_000)
 
   // Two copies of the package on one page: the script tag, and the SDK in the site's own bundle.
-  it("reaches the site's own editor when the script opened none", async () => {
+  it("leaves the editor tools to the site's own editor, and points them at the document open over it", async () => {
     vi.resetModules()
     const otherCopy = await import('../src/bridge')
-    const iframe = document.body.appendChild(document.createElement('iframe'))
-    const { tools } = registerTools({})
-    await vi.waitFor(() => expect(tools.size).toBe(EDITOR_TOOL_NAMES.length + 2))
-    const { embed } = otherCopy.attachEmbed({
-      getIframe: () => iframe,
-      editorOrigin: 'https://tenant.simplepdf.com',
+    const attachReadyEditor = ({ attach, webMCP }: Pick<Parameters<typeof attachEmbed>[0], 'webMCP'> & {
+      attach: typeof attachEmbed
+    }) => {
+      const iframe = document.body.appendChild(document.createElement('iframe'))
+      const posted = vi.spyOn(iframe.contentWindow ?? window, 'postMessage').mockImplementation(() => {})
+      const { embed } = attach({ getIframe: () => iframe, editorOrigin: 'https://tenant.simplepdf.com', webMCP })
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: JSON.stringify({ type: 'EDITOR_READY', data: {} }),
+          origin: 'https://tenant.simplepdf.com',
+          source: iframe.contentWindow,
+        }),
+      )
+      const hasReceived = (type: string): boolean => posted.mock.calls.some(([message]) => String(message).includes(type))
+      return { embed, hasReceived }
+    }
+    const modal: { open: ReturnType<typeof attachEmbed>['embed'] | null } = { open: null }
+    const { tools } = registerTools({
+      getEmbed: () => modal.open,
+      hasOtherEditor: true,
       webMCP: { enabled: true, exclude: ['submit'] },
     })
-    const posted = vi.spyOn(iframe.contentWindow ?? window, 'postMessage').mockImplementation(() => {})
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: JSON.stringify({ type: 'EDITOR_READY', data: {} }),
-        origin: 'https://tenant.simplepdf.com',
-        source: iframe.contentWindow,
-      }),
-    )
-    await vi.waitFor(async () =>
-      expect(await callTool(tools, 'simplepdf_embed_submit', { download_copy: false })).toMatchObject({
-        success: false,
-        error: { code: 'bad_request:event_not_allowed' },
-      }),
-    )
-    const pendingResult = callTool(tools, 'simplepdf_embed_get_fields', {})
-    expect(posted.mock.calls.some(([message]) => String(message).includes('GET_FIELDS'))).toBe(true)
-    embed.lifecycle.dispose()
-    expect(await pendingResult).toMatchObject({ error: { code: 'unexpected:bridge_disposed' } })
-    expect(await callTool(tools, 'simplepdf_embed_get_fields', {})).toMatchObject({
-      error: { code: 'bad_request:no_document_loaded' },
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect([...tools.keys()]).toEqual([LIST_TOOL_NAME, OPEN_TOOL_NAME])
+
+    const inline = attachReadyEditor({ attach: otherCopy.attachEmbed, webMCP: { enabled: true } })
+    await vi.waitFor(() => expect(tools.size).toBe(EDITOR_TOOL_NAMES.length + 2))
+    const inlineCall = callTool(tools, 'simplepdf_embed_get_fields', {})
+    await vi.waitFor(() => expect(inline.hasReceived('GET_FIELDS')).toBe(true))
+
+    const opened = attachReadyEditor({ attach: attachEmbed, webMCP: { enabled: false } })
+    modal.open = opened.embed
+    const modalCall = callTool(tools, 'simplepdf_embed_delete_pages', { pages: [1] })
+    await vi.waitFor(() => expect(opened.hasReceived('DELETE_PAGES')).toBe(true))
+    expect(inline.hasReceived('DELETE_PAGES')).toBe(false)
+    // What the page withholds stays withheld on its own document, though the site's editor offers it.
+    expect(await callTool(tools, 'simplepdf_embed_submit', { download_copy: false })).toMatchObject({
+      error: { code: 'bad_request:event_not_allowed' },
     })
+    expect(inline.hasReceived('SUBMIT')).toBe(false)
+    opened.embed.lifecycle.dispose()
+    inline.embed.lifecycle.dispose()
+    await Promise.all([inlineCall, modalCall])
   })
 
   it('answers when the document never loads', async () => {

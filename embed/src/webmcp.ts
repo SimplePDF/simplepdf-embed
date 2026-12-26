@@ -17,7 +17,7 @@ import type { MethodName, WireType } from './generated/contract'
 import { WEBMCP_TOOLS, type WebMCPToolRecord } from './generated/webmcp-tools'
 import type { BridgeLogger } from './logger'
 import type { BridgeResult } from './types'
-import { addPageEditor, type CallToolResult, findModelContext, registerTool, type ToolContent, toTextToolResult, type WebMCPTool } from './webmcp-registry'
+import { type CallToolResult, findModelContext, findOverlayDispatch, registerTool, type ToolContent, toTextToolResult, type WebMCPTool } from './webmcp-registry'
 import type { WireDispatch } from './wire-dispatch'
 
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
@@ -150,7 +150,8 @@ export const registerWebMCPTools = ({
             error: { code: 'bad_request:invalid_input', message: `Unrecognized key: "${unknownKey}"` },
           })
         }
-        return toCallToolResult(wireType, await dispatch({ wireType, data: input ?? {}, signal: options?.signal }))
+        const target = findOverlayDispatch(wireType) ?? dispatch
+        return toCallToolResult(wireType, await target({ wireType, data: input ?? {}, signal: options?.signal }))
       },
     }
     registerTool({ modelContext, tool, signal, logger })
@@ -158,18 +159,11 @@ export const registerWebMCPTools = ({
   return true
 }
 
-// What an editor calls once it answers: its tools, and its place among the page's editors, so tools
-// the page registered before it (page-documents.ts) reach it too.
-export const registerEditorTools = (params: Parameters<typeof registerWebMCPTools>[0]): boolean => {
-  const registered = registerWebMCPTools(params)
-  if (registered) {
-    const excluded = new Set<string>(params.exclude)
-    const wireTypes = new Set(
-      Object.entries<WebMCPToolRecord>(WEBMCP_TOOLS).flatMap(([method, { wireType }]) =>
-        excluded.has(method) ? [] : [wireType],
-      ),
-    )
-    addPageEditor({ dispatch: params.dispatch, wireTypes }, params.signal)
-  }
-  return registered
+export const listOfferedWireTypes = (exclude: readonly MethodName[]): Set<WireType> => {
+  const excluded = new Set<string>(exclude)
+  return new Set(
+    Object.entries<WebMCPToolRecord>(WEBMCP_TOOLS).flatMap(([method, { wireType }]) =>
+      excluded.has(method) ? [] : [wireType],
+    ),
+  )
 }

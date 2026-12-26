@@ -32,8 +32,9 @@ export const toTextToolResult = (
   ...(result.success ? {} : { isError: true }),
 })
 
-// An editor that offers its tools on this page, and the operations it does not withhold.
-export type PageEditor = { dispatch: WireDispatch; wireTypes: ReadonlySet<WireType> }
+// The editor a page opens over itself (the script tag's modal) and the operations it offers agents.
+// While it is open, every editor tool acts on it, whichever editor registered the tool.
+export type PageOverlay = { getDispatch: () => WireDispatch | undefined; wireTypes: ReadonlySet<WireType> }
 
 // The model context is one per page and keyed by tool name, while a page can hold several copies
 // of this package (the script tag beside the SDK in the site's own bundle): what they must agree
@@ -41,7 +42,7 @@ export type PageEditor = { dispatch: WireDispatch; wireTypes: ReadonlySet<WireTy
 type PageRegistry = {
   // Each name records the signal that owns it, so only its owner ever frees it.
   liveTools: Map<string, AbortSignal>
-  editors: Set<PageEditor>
+  overlays: Set<PageOverlay>
 }
 
 const PAGE_REGISTRY_KEY = Symbol.for('@simplepdf/embed/webmcp')
@@ -51,26 +52,43 @@ const isPageRegistry = (value: unknown): value is PageRegistry =>
   value !== null &&
   'liveTools' in value &&
   value.liveTools instanceof Map &&
-  'editors' in value &&
-  value.editors instanceof Set
+  'overlays' in value &&
+  value.overlays instanceof Set
 
 const getPageRegistry = (): PageRegistry => {
   const existing: unknown = Reflect.get(document, PAGE_REGISTRY_KEY)
   if (isPageRegistry(existing)) {
     return existing
   }
-  const registry: PageRegistry = { liveTools: new Map(), editors: new Set() }
+  const registry: PageRegistry = { liveTools: new Map(), overlays: new Set() }
   Reflect.set(document, PAGE_REGISTRY_KEY, registry)
   return registry
 }
 
-export const addPageEditor = (editor: PageEditor, signal: AbortSignal): void => {
-  const { editors } = getPageRegistry()
-  editors.add(editor)
-  signal.addEventListener('abort', () => editors.delete(editor), { once: true })
+export const addPageOverlay = (overlay: PageOverlay, signal: AbortSignal): void => {
+  if (signal.aborted) {
+    return
+  }
+  const { overlays } = getPageRegistry()
+  overlays.add(overlay)
+  signal.addEventListener('abort', () => overlays.delete(overlay), { once: true })
 }
 
-export const listPageEditors = (): PageEditor[] => [...getPageRegistry().editors]
+const withheldByOverlay: WireDispatch = ({ wireType }) =>
+  Promise.resolve({
+    success: false,
+    error: { code: 'bad_request:event_not_allowed', message: `The page withholds '${wireType}' from agents` },
+  })
+
+export const findOverlayDispatch = (wireType: WireType): WireDispatch | undefined => {
+  const openOverlay = [...getPageRegistry().overlays]
+    .map(({ getDispatch, wireTypes }) => ({ dispatch: getDispatch(), wireTypes }))
+    .find(({ dispatch }) => dispatch !== undefined)
+  if (openOverlay === undefined) {
+    return undefined
+  }
+  return openOverlay.wireTypes.has(wireType) ? openOverlay.dispatch : withheldByOverlay
+}
 
 // The first registration of a name wins; a later one is reported, and takes the name once it is free.
 export const registerTool = ({
