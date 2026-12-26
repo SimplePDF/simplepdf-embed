@@ -507,6 +507,11 @@ const openUnhandledClick = (event: MouseEvent): void => {
   openEditor({ href: pageElement.url });
 };
 
+// Links in an SVG image and components with an `href` of their own are newly covered too.
+const isTakenOverAtLoad = (element: Element): boolean =>
+  readAutoOpenElement(element)?.kind !== 'declared_pdf_link' &&
+  (element instanceof HTMLAnchorElement || !element.hasAttribute('href'));
+
 const enableAutoOpen = (): void => {
   const listenersCount = editorContext.autoOpenListeners.size;
   if (listenersCount > 0) {
@@ -514,9 +519,7 @@ const enableAutoOpen = (): void => {
     return;
   }
 
-  const elements = getSimplePDFElements(document).filter(
-    (element) => readAutoOpenElement(element)?.kind !== 'declared_pdf_link',
-  );
+  const elements = getSimplePDFElements(document).filter(isTakenOverAtLoad);
   editorContext.log('Attaching listeners', { elementsCount: elements.length });
   elements.forEach(attachAutoOpen);
   if (editorContext.autoOpenObserver !== null) {
