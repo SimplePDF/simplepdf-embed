@@ -5,7 +5,7 @@ Plugin URI:        https://simplepdf.com/embed
 Author:            SimplePDF
 Author URI:        https://simplepdf.com
 Description:       Visitors fill and sign your PDFs right on your site. With a SimplePDF account, every filled PDF comes back to you, automatically.
-Version:           1.2.2
+Version:           1.3.0
 License:           GPL v2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
@@ -14,12 +14,12 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 require_once __DIR__ . '/pdf-links.php';
 
-define('SIMPLEPDF_PLUGIN_VERSION', '1.2.2');
+define('SIMPLEPDF_PLUGIN_VERSION', '1.3.0');
 define('SIMPLEPDF_SETTINGS_SCREEN', 'settings_page_simplepdf_settings');
 define('SIMPLEPDF_POST_LIST_LIMIT', 300);
 define('SIMPLEPDF_PDF_PAGE_LIMIT', 100);
 define('SIMPLEPDF_PDF_TABLE_PAGE_SIZE', 20);
-define('SIMPLEPDF_WEB_EMBED_VERSION', '1.9.0');
+define('SIMPLEPDF_WEB_EMBED_VERSION', '1.12.0');
 define('SIMPLEPDF_REVIEW_URL', 'https://wordpress.org/support/plugin/simplepdf-embed/reviews/#new-post');
 
 function simplepdf_settings_init() {
@@ -43,7 +43,7 @@ function simplepdf_register_settings() {
     register_setting('simplepdf_scope', 'simplepdf_selected_post_ids', array(
         'sanitize_callback' => 'simplepdf_sanitize_selected_post_ids',
     ));
-    register_setting('simplepdf_scope', 'simplepdf_webmcp', array(
+    register_setting('simplepdf_ai', 'simplepdf_webmcp', array(
         'sanitize_callback' => 'simplepdf_sanitize_webmcp',
     ));
 }
@@ -193,6 +193,17 @@ function simplepdf_enqueue_script() {
     wp_add_inline_script('simplepdf-web-embed-pdf', $inline_script, 'after');
 }
 
+// The script offers its tools to AI assistants as soon as it runs, before the inline setConfig: only an
+// attribute on its own tag turns them off in time. setConfig still does where a plugin rewrites the tag.
+function simplepdf_add_webmcp_attribute($script_tag, $handle) {
+    if ( $handle !== 'simplepdf-web-embed-pdf' || simplepdf_is_webmcp_enabled() ) {
+        return $script_tag;
+    }
+
+    // $script_tag also holds the inline scripts other plugins attach to it: only the tag of the script changes.
+    return preg_replace('/(<script\b[^>]*?)\ssrc=(?=[^>]*web-embed-pdf\.js)/i', '$1 webmcp="false" src=', $script_tag);
+}
+
 function simplepdf_should_show_review_notice() {
     $company_identifier = simplepdf_get_company_identifier();
 
@@ -308,6 +319,8 @@ function simplepdf_admin_css() {
 .simplepdf-compare-before { background: #f6f7f7; color: #50575e; }
 .simplepdf-compare-after { background: #edfaef; box-shadow: inset 0 0 0 1px #00a32a; }
 .simplepdf-compare-after h3 { color: #007017; }
+.simplepdf-compare-ai { background: #eef3fd; box-shadow: inset 0 0 0 1px #3858e9; }
+.simplepdf-compare-ai h3 { color: #1d3a8f; }
 .simplepdf-punchline { font-size: 14px; font-weight: 600; }
 .simplepdf-proof { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
 .simplepdf-proof li { margin: 0; padding: 2px 10px; border-radius: 999px; background: #f0f0f1; font-size: 12px; }
@@ -347,7 +360,7 @@ function simplepdf_admin_css() {
 .simplepdf-pill-on { background: #edfaef; color: #007017; }
 .simplepdf-pill-error { background: #fcf0f1; color: #b32d2e; }
 .simplepdf-save { margin: 16px 0 0; }
-.simplepdf-webmcp { display: block; margin: 16px 0 0; }
+.simplepdf-webmcp { display: block; margin: 16px 0 0; padding-top: 16px; border-top: 1px solid #f0f0f1; }
 .simplepdf-webmcp .description { display: block; margin: 2px 0 0 24px; }
 .simplepdf-review-notice .button { margin-left: 8px; vertical-align: baseline; }
 .simplepdf-help { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
@@ -1312,6 +1325,54 @@ function simplepdf_render_post_checklist($posts, $selected_post_ids, $post_type,
     <?php endforeach;
 }
 
+function simplepdf_render_ai_card() {
+    $free_steps = array(
+        __('The assistant finds the right PDF on the page', 'simplepdf-embed'),
+        __('It opens it in the editor', 'simplepdf-embed'),
+        __('The visitor fills and signs it', 'simplepdf-embed'),
+    );
+    $basic_steps = array(
+        __('The assistant finds the PDF and opens it', 'simplepdf-embed'),
+        __('It fills in what the visitor tells it', 'simplepdf-embed'),
+        __('The visitor can check every answer before it is submitted', 'simplepdf-embed'),
+        __('The filled PDF lands in your dashboard', 'simplepdf-embed'),
+    );
+    ?>
+    <form class="card" method="post" action="options.php">
+        <?php settings_fields('simplepdf_ai'); ?>
+        <h2><?php esc_html_e('Visitors can ask their AI assistant for your forms', 'simplepdf-embed'); ?></h2>
+        <p class="simplepdf-lede"><?php esc_html_e('A visitor asks:', 'simplepdf-embed'); ?> <strong><?php esc_html_e('“Find the intake form and help me fill it in.”', 'simplepdf-embed'); ?></strong></p>
+        <div class="simplepdf-compare">
+            <div class="simplepdf-compare-before">
+                <h3><?php esc_html_e('On any site', 'simplepdf-embed'); ?></h3>
+                <ol>
+                    <?php foreach ( $free_steps as $step ) : ?>
+                        <li><?php echo esc_html($step); ?></li>
+                    <?php endforeach; ?>
+                </ol>
+            </div>
+            <div class="simplepdf-compare-ai">
+                <h3><?php esc_html_e('From the Basic plan', 'simplepdf-embed'); ?></h3>
+                <ol>
+                    <?php foreach ( $basic_steps as $step ) : ?>
+                        <li><?php echo esc_html($step); ?></li>
+                    <?php endforeach; ?>
+                </ol>
+            </div>
+        </div>
+        <p>
+            <?php echo wp_kses_post(simplepdf_external_link(simplepdf_site_url('/help/faq/whats-included-in-basic'), __('See what Basic includes', 'simplepdf-embed'))); ?>
+        </p>
+        <label class="simplepdf-webmcp">
+            <input type="checkbox" name="simplepdf_webmcp" value="on" <?php checked(simplepdf_is_webmcp_enabled()); ?>>
+            <strong><?php esc_html_e('Let AI assistants use your forms (WebMCP)', 'simplepdf-embed'); ?></strong>
+            <span class="description"><?php esc_html_e('Works in ChatGPT\'s browser and in Chrome with WebMCP.', 'simplepdf-embed'); ?></span>
+        </label>
+        <p class="simplepdf-save"><?php submit_button(__('Save', 'simplepdf-embed'), 'secondary', 'simplepdf-save-ai', false); ?></p>
+    </form>
+    <?php
+}
+
 function simplepdf_render_scope_card() {
     $load_scope = simplepdf_get_load_scope();
     $selectable_posts = simplepdf_get_selectable_posts();
@@ -1352,11 +1413,6 @@ function simplepdf_render_scope_card() {
                 <?php endif; ?>
             </div>
         </fieldset>
-        <label class="simplepdf-webmcp">
-            <input type="checkbox" name="simplepdf_webmcp" value="on" <?php checked(simplepdf_is_webmcp_enabled()); ?>>
-            <strong><?php esc_html_e('Give AI assistants direct access to your forms (WebMCP)', 'simplepdf-embed'); ?></strong>
-            <span class="description"><?php esc_html_e('Visitors browsing with ChatGPT\'s browser or Chrome with WebMCP can have it fill the PDF for them.', 'simplepdf-embed'); ?></span>
-        </label>
         <p class="simplepdf-save"><?php submit_button(__('Save', 'simplepdf-embed'), 'secondary', 'simplepdf-save-scope', false); ?></p>
     </form>
     <?php
@@ -1369,6 +1425,7 @@ function simplepdf_help_sections() {
             'links' => array(
                 'how-to/convert-pdf-to-fillable-form' => __('Turn any PDF into a fillable form', 'simplepdf-embed'),
                 'how-to/add-required-fields-on-pdf-forms' => __('Make fields required', 'simplepdf-embed'),
+                'how-to/fill-pdf-forms-with-browser-ai-agents-webmcp' => __('Fill forms with an AI assistant', 'simplepdf-embed'),
                 'how-to/customize-the-pdf-editor-and-add-branding' => __('Add your logo and branding', 'simplepdf-embed'),
                 'how-to/customize-the-submission-confirmation' => __('Customize the confirmation page', 'simplepdf-embed'),
             ),
@@ -1425,6 +1482,7 @@ function simplepdf_settings_page() {
         <?php simplepdf_render_header(); ?>
         <?php simplepdf_render_pdfs_card(); ?>
         <?php simplepdf_render_scope_card(); ?>
+        <?php simplepdf_render_ai_card(); ?>
         <?php simplepdf_render_account_card(); ?>
         <?php simplepdf_render_help_card(); ?>
     </div>
@@ -1437,3 +1495,4 @@ add_action('admin_enqueue_scripts', 'simplepdf_enqueue_admin_assets');
 add_action('admin_notices', 'simplepdf_render_review_notice');
 add_action('wp_ajax_simplepdf_dismiss_review_notice', 'simplepdf_dismiss_review_notice');
 add_action('wp_enqueue_scripts', 'simplepdf_enqueue_script');
+add_filter('script_loader_tag', 'simplepdf_add_webmcp_attribute', 10, 2);
