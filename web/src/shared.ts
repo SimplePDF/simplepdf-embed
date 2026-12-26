@@ -475,23 +475,21 @@ export const openEditor = ({ href, context }: { href: string | null; context?: R
 };
 
 const attachAutoOpen = (element: Element): void => {
-  // Read at the click: a page can change a link's address just before it.
+  // Taken over for good: a page can swap its class, or its address for a signed one, before the click.
   const handler: EventListener = (event) => {
-    const pageElement = readAutoOpenElement(element);
-    if (pageElement === null) {
-      return;
-    }
     event.preventDefault();
-    openEditor({ href: pageElement.url });
+    openEditor({ href: element instanceof HTMLAnchorElement && element.hasAttribute('href') ? element.href : null });
   };
   element.addEventListener('click', handler);
   editorContext.autoOpenListeners.set(element, handler);
 };
 
 // Every other link: added since the page loaded, or a PDF by its `type` or `download` alone. The
-// page comes first with those: a click it handled, or made itself to download a file, stays its own.
+// page comes first with those: a click it handled, or made itself to download a file, stays its own,
+// and so does the browser's with a modifier key (a new tab, a download).
 const openUnhandledClick = (event: MouseEvent): void => {
-  if (event.defaultPrevented || !event.isTrusted) {
+  const hasModifierKey = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+  if (event.defaultPrevented || !event.isTrusted || hasModifierKey) {
     return;
   }
   // A link inside a web component stays with the browser. One its own click removed (a menu that
@@ -510,8 +508,9 @@ const openUnhandledClick = (event: MouseEvent): void => {
 };
 
 const enableAutoOpen = (): void => {
-  if (editorContext.autoOpenObserver !== null) {
-    editorContext.log('Auto-open is already on', {});
+  const listenersCount = editorContext.autoOpenListeners.size;
+  if (listenersCount > 0) {
+    editorContext.log('Listeners already attached', { listenersCount });
     return;
   }
 
@@ -520,6 +519,9 @@ const enableAutoOpen = (): void => {
   );
   editorContext.log('Attaching listeners', { elementsCount: elements.length });
   elements.forEach(attachAutoOpen);
+  if (editorContext.autoOpenObserver !== null) {
+    return;
+  }
   window.addEventListener('click', openUnhandledClick);
 
   // An editor the site embeds itself can come and go.
