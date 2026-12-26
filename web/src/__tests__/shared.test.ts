@@ -24,10 +24,14 @@ describe('getSimplePDFElements', () => {
     expect(detectedCases).toStrictEqual(expectedCases);
   });
 
-  it('leaves a PDF shown in the page alone: it has no click to take over', () => {
-    const dom = new JSDOM(`<!doctype html><html><body><iframe src="/form.pdf"></iframe></body></html>`, {
-      url: 'http://localhost',
-    });
+  it('leaves to the browser what only an agent opens', () => {
+    const dom = new JSDOM(
+      `<!doctype html><html><body><iframe src="/form.pdf"></iframe>
+        <a href="/invoices/42" type="application/pdf">Declared</a><a href="/invoices/42" download="invoice.pdf">Download</a>
+        <svg><a href="/plan.pdf"><text>Plan</text></a></svg><my-button class="simplepdf" href="/form.pdf">Component</my-button>
+      </body></html>`,
+      { url: 'http://localhost' },
+    );
 
     expect(getSimplePDFElements(dom.window.document)).toStrictEqual([]);
   });

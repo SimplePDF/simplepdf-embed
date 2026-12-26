@@ -1,11 +1,5 @@
 import { type BridgeResult, createEmbed, type EmbedDocument, NOOP_LOGGER, type WebMCPOptions } from '@simplepdf/embed';
-import {
-  classifyPageElement,
-  leadsToFile,
-  PAGE_ELEMENT_SELECTOR,
-  type PageElement,
-  registerPageTools,
-} from '@simplepdf/embed/page-documents';
+import { classifyPageElement, registerPageTools } from '@simplepdf/embed/page-documents';
 import type { ConfigSetter, EditorConfig, EditorContext, Locale } from './types.js';
 
 const MODAL_ID = 'simplePDF_modal' as const;
@@ -132,39 +126,32 @@ export const setConfig: ConfigSetter = (params) => {
   return config;
 };
 
-// A PDF shown in the page has no click to take over: an agent lists it, auto-open leaves it alone.
-const opensOnClick = ({ kind }: PageElement): boolean => {
-  switch (kind) {
-    case 'declared_pdf_link':
+// What a click opens in the editor: less than what an agent can open, which includes PDFs shown in
+// the page or known by their `type` or `download` alone.
+const opensOnClick = (element: Element): boolean => {
+  if (element.localName !== 'a') {
+    return element.matches('.simplepdf') && !element.hasAttribute('href');
+  }
+  const pageElement = classifyPageElement(element);
+  if (pageElement === null || element.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+    return false;
+  }
+  switch (pageElement.kind) {
     case 'opt_in':
     case 'pdf_link':
     case 'simplepdf_link':
       return true;
+    case 'declared_pdf_link':
     case 'pdf_frame':
       return false;
     default:
-      kind satisfies never;
+      pageElement.kind satisfies never;
       return false;
   }
 };
 
-const readAutoOpenElement = (element: Element): PageElement | null => {
-  const pageElement = classifyPageElement(element);
-  if (pageElement === null || !opensOnClick(pageElement)) {
-    return null;
-  }
-  // A file the page made itself and offers as a download ("Export PDF"): the visitor wants the file.
-  const isGeneratedDownload =
-    pageElement.kind === 'declared_pdf_link' &&
-    /^(blob|data):/i.test(pageElement.url ?? '') &&
-    element.hasAttribute('download');
-  return isGeneratedDownload ? null : pageElement;
-};
-
 export const getSimplePDFElements = (document: Document): Element[] =>
-  Array.from(document.querySelectorAll(PAGE_ELEMENT_SELECTOR)).filter(
-    (element) => readAutoOpenElement(element) !== null,
-  );
+  Array.from(document.querySelectorAll('a, .simplepdf')).filter(opensOnClick);
 
 const removeModal = (): void => {
   document.getElementById(MODAL_ID)?.remove();
@@ -371,10 +358,24 @@ const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | und
   return Object.assign(carried, { enabled, exclude: isArrayValue(exclude) ? exclude.slice() : exclude });
 };
 
+const readWebMCP = (): WebMCPOptions | null => {
+  try {
+    return snapshotWebMCP(config.webMCP) ?? { enabled: true };
+  } catch (error) {
+    console.error('@simplepdf/web-embed-pdf: the webMCP option could not be read', error);
+    return null;
+  }
+};
+
+const describeWebMCP = (options: WebMCPOptions): string => {
+  const exclude = 'exclude' in options ? options.exclude : undefined;
+  return JSON.stringify({ ...options, exclude: [...new Set(exclude ?? [])].sort() });
+};
+
 // A page can set the same options again and again: the agent keeps its tools.
 const isSameWebMCP = (current: WebMCPOptions | undefined, next: WebMCPOptions): boolean => {
   try {
-    return JSON.stringify(current) === JSON.stringify(snapshotWebMCP(next));
+    return current !== undefined && describeWebMCP(current) === describeWebMCP(snapshotWebMCP(next) ?? next);
   } catch {
     return false;
   }
@@ -495,66 +496,6 @@ const attachAutoOpen = (element: Element): void => {
   editorContext.autoOpenListeners.set(element, handler);
 };
 
-// Where the page or the browser has a use for the click that the editor would take away.
-const isClickReserved = ({ clicked, path }: { clicked: Element; path: EventTarget[] }): boolean => {
-  const { documentElement, fullscreenElement } = document;
-  const elements = path.filter((target): target is Element => target instanceof Element);
-  // Drawn above everything, the editor included.
-  const isAboveEditor = elements.some(
-    (element) =>
-      element.matches('dialog[open], [popover]') || (element === fullscreenElement && element !== documentElement),
-  );
-  // A checkbox on a document card.
-  const isOnControl = elements
-    .slice(0, elements.indexOf(clicked))
-    .some((element) => element.matches('input, label, select, textarea'));
-  // A link in a text being written: the click places the cursor.
-  const isBeingEdited = clicked instanceof HTMLElement && clicked.isContentEditable;
-  return isAboveEditor || isOnControl || isBeingEdited;
-};
-
-// Every other link: added since the page loaded, or a PDF by its `type` or `download` alone. The
-// page comes first with those: a click it handled, or made itself to download a file, stays its own,
-// and so does the browser's with a modifier key (a new tab, a download).
-const openUnhandledClick = (event: MouseEvent): void => {
-  const hasModifierKey = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
-  if (event.defaultPrevented || !event.isTrusted || hasModifierKey) {
-    return;
-  }
-  // A link inside a web component stays with the browser. One its own click removed (a menu that
-  // closes) is still opened.
-  const path = event.composedPath();
-  const clicked = path.find((target): target is Element => {
-    return (
-      target instanceof Element && !(target.getRootNode() instanceof ShadowRoot) && readAutoOpenElement(target) !== null
-    );
-  });
-  if (clicked === undefined || isClickReserved({ clicked, path })) {
-    return;
-  }
-  const pageElement = readAutoOpenElement(clicked);
-  if (pageElement === null) {
-    return;
-  }
-  // `#/files/form.pdf` is a route of the page, `mailto:` an email.
-  if (pageElement.kind === 'pdf_link' && !leadsToFile(pageElement.url ?? '', document.URL)) {
-    return;
-  }
-  event.preventDefault();
-  openEditor({ href: pageElement.url });
-};
-
-// Added again on the way down of every click, so that it runs after each handler the page has by then.
-const listenLast = (): void => {
-  window.removeEventListener('click', openUnhandledClick);
-  window.addEventListener('click', openUnhandledClick);
-};
-
-// Links in an SVG image and components with an `href` of their own are newly covered too.
-const isTakenOverAtLoad = (element: Element): boolean =>
-  readAutoOpenElement(element)?.kind !== 'declared_pdf_link' &&
-  (element instanceof HTMLAnchorElement || !element.hasAttribute('href'));
-
 const hasIframe = (node: Node): boolean =>
   node instanceof HTMLIFrameElement || (node instanceof Element && node.querySelector('iframe') !== null);
 
@@ -570,14 +511,12 @@ const enableAutoOpen = (): void => {
     return;
   }
 
-  const elements = getSimplePDFElements(document).filter(isTakenOverAtLoad);
+  const elements = getSimplePDFElements(document);
   editorContext.log('Attaching listeners', { elementsCount: elements.length });
   elements.forEach(attachAutoOpen);
   if (editorContext.autoOpenObserver !== null) {
     return;
   }
-  window.addEventListener('click', listenLast, { capture: true });
-
   // An editor the site embeds itself can come and go. A busy page changes all the time: the page is
   // searched only when an iframe did.
   const observer = new MutationObserver((records) => {
@@ -593,8 +532,6 @@ const disableAutoOpen = (): void => {
   editorContext.log('Removing listeners', { listenersCount: editorContext.autoOpenListeners.size });
   editorContext.autoOpenObserver?.disconnect();
   editorContext.autoOpenObserver = null;
-  window.removeEventListener('click', listenLast, { capture: true });
-  window.removeEventListener('click', openUnhandledClick);
   editorContext.autoOpenListeners.forEach((handler, element) => element.removeEventListener('click', handler));
   editorContext.autoOpenListeners.clear();
 };
@@ -656,7 +593,10 @@ const ensurePageTools = (): void => {
   if (isDone) {
     return;
   }
-  const webMCP = snapshotWebMCP(config.webMCP) ?? { enabled: true };
+  const webMCP = readWebMCP();
+  if (webMCP === null) {
+    return;
+  }
   const pageTools = { controller: new AbortController(), hasOtherEditor: findOtherEditor(), webMCP };
   if (registerTools(pageTools)) {
     editorContext.pageTools = pageTools;

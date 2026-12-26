@@ -60,7 +60,7 @@ See [Data Privacy & companyIdentifier](../README.md#data-privacy--companyidentif
 
 **Anchor links (`a`) with an href pointing to a PDF file (`.pdf`, in any case, with or without a query string or fragment) or [SimplePDF forms](https://simplepdf.com/portal) are automatically opened in [SimplePDF](https://simplepdf.com)**
 
-A link without `.pdf` in its address is recognised too when it says it is a PDF: `type="application/pdf"`, or a `download` name ending in `.pdf`. Links added to the page after it loads are covered. For both, your page comes first: a click your own code handles, a click made by a script or with a modifier key (Ctrl, Cmd, Shift, Alt), and a file your page generates stay as they are. So do a link inside an open `<dialog>` or popover, which the browser draws above the editor, a link in a text being edited, and a checkbox or field inside a link.
+The links are taken over when the script runs. A PDF link added to the page later opens in the browser, unless you call `window.simplePDF.openEditor({ href })` yourself; an agent finds it all the same (see [In-browser agents](#in-browser-agents-webmcp)).
 
 ### I don't want every PDF document to be opened in SimplePDF
 
@@ -112,7 +112,7 @@ SimplePDF automatically detects the language of the page (using the `lang` attri
 
 The script tag is all it takes: an agent running in the visitor's browser (ChatGPT's browser, Chrome with WebMCP) finds these tools on your page as soon as it loads.
 
-- `simplepdf_embed_list_page_documents` lists the PDFs of the page: the links above, and the PDFs shown in an `iframe`, `embed` or `object`. Each comes with an id, its address, its file name and its label. The links to your own site are checked first, without the visitor's cookies: one that answers a web page or a 404 is left out. A PDF that only a signed-in visitor can reach is therefore missing from the list when your site answers that way.
+- `simplepdf_embed_list_page_documents` lists the PDFs of the page at the time of the call, links added since it loaded included: the links above, the links that say they lead to a PDF (`type="application/pdf"`, or a `download` name ending in `.pdf`), and the PDFs shown in an `iframe`, `embed` or `object`. Each comes with an id, its address, its file name and its label. Among the first 50, those on your own site are checked, without the visitor's cookies: one that answers a web page or a 404 is left out. A PDF that only a signed-in visitor can reach is therefore missing from the list when your site answers that way.
 - `simplepdf_embed_open_page_document` opens one of them in the editor, over your page, by its id. If a document is already open there, it is replaced and its edits are lost. This tool takes no address, only a PDF of your page. Once a document is open, `simplepdf_embed_load_document` accepts any address: withhold both with `setConfig({ webMCP: { enabled: true, exclude: ['loadDocument'] } })`.
 - The editor's operations: read and fill fields, move between pages, submit. Called before a document is open, they tell the agent to open one first.
 - `simplepdf_embed_build_pdf` creates a new PDF, whether or not the page holds one: it opens an empty editor over your page when none is open, and shows the PDF there. `simplepdf_embed_get_documentation` is its guide, and opens the editor the same way. Withhold it with `exclude: ['buildPdf']`.

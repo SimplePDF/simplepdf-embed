@@ -70,8 +70,7 @@ const hasPDFType = (element: Element): boolean =>
   isPDFContentType(element.getAttribute('type'))
 
 // `#` and `javascript:` lead to no file: the page's own script makes it at the click.
-/** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
-export const leadsToFile = (url: string, pageUrl: string): boolean => {
+const leadsToFile = (url: string, pageUrl: string): boolean => {
   const withoutHash = (address: string): string => address.split('#')[0] ?? address
   return /^(?:blob|data|https?):/i.test(url) && withoutHash(url) !== withoutHash(pageUrl)
 }
@@ -116,8 +115,7 @@ export const classifyPageElement = (element: Element): PageElement | null => {
 }
 
 // Every element classifyPageElement can recognise.
-/** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
-export const PAGE_ELEMENT_SELECTOR = `a, embed, iframe, object, .${OPT_IN_CLASS}`
+const PAGE_ELEMENT_SELECTOR = `a, embed, iframe, object, .${OPT_IN_CLASS}`
 
 const readLabel = (element: Element): string | null => {
   const candidates = [
@@ -234,7 +232,7 @@ const OPEN_TOOL = {
     required: ['id'],
     additionalProperties: false,
   },
-  annotations: { destructiveHint: true, openWorldHint: true },
+  annotations: { destructiveHint: true, openWorldHint: true, untrustedContentHint: true },
 } as const satisfies Omit<WebMCPTool, 'execute'>
 
 // data: URLs carry the file itself, which an agent has no use for.
@@ -371,7 +369,7 @@ const makeDispatchWithoutEditor = ({
     if (!canAuthor || !startsAuthoring(params)) {
       return refuse(params)
     }
-    emptyEditor.opening ??= openEmptyEditor().finally(() => {
+    emptyEditor.opening = emptyEditor.opening ?? openEmptyEditor().finally(() => {
       emptyEditor.opening = null
     })
     const opened = await emptyEditor.opening
