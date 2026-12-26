@@ -69,6 +69,7 @@ https://wordpress.simplepdf.co/
 6. Adding a PDF link using the block editor
 7. Adding a PDF link using the classic editor
 8. The PDF opens on top of your page
+9. What a visitor can ask their AI assistant, and the checkbox that turns it off
 
 == Installation ==
 
