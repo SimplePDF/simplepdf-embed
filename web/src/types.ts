@@ -1,4 +1,4 @@
-import type { Embed, Locale, WebMCPOptions } from '@simplepdf/embed';
+import type { BridgeResult, Embed, Locale, WebMCPOptions } from '@simplepdf/embed';
 
 export type { Locale };
 
@@ -6,7 +6,9 @@ export type EditorContext = {
   log: (message: string, details: Record<string, unknown>) => void;
   autoOpenListeners: Map<Element, EventListener>;
   activeEmbed: Embed | null;
-  activeModal: object | null;
+  activeModal: { settle: (result: BridgeResult) => void } | null;
+  autoOpenObserver: MutationObserver | null;
+  pageTools: { controller: AbortController; hasOtherEditor: boolean } | null;
 };
 
 export type EditorConfig = {

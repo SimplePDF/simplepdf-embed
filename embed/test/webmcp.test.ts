@@ -633,13 +633,12 @@ describe('attachEmbed({ webMCP })', () => {
     await waitForTools(accepting, 1)
     expect(accepting.registered[0]?.name).toBe('simplepdf_embed_download')
 
-    // A disposes: its names are freed for C, but B's `download` stays owned, so C is refused it.
+    // A disposes: B, next in line, takes its names and keeps `download`, so C is refused them all.
     first.embed.lifecycle.dispose()
+    await waitForTools(accepting, TOOL_COUNT)
     const logger = makeLogger()
     mountReady({ webMCP: { enabled: true }, logger })
-    await waitForTools(accepting, TOOL_COUNT)
-    expect(logger.warn).toHaveBeenCalledWith('webmcp.tool_already_registered', { tool: 'simplepdf_embed_download' })
-    expect(logger.warn).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledTimes(TOOL_COUNT))
     expect(accepting.registered.filter((tool) => tool.name === 'simplepdf_embed_download')).toHaveLength(1)
     second.embed.lifecycle.dispose()
   })

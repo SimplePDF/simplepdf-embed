@@ -13,6 +13,7 @@ import type {
   SubmissionSentPayload,
 } from './types'
 import { modelContextCandidates, normalizeWebMCPOptions, type WebMCPOptions } from './webmcp-shared'
+import { setWireDispatch, type WireDispatch } from './wire-dispatch'
 
 export type AttachEmbedArgs = {
   // Getter returning the iframe element. Called each time the bridge needs to
@@ -340,7 +341,7 @@ export const attachEmbed = ({
     void import('./webmcp')
       .then(({ registerWebMCPTools }) => {
         const registered = registerWebMCPTools({
-          dispatch: ({ wireType, data, signal }) => postRequest({ wireType, data, payloadShape: 'wire', signal, fromMount: false }),
+          dispatch: dispatchWire,
           exclude: webMCPOptions.exclude,
           signal: webMCPController.signal,
           logger,
@@ -675,6 +676,9 @@ export const attachEmbed = ({
   const sendRequest = <TData>(wireType: WireType, data: unknown): Promise<BridgeResult<TData>> =>
     postRequest<TData>({ wireType, data, payloadShape: 'sdk', fromMount: false })
 
+  const dispatchWire: WireDispatch = ({ wireType, data, signal }) =>
+    postRequest({ wireType, data, payloadShape: 'wire', signal, fromMount: false })
+
   // --- Editor-readiness probing ---------------------------------------------
   // Fire a GET_FIELDS every 500ms until the editor confirms a document is loaded
   // (success: true), or the probe window has ended and no request is held. A
@@ -1006,6 +1010,7 @@ export const attachEmbed = ({
     events: { on },
     lifecycle: { dispose },
   }
+  setWireDispatch(embed, dispatchWire)
   return {
     embed,
     loadDocumentAtMount: (input) =>
