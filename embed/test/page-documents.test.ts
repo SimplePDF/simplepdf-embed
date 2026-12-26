@@ -195,6 +195,19 @@ describe('findPageDocuments', () => {
     fetchSpy.mockRestore()
   })
 
+  it('lists a document library whole without asking its server about each document', async () => {
+    document.body.innerHTML = Array.from(
+      { length: 200 },
+      (_, index) => `<a href="${folder.url}/library-${index}/form.pdf">Form ${index}</a>`,
+    ).join('')
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const pageDocuments = await findPageDocuments(document)
+
+    expect(new Set(fetchSpy.mock.calls.map(([url]) => url)).size).toBe(50)
+    expect(pageDocuments.length).toBeGreaterThanOrEqual(150)
+    fetchSpy.mockRestore()
+  })
+
   it('asks a server once per URL, and again only after a temporary failure', async () => {
     site.temporaryFailures = 1
     document.body.innerHTML = `
@@ -281,6 +294,21 @@ describe('registerPageTools', () => {
     await expect(cancelled).rejects.toThrow()
     expect(openDocument).toHaveBeenCalledExactlyOnceWith(form)
   }, 15_000)
+
+  it('answers a call the page withdrew its tools from, and opens nothing', async () => {
+    document.body.innerHTML = `<a href="${folder.url}/form.pdf">Form</a>`
+    const openDocument = vi.fn<OpenPageDocument>()
+    const { tools } = registerTools({ openDocument })
+    const [form] = await findPageDocuments(document)
+    const openTool = tools.get(OPEN_TOOL_NAME)
+    const answered = openTool?.execute({ id: form?.id })
+    controllers.at(-1)?.abort()
+
+    expect(JSON.parse((await answered)?.content[0]?.text ?? '')).toMatchObject({
+      error: { code: 'unexpected:bridge_disposed' },
+    })
+    expect(openDocument).not.toHaveBeenCalled()
+  })
 
   // Two copies of the package on one page: the script tag, and the SDK in the site's own bundle.
   it("leaves the editor tools to the site's own editor, and points them at the document open over it", async () => {

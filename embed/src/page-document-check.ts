@@ -109,8 +109,9 @@ const isOnThisSite = (url: string): boolean => {
   }
 }
 
-// One check per URL for the page's life; a temporary answer is asked again the next time.
-export const checkPageDocument = (url: string): Promise<PageDocumentCheck> => {
+// One check per URL for the page's life; a temporary answer is asked again the next time. Nothing is
+// asked for a caller that stopped waiting.
+export const checkPageDocument = (url: string, deadline: AbortSignal): Promise<PageDocumentCheck> => {
   if (!isOnThisSite(url)) {
     return Promise.resolve('possible_pdf')
   }
@@ -119,7 +120,10 @@ export const checkPageDocument = (url: string): Promise<PageDocumentCheck> => {
   if (known !== undefined) {
     return known
   }
-  const pending = withSlot(() => requestCheck(checkedUrl)).then(({ check, isTemporary }) => {
+  const pending = withSlot(
+    (): Promise<CheckOutcome> =>
+      deadline.aborted ? Promise.resolve({ check: 'possible_pdf', isTemporary: true }) : requestCheck(checkedUrl),
+  ).then(({ check, isTemporary }) => {
     if (isTemporary) {
       checksByUrl.delete(checkedUrl)
     }

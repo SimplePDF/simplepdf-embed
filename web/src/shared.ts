@@ -120,11 +120,12 @@ export const setConfig: ConfigSetter = (params) => {
   if (params.webMCP !== undefined) {
     config.webMCP = params.webMCP;
   }
-  if (params.autoOpen !== undefined || params.webMCP !== undefined) {
+  if (params.webMCP !== undefined) {
     updatePageTools();
   }
-  if (params.baseDomain !== undefined) {
-    followOtherEditor();
+  if (params.autoOpen !== undefined) {
+    // Once the page is done: turned off and on again, the tools an agent holds stay in place.
+    queueMicrotask(followAutoOpen);
   }
 
   return config;
@@ -484,6 +485,13 @@ const attachAutoOpen = (element: Element): void => {
   editorContext.autoOpenListeners.set(element, handler);
 };
 
+// The browser draws these above everything, the editor included.
+const isAboveEditor = (element: Element): boolean => {
+  const { documentElement, fullscreenElement } = document;
+  const isInFullscreen = fullscreenElement !== documentElement && fullscreenElement?.contains(element) === true;
+  return isInFullscreen || element.closest('dialog[open], [popover]') !== null;
+};
+
 // Every other link: added since the page loaded, or a PDF by its `type` or `download` alone. The
 // page comes first with those: a click it handled, or made itself to download a file, stays its own,
 // and so does the browser's with a modifier key (a new tab, a download).
@@ -499,7 +507,10 @@ const openUnhandledClick = (event: MouseEvent): void => {
       target instanceof Element && !(target.getRootNode() instanceof ShadowRoot) && readAutoOpenElement(target) !== null
     );
   });
-  const pageElement = clicked === undefined ? null : readAutoOpenElement(clicked);
+  if (clicked === undefined || isAboveEditor(clicked)) {
+    return;
+  }
+  const pageElement = readAutoOpenElement(clicked);
   if (pageElement === null) {
     return;
   }
@@ -507,10 +518,24 @@ const openUnhandledClick = (event: MouseEvent): void => {
   openEditor({ href: pageElement.url });
 };
 
+// Added again on the way down of every click, so that it runs after each handler the page has by then.
+const listenLast = (): void => {
+  window.removeEventListener('click', openUnhandledClick);
+  window.addEventListener('click', openUnhandledClick);
+};
+
 // Links in an SVG image and components with an `href` of their own are newly covered too.
 const isTakenOverAtLoad = (element: Element): boolean =>
   readAutoOpenElement(element)?.kind !== 'declared_pdf_link' &&
   (element instanceof HTMLAnchorElement || !element.hasAttribute('href'));
+
+const hasIframe = (node: Node): boolean =>
+  node instanceof HTMLIFrameElement || (node instanceof Element && node.querySelector('iframe') !== null);
+
+const hasChangedIframe = ({ addedNodes, removedNodes, target, type }: MutationRecord): boolean =>
+  type === 'attributes'
+    ? target instanceof HTMLIFrameElement
+    : [...Array.from(addedNodes), ...Array.from(removedNodes)].some(hasIframe);
 
 const enableAutoOpen = (): void => {
   const listenersCount = editorContext.autoOpenListeners.size;
@@ -525,10 +550,15 @@ const enableAutoOpen = (): void => {
   if (editorContext.autoOpenObserver !== null) {
     return;
   }
-  window.addEventListener('click', openUnhandledClick);
+  window.addEventListener('click', listenLast, { capture: true });
 
-  // An editor the site embeds itself can come and go.
-  const observer = new MutationObserver(followOtherEditor);
+  // An editor the site embeds itself can come and go. A busy page changes all the time: the page is
+  // searched only when an iframe did.
+  const observer = new MutationObserver((records) => {
+    if (editorContext.pageTools !== null && records.some(hasChangedIframe)) {
+      followOtherEditor();
+    }
+  });
   observer.observe(document, { attributeFilter: ['src'], childList: true, subtree: true });
   editorContext.autoOpenObserver = observer;
 };
@@ -537,6 +567,7 @@ const disableAutoOpen = (): void => {
   editorContext.log('Removing listeners', { listenersCount: editorContext.autoOpenListeners.size });
   editorContext.autoOpenObserver?.disconnect();
   editorContext.autoOpenObserver = null;
+  window.removeEventListener('click', listenLast, { capture: true });
   window.removeEventListener('click', openUnhandledClick);
   editorContext.autoOpenListeners.forEach((handler, element) => element.removeEventListener('click', handler));
   editorContext.autoOpenListeners.clear();
@@ -548,21 +579,13 @@ const isOtherEditor = (element: Element): boolean => {
   if (!(element instanceof HTMLIFrameElement) || element.closest(`#${MODAL_ID}`) !== null) {
     return false;
   }
-  const editorUrl = ((): URL | null => {
-    try {
-      return new URL(element.src);
-    } catch {
-      return null;
-    }
-  })();
-  if (editorUrl === null) {
+  // By its path, whatever its domain: a site can serve the editor from its own. An iframe wrongly
+  // counted only delays the editor's tools until a document is open.
+  try {
+    return /\/(?:editor|documents\/[^/]+)\/?$/.test(new URL(element.src).pathname);
+  } catch {
     return false;
   }
-  const { hostname, pathname } = editorUrl;
-  const baseDomain = normalizeBaseDomain(config.baseDomain);
-  const customHost = baseDomain.success && baseDomain.data !== null ? baseDomain.data.split(':')[0] : undefined;
-  const isEditorHost = ['simplepdf.com', customHost].some((host) => host && hostname.endsWith(`.${host}`));
-  return isEditorHost && /\/(?:editor|documents\/[^/]+)\/?$/.test(pathname);
 };
 
 const findOtherEditor = (): boolean => Array.from(document.querySelectorAll('iframe')).some(isOtherEditor);
@@ -611,10 +634,14 @@ const ensurePageTools = (): void => {
   }
 };
 
-// The page's PDFs are SimplePDF's to open while auto-open is on: an agent gets them on the same condition.
-const updatePageTools = (): void => {
+const withdrawPageTools = (): void => {
   editorContext.pageTools?.controller.abort();
   editorContext.pageTools = null;
+};
+
+// The page's PDFs are SimplePDF's to open while auto-open is on: an agent gets them on the same condition.
+const updatePageTools = (): void => {
+  withdrawPageTools();
   ensurePageTools();
   if (document.readyState !== 'complete') {
     window.addEventListener('load', ensurePageTools, { once: true });
@@ -627,4 +654,16 @@ const followOtherEditor = (): void => {
   if (pageTools !== null && pageTools.hasOtherEditor !== findOtherEditor()) {
     updatePageTools();
   }
+};
+
+const followAutoOpen = (): void => {
+  if (!config.autoOpen) {
+    withdrawPageTools();
+    return;
+  }
+  if (editorContext.pageTools === null) {
+    updatePageTools();
+    return;
+  }
+  followOtherEditor();
 };

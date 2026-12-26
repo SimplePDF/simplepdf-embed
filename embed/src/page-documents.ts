@@ -23,6 +23,8 @@ const MAX_LABEL_LENGTH = 200
 // The list answers with what is known by then: one slow server must not hold every document back.
 const LIST_CHECKS_WAIT_MS = 5_000
 const OPEN_TIMEOUT_MS = 60_000
+// A document library can hold thousands: its server is not asked about each of them.
+const MAX_CHECKED_DOCUMENTS = 50
 
 export type PageDocument = {
   // Stable while the page keeps the document: made from its URL and its rank among equal URLs.
@@ -172,7 +174,7 @@ const scanPageDocuments = (document: Document): ScannedDocument[] => {
   })
 }
 
-const checkScannedDocument = ({ kind, url }: ScannedDocument): Promise<PageDocumentCheck> => {
+const checkScannedDocument = ({ kind, url }: ScannedDocument, deadline: AbortSignal): Promise<PageDocumentCheck> => {
   switch (kind) {
     case 'simplepdf_link':
       // A page of SimplePDF that opens the document, never the PDF file itself.
@@ -181,7 +183,7 @@ const checkScannedDocument = ({ kind, url }: ScannedDocument): Promise<PageDocum
     case 'opt_in':
     case 'pdf_frame':
     case 'pdf_link':
-      return checkPageDocument(url)
+      return checkPageDocument(url, deadline)
     default:
       kind satisfies never
       return Promise.resolve('possible_pdf')
@@ -195,7 +197,9 @@ const keepPDFs = async (scannedDocuments: ScannedDocument[]): Promise<PageDocume
     deadline.signal.addEventListener('abort', () => resolve('possible_pdf'), { once: true }),
   )
   const checks = await Promise.all(
-    scannedDocuments.map((scanned) => Promise.race([checkScannedDocument(scanned), undecided])),
+    scannedDocuments.map((scanned, index) =>
+      index < MAX_CHECKED_DOCUMENTS ? Promise.race([checkScannedDocument(scanned, deadline.signal), undecided]) : 'possible_pdf',
+    ),
   )
   clearTimeout(timeoutId)
   return scannedDocuments.flatMap(({ kind: _kind, ...pageDocument }, index) =>
@@ -269,13 +273,16 @@ const executeOpen = async ({
   hasEditorTools,
   openDocument,
   input,
-  signals,
+  callSignal,
+  pageSignal,
 }: {
   // Whether the editor tools act on what `openDocument` opens.
   hasEditorTools: () => Promise<boolean>
   openDocument: OpenPageDocument
   input: unknown
-  signals: AbortSignal[]
+  callSignal: AbortSignal | undefined
+  // Aborted when the page withdraws or replaces its tools.
+  pageSignal: AbortSignal
 }): Promise<CallToolResult> => {
   const documentId = readDocumentId(input)
   if (documentId === null) {
@@ -293,7 +300,13 @@ const executeOpen = async ({
     })
   }
   // Cancelled during the check: opening now would discard the edits of the document on screen.
-  signals.forEach((signal) => signal.throwIfAborted())
+  callSignal?.throwIfAborted()
+  if (pageSignal.aborted) {
+    return toTextToolResult({
+      success: false,
+      error: { code: 'unexpected:bridge_disposed', message: 'The page changed its tools: list again' },
+    })
+  }
   const opened = await withOpenTimeout(openDocument(pageDocument))
   if (!opened.success) {
     return toTextToolResult(opened)
@@ -414,7 +427,7 @@ export const registerPageTools = ({
     ...OPEN_TOOL,
     execute: (input, options) => {
       options?.signal.throwIfAborted()
-      return executeOpen({ hasEditorTools, openDocument, input, signals: options === undefined ? [signal] : [signal, options.signal] })
+      return executeOpen({ hasEditorTools, openDocument, input, callSignal: options?.signal, pageSignal: signal })
     },
   }
   const canOpen = !webMCPOptions.exclude.includes('loadDocument')
