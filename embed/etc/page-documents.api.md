@@ -34,7 +34,7 @@ export type PageDocument = {
 //
 // @internal
 export type PageElement = {
-    kind: 'opt_in' | 'pdf_frame' | 'pdf_link' | 'simplepdf_link';
+    kind: 'declared_pdf_link' | 'opt_in' | 'pdf_frame' | 'pdf_link' | 'simplepdf_link';
     url: string | null;
 };
 
