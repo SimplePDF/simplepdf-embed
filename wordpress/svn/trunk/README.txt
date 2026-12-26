@@ -37,7 +37,7 @@ Visitors fill and sign your PDFs, then download them. The document is filled in 
 
 A visitor asks ChatGPT's browser for "the intake form". It finds the PDF on your page and opens it, ready to fill.
 
-With a SimplePDF account, from the Basic plan, the assistant also fills in what they tell it. They check every answer and click Submit, and the filled PDF lands in your dashboard.
+With a SimplePDF account, from the Basic plan, the assistant also fills in what they tell it. They can check every answer before it is submitted, and the filled PDF lands in your dashboard.
 
 Works with ChatGPT's browser and Chrome with WebMCP. One checkbox turns it off.
 
@@ -120,7 +120,7 @@ Add the `exclude-simplepdf` class to that link.
 
 = Can AI assistants fill my forms? =
 
-Yes, with a SimplePDF account from the Basic plan, when a visitor browses with one (ChatGPT's browser, Chrome with WebMCP). The assistant finds the PDF on your page, opens it and fills it in the editor, where the visitor checks every answer, and required and read-only fields still apply.
+Yes, with a SimplePDF account from the Basic plan, when a visitor browses with one (ChatGPT's browser, Chrome with WebMCP). The assistant finds the PDF on your page, opens it and fills it in the editor, where the visitor can check every answer before it is submitted, and required and read-only fields still apply.
 
 On any other site, the assistant can find and open your PDFs, and the visitor fills them. To turn it off, untick "Let AI assistants use your forms" in Settings > SimplePDF Embed. Assistants that click and type like a person can still fill your forms, as on any website.
 

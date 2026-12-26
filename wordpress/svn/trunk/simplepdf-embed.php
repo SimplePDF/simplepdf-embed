@@ -1334,7 +1334,7 @@ function simplepdf_render_ai_card() {
     $basic_steps = array(
         __('The assistant finds the PDF and opens it', 'simplepdf-embed'),
         __('It fills in what the visitor tells it', 'simplepdf-embed'),
-        __('The visitor checks every answer, then submits', 'simplepdf-embed'),
+        __('The visitor can check every answer before it is submitted', 'simplepdf-embed'),
         __('The filled PDF lands in your dashboard', 'simplepdf-embed'),
     );
     ?>
