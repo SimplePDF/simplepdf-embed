@@ -339,8 +339,8 @@ export const attachEmbed = ({
     }
     webMCPStarted = true
     void import('./webmcp')
-      .then(({ registerWebMCPTools }) => {
-        const registered = registerWebMCPTools({
+      .then(({ registerEditorTools }) => {
+        const registered = registerEditorTools({
           dispatch: dispatchWire,
           exclude: webMCPOptions.exclude,
           signal: webMCPController.signal,

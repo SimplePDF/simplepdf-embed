@@ -1,4 +1,5 @@
-// Asks the server whether a URL really is a PDF, from the page and as the visitor.
+// Asks the page's own server whether a URL really is a PDF. Nothing is asked of another site, and no
+// request carries the visitor's cookies: a link can be posted by anyone, and name any address.
 
 const MAX_PARALLEL_CHECKS = 6
 const CHECK_TIMEOUT_MS = 10_000
@@ -6,7 +7,7 @@ const CHECK_TIMEOUT_MS = 10_000
 const HEADER_BYTES = 1024
 const TEMPORARY_STATUSES: readonly number[] = [408, 425, 429]
 
-// `unknown`: the page cannot tell (another site's file without CORS, a sign-in, a server in trouble).
+// `unknown`: the page cannot tell (another site's file, a sign-in, a server in trouble).
 export type PageDocumentCheck = 'pdf' | 'not_pdf' | 'unknown'
 type CheckOutcome = { check: PageDocumentCheck; isTemporary: boolean }
 
@@ -52,7 +53,7 @@ const readHeader = async (body: ReadableStream<Uint8Array>): Promise<string> => 
 
 const checkFirstBytes = async (url: string, signal: AbortSignal): Promise<CheckOutcome> => {
   const response = await fetch(url, {
-    credentials: 'same-origin',
+    credentials: 'omit',
     headers: { Range: `bytes=0-${HEADER_BYTES - 1}` },
     priority: 'low',
     signal,
@@ -60,11 +61,20 @@ const checkFirstBytes = async (url: string, signal: AbortSignal): Promise<CheckO
   if (TEMPORARY_STATUSES.includes(response.status) || response.status >= 500) {
     return { check: 'unknown', isTemporary: true }
   }
+  if (response.status === 404 || response.status === 410) {
+    // The file can be published later.
+    return { check: 'not_pdf', isTemporary: true }
+  }
+  // A refusal (a firewall, a sign-in) says nothing about the file.
   if (!response.ok || response.body === null) {
-    return { check: 'not_pdf', isTemporary: false }
+    return { check: 'unknown', isTemporary: false }
   }
   const header = await readHeader(response.body)
-  return { check: header.includes('%PDF-') ? 'pdf' : 'not_pdf', isTemporary: false }
+  if (header.includes('%PDF-')) {
+    return { check: 'pdf', isTemporary: false }
+  }
+  // A redirect to something else is most often a sign-in page.
+  return { check: response.redirected ? 'unknown' : 'not_pdf', isTemporary: false }
 }
 
 const requestCheck = async (url: string): Promise<CheckOutcome> => {
@@ -72,17 +82,12 @@ const requestCheck = async (url: string): Promise<CheckOutcome> => {
   const timeoutId = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS)
   try {
     if (/^https?:/i.test(url)) {
-      // Without credentials: a 401 answered to a request that carries them opens the browser's
-      // sign-in dialog, on a page whose visitor clicked nothing.
       const response = await fetch(url, {
         method: 'HEAD',
         credentials: 'omit',
         priority: 'low',
         signal: controller.signal,
       })
-      if (response.status === 401) {
-        return { check: 'unknown', isTemporary: false }
-      }
       if (response.ok && isPDFContentType(response.headers.get('content-type'))) {
         return { check: 'pdf', isTemporary: false }
       }
@@ -97,9 +102,20 @@ const requestCheck = async (url: string): Promise<CheckOutcome> => {
 
 const checksByUrl = new Map<string, Promise<PageDocumentCheck>>()
 
+const isOnThisSite = (url: string): boolean => {
+  try {
+    return new URL(url).origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
 // One check per URL for the page's life; a temporary answer is asked again the next time.
 /** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
 export const checkPageDocument = (url: string): Promise<PageDocumentCheck> => {
+  if (!isOnThisSite(url)) {
+    return Promise.resolve('unknown')
+  }
   const [checkedUrl = url] = url.split('#')
   const known = checksByUrl.get(checkedUrl)
   if (known !== undefined) {

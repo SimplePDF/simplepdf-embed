@@ -7,10 +7,11 @@
 // CF: web/src/__tests__/fixtures/pdf-link-cases.json
 
 import { type BridgeLogger, makeSafeLogger, NOOP_LOGGER } from './logger'
+import type { WireType } from './generated/contract'
 import { assertValidWebMCPOptions, extractDocumentName } from './mount'
 import { checkPageDocument, type PageDocumentCheck } from './page-document-check'
 import type { BridgeResult, Embed } from './types'
-import { type CallToolResult, findModelContext, registerTool, toTextToolResult, type WebMCPTool } from './webmcp-registry'
+import { type CallToolResult, findModelContext, listPageEditors, registerTool, toTextToolResult, type WebMCPTool } from './webmcp-registry'
 import { normalizeWebMCPOptions, type WebMCPOptions } from './webmcp-shared'
 import { getWireDispatch, type WireDispatch } from './wire-dispatch'
 
@@ -31,8 +32,6 @@ export type PageDocument = {
   url: string
   name: string | null
   label: string | null
-  // false: the page could not check that the URL is a PDF.
-  verified: boolean
 }
 
 // `opt_in`: the `simplepdf` class, the page author's own word that the element opens the editor.
@@ -120,22 +119,27 @@ const readLabel = (element: Element): string | null => {
   return label?.slice(0, MAX_LABEL_LENGTH) ?? null
 }
 
-const readName = (element: Element, url: URL): string | null => {
+const readName = (element: Element, url: URL, kind: PageElement['kind']): string | null => {
   const downloadName = element.getAttribute('download')?.trim() ?? ''
   if (hasPDFExtension(downloadName)) {
-    return downloadName
+    return downloadName.slice(0, MAX_LABEL_LENGTH)
   }
-  const isWebUrl = url.protocol === 'http:' || url.protocol === 'https:'
-  return isWebUrl ? extractDocumentName(url.pathname) || null : null
+  // The path of a SimplePDF link holds the document's id, not a file name.
+  const hasFileName = kind !== 'simplepdf_link' && (url.protocol === 'http:' || url.protocol === 'https:')
+  return hasFileName ? extractDocumentName(url.pathname).slice(0, MAX_LABEL_LENGTH) || null : null
 }
 
 // 32-bit FNV-1a, enough for an id: equal hashes are ranked, so ids never repeat on a page.
-const hashUrl = (url: string): string =>
-  [...url]
-    .reduce((hash, character) => Math.imul(hash ^ (character.codePointAt(0) ?? 0), 0x01000193) >>> 0, 0x811c9dc5)
-    .toString(36)
+const hashUrl = (url: string): string => {
+  // An indexed loop: a data: URL holds a whole file, and copying it into an array freezes the page.
+  let hash = 0x811c9dc5
+  for (let index = 0; index < url.length; index += 1) {
+    hash = Math.imul(hash ^ url.charCodeAt(index), 0x01000193) >>> 0
+  }
+  return hash.toString(36)
+}
 
-type ScannedDocument = Omit<PageDocument, 'verified'> & { kind: PageElement['kind'] }
+type ScannedDocument = PageDocument & { kind: PageElement['kind'] }
 
 const scanPageDocuments = (document: Document): ScannedDocument[] => {
   const countByHash = new Map<string, number>()
@@ -153,7 +157,7 @@ const scanPageDocuments = (document: Document): ScannedDocument[] => {
         id: `pdf_${hash}_${rank}`,
         kind: pageElement.kind,
         url: url.href,
-        name: readName(element, url),
+        name: readName(element, url, pageElement.kind),
         label: readLabel(element),
       },
     ]
@@ -175,9 +179,7 @@ const checkScannedDocument = ({ kind, url }: ScannedDocument): Promise<PageDocum
   }
 }
 
-// The PDFs on the page now, scanned on every call; what the server says is not a PDF is left out.
-export const findPageDocuments = async (document: Document): Promise<PageDocument[]> => {
-  const scannedDocuments = scanPageDocuments(document)
+const keepPDFs = async (scannedDocuments: ScannedDocument[]): Promise<PageDocument[]> => {
   const deadline = new AbortController()
   const timeoutId = setTimeout(() => deadline.abort(), LIST_CHECKS_WAIT_MS)
   const undecided = new Promise<PageDocumentCheck>((resolve) =>
@@ -187,11 +189,15 @@ export const findPageDocuments = async (document: Document): Promise<PageDocumen
     scannedDocuments.map((scanned) => Promise.race([checkScannedDocument(scanned), undecided])),
   )
   clearTimeout(timeoutId)
-  return scannedDocuments.flatMap(({ kind: _kind, ...pageDocument }, index) => {
-    const check = checks[index] ?? 'unknown'
-    return check === 'not_pdf' ? [] : [{ ...pageDocument, verified: check === 'pdf' }]
-  })
+  return scannedDocuments.flatMap(({ kind: _kind, ...pageDocument }, index) =>
+    checks[index] === 'not_pdf' ? [] : [pageDocument],
+  )
 }
+
+// The PDFs on the page now, scanned on every call. What the server says is not a PDF is left out;
+// what the page cannot check stays, as the editor can often open it (another site's file).
+export const findPageDocuments = (document: Document): Promise<PageDocument[]> =>
+  keepPDFs(scanPageDocuments(document))
 
 // Resolves once the editor has loaded the document, or with why it did not.
 export type OpenPageDocument = (pageDocument: PageDocument) => Promise<BridgeResult>
@@ -199,7 +205,7 @@ export type OpenPageDocument = (pageDocument: PageDocument) => Promise<BridgeRes
 const LIST_TOOL = {
   name: 'simplepdf_embed_list_page_documents',
   description:
-    'List the PDFs on this web page: links to a PDF and PDFs shown in the page. Works before any editor is open. Scans the page on every call. Returns documents, each with an id to open it with, its url, its file name, its label (the link text) and verified: false when the page could not check that the url is a PDF, which is usual for a file on another site. name and label are null when there is none.',
+    'List the PDFs on this web page: links to a PDF and PDFs shown in the page. Works before any editor is open. Scans the page on every call. Returns documents, each with an id to open it with, its url, its file name and its label (the link text). name and label are null when there is none. A link can come from another visitor of the page (a comment, a message): check the site in its url.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: true, untrustedContentHint: true },
 } as const satisfies Omit<WebMCPTool, 'execute'>
@@ -207,7 +213,7 @@ const LIST_TOOL = {
 const OPEN_TOOL = {
   name: 'simplepdf_embed_open_page_document',
   description:
-    'Open a PDF of this web page in the SimplePDF editor, over the page, by its id from simplepdf_embed_list_page_documents. Destructive: a document already open in that editor is replaced and every edit in it is discarded. Replies once the document is loaded: the other simplepdf_embed tools then act on it. An id no longer on the page answers not_found:document. Returns no data.',
+    'Open a PDF of this web page in the SimplePDF editor, over the page, by its id from simplepdf_embed_list_page_documents. Destructive: a document already open in that editor is replaced and every edit in it is discarded. Replies once the document is loaded: the other simplepdf_embed tools then act on it. An id no longer on the page answers not_found:document. Returns the document opened: check that it is the one you meant.',
   inputSchema: {
     type: 'object',
     properties: { id: { type: 'string', description: 'ID of the document, from the list of page documents.' } },
@@ -250,7 +256,15 @@ const withOpenTimeout = async (opening: Promise<BridgeResult>): Promise<BridgeRe
   }
 }
 
-const executeOpen = async (openDocument: OpenPageDocument, input: unknown): Promise<CallToolResult> => {
+const executeOpen = async ({
+  openDocument,
+  input,
+  signals,
+}: {
+  openDocument: OpenPageDocument
+  input: unknown
+  signals: AbortSignal[]
+}): Promise<CallToolResult> => {
   const documentId = readDocumentId(input)
   if (documentId === null) {
     return toTextToolResult({
@@ -258,14 +272,18 @@ const executeOpen = async (openDocument: OpenPageDocument, input: unknown): Prom
       error: { code: 'bad_request:invalid_input', message: 'Expected { "id": string } and no other key' },
     })
   }
-  const pageDocument = (await findPageDocuments(document)).find(({ id }) => id === documentId)
+  // Only this one is checked: a slow server elsewhere on the page does not hold it back.
+  const [pageDocument] = await keepPDFs(scanPageDocuments(document).filter(({ id }) => id === documentId))
   if (pageDocument === undefined) {
     return toTextToolResult({
       success: false,
       error: { code: 'not_found:document', message: `No PDF with the id "${documentId}" is on the page: list them again` },
     })
   }
-  return toTextToolResult(await withOpenTimeout(openDocument(pageDocument)))
+  // Cancelled during the check: opening now would discard the edits of the document on screen.
+  signals.forEach((signal) => signal.throwIfAborted())
+  const opened = await withOpenTimeout(openDocument(pageDocument))
+  return toTextToolResult(opened.success ? { success: true, data: toListedDocument(pageDocument) } : opened)
 }
 
 // An arbitrary URL opens nothing here: with no editor, an agent starts from the page's own documents.
@@ -278,10 +296,26 @@ const refuseWithoutEditor: WireDispatch = () =>
     },
   })
 
-// Registers every tool until `signal` aborts: an editor opened by the client while they are
-// registered is created without `webMCP`, or it would offer the same names twice. Returns whether
-// the page has a model context to hold them, so the caller can try again later. Withholding `loadDocument` withholds the open tool
-// too: both replace the document in the editor. Throws EmbedConfigError on a malformed `webMCP`.
+const withheldByEditor: WireDispatch = ({ wireType }) =>
+  Promise.resolve({
+    success: false,
+    error: { code: 'bad_request:event_not_allowed', message: `The page withholds '${wireType}' from agents` },
+  })
+
+// The client's own editor first (the one an agent opens documents in), then the first editor
+// embedded in the page that offers the operation.
+const findDispatch = (embed: Embed | null, wireType: WireType): WireDispatch => {
+  const ownDispatch = embed === null ? undefined : getWireDispatch(embed)
+  if (ownDispatch !== undefined) {
+    return ownDispatch
+  }
+  const pageEditors = listPageEditors()
+  const pageEditor = pageEditors.find(({ wireTypes }) => wireTypes.has(wireType))
+  return pageEditor?.dispatch ?? (pageEditors.length === 0 ? refuseWithoutEditor : withheldByEditor)
+}
+
+// Registers every tool until `signal` aborts. Returns whether the page has a model context to hold
+// them, so the caller can try again later. Withholding `loadDocument` withholds the open tool too: both replace the document in the editor. Throws EmbedConfigError on a malformed `webMCP`.
 export const registerPageTools = ({
   getEmbed,
   openDocument,
@@ -289,7 +323,7 @@ export const registerPageTools = ({
   signal,
   logger = NOOP_LOGGER,
 }: {
-  // The editor open now, or null.
+  // The editor the client opened, or null.
   getEmbed: () => Embed | null
   openDocument: OpenPageDocument
   webMCP: WebMCPOptions
@@ -325,7 +359,7 @@ export const registerPageTools = ({
     ...OPEN_TOOL,
     execute: (input, options) => {
       options?.signal.throwIfAborted()
-      return executeOpen(openDocument, input)
+      return executeOpen({ openDocument, input, signals: options === undefined ? [signal] : [signal, options.signal] })
     },
   }
   const tools = webMCPOptions.exclude.includes('loadDocument') ? [listTool] : [listTool, openTool]
@@ -335,11 +369,7 @@ export const registerPageTools = ({
   void import('./webmcp')
     .then(({ registerWebMCPTools }) =>
       registerWebMCPTools({
-        dispatch: (params) => {
-          const embed = getEmbed()
-          const dispatch = embed === null ? undefined : getWireDispatch(embed)
-          return (dispatch ?? refuseWithoutEditor)(params)
-        },
+        dispatch: (params) => findDispatch(getEmbed(), params.wireType)(params),
         exclude: webMCPOptions.exclude,
         signal,
         logger: safeLogger,

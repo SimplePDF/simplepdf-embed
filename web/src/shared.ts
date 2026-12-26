@@ -145,7 +145,13 @@ const opensOnClick = ({ kind }: PageElement): boolean => {
 
 const readAutoOpenElement = (element: Element): PageElement | null => {
   const pageElement = classifyPageElement(element);
-  return pageElement !== null && opensOnClick(pageElement) ? pageElement : null;
+  if (pageElement === null || !opensOnClick(pageElement)) {
+    return null;
+  }
+  // A file the page made itself and offers as a download ("Export PDF"): the visitor wants the file.
+  const isGeneratedDownload =
+    pageElement.kind === 'pdf_link' && /^(blob|data):/i.test(pageElement.url ?? '') && element.hasAttribute('download');
+  return isGeneratedDownload ? null : pageElement;
 };
 
 export const getSimplePDFElements = (document: Document): Element[] =>
@@ -426,7 +432,7 @@ const openInModal = ({ href, name, context }: ModalDocument): Promise<BridgeResu
           context,
           document: embedDocument !== undefined && name !== undefined ? { ...embedDocument, name } : embedDocument,
           iframeAttrs: { className: 'simplePDF_iframe' },
-          webMCP: editorContext.pageTools !== null ? { enabled: false } : (editorConfig.webMCP ?? { enabled: true }),
+          webMCP: editorConfig.webMCP ?? { enabled: true },
           logger: {
             ...NOOP_LOGGER,
             error: (event) => {
@@ -460,45 +466,63 @@ export const openEditor = ({ href, context }: { href: string | null; context?: R
   void openInModal({ href, context });
 };
 
+// Addresses whose server answered something else than a PDF: their links are left to the browser.
+const notPDFUrls = new Set<string>();
+
+// Asked when the visitor reaches for a link, never when the page loads: a page can hold thousands.
+const checkLink = async ({ kind, url }: PageElement): Promise<void> => {
+  if (kind !== 'pdf_link' || url === null) {
+    return;
+  }
+  if ((await checkPageDocument(url)) === 'not_pdf') {
+    editorContext.log('Not a PDF, left to the browser', { url });
+    notPDFUrls.add(url);
+    return;
+  }
+  notPDFUrls.delete(url);
+};
+
+const AUTO_OPEN_EVENTS = ['click', 'focus', 'pointerenter'] as const;
+
 const detachAutoOpen = (element: Element): void => {
   const handler = editorContext.autoOpenListeners.get(element);
   if (handler === undefined) {
     return;
   }
-  element.removeEventListener('click', handler);
+  AUTO_OPEN_EVENTS.forEach((type) => element.removeEventListener(type, handler));
   editorContext.autoOpenListeners.delete(element);
 };
 
-// The click is taken over at once; a link whose server answers something else than a PDF is
-// handed back to the browser when the answer comes.
 const attachAutoOpen = (element: Element): void => {
-  const pageElement = readAutoOpenElement(element);
-  if (pageElement === null) {
-    return;
-  }
-  const { kind, url } = pageElement;
+  // The element is read at each event: a page can change a link's address just before the click.
   const handler: EventListener = (event) => {
+    const pageElement = readAutoOpenElement(element);
+    if (pageElement === null) {
+      return;
+    }
+    if (event.type !== 'click') {
+      void checkLink(pageElement);
+      return;
+    }
+    const { kind, url } = pageElement;
+    if (kind === 'pdf_link' && url !== null && notPDFUrls.has(url)) {
+      return;
+    }
     event.preventDefault();
     openEditor({ href: url });
   };
-  element.addEventListener('click', handler);
+  AUTO_OPEN_EVENTS.forEach((type) => element.addEventListener(type, handler));
   editorContext.autoOpenListeners.set(element, handler);
-
-  if (kind !== 'pdf_link' || url === null) {
-    return;
-  }
-  void checkPageDocument(url).then((check) => {
-    const isNotPDF = check === 'not_pdf' && editorContext.autoOpenListeners.get(element) === handler;
-    if (isNotPDF) {
-      editorContext.log('Not a PDF, left to the browser', { url });
-      detachAutoOpen(element);
-    }
-  });
 };
 
+// A handler already in place is kept: replaced during a click, it would miss that click, and it
+// would run after handlers the page added since.
 const refreshAutoOpen = (element: Element): void => {
-  detachAutoOpen(element);
-  if (element.isConnected) {
+  if (!element.isConnected || readAutoOpenElement(element) === null) {
+    detachAutoOpen(element);
+    return;
+  }
+  if (!editorContext.autoOpenListeners.has(element)) {
     attachAutoOpen(element);
   }
 };
@@ -522,7 +546,7 @@ const enableAutoOpen = (): void => {
 
   const elements = getSimplePDFElements(document);
   editorContext.log('Attaching listeners', { elementsCount: elements.length });
-  elements.forEach(attachAutoOpen);
+  elements.forEach(refreshAutoOpen);
 
   const observer = new MutationObserver((records) => {
     new Set(records.flatMap(readChangedElements)).forEach(refreshAutoOpen);

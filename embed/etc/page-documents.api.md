@@ -33,7 +33,6 @@ export type PageDocument = {
     url: string;
     name: string | null;
     label: string | null;
-    verified: boolean;
 };
 
 // @public (undocumented)
@@ -58,9 +57,9 @@ export const registerPageTools: (input: {
 
 // Warnings were encountered during analysis:
 //
-// dist/page-documents.d.ts:28:5 - (ae-forgotten-export) The symbol "Embed" needs to be exported by the entry point page-documents.d.ts
-// dist/page-documents.d.ts:30:5 - (ae-forgotten-export) The symbol "WebMCPOptions" needs to be exported by the entry point page-documents.d.ts
-// dist/page-documents.d.ts:32:5 - (ae-forgotten-export) The symbol "BridgeLogger" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:27:5 - (ae-forgotten-export) The symbol "Embed" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:29:5 - (ae-forgotten-export) The symbol "WebMCPOptions" needs to be exported by the entry point page-documents.d.ts
+// dist/page-documents.d.ts:31:5 - (ae-forgotten-export) The symbol "BridgeLogger" needs to be exported by the entry point page-documents.d.ts
 
 // (No @packageDocumentation comment for this package)
 

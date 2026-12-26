@@ -114,8 +114,8 @@ SimplePDF automatically detects the language of the page (using the `lang` attri
 
 The script tag is all it takes: an agent running in the visitor's browser (ChatGPT's browser, Chrome with WebMCP) finds these tools on your page as soon as it loads.
 
-- `simplepdf_embed_list_page_documents` lists the PDFs of the page: the links above, and the PDFs shown in an `iframe`, `embed` or `object`. Each comes with an id, its address, its file name, its label and whether it could be checked to be a PDF.
-- `simplepdf_embed_open_page_document` opens one of them in the editor, over your page, by its id. If a document is already open there, it is replaced and its edits are lost. The agent cannot use it to open an address that is not on your page.
+- `simplepdf_embed_list_page_documents` lists the PDFs of the page: the links above, and the PDFs shown in an `iframe`, `embed` or `object`. Each comes with an id, its address, its file name and its label.
+- `simplepdf_embed_open_page_document` opens one of them in the editor, over your page, by its id. If a document is already open there, it is replaced and its edits are lost. This tool takes no address, only a PDF of your page. Once a document is open, `simplepdf_embed_load_document` accepts any address: withhold both with `setConfig({ webMCP: { enabled: true, exclude: ['loadDocument'] } })`.
 - The editor's operations: read and fill fields, move between pages, submit. Called before a document is open, they tell the agent to open one first.
 
 Links with the class `exclude-simplepdf` are not listed. With `autoOpen: false`, nothing is offered before you open the editor yourself: the editor's operations are there while it is open.

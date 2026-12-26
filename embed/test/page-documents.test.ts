@@ -6,10 +6,13 @@ import { findPageDocuments, type OpenPageDocument, registerPageTools } from '../
 
 type RegisteredTool = {
   name: string
-  execute: (input: unknown) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>
+  execute: (input: unknown, options?: { signal: AbortSignal }) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>
 }
 
 const EDITOR_TOOL_NAMES: string[] = Object.values(WEBMCP_TOOLS).map(({ name }) => name)
+// Set by vitest's jsdom environment.
+declare const jsdom: { reconfigure: (settings: { url: string }) => void }
+
 const PDF_BYTES = '%PDF-1.7\n'
 const LIST_TOOL_NAME = 'simplepdf_embed_list_page_documents'
 const OPEN_TOOL_NAME = 'simplepdf_embed_open_page_document'
@@ -41,8 +44,16 @@ const answer = (request: IncomingMessage, response: ServerResponse): void => {
     case '/page.pdf':
       return send(200, 'text/html', '<!doctype html><title>Not a PDF</title>')
     case '/protected.pdf':
-      response.setHeader('www-authenticate', 'Basic')
       return send(401, 'text/plain', '')
+    case '/forbidden.pdf':
+      return send(403, 'text/html', 'Blocked')
+    case '/no-range.pdf':
+      return request.method === 'HEAD' ? send(405, 'text/plain', '') : send(416, 'text/plain', '')
+    case '/members.pdf':
+      response.setHeader('location', 'page.pdf')
+      return send(302, 'text/html', '')
+    case '/hanging.pdf':
+      return
     case '/recovering.pdf': {
       const isFailing = site.temporaryFailures > 0
       site.temporaryFailures -= isFailing && request.method === 'GET' ? 1 : 0
@@ -65,6 +76,8 @@ beforeAll(async () => {
   }
   site.server = server
   site.origin = `http://127.0.0.1:${address.port}`
+  // Only the page's own site is asked.
+  jsdom.reconfigure({ url: `${site.origin}/` })
 })
 
 afterAll(() => {
@@ -135,34 +148,47 @@ describe('findPageDocuments', () => {
       <a href="/about">About</a>`
     // /export answers 404 here: a link that leads nowhere is left out.
     expect((await findPageDocuments(document)).map(({ id: _id, ...pageDocument }) => pageDocument)).toEqual([
-      { url: `${folder.url}/form.pdf`, name: 'form.pdf', label: 'Intake form', verified: true },
-      { url: `${folder.url}/no-head.pdf`, name: 'no-head.pdf', label: 'Consent', verified: true },
-      { url: `${folder.url}/form.pdf#page=2`, name: 'form.pdf', label: 'Preview', verified: true },
-      { url: `${folder.url}/octet-stream.pdf`, name: 'octet-stream.pdf', label: null, verified: true },
-      { url: `${folder.url}/late-header.pdf`, name: 'late-header.pdf', label: null, verified: true },
+      { url: `${folder.url}/form.pdf`, name: 'form.pdf', label: 'Intake form' },
+      { url: `${folder.url}/no-head.pdf`, name: 'no-head.pdf', label: 'Consent' },
+      { url: `${folder.url}/form.pdf#page=2`, name: 'form.pdf', label: 'Preview' },
+      { url: `${folder.url}/octet-stream.pdf`, name: 'octet-stream.pdf', label: null },
+      { url: `${folder.url}/late-header.pdf`, name: 'late-header.pdf', label: null },
     ])
   })
 
-  it('leaves out what is not a PDF and keeps, unverified, what the page cannot check', async () => {
+  it('leaves out what is not a PDF and keeps what the page cannot check', async () => {
     document.body.innerHTML = `
       <a href="${folder.url}/page.pdf">A web page</a>
       <a href="${folder.url}/missing.pdf">A dead link</a>
       <a href="${folder.url}/protected.pdf">Behind a sign-in</a>
-      <a href="http://127.0.0.1:1/unreachable.pdf">Unreachable</a>
+      <a href="${folder.url}/forbidden.pdf">Refused by a firewall</a>
+      <a href="${folder.url}/no-range.pdf">No partial download</a>
+      <a href="${folder.url}/members.pdf">Sent to a sign-in page</a>
+      <a href="https://partner.example/form.pdf">On another site</a>
       <a href="https://acme.simplepdf.com/documents/d8d57ec7">A SimplePDF document</a>`
 
-    expect((await findPageDocuments(document)).map(({ label, verified }) => ({ label, verified }))).toEqual([
-      { label: 'Behind a sign-in', verified: false },
-      { label: 'Unreachable', verified: false },
-      { label: 'A SimplePDF document', verified: false },
+    expect((await findPageDocuments(document)).map(({ label }) => label)).toEqual([
+      'Behind a sign-in',
+      'Refused by a firewall',
+      'No partial download',
+      'Sent to a sign-in page',
+      'On another site',
+      'A SimplePDF document',
     ])
   })
 
-  // A credentialed request answered 401 opens the browser's sign-in dialog on the visitor.
-  it('stops at a 401 instead of asking again with credentials', async () => {
-    document.body.innerHTML = `<a href="${folder.url}/protected.pdf">Protected</a>`
+  // Anyone can post a link: a request carrying the visitor's session would act on their behalf
+  // (/logout#.pdf), and one to another site would report the visit.
+  it('asks nothing of another site, and never sends the cookies of the visitor', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    document.body.innerHTML = `
+      <a href="${folder.url}/logout#.pdf">Posted link</a>
+      <a href="https://partner.example/form.pdf">Partner</a><a href="http://localhost:1/form.pdf">Local</a>`
     await findPageDocuments(document)
-    expect(site.requests).toEqual([`HEAD /${folder.count}/protected.pdf`])
+
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([`${folder.url}/logout`, `${folder.url}/logout`])
+    expect(fetchSpy.mock.calls.every(([, options]) => options?.credentials === 'omit')).toBe(true)
+    fetchSpy.mockRestore()
   })
 
   it('asks a server once per URL, and again only after a temporary failure', async () => {
@@ -170,12 +196,16 @@ describe('findPageDocuments', () => {
     document.body.innerHTML = `
       <a href="${folder.url}/form.pdf">One</a><a href="${folder.url}/form.pdf#page=2">Two</a>
       <a href="${folder.url}/recovering.pdf">Recovering</a>`
-    const verifiedOf = async (): Promise<boolean[]> =>
-      (await findPageDocuments(document)).map(({ verified }) => verified)
+    const countRequests = (path: string): number => site.requests.filter((request) => request.endsWith(path)).length
 
-    expect(await verifiedOf()).toEqual([true, true, false])
-    expect(await verifiedOf()).toEqual([true, true, true])
-    expect(site.requests.filter((request) => request.endsWith('/form.pdf'))).toHaveLength(1)
+    expect(await findPageDocuments(document)).toHaveLength(3)
+    const requestsWhileFailing = countRequests('/recovering.pdf')
+    expect(await findPageDocuments(document)).toHaveLength(3)
+    expect(countRequests('/recovering.pdf')).toBeGreaterThan(requestsWhileFailing)
+    const requestsOnceRecovered = countRequests('/recovering.pdf')
+    expect(await findPageDocuments(document)).toHaveLength(3)
+    expect(countRequests('/recovering.pdf')).toBe(requestsOnceRecovered)
+    expect(countRequests('/form.pdf')).toBe(1)
   })
 
   it('keeps the id of a document when others are added before it, and never gives one id twice', async () => {
@@ -198,7 +228,9 @@ describe('registerPageTools', () => {
     document.body.innerHTML = `<a href="${folder.url}/form.pdf">Intake form</a>`
     const [pageDocument] = await findPageDocuments(document)
     expect(await callTool(tools, LIST_TOOL_NAME, {})).toEqual({ success: true, data: { documents: [pageDocument] } })
-    expect(await callTool(tools, OPEN_TOOL_NAME, { id: pageDocument?.id })).toEqual({ success: true, data: null })
+    expect(await callTool(tools, OPEN_TOOL_NAME, { id: pageDocument?.id })).toEqual({ success: true, data: {
+      url: pageDocument?.url, name: 'form.pdf', label: 'Intake form', id: pageDocument?.id,
+    } })
     expect(openDocument).toHaveBeenCalledExactlyOnceWith(pageDocument)
   })
 
@@ -221,6 +253,64 @@ describe('registerPageTools', () => {
       expect(await callTool(tools, OPEN_TOOL_NAME, input)).toMatchObject({ success: false, error: { code } })
     }
     expect(openDocument).not.toHaveBeenCalled()
+  })
+
+  // Opening discards the edits of the document on screen: a cancelled call must not get there.
+  it('opens nothing once the call or the tools were withdrawn, and waits for no other link', async () => {
+    const openDocument = vi.fn<OpenPageDocument>(() => Promise.resolve({ success: true, data: null }))
+    const { tools } = registerTools({ openDocument })
+    document.body.innerHTML = `
+      <a href="${folder.url}/form.pdf">Intake form</a><a href="${folder.url}/hanging.pdf">Hangs</a>`
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const listing = findPageDocuments(document)
+    await vi.advanceTimersByTimeAsync(5_000)
+    const [form, hanging] = await listing
+    vi.useRealTimers()
+
+    const call = new AbortController()
+    const cancelled = tools.get(OPEN_TOOL_NAME)?.execute({ id: hanging?.id }, { signal: call.signal })
+    call.abort()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const openingForm = callTool(tools, OPEN_TOOL_NAME, { id: form?.id })
+    expect(await openingForm).toMatchObject({ success: true, data: { label: 'Intake form' } })
+    vi.useRealTimers()
+    await expect(cancelled).rejects.toThrow()
+    expect(openDocument).toHaveBeenCalledExactlyOnceWith(form)
+  }, 15_000)
+
+  // Two copies of the package on one page: the script tag, and the SDK in the site's own bundle.
+  it("reaches the site's own editor when the script opened none", async () => {
+    vi.resetModules()
+    const otherCopy = await import('../src/bridge')
+    const iframe = document.body.appendChild(document.createElement('iframe'))
+    const { tools } = registerTools({})
+    await vi.waitFor(() => expect(tools.size).toBe(EDITOR_TOOL_NAMES.length + 2))
+    const { embed } = otherCopy.attachEmbed({
+      getIframe: () => iframe,
+      editorOrigin: 'https://tenant.simplepdf.com',
+      webMCP: { enabled: true, exclude: ['submit'] },
+    })
+    const posted = vi.spyOn(iframe.contentWindow ?? window, 'postMessage').mockImplementation(() => {})
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({ type: 'EDITOR_READY', data: {} }),
+        origin: 'https://tenant.simplepdf.com',
+        source: iframe.contentWindow,
+      }),
+    )
+    await vi.waitFor(async () =>
+      expect(await callTool(tools, 'simplepdf_embed_submit', { download_copy: false })).toMatchObject({
+        success: false,
+        error: { code: 'bad_request:event_not_allowed' },
+      }),
+    )
+    const pendingResult = callTool(tools, 'simplepdf_embed_get_fields', {})
+    expect(posted.mock.calls.some(([message]) => String(message).includes('GET_FIELDS'))).toBe(true)
+    embed.lifecycle.dispose()
+    expect(await pendingResult).toMatchObject({ error: { code: 'unexpected:bridge_disposed' } })
+    expect(await callTool(tools, 'simplepdf_embed_get_fields', {})).toMatchObject({
+      error: { code: 'bad_request:no_document_loaded' },
+    })
   })
 
   it('answers when the document never loads', async () => {
