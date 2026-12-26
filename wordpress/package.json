@@ -6,6 +6,6 @@
     "package-plugin": "npm install && npm run copy-src && npm run copy-build && npm run copy-fixtures"
   },
   "dependencies": {
-    "@simplepdf/web-embed-pdf": "1.9.0"
+    "@simplepdf/web-embed-pdf": "1.12.0"
   }
 }

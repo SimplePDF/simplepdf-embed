@@ -5,7 +5,7 @@ Plugin URI:        https://simplepdf.com/embed
 Author:            SimplePDF
 Author URI:        https://simplepdf.com
 Description:       Visitors fill and sign your PDFs right on your site. With a SimplePDF account, every filled PDF comes back to you, automatically.
-Version:           1.2.2
+Version:           1.3.0
 License:           GPL v2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
@@ -14,12 +14,12 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 require_once __DIR__ . '/pdf-links.php';
 
-define('SIMPLEPDF_PLUGIN_VERSION', '1.2.2');
+define('SIMPLEPDF_PLUGIN_VERSION', '1.3.0');
 define('SIMPLEPDF_SETTINGS_SCREEN', 'settings_page_simplepdf_settings');
 define('SIMPLEPDF_POST_LIST_LIMIT', 300);
 define('SIMPLEPDF_PDF_PAGE_LIMIT', 100);
 define('SIMPLEPDF_PDF_TABLE_PAGE_SIZE', 20);
-define('SIMPLEPDF_WEB_EMBED_VERSION', '1.9.0');
+define('SIMPLEPDF_WEB_EMBED_VERSION', '1.12.0');
 define('SIMPLEPDF_REVIEW_URL', 'https://wordpress.org/support/plugin/simplepdf-embed/reviews/#new-post');
 
 function simplepdf_settings_init() {
@@ -191,6 +191,16 @@ function simplepdf_enqueue_script() {
     $inline_script = "window.simplePDF.setConfig({ companyIdentifier: '" . esc_js($company_identifier) . "'" . $webmcp_option . ' });';
 
     wp_add_inline_script('simplepdf-web-embed-pdf', $inline_script, 'after');
+}
+
+// The script offers its tools to AI assistants as soon as it runs, before the inline setConfig: only an
+// attribute on its own tag turns them off in time. setConfig still does where a plugin rewrites the tag.
+function simplepdf_add_webmcp_attribute($script_tag, $handle) {
+    if ( $handle !== 'simplepdf-web-embed-pdf' || simplepdf_is_webmcp_enabled() ) {
+        return $script_tag;
+    }
+
+    return str_replace(' src=', ' webmcp="false" src=', $script_tag);
 }
 
 function simplepdf_should_show_review_notice() {
@@ -1355,7 +1365,7 @@ function simplepdf_render_scope_card() {
         <label class="simplepdf-webmcp">
             <input type="checkbox" name="simplepdf_webmcp" value="on" <?php checked(simplepdf_is_webmcp_enabled()); ?>>
             <strong><?php esc_html_e('Give AI assistants direct access to your forms (WebMCP)', 'simplepdf-embed'); ?></strong>
-            <span class="description"><?php esc_html_e('Visitors browsing with ChatGPT\'s browser or Chrome with WebMCP can have it fill the PDF for them.', 'simplepdf-embed'); ?></span>
+            <span class="description"><?php esc_html_e('Visitors browsing with ChatGPT\'s browser or Chrome with WebMCP can have it find and open your PDFs. With a SimplePDF account on Pro or above, it can also fill them.', 'simplepdf-embed'); ?></span>
         </label>
         <p class="simplepdf-save"><?php submit_button(__('Save', 'simplepdf-embed'), 'secondary', 'simplepdf-save-scope', false); ?></p>
     </form>
@@ -1437,3 +1447,4 @@ add_action('admin_enqueue_scripts', 'simplepdf_enqueue_admin_assets');
 add_action('admin_notices', 'simplepdf_render_review_notice');
 add_action('wp_ajax_simplepdf_dismiss_review_notice', 'simplepdf_dismiss_review_notice');
 add_action('wp_enqueue_scripts', 'simplepdf_enqueue_script');
+add_filter('script_loader_tag', 'simplepdf_add_webmcp_attribute', 10, 2);

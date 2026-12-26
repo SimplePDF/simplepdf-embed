@@ -1,8 +1,8 @@
 === SimplePDF Embed ===
 Contributors:      bendersej
 Tags:              pdf, pdf form, fill pdf, sign pdf, form submissions
-Tested up to:      7.1.2
-Stable tag:        1.2.2
+Tested up to:      7.2
+Stable tag:        1.3.0
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 Requires at least: 5.8
@@ -39,7 +39,7 @@ Visitors fill and sign your PDFs, then download them. The document is filled in 
 * Or limit it to the pages and posts you pick, and try it on a draft before going live
 * The settings page lists the PDF links on your pages, posts, Site Editor templates, patterns and menus, and where each one opens
 * Add the `exclude-simplepdf` class to a link to keep the browser's own PDF viewer
-* Visitors who browse with an AI assistant (ChatGPT's browser, Chrome with WebMCP) can ask it to fill the form for them, and check every answer before they submit. One checkbox turns it off.
+* Visitors who browse with an AI assistant (ChatGPT's browser, Chrome with WebMCP) can ask it to find and open the right PDF on your page. With a SimplePDF account on Pro or above, it can also fill the form for them, and they check every answer before they submit. One checkbox turns it off.
 
 **What visitors can do in the editor**
 
@@ -57,7 +57,7 @@ https://wordpress.simplepdf.co/
 1. Filled PDFs land in your SimplePDF dashboard
 2. The settings page: the PDF links on your site and where each one opens
 3. Every PDF link visitors can reach, on pages, templates and menus, and where each one opens
-4. Where it runs: everywhere, or only on the pages and posts you pick, and whether AI assistants can fill your forms
+4. Where it runs: everywhere, or only on the pages and posts you pick, and whether AI assistants can use your forms
 5. What a SimplePDF account adds
 6. Adding a PDF link using the block editor
 7. Adding a PDF link using the classic editor
@@ -112,7 +112,9 @@ Add the `exclude-simplepdf` class to that link.
 
 = Can AI assistants fill my forms? =
 
-Yes, when a visitor browses with one (ChatGPT's browser, Chrome with WebMCP). The assistant fills the form in the editor on your page, where the visitor checks every answer, and required and read-only fields still apply. To turn it off, untick "Give AI assistants direct access to your forms" in Settings > SimplePDF Embed. Assistants that click and type like a person can still fill your forms, as on any website.
+Yes, with a SimplePDF account on Pro or above, when a visitor browses with one (ChatGPT's browser, Chrome with WebMCP). The assistant finds the PDF on your page, opens it and fills it in the editor, where the visitor checks every answer, and required and read-only fields still apply.
+
+On any other site, the assistant can find and open your PDFs, and the visitor fills them. To turn it off, untick "Give AI assistants direct access to your forms" in Settings > SimplePDF Embed. Assistants that click and type like a person can still fill your forms, as on any website.
 
 = Where do I send a feature request or a bug report? =
 
@@ -133,6 +135,16 @@ This plugin uses [SimplePDF](https://simplepdf.com/?ref=wordpress_plugin_directo
 * [Privacy policy](https://simplepdf.com/privacy-policy?ref=wordpress_plugin_directory)
 
 == Changelog ==
+
+= 1.3.0 =
+* AI assistants in your visitors' browser can now find the PDFs on your page and open one, as soon as the page loads. Before, a visitor had to open the PDF first
+* With a SimplePDF account on Pro or above, they can also create a new PDF on your page
+* To turn all of this off, untick "Give AI assistants direct access to your forms" in Settings > SimplePDF Embed. If you already did, it stays off
+* The settings page and this page now say that filling a form with an AI assistant needs a SimplePDF account on Pro or above
+* Fixed: a PDF named `My form.pdf` no longer opens as `My%20form.pdf`
+* Fixed: a link inside an SVG image no longer stops PDF links from opening in SimplePDF
+* Update web-embed-pdf to 1.12.0
+* Plugin tested with the latest WordPress version (7.2)
 
 = 1.2.2 =
 * Links from the plugin to simplepdf.com now say where they come from (the plugin's settings page or its WordPress.org listing), so we can see which of them help people. They carry nothing about your site or your visitors
