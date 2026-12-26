@@ -98,7 +98,7 @@ export const classifyPageElement = (element: Element): PageElement | null => {
     return { kind: 'pdf_frame', url: frameUrl }
   }
   const url = readUrl(element, 'href')
-  if (element.matches(`.${OPT_IN_CLASS}`)) {
+  if (element.classList.contains(OPT_IN_CLASS)) {
     return { kind: 'opt_in', url }
   }
   if (element.localName !== 'a' || url === null) {

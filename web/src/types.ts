@@ -7,7 +7,6 @@ export type EditorContext = {
   autoOpenListeners: Map<Element, EventListener>;
   activeEmbed: Embed | null;
   activeModal: { settle: (result: BridgeResult) => void } | null;
-  autoOpenObserver: MutationObserver | null;
   pageTools: { controller: AbortController; hasOtherEditor: boolean; webMCP: WebMCPOptions } | null;
 };
 

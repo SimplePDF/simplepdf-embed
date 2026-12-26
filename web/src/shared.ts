@@ -36,7 +36,6 @@ const editorContext: EditorContext = {
   autoOpenListeners: window.simplePDF?._ctx.listenersMap ?? new Map(),
   activeEmbed: null,
   activeModal: null,
-  autoOpenObserver: null,
   pageTools: null,
 };
 
@@ -130,7 +129,7 @@ export const setConfig: ConfigSetter = (params) => {
 // the page or known by their `type` or `download` alone.
 const opensOnClick = (element: Element): boolean => {
   if (element.localName !== 'a') {
-    return element.matches('.simplepdf') && !element.hasAttribute('href');
+    return !element.hasAttribute('href');
   }
   const pageElement = classifyPageElement(element);
   if (pageElement === null || element.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
@@ -496,14 +495,6 @@ const attachAutoOpen = (element: Element): void => {
   editorContext.autoOpenListeners.set(element, handler);
 };
 
-const hasIframe = (node: Node): boolean =>
-  node instanceof HTMLIFrameElement || (node instanceof Element && node.querySelector('iframe') !== null);
-
-const hasChangedIframe = ({ addedNodes, removedNodes, target, type }: MutationRecord): boolean =>
-  type === 'attributes'
-    ? target instanceof HTMLIFrameElement
-    : [...Array.from(addedNodes), ...Array.from(removedNodes)].some(hasIframe);
-
 const enableAutoOpen = (): void => {
   const listenersCount = editorContext.autoOpenListeners.size;
   if (listenersCount > 0) {
@@ -514,24 +505,10 @@ const enableAutoOpen = (): void => {
   const elements = getSimplePDFElements(document);
   editorContext.log('Attaching listeners', { elementsCount: elements.length });
   elements.forEach(attachAutoOpen);
-  if (editorContext.autoOpenObserver !== null) {
-    return;
-  }
-  // An editor the site embeds itself can come and go. A busy page changes all the time: the page is
-  // searched only when an iframe did.
-  const observer = new MutationObserver((records) => {
-    if (editorContext.pageTools !== null && records.some(hasChangedIframe)) {
-      followOtherEditor();
-    }
-  });
-  observer.observe(document, { attributeFilter: ['src'], childList: true, subtree: true });
-  editorContext.autoOpenObserver = observer;
 };
 
 const disableAutoOpen = (): void => {
   editorContext.log('Removing listeners', { listenersCount: editorContext.autoOpenListeners.size });
-  editorContext.autoOpenObserver?.disconnect();
-  editorContext.autoOpenObserver = null;
   editorContext.autoOpenListeners.forEach((handler, element) => element.removeEventListener('click', handler));
   editorContext.autoOpenListeners.clear();
 };
@@ -600,10 +577,12 @@ const ensurePageTools = (): void => {
   const pageTools = { controller: new AbortController(), hasOtherEditor: findOtherEditor(), webMCP };
   if (registerTools(pageTools)) {
     editorContext.pageTools = pageTools;
+    iframeObserver?.observe(document, { attributeFilter: ['src'], childList: true, subtree: true });
   }
 };
 
 const withdrawPageTools = (): void => {
+  iframeObserver?.disconnect();
   editorContext.pageTools?.controller.abort();
   editorContext.pageTools = null;
 };
@@ -624,6 +603,27 @@ const followOtherEditor = (): void => {
     updatePageTools();
   }
 };
+
+const hasIframe = (node: Node): boolean =>
+  node instanceof HTMLIFrameElement || (node instanceof Element && node.querySelector('iframe') !== null);
+
+const hasChangedIframe = ({ addedNodes, removedNodes, target, type }: MutationRecord): boolean =>
+  type === 'attributes'
+    ? target instanceof HTMLIFrameElement
+    : [...Array.from(addedNodes), ...Array.from(removedNodes)].some(hasIframe);
+
+// An editor the site embeds itself can come and go while an agent holds the page's tools. Created as
+// the script loads: created during a call of the page, it would run in that call's Angular zone, where
+// each change it sees makes Angular render again, without end. A busy page changes all the time: it is
+// searched only when an iframe did.
+const iframeObserver =
+  typeof MutationObserver === 'undefined'
+    ? null
+    : new MutationObserver((records) => {
+        if (records.some(hasChangedIframe)) {
+          followOtherEditor();
+        }
+      });
 
 const followAutoOpen = (): void => {
   if (!config.autoOpen) {
