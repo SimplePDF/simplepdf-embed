@@ -1,7 +1,7 @@
 import { type BridgeResult, createEmbed, type EmbedDocument, NOOP_LOGGER, type WebMCPOptions } from '@simplepdf/embed';
 import {
   classifyPageElement,
-  leadsToFile,
+  hasPDFPath,
   PAGE_ELEMENT_SELECTOR,
   type PageElement,
   registerPageTools,
@@ -371,10 +371,22 @@ const snapshotWebMCP = (options: WebMCPOptions | undefined): WebMCPOptions | und
   return Object.assign(carried, { enabled, exclude: isArrayValue(exclude) ? exclude.slice() : exclude });
 };
 
+const readWebMCP = (): WebMCPOptions | null => {
+  try {
+    return snapshotWebMCP(config.webMCP) ?? { enabled: true };
+  } catch (error) {
+    console.error('@simplepdf/web-embed-pdf: the webMCP option could not be read', error);
+    return null;
+  }
+};
+
+const describeWebMCP = (options: WebMCPOptions): string =>
+  JSON.stringify({ ...options, exclude: [...new Set(options.exclude ?? [])].sort() });
+
 // A page can set the same options again and again: the agent keeps its tools.
 const isSameWebMCP = (current: WebMCPOptions | undefined, next: WebMCPOptions): boolean => {
   try {
-    return JSON.stringify(current) === JSON.stringify(snapshotWebMCP(next));
+    return current !== undefined && describeWebMCP(current) === describeWebMCP(snapshotWebMCP(next) ?? next);
   } catch {
     return false;
   }
@@ -495,22 +507,49 @@ const attachAutoOpen = (element: Element): void => {
   editorContext.autoOpenListeners.set(element, handler);
 };
 
+const DIALOG_SELECTOR = 'dialog[open], [popover], [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
+
 // Where the page or the browser has a use for the click that the editor would take away.
 const isClickReserved = ({ clicked, path }: { clicked: Element; path: EventTarget[] }): boolean => {
   const { documentElement, fullscreenElement } = document;
   const elements = path.filter((target): target is Element => target instanceof Element);
-  // Drawn above everything, the editor included.
-  const isAboveEditor = elements.some(
+  // A dialog, a drawer, a menu: it can be drawn above the editor, or hold the focus inside, and the
+  // editor could then not be typed in, nor closed.
+  const isInOverlay = elements.some(
     (element) =>
-      element.matches('dialog[open], [popover]') || (element === fullscreenElement && element !== documentElement),
+      element.matches(DIALOG_SELECTOR) ||
+      (element === fullscreenElement && element !== documentElement) ||
+      window.getComputedStyle(element).position === 'fixed',
   );
-  // A checkbox on a document card.
+  // A checkbox or a disclosure on a document card.
   const isOnControl = elements
     .slice(0, elements.indexOf(clicked))
-    .some((element) => element.matches('input, label, select, textarea'));
+    .some((element) => element.matches('input, label, select, summary, textarea'));
   // A link in a text being written: the click places the cursor.
   const isBeingEdited = clicked instanceof HTMLElement && clicked.isContentEditable;
-  return isAboveEditor || isOnControl || isBeingEdited;
+  // A frame of the page that shows the document.
+  const target = clicked.getAttribute('target') ?? '';
+  const isForFrame = target !== '' && !target.startsWith('_');
+  return isInOverlay || isOnControl || isBeingEdited || isForFrame;
+};
+
+// `/login?next=/a.pdf` or a viewer's `?file=a.pdf` is a page about a PDF, and another site's file is
+// read without the visitor's session: those links lead where they always did.
+const leadsToReadableFile = ({ kind, url }: PageElement): boolean => {
+  switch (kind) {
+    case 'pdf_link':
+      return url !== null && hasPDFPath(url);
+    case 'declared_pdf_link':
+      return url !== null && url.startsWith(`${window.location.origin}/`);
+    case 'opt_in':
+    case 'simplepdf_link':
+      return true;
+    case 'pdf_frame':
+      return false;
+    default:
+      kind satisfies never;
+      return false;
+  }
 };
 
 // Every other link: added since the page loaded, or a PDF by its `type` or `download` alone. The
@@ -526,18 +565,16 @@ const openUnhandledClick = (event: MouseEvent): void => {
   const path = event.composedPath();
   const clicked = path.find((target): target is Element => {
     return (
-      target instanceof Element && !(target.getRootNode() instanceof ShadowRoot) && readAutoOpenElement(target) !== null
+      target instanceof Element &&
+      !(target.getRootNode() instanceof ShadowRoot) &&
+      (target.matches('a[href]') || readAutoOpenElement(target) !== null)
     );
   });
   if (clicked === undefined || isClickReserved({ clicked, path })) {
     return;
   }
   const pageElement = readAutoOpenElement(clicked);
-  if (pageElement === null) {
-    return;
-  }
-  // `#/files/form.pdf` is a route of the page, `mailto:` an email.
-  if (pageElement.kind === 'pdf_link' && !leadsToFile(pageElement.url ?? '', document.URL)) {
+  if (pageElement === null || !leadsToReadableFile(pageElement)) {
     return;
   }
   event.preventDefault();
@@ -656,7 +693,10 @@ const ensurePageTools = (): void => {
   if (isDone) {
     return;
   }
-  const webMCP = snapshotWebMCP(config.webMCP) ?? { enabled: true };
+  const webMCP = readWebMCP();
+  if (webMCP === null) {
+    return;
+  }
   const pageTools = { controller: new AbortController(), hasOtherEditor: findOtherEditor(), webMCP };
   if (registerTools(pageTools)) {
     editorContext.pageTools = pageTools;

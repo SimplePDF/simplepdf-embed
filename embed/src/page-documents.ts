@@ -61,7 +61,8 @@ const readUrl = (element: Element, attributeName: string): string | null => {
 
 const hasPDFExtension = (value: string): boolean => value.toLowerCase().endsWith('.pdf')
 
-const hasPDFPath = (url: string): boolean => {
+/** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
+export const hasPDFPath = (url: string): boolean => {
   const parsed = parseUrl(url)
   return parsed !== null && hasPDFExtension(parsed.pathname)
 }
@@ -70,8 +71,7 @@ const hasPDFType = (element: Element): boolean =>
   isPDFContentType(element.getAttribute('type'))
 
 // `#` and `javascript:` lead to no file: the page's own script makes it at the click.
-/** @internal Shared with @simplepdf/web-embed-pdf; not part of the consumer contract. */
-export const leadsToFile = (url: string, pageUrl: string): boolean => {
+const leadsToFile = (url: string, pageUrl: string): boolean => {
   const withoutHash = (address: string): string => address.split('#')[0] ?? address
   return /^(?:blob|data|https?):/i.test(url) && withoutHash(url) !== withoutHash(pageUrl)
 }
@@ -234,7 +234,7 @@ const OPEN_TOOL = {
     required: ['id'],
     additionalProperties: false,
   },
-  annotations: { destructiveHint: true, openWorldHint: true },
+  annotations: { destructiveHint: true, openWorldHint: true, untrustedContentHint: true },
 } as const satisfies Omit<WebMCPTool, 'execute'>
 
 // data: URLs carry the file itself, which an agent has no use for.
@@ -371,7 +371,7 @@ const makeDispatchWithoutEditor = ({
     if (!canAuthor || !startsAuthoring(params)) {
       return refuse(params)
     }
-    emptyEditor.opening ??= openEmptyEditor().finally(() => {
+    emptyEditor.opening = emptyEditor.opening ?? openEmptyEditor().finally(() => {
       emptyEditor.opening = null
     })
     const opened = await emptyEditor.opening
