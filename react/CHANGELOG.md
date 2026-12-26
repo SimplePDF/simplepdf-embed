@@ -1,5 +1,12 @@
 # @simplepdf/react-embed-pdf
 
+## 1.16.5
+
+### Patch Changes
+
+- Updated dependencies [0e638a4]
+  - @simplepdf/embed@0.13.0
+
 ## 1.16.4
 
 ### Patch Changes

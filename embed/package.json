@@ -1,6 +1,6 @@
 {
   "name": "@simplepdf/embed",
-  "version": "0.12.2",
+  "version": "0.13.0",
   "description": "Embed and programmatically drive the SimplePDF editor over its iframe bridge",
   "type": "module",
   "private": false,
