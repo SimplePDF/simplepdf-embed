@@ -46,10 +46,10 @@ Fork it, drop in your own `companyIdentifier`, wire up your AI provider, and shi
 
 ## See it live
 
-The hosted demo at **<https://copilot.simplepdf.com>** runs on SimplePDF [**Pro**](https://simplepdf.com/pricing). It relies on two capabilities available on the Pro plan and above:
+The hosted demo at **<https://copilot.simplepdf.com>** runs on SimplePDF [**Pro**](https://simplepdf.com/pricing). It relies on two capabilities, and white-labelling is the one that needs Pro:
 
-- **White-labelling**: embed the editor with your own chrome (no SimplePDF branding)
-- **Programmatic control**: drive the editor over the iframe `postMessage` API (load documents, fill fields, switch tools, submit)
+- **White-labelling** (Pro and above): embed the editor with your own chrome (no SimplePDF branding)
+- **Programmatic control** (Basic and above): drive the editor over the iframe `postMessage` API (load documents, fill fields, switch tools, submit)
 
 To run this code on your own domain, you need a SimplePDF account that includes those capabilities. [Compare plans →](https://simplepdf.com/pricing)
 
@@ -171,7 +171,7 @@ Running SimplePDF Copilot anywhere other than `localhost:3001` or the hosted dem
 
 1. You get your own `companyIdentifier`
 2. You can whitelist your serving origin in the SimplePDF dashboard
-3. White-labelling and programmatic control (Pro and above) are enabled on your account
+3. White-labelling (Pro and above) and programmatic control (Basic and above) are enabled on your account
 
 Then in `.env`:
 

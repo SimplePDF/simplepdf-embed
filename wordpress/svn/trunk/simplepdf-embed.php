@@ -5,7 +5,7 @@ Plugin URI:        https://simplepdf.com/embed
 Author:            SimplePDF
 Author URI:        https://simplepdf.com
 Description:       Visitors fill and sign your PDFs right on your site. With a SimplePDF account, every filled PDF comes back to you, automatically.
-Version:           1.3.0
+Version:           1.3.1
 License:           GPL v2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 require_once __DIR__ . '/pdf-links.php';
 
-define('SIMPLEPDF_PLUGIN_VERSION', '1.3.0');
+define('SIMPLEPDF_PLUGIN_VERSION', '1.3.1');
 define('SIMPLEPDF_SETTINGS_SCREEN', 'settings_page_simplepdf_settings');
 define('SIMPLEPDF_POST_LIST_LIMIT', 300);
 define('SIMPLEPDF_PDF_PAGE_LIMIT', 100);
@@ -185,23 +185,31 @@ function simplepdf_enqueue_script() {
 
     wp_enqueue_script('simplepdf-web-embed-pdf', $script_src, array(), SIMPLEPDF_WEB_EMBED_VERSION, true);
 
-    $saved_company_identifier = simplepdf_get_company_identifier();
-    $company_identifier = $saved_company_identifier === '' ? 'wordpress' : $saved_company_identifier;
     $webmcp_option = simplepdf_is_webmcp_enabled() ? '' : ', webMCP: { enabled: false }';
-    $inline_script = "window.simplePDF.setConfig({ companyIdentifier: '" . esc_js($company_identifier) . "'" . $webmcp_option . ' });';
+    $inline_script = "window.simplePDF.setConfig({ companyIdentifier: '" . esc_js(simplepdf_get_editor_identifier()) . "'" . $webmcp_option . ' });';
 
     wp_add_inline_script('simplepdf-web-embed-pdf', $inline_script, 'after');
 }
 
-// The script offers its tools to AI assistants as soon as it runs, before the inline setConfig: only an
-// attribute on its own tag turns them off in time. setConfig still does where a plugin rewrites the tag.
-function simplepdf_add_webmcp_attribute($script_tag, $handle) {
-    if ( $handle !== 'simplepdf-web-embed-pdf' || simplepdf_is_webmcp_enabled() ) {
+function simplepdf_get_editor_identifier() {
+    $company_identifier = simplepdf_get_company_identifier();
+
+    return $company_identifier === '' ? 'wordpress' : $company_identifier;
+}
+
+// The script reads its own tag as it runs: the account then holds when an optimization plugin defers the script
+// past the inline setConfig, and AI assistants are off before the script offers them its tools. setConfig still
+// applies where a plugin rewrites the tag.
+function simplepdf_add_script_attributes($script_tag, $handle) {
+    if ( $handle !== 'simplepdf-web-embed-pdf' ) {
         return $script_tag;
     }
 
+    $webmcp_attribute = simplepdf_is_webmcp_enabled() ? '' : ' webmcp="false"';
+    $attributes = ' companyIdentifier="' . esc_attr(simplepdf_get_editor_identifier()) . '"' . $webmcp_attribute;
+
     // $script_tag also holds the inline scripts other plugins attach to it: only the tag of the script changes.
-    return preg_replace('/(<script\b[^>]*?)\ssrc=(?=[^>]*web-embed-pdf\.js)/i', '$1 webmcp="false" src=', $script_tag);
+    return preg_replace('/(<script\b[^>]*?)\ssrc=(?=[^>]*web-embed-pdf\.js)/i', '$1' . $attributes . ' src=', $script_tag);
 }
 
 function simplepdf_should_show_review_notice() {
@@ -1495,4 +1503,4 @@ add_action('admin_enqueue_scripts', 'simplepdf_enqueue_admin_assets');
 add_action('admin_notices', 'simplepdf_render_review_notice');
 add_action('wp_ajax_simplepdf_dismiss_review_notice', 'simplepdf_dismiss_review_notice');
 add_action('wp_enqueue_scripts', 'simplepdf_enqueue_script');
-add_filter('script_loader_tag', 'simplepdf_add_webmcp_attribute', 10, 2);
+add_filter('script_loader_tag', 'simplepdf_add_script_attributes', 10, 2);
