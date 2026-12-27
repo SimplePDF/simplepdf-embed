@@ -3,22 +3,7 @@
 // inline setConfig before it, and without the attributes the editor opens outside the site's account.
 //   php wordpress/tests/script-attributes-test.php
 
-define('ABSPATH', __DIR__);
-
-$options = array();
-
-function get_option($name, $default_value = false) {
-    global $options;
-    return array_key_exists($name, $options) ? $options[$name] : $default_value;
-}
-
-function esc_attr($value) {
-    return htmlspecialchars($value, ENT_QUOTES);
-}
-
-function add_action() {}
-function add_filter() {}
-
+require __DIR__ . '/wordpress-stubs.php';
 require __DIR__ . '/../svn/trunk/simplepdf-embed.php';
 
 $failures = array();

@@ -185,12 +185,33 @@ function simplepdf_enqueue_script() {
 
     wp_enqueue_script('simplepdf-web-embed-pdf', $script_src, array(), SIMPLEPDF_WEB_EMBED_VERSION, true);
 
-    $webmcp_option = simplepdf_is_webmcp_enabled() ? '' : ', webMCP: { enabled: false }';
-    $set_config = "window.simplePDF && window.simplePDF.setConfig({ companyIdentifier: '" . esc_js(simplepdf_get_editor_identifier()) . "'" . $webmcp_option . ' });';
-    // An optimization plugin can defer the script past this line, or merge it into a file that has no tag to read.
-    $inline_script = '(function () { var setConfig = function () { ' . $set_config . " }; window.simplePDF ? setConfig() : document.addEventListener('DOMContentLoaded', setConfig); })();";
+    wp_add_inline_script('simplepdf-web-embed-pdf', simplepdf_get_inline_script(), 'after');
+}
 
-    wp_add_inline_script('simplepdf-web-embed-pdf', $inline_script, 'after');
+// An optimization plugin can run the script after this one, or merge it into a file whose tag lacks the account.
+// By then the site's own setConfig may have run: only the script's default account ('embed') is replaced.
+function simplepdf_get_inline_script() {
+    $company_identifier = esc_js(simplepdf_get_editor_identifier());
+    $webmcp_option = simplepdf_is_webmcp_enabled() ? '' : ', webMCP: { enabled: false }';
+
+    return <<<JS
+(function () {
+  var applySettings = function (companyIdentifier) {
+    window.simplePDF.setConfig({ companyIdentifier: companyIdentifier{$webmcp_option} });
+  };
+  if (window.simplePDF) {
+    applySettings('{$company_identifier}');
+    return;
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    if (!window.simplePDF) {
+      return;
+    }
+    var currentIdentifier = window.simplePDF.config.companyIdentifier;
+    applySettings(currentIdentifier === 'embed' ? '{$company_identifier}' : currentIdentifier);
+  });
+})();
+JS;
 }
 
 function simplepdf_get_editor_identifier() {
