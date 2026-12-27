@@ -186,7 +186,9 @@ function simplepdf_enqueue_script() {
     wp_enqueue_script('simplepdf-web-embed-pdf', $script_src, array(), SIMPLEPDF_WEB_EMBED_VERSION, true);
 
     $webmcp_option = simplepdf_is_webmcp_enabled() ? '' : ', webMCP: { enabled: false }';
-    $inline_script = "window.simplePDF.setConfig({ companyIdentifier: '" . esc_js(simplepdf_get_editor_identifier()) . "'" . $webmcp_option . ' });';
+    $set_config = "window.simplePDF && window.simplePDF.setConfig({ companyIdentifier: '" . esc_js(simplepdf_get_editor_identifier()) . "'" . $webmcp_option . ' });';
+    // An optimization plugin can defer the script past this line, or merge it into a file that has no tag to read.
+    $inline_script = '(function () { var setConfig = function () { ' . $set_config . " }; window.simplePDF ? setConfig() : document.addEventListener('DOMContentLoaded', setConfig); })();";
 
     wp_add_inline_script('simplepdf-web-embed-pdf', $inline_script, 'after');
 }
@@ -197,9 +199,8 @@ function simplepdf_get_editor_identifier() {
     return $company_identifier === '' ? 'wordpress' : $company_identifier;
 }
 
-// The script reads its own tag as it runs: the account then holds when an optimization plugin defers the script
-// past the inline setConfig, and AI assistants are off before the script offers them its tools. setConfig still
-// applies where a plugin rewrites the tag.
+// The script reads its own tag as it runs: the account then holds however late an optimization plugin runs it, and
+// AI assistants are off before the script offers them its tools. setConfig still applies where the tag is rewritten.
 function simplepdf_add_script_attributes($script_tag, $handle) {
     if ( $handle !== 'simplepdf-web-embed-pdf' ) {
         return $script_tag;

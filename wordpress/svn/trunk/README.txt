@@ -145,7 +145,7 @@ This plugin uses [SimplePDF](https://simplepdf.com/?ref=wordpress_plugin_directo
 == Changelog ==
 
 = 1.3.1 =
-* Fixed: with a speed plugin that delays scripts, PDFs opened without your SimplePDF account, so submissions did not reach your dashboard. They now open with your account
+* Fixed: with some speed plugins that defer scripts, PDFs opened without your SimplePDF account, so submissions did not reach your dashboard. If you use a page cache, clear it after updating
 
 = 1.3.0 =
 * AI assistants in your visitors' browser can now find the PDFs on your page and open one, as soon as the page loads. Before, a visitor had to open the PDF first
