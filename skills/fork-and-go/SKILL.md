@@ -104,7 +104,7 @@ DO NOT proceed until they answer.
 
 After Q1, use `AskUserQuestion`:
 
-- **Question:** SimplePDF Copilot is available on the SimplePDF Pro plan and above (white-labelling and programmatic control are gated there). Do you have a Pro account or higher?
+- **Question:** SimplePDF Copilot is available on the SimplePDF Pro plan and above (it is white-labelled, which starts at Pro). Do you have a Pro account or higher?
 - **Header:** `Plan`
 - **Options:**
   - `Yes, I have Pro or higher`: _"Great, we'll wire it up with your companyIdentifier next."_

@@ -31,6 +31,12 @@ jobs:
       - name: Test the PDF link rule against the shared cases
         run: docker run --rm -v "$PWD":/w php:${{ matrix.php }}-cli php /w/wordpress/tests/pdf-links-test.php
 
+      - name: Test the attributes on the script's tag
+        run: docker run --rm -v "$PWD":/w php:${{ matrix.php }}-cli php /w/wordpress/tests/script-attributes-test.php
+
+      - name: Test the inline script that applies the settings
+        run: docker run --rm -v "$PWD":/w php:${{ matrix.php }}-cli php /w/wordpress/tests/print-inline-scripts.php | node wordpress/tests/inline-script-test.mjs
+
   vendored-bundle:
     name: Vendored web-embed matches the pinned version
     runs-on: ubuntu-latest
