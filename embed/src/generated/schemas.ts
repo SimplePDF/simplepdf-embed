@@ -49,6 +49,19 @@ export const BatchSetFieldValuesInput = z.object({
 })).describe("The fields to set, at least one, each field at most once. Fields not listed keep their value."),
 })
 export type BatchSetFieldValuesInput = z.infer<typeof BatchSetFieldValuesInput>
+export const CreateAnnotationInput = z.strictObject({
+  type: z.enum(["HIGHLIGHT", "REDACTION"]).describe("HIGHLIGHT colors the text and keeps it readable. REDACTION hides what it covers and removes it from the generated PDF."),
+  page: z.number().int().describe("1-based page to mark, at its current position."),
+  rects: z.array(z.strictObject({
+  x: z.number().describe("Left edge, in PDF points."),
+  y: z.number().describe("Bottom edge, in PDF points, going up."),
+  width: z.number().describe("Width, in PDF points."),
+  height: z.number().describe("Height, in PDF points."),
+})).describe("The areas to mark, one per line of text, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them."),
+  color: z.string().describe("Color as #rrggbb. Defaults to yellow for a HIGHLIGHT and to black for a REDACTION.").optional(),
+  opacity: z.number().describe("HIGHLIGHT only: above 0 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide the text is refused.").optional(),
+})
+export type CreateAnnotationInput = z.infer<typeof CreateAnnotationInput>
 export const CreateFieldInput = z.object({
   type: z.enum(["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT"]).describe("Field type to create."),
   x: z.number().describe("Field x position, in PDF points."),
@@ -59,6 +72,10 @@ export const CreateFieldInput = z.object({
   value: z.string().describe("Optional initial value. A string for text/checkbox fields; a data URL or http(s) URL (fetched by the editor) for signature/picture fields, or plain text for a signature, drawn as a typed signature.").optional(),
 })
 export type CreateFieldInput = z.infer<typeof CreateFieldInput>
+export const DeleteAnnotationsInput = z.strictObject({
+  annotationIds: z.array(z.string()).describe("IDs of the annotations to delete, from the annotation list. If one is unknown, none is deleted."),
+})
+export type DeleteAnnotationsInput = z.infer<typeof DeleteAnnotationsInput>
 export const DeleteFieldsInput = z.strictObject({
   fieldIds: z.array(z.string()).describe("IDs of the fields to delete. Omit to delete every field on the target page.").optional(),
   page: z.number().int().describe("1-based page to scope the deletion to. Omit to target all pages.").optional(),
@@ -84,6 +101,8 @@ export const GetDocumentContentInput = z.object({
   extractionMode: z.enum(["auto", "ocr"]).describe("Extraction strategy: 'auto' (default) or 'ocr' to force optical recognition.").optional(),
 })
 export type GetDocumentContentInput = z.infer<typeof GetDocumentContentInput>
+export const GetAnnotationsInput = z.object({})
+export type GetAnnotationsInput = z.infer<typeof GetAnnotationsInput>
 export const GetFieldsInput = z.object({})
 export type GetFieldsInput = z.infer<typeof GetFieldsInput>
 export const GoToInput = z.object({

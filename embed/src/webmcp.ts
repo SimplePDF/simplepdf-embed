@@ -83,12 +83,15 @@ const toCallToolResult = (wireType: WireType, result: BridgeResult<unknown>): Ca
     case 'GET_ANNOTATED_PAGE':
       return toAnnotatedPageToolResult(result)
     case 'BATCH_SET_FIELD_VALUES':
+    case 'CREATE_ANNOTATION':
     case 'CREATE_FIELD':
+    case 'DELETE_ANNOTATIONS':
     case 'DELETE_FIELDS':
     case 'DELETE_PAGES':
     case 'DETECT_FIELDS':
     case 'DOWNLOAD':
     case 'FOCUS_FIELD':
+    case 'GET_ANNOTATIONS':
     case 'GET_DOCUMENTATION':
     case 'GET_DOCUMENT_CONTENT':
     case 'GET_FIELDS':

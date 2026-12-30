@@ -186,6 +186,9 @@ await embed.actions.selectTool({ tool: 'TEXT' }) // 'CHECKBOX' | 'SIGNATURE' | '
 await embed.actions.detectFields()
 await embed.actions.setFieldValue({ fieldId, value })
 await embed.actions.deleteFields({ fieldIds }) // or { page }, or {} for all
+await embed.actions.createAnnotation({ type: 'HIGHLIGHT', page: 1, rects: [{ x: 72, y: 700, width: 200, height: 16 }] }) // or 'REDACTION'
+await embed.actions.getAnnotations()
+await embed.actions.deleteAnnotations({ annotationIds })
 await embed.actions.getDocumentContent({ extractionMode: 'auto' })
 await embed.actions.submit({ downloadCopy: true })
 await embed.actions.movePage({ fromPage: 2, toPage: 5 })
@@ -194,7 +197,7 @@ await embed.actions.rotatePage({ page: 1 })
 await embed.actions.download()
 ```
 
-Full set: `batchSetFieldValues`, `buildPdf`, `createField`, `deleteFields`, `deletePages`, `detectFields`, `download`, `focusField`, `getAnnotatedPage`, `getDocumentation`, `getDocumentContent`, `getFields`, `goTo`, `loadDocument`, `movePage`, `rotatePage`, `selectTool`, `setFieldValue`, `submit`.
+Full set: `batchSetFieldValues`, `buildPdf`, `createAnnotation`, `createField`, `deleteAnnotations`, `deleteFields`, `deletePages`, `detectFields`, `download`, `focusField`, `getAnnotatedPage`, `getAnnotations`, `getDocumentation`, `getDocumentContent`, `getFields`, `goTo`, `loadDocument`, `movePage`, `rotatePage`, `selectTool`, `setFieldValue`, `submit`.
 
 Start a build in an empty editor. If the job is still `running` after five seconds, call `buildPdf({ action: 'status', jobId })` until it finishes. A failed build reports diagnostics in `error`. A successful build opens the PDF and returns its page count, warnings, a first-page `preview` and a `lint` layout report. Check `preview.success` before reading `preview.data.imageDataUrl`; for a vision-capable model, pass that data URL as image input (WebMCP does this for you). To inspect another page of the currently open document, call `getAnnotatedPage({ page: 2 })`. Manual edits protect the document from replacement by a subsequent build.
 

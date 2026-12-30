@@ -7,8 +7,12 @@ import type {
   BatchSetFieldValuesArgument,
   BuildPdfArgument,
   BuildPdfOutput,
+  CreateAnnotationArgument,
+  CreateAnnotationOutput,
   CreateFieldArgument,
   CreateFieldOutput,
+  DeleteAnnotationsArgument,
+  DeleteAnnotationsOutput,
   DeleteFieldsArgument,
   DeleteFieldsOutput,
   DeletePagesArgument,
@@ -21,6 +25,7 @@ import type {
   FocusFieldOutput,
   GetAnnotatedPageArgument,
   GetAnnotatedPageOutput,
+  GetAnnotationsOutput,
   GetDocumentContentArgument,
   GetDocumentContentOutput,
   GetDocumentationArgument,
@@ -44,9 +49,15 @@ export type {
   BuildPdfArgument,
   BuildPdfInput,
   BuildPdfOutput,
+  CreateAnnotationArgument,
+  CreateAnnotationInput,
+  CreateAnnotationOutput,
   CreateFieldArgument,
   CreateFieldInput,
   CreateFieldOutput,
+  DeleteAnnotationsArgument,
+  DeleteAnnotationsInput,
+  DeleteAnnotationsOutput,
   DeleteFieldsArgument,
   DeleteFieldsInput,
   DeleteFieldsOutput,
@@ -66,6 +77,7 @@ export type {
   GetAnnotatedPageArgument,
   GetAnnotatedPageInput,
   GetAnnotatedPageOutput,
+  GetAnnotationsOutput,
   GetDocumentationArgument,
   GetDocumentationInput,
   GetDocumentationOutput,
@@ -166,13 +178,16 @@ export type EditorEventMap = { [TEvent in EditorEvent as TEvent['type']]: TEvent
 export type IframeActions = {
   batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>
   buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>
+  createAnnotation: (input: CreateAnnotationArgument) => Promise<BridgeResult<CreateAnnotationOutput>>
   createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>
+  deleteAnnotations: (input: DeleteAnnotationsArgument) => Promise<BridgeResult<DeleteAnnotationsOutput>>
   deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>
   deletePages: (input: DeletePagesArgument) => Promise<BridgeResult>
   detectFields: () => Promise<BridgeResult<DetectFieldsOutput>>
   download: () => Promise<BridgeResult>
   focusField: (input: FocusFieldArgument) => Promise<BridgeResult<FocusFieldOutput>>
   getAnnotatedPage: (input: GetAnnotatedPageArgument) => Promise<BridgeResult<GetAnnotatedPageOutput>>
+  getAnnotations: () => Promise<BridgeResult<GetAnnotationsOutput>>
   getDocumentation: (input?: GetDocumentationArgument) => Promise<BridgeResult<GetDocumentationOutput>>
   getDocumentContent: (input?: GetDocumentContentArgument) => Promise<BridgeResult<GetDocumentContentOutput>>
   getFields: () => Promise<BridgeResult<GetFieldsOutput>>

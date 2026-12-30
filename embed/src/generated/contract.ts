@@ -5,7 +5,7 @@ import type { METHOD_NAMES } from './bridge-vocabulary.js'
 export const LOCALES = ["fr", "en", "it", "de", "pt", "es", "ja", "nl"] as const
 export type Locale = (typeof LOCALES)[number]
 
-export const EDITOR_ERROR_CODES = ["bad_request:batch_validation_failed", "bad_request:download_blocked", "bad_request:editor_not_ready", "bad_request:event_not_allowed", "bad_request:failed_to_load_document", "bad_request:field_not_found", "bad_request:invalid_dimensions", "bad_request:invalid_event_type", "bad_request:invalid_field_ids", "bad_request:invalid_field_type", "bad_request:invalid_page", "bad_request:invalid_signature_url", "bad_request:invalid_tool", "bad_request:invalid_value", "bad_request:missing_required_fields", "bad_request:no_document_loaded", "bad_request:page_not_found", "bad_request:page_out_of_range", "bad_request:plan_upgrade_required", "bad_request:read_only", "bad_request:signup_required", "conflict:editor_modified", "conflict:inspection_state_changed", "conflict:unmanaged_document", "forbidden:editing_not_allowed", "forbidden:origin_not_whitelisted", "forbidden:recipient_link_used", "forbidden:whitelist_required", "not_found:job", "not_found:job_expired", "resource:session_limit", "unexpected:internal_error"] as const
+export const EDITOR_ERROR_CODES = ["bad_request:annotation_not_found", "bad_request:batch_validation_failed", "bad_request:download_blocked", "bad_request:editor_not_ready", "bad_request:event_not_allowed", "bad_request:failed_to_load_document", "bad_request:field_not_found", "bad_request:invalid_dimensions", "bad_request:invalid_event_type", "bad_request:invalid_field_ids", "bad_request:invalid_field_type", "bad_request:invalid_page", "bad_request:invalid_signature_url", "bad_request:invalid_tool", "bad_request:invalid_value", "bad_request:missing_required_fields", "bad_request:no_document_loaded", "bad_request:page_not_found", "bad_request:page_out_of_range", "bad_request:plan_upgrade_required", "bad_request:read_only", "bad_request:signup_required", "conflict:editor_modified", "conflict:inspection_state_changed", "conflict:unmanaged_document", "forbidden:editing_not_allowed", "forbidden:origin_not_whitelisted", "forbidden:recipient_link_used", "forbidden:redaction_not_allowed", "forbidden:whitelist_required", "not_found:job", "not_found:job_expired", "resource:session_limit", "unexpected:internal_error"] as const
 export type EditorErrorCode = (typeof EDITOR_ERROR_CODES)[number]
 
 export const FIELD_TYPES = ["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT", "DROPDOWN", "RADIO"] as const
@@ -26,9 +26,15 @@ export type GetDocumentationOutput = { kind: "index"; topics: Array<{ topic: "bu
 export type BatchSetFieldValuesInput = { updates: Array<{ fieldId: string; value: string | null }> }
 export type BatchSetFieldValuesArgument = { updates: Array<{ fieldId: string; value: string | null }> }
 export type BatchSetFieldValuesOutput = null
+export type CreateAnnotationInput = { type: "HIGHLIGHT" | "REDACTION"; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color?: string; opacity?: number }
+export type CreateAnnotationArgument = { type: "HIGHLIGHT" | "REDACTION"; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color?: string | undefined; opacity?: number | undefined }
+export type CreateAnnotationOutput = { annotationId: string }
 export type CreateFieldInput = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string }
 export type CreateFieldArgument = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string | undefined }
 export type CreateFieldOutput = { fieldId: string }
+export type DeleteAnnotationsInput = { annotationIds: string[] }
+export type DeleteAnnotationsArgument = { annotationIds: string[] }
+export type DeleteAnnotationsOutput = { deletedCount: number }
 export type DeleteFieldsInput = { fieldIds?: string[]; page?: number }
 export type DeleteFieldsArgument = { fieldIds?: string[] | undefined; page?: number | undefined }
 export type DeleteFieldsOutput = { deletedCount: number }
@@ -50,6 +56,9 @@ export type GetAnnotatedPageOutput = { page: number; imageDataUrl: string; image
 export type GetDocumentContentInput = { extractionMode?: ExtractionMode }
 export type GetDocumentContentArgument = { extractionMode?: ExtractionMode | undefined }
 export type GetDocumentContentOutput = { name: string; pages: Array<{ page: number; content: string }> }
+export type GetAnnotationsInput = Record<string, never>
+export type GetAnnotationsArgument = Record<string, never>
+export type GetAnnotationsOutput = { annotations: Array<{ annotationId: string; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color: string; type: "HIGHLIGHT"; opacity: number } | { annotationId: string; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color: string; type: "REDACTION" }> }
 export type GetFieldsInput = Record<string, never>
 export type GetFieldsArgument = Record<string, never>
 export type GetFieldsOutput = { fields: Array<{ fieldId: string; name: string | null; type: FieldType; page: number; value: string | null; options: string[] | null }> }
@@ -119,6 +128,15 @@ export const OPERATIONS = [
     has_output: false,
   } /* BatchSetFieldValues */,
   {
+    request_type: "CREATE_ANNOTATION",
+    wire_type: "CREATE_ANNOTATION",
+    method: "createAnnotation",
+    description: "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
+    error_codes: ["forbidden:editing_not_allowed", "forbidden:redaction_not_allowed", "bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:invalid_value", "bad_request:page_out_of_range", "bad_request:page_not_found"] as const,
+    is_agentic_tool: true,
+    has_output: true,
+  } /* CreateAnnotation */,
+  {
     request_type: "CREATE_FIELD",
     wire_type: "CREATE_FIELD",
     method: "createField",
@@ -127,6 +145,15 @@ export const OPERATIONS = [
     is_agentic_tool: true,
     has_output: true,
   } /* CreateField */,
+  {
+    request_type: "DELETE_ANNOTATIONS",
+    wire_type: "DELETE_ANNOTATIONS",
+    method: "deleteAnnotations",
+    description: "Delete highlights and redactions by id. What a deleted redaction covered shows again. Returns the number of annotations deleted. Destructive.",
+    error_codes: ["forbidden:editing_not_allowed", "bad_request:no_document_loaded", "bad_request:annotation_not_found", "bad_request:invalid_value"] as const,
+    is_agentic_tool: true,
+    has_output: true,
+  } /* DeleteAnnotations */,
   {
     request_type: "DELETE_FIELDS",
     wire_type: "DELETE_FIELDS",
@@ -190,6 +217,15 @@ export const OPERATIONS = [
     is_agentic_tool: true,
     has_output: true,
   } /* GetDocumentContent */,
+  {
+    request_type: "GET_ANNOTATIONS",
+    wire_type: "GET_ANNOTATIONS",
+    method: "getAnnotations",
+    description: "List the highlights and redactions made in the editor. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
+    error_codes: ["bad_request:no_document_loaded"] as const,
+    is_agentic_tool: true,
+    has_output: true,
+  } /* GetAnnotations */,
   {
     request_type: "GET_FIELDS",
     wire_type: "GET_FIELDS",
