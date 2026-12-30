@@ -5,4 +5,4 @@ release.zip
 .prettierignore
 .prettierrc
 .DS_Store
-fonts/*.woff2
+fonts

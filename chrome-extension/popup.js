@@ -1,3 +1,5 @@
+document.documentElement.lang = chrome.i18n.getUILanguage();
+
 chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
   chrome.scripting.executeScript(
     {
@@ -28,13 +30,26 @@ chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
   );
 });
 
+// The editor cannot reach a file on the person's disk. The extension can, once "Allow access to file URLs" is on.
+const readLocalPDF = async (url) => {
+  const response = await fetch(url);
+  const file = new Blob([await response.arrayBuffer()], { type: 'application/pdf' });
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+};
+
 async function handleOpenEditor() {
-  const openEditor = () => {
+  const openEditor = (localPDF) => {
     const currentURL = document.location.href;
 
     const isPDF = document.contentType === 'application/pdf';
 
-    const href = isPDF ? currentURL : null;
+    const href = isPDF ? (localPDF ?? currentURL) : null;
 
     if (isPDF) {
       window.simplePDFExtension?.allowDocument(currentURL);
@@ -59,9 +74,18 @@ async function handleOpenEditor() {
       files: ['./node_modules/@simplepdf/web-embed-pdf/dist/index.js', './document-fetcher.js'],
     });
 
+    const [{ result: localPDFAddress }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () =>
+        document.location.protocol === 'file:' && document.contentType === 'application/pdf'
+          ? document.location.href
+          : null,
+    });
+
     await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: openEditor,
+      args: [localPDFAddress === null ? null : await readLocalPDF(localPDFAddress)],
     });
 
     window.close();

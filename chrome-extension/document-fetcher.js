@@ -66,7 +66,9 @@
         .composedPath()
         .find((element) => element instanceof HTMLAnchorElement && element.hasAttribute('href'));
 
-      requested.url = link ? link.href : null;
+      if (link) {
+        requested.url = link.href;
+      }
     },
     { capture: true },
   );
