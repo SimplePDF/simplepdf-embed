@@ -2263,14 +2263,14 @@
               "required": ["x", "y", "width", "height"],
               "additionalProperties": false
             },
-            "description": "The areas to mark, one per line of text, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them."
+            "description": "The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
           },
           "color": {
             "description": "Color as #rrggbb. Defaults to yellow for a HIGHLIGHT and to black for a REDACTION.",
             "type": "string"
           },
           "opacity": {
-            "description": "HIGHLIGHT only: above 0 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide the text is refused.",
+            "description": "HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide the text is refused.",
             "type": "number"
           }
         },
@@ -2337,7 +2337,7 @@
                 "required": ["x", "y", "width", "height"],
                 "additionalProperties": false
               },
-              "description": "The areas to mark, one per line of text, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them.",
+              "description": "The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. An area outside the page is refused, and so is a REDACTION under 1 point wide or high.",
               "type": "array"
             },
             "color": {
@@ -2345,7 +2345,7 @@
               "type": "string"
             },
             "opacity": {
-              "description": "HIGHLIGHT only: above 0 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide the text is refused.",
+              "description": "HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide the text is refused.",
               "type": "number"
             }
           }
@@ -2799,64 +2799,6 @@
       }
     },
     {
-      "request_type": "GET_DOCUMENT_CONTENT",
-      "description": "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "extraction_mode": {
-            "description": "Extraction strategy: 'auto' (default) or 'ocr' to force optical recognition.",
-            "type": "string",
-            "enum": ["auto", "ocr"]
-          }
-        },
-        "description": "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content."
-      },
-      "output_schema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "pages": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "page": {
-                  "type": "integer"
-                },
-                "content": {
-                  "type": "string"
-                }
-              },
-              "required": ["page", "content"]
-            }
-          }
-        },
-        "required": ["name", "pages"]
-      },
-      "error_codes": ["bad_request:invalid_value", "bad_request:no_document_loaded"],
-      "tool": {
-        "name": "simplepdf_embed_get_document_content",
-        "description": "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.",
-        "input_schema": {
-          "type": "object",
-          "properties": {
-            "extraction_mode": {
-              "description": "Extraction strategy: 'auto' (default) or 'ocr' to force optical recognition.",
-              "enum": ["auto", "ocr"],
-              "type": "string"
-            }
-          }
-        },
-        "annotations": {
-          "readOnlyHint": true,
-          "untrustedContentHint": true
-        }
-      }
-    },
-    {
       "request_type": "GET_ANNOTATIONS",
       "description": "List the highlights and redactions made in the editor. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
       "input_schema": {
@@ -2979,6 +2921,64 @@
         "input_schema": {
           "type": "object",
           "properties": {}
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "untrustedContentHint": true
+        }
+      }
+    },
+    {
+      "request_type": "GET_DOCUMENT_CONTENT",
+      "description": "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "extraction_mode": {
+            "description": "Extraction strategy: 'auto' (default) or 'ocr' to force optical recognition.",
+            "type": "string",
+            "enum": ["auto", "ocr"]
+          }
+        },
+        "description": "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content."
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer"
+                },
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": ["page", "content"]
+            }
+          }
+        },
+        "required": ["name", "pages"]
+      },
+      "error_codes": ["bad_request:invalid_value", "bad_request:no_document_loaded"],
+      "tool": {
+        "name": "simplepdf_embed_get_document_content",
+        "description": "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "extraction_mode": {
+              "description": "Extraction strategy: 'auto' (default) or 'ocr' to force optical recognition.",
+              "enum": ["auto", "ocr"],
+              "type": "string"
+            }
+          }
         },
         "annotations": {
           "readOnlyHint": true,
@@ -3720,7 +3720,7 @@
               {
                 "type": "string",
                 "const": "forbidden:redaction_not_allowed",
-                "description": "The Redaction setting is off for this portal, so nothing was redacted. Turn it on in the SimplePDF admin dashboard."
+                "description": "Redaction is off for this portal, so nothing was redacted. On a company portal, it is turned on with the Redaction setting of the SimplePDF admin dashboard."
               },
               {
                 "type": "string",

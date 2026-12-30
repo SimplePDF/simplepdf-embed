@@ -57,9 +57,9 @@ export const CreateAnnotationInput = z.strictObject({
   y: z.number().describe("Bottom edge, in PDF points, going up."),
   width: z.number().describe("Width, in PDF points."),
   height: z.number().describe("Height, in PDF points."),
-})).describe("The areas to mark, one per line of text, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them."),
+})).describe("The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
   color: z.string().describe("Color as #rrggbb. Defaults to yellow for a HIGHLIGHT and to black for a REDACTION.").optional(),
-  opacity: z.number().describe("HIGHLIGHT only: above 0 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide the text is refused.").optional(),
+  opacity: z.number().describe("HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide the text is refused.").optional(),
 })
 export type CreateAnnotationInput = z.infer<typeof CreateAnnotationInput>
 export const CreateFieldInput = z.object({
@@ -97,12 +97,12 @@ export const GetAnnotatedPageInput = z.object({
   page: z.number().int().describe("1-based page to render, at its current position."),
 })
 export type GetAnnotatedPageInput = z.infer<typeof GetAnnotatedPageInput>
+export const GetAnnotationsInput = z.object({})
+export type GetAnnotationsInput = z.infer<typeof GetAnnotationsInput>
 export const GetDocumentContentInput = z.object({
   extractionMode: z.enum(["auto", "ocr"]).describe("Extraction strategy: 'auto' (default) or 'ocr' to force optical recognition.").optional(),
 })
 export type GetDocumentContentInput = z.infer<typeof GetDocumentContentInput>
-export const GetAnnotationsInput = z.object({})
-export type GetAnnotationsInput = z.infer<typeof GetAnnotationsInput>
 export const GetFieldsInput = z.object({})
 export type GetFieldsInput = z.infer<typeof GetFieldsInput>
 export const GoToInput = z.object({

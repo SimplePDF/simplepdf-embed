@@ -53,12 +53,12 @@ export type FocusFieldOutput = { hint: { type: "user_action_expected"; message: 
 export type GetAnnotatedPageInput = { page: number }
 export type GetAnnotatedPageArgument = { page: number }
 export type GetAnnotatedPageOutput = { page: number; imageDataUrl: string; imageWidth: number; imageHeight: number; badges: Record<string, string> }
-export type GetDocumentContentInput = { extractionMode?: ExtractionMode }
-export type GetDocumentContentArgument = { extractionMode?: ExtractionMode | undefined }
-export type GetDocumentContentOutput = { name: string; pages: Array<{ page: number; content: string }> }
 export type GetAnnotationsInput = Record<string, never>
 export type GetAnnotationsArgument = Record<string, never>
 export type GetAnnotationsOutput = { annotations: Array<{ annotationId: string; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color: string; type: "HIGHLIGHT"; opacity: number } | { annotationId: string; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color: string; type: "REDACTION" }> }
+export type GetDocumentContentInput = { extractionMode?: ExtractionMode }
+export type GetDocumentContentArgument = { extractionMode?: ExtractionMode | undefined }
+export type GetDocumentContentOutput = { name: string; pages: Array<{ page: number; content: string }> }
 export type GetFieldsInput = Record<string, never>
 export type GetFieldsArgument = Record<string, never>
 export type GetFieldsOutput = { fields: Array<{ fieldId: string; name: string | null; type: FieldType; page: number; value: string | null; options: string[] | null }> }
@@ -209,15 +209,6 @@ export const OPERATIONS = [
     has_output: true,
   } /* GetAnnotatedPage */,
   {
-    request_type: "GET_DOCUMENT_CONTENT",
-    wire_type: "GET_DOCUMENT_CONTENT",
-    method: "getDocumentContent",
-    description: "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.",
-    error_codes: ["bad_request:invalid_value", "bad_request:no_document_loaded"] as const,
-    is_agentic_tool: true,
-    has_output: true,
-  } /* GetDocumentContent */,
-  {
     request_type: "GET_ANNOTATIONS",
     wire_type: "GET_ANNOTATIONS",
     method: "getAnnotations",
@@ -226,6 +217,15 @@ export const OPERATIONS = [
     is_agentic_tool: true,
     has_output: true,
   } /* GetAnnotations */,
+  {
+    request_type: "GET_DOCUMENT_CONTENT",
+    wire_type: "GET_DOCUMENT_CONTENT",
+    method: "getDocumentContent",
+    description: "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.",
+    error_codes: ["bad_request:invalid_value", "bad_request:no_document_loaded"] as const,
+    is_agentic_tool: true,
+    has_output: true,
+  } /* GetDocumentContent */,
   {
     request_type: "GET_FIELDS",
     wire_type: "GET_FIELDS",
