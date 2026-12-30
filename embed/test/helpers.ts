@@ -17,6 +17,7 @@ export const makeActionsStub = (): IframeActions => {
     deletePages: vi.fn(method),
     detectFields: vi.fn(method),
     download: vi.fn(method),
+    findText: vi.fn(method),
     focusField: vi.fn(method),
     getAnnotatedPage: vi.fn(method),
     getAnnotations: vi.fn(method),

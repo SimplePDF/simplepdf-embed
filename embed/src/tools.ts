@@ -68,6 +68,8 @@ export const routeToolCall = (
       return dispatch(TOOL_DEFINITIONS.detectFields.inputSchema, input ?? {}, () => actions.detectFields())
     case 'download':
       return dispatch(TOOL_DEFINITIONS.download.inputSchema, input ?? {}, () => actions.download())
+    case 'findText':
+      return dispatch(TOOL_DEFINITIONS.findText.inputSchema, input, (value) => actions.findText(value))
     case 'focusField':
       return dispatch(TOOL_DEFINITIONS.focusField.inputSchema, input, (value) => actions.focusField(value))
     case 'getAnnotatedPage':

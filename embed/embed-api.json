@@ -2684,6 +2684,102 @@
       }
     },
     {
+      "request_type": "FIND_TEXT",
+      "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line, to pass to the annotation creation as they are. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and not what a redaction already covers. So no match does not prove that the document does not hold the words.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The words to find. Case, accents and line breaks do not matter."
+          },
+          "page": {
+            "description": "1-based page to search, at its current position. Omit to search all.",
+            "type": "integer"
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false,
+        "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line, to pass to the annotation creation as they are. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and not what a redaction already covers. So no match does not prove that the document does not hold the words."
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "rects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "Left edge, in PDF points."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Bottom edge, in PDF points, going up."
+                      },
+                      "width": {
+                        "type": "number",
+                        "description": "Width, in PDF points."
+                      },
+                      "height": {
+                        "type": "number",
+                        "description": "Height, in PDF points."
+                      }
+                    },
+                    "required": ["x", "y", "width", "height"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["page", "text", "rects"]
+            }
+          }
+        },
+        "required": ["matches"]
+      },
+      "error_codes": [
+        "bad_request:no_document_loaded",
+        "bad_request:invalid_page",
+        "bad_request:invalid_value",
+        "bad_request:page_out_of_range"
+      ],
+      "tool": {
+        "name": "simplepdf_embed_find_text",
+        "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line, to pass to the annotation creation as they are. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and not what a redaction already covers. So no match does not prove that the document does not hold the words.",
+        "input_schema": {
+          "required": ["query"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "query": {
+              "description": "The words to find. Case, accents and line breaks do not matter.",
+              "type": "string"
+            },
+            "page": {
+              "description": "1-based page to search, at its current position. Omit to search all.",
+              "type": "integer"
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "untrustedContentHint": true
+        }
+      }
+    },
+    {
       "request_type": "FOCUS_FIELD",
       "description": "Scroll an existing field into view and focus it, addressed by its id from the field list. Returns a hint describing the user action expected next.",
       "input_schema": {

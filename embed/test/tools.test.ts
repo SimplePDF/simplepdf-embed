@@ -19,9 +19,9 @@ describe(isSimplePDFToolName.name, () => {
 })
 
 describe('SIMPLEPDF_TOOLS', () => {
-  it('exposes the 21 agentic operations with descriptions + input schemas (loadDocument excluded)', () => {
+  it('exposes the 22 agentic operations with descriptions + input schemas (loadDocument excluded)', () => {
     const names = Object.keys(SIMPLEPDF_TOOLS)
-    expect(names).toHaveLength(21)
+    expect(names).toHaveLength(22)
     expect(names).not.toContain('loadDocument')
     for (const definition of Object.values(SIMPLEPDF_TOOLS)) {
       expect(typeof definition.description).toBe('string')

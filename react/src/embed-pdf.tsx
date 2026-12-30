@@ -407,6 +407,7 @@ export const useEmbed = (): {
       deletePages: (input) => embedRef.current?.deletePages(input) ?? notMounted(),
       detectFields: () => embedRef.current?.detectFields() ?? notMounted(),
       download: () => embedRef.current?.download() ?? notMounted(),
+      findText: (input) => embedRef.current?.findText(input) ?? notMounted(),
       focusField: (input) => embedRef.current?.focusField(input) ?? notMounted(),
       getAnnotatedPage: (input) => embedRef.current?.getAnnotatedPage(input) ?? notMounted(),
       getAnnotations: () => embedRef.current?.getAnnotations() ?? notMounted(),

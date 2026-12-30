@@ -47,6 +47,9 @@ export type DetectFieldsOutput = { detectedCount: number }
 export type DownloadInput = Record<string, never>
 export type DownloadArgument = Record<string, never>
 export type DownloadOutput = null
+export type FindTextInput = { query: string; page?: number }
+export type FindTextArgument = { query: string; page?: number | undefined }
+export type FindTextOutput = { matches: Array<{ page: number; text: string; rects: Array<{ x: number; y: number; width: number; height: number }> }> }
 export type FocusFieldInput = { fieldId: string }
 export type FocusFieldArgument = { fieldId: string }
 export type FocusFieldOutput = { hint: { type: "user_action_expected"; message: string } }
@@ -190,6 +193,15 @@ export const OPERATIONS = [
     is_agentic_tool: true,
     has_output: false,
   } /* Download */,
+  {
+    request_type: "FIND_TEXT",
+    wire_type: "FIND_TEXT",
+    method: "findText",
+    description: "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line, to pass to the annotation creation as they are. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and not what a redaction already covers. So no match does not prove that the document does not hold the words.",
+    error_codes: ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:invalid_value", "bad_request:page_out_of_range"] as const,
+    is_agentic_tool: true,
+    has_output: true,
+  } /* FindText */,
   {
     request_type: "FOCUS_FIELD",
     wire_type: "FOCUS_FIELD",

@@ -21,7 +21,9 @@ import type {
   EditorErrorCode,
   EditorErrorDetailsByCode,
   EditorReadyPayload,
+  FindTextArgument,
   FocusFieldArgument,
+  FindTextOutput,
   FocusFieldOutput,
   GetAnnotatedPageArgument,
   GetAnnotatedPageOutput,
@@ -71,8 +73,11 @@ export type {
   EditorReadyPayload,
   ExtractionMode,
   FieldType,
+  FindTextArgument,
   FocusFieldArgument,
+  FindTextInput,
   FocusFieldInput,
+  FindTextOutput,
   FocusFieldOutput,
   GetAnnotatedPageArgument,
   GetAnnotatedPageInput,
@@ -185,6 +190,7 @@ export type IframeActions = {
   deletePages: (input: DeletePagesArgument) => Promise<BridgeResult>
   detectFields: () => Promise<BridgeResult<DetectFieldsOutput>>
   download: () => Promise<BridgeResult>
+  findText: (input: FindTextArgument) => Promise<BridgeResult<FindTextOutput>>
   focusField: (input: FocusFieldArgument) => Promise<BridgeResult<FocusFieldOutput>>
   getAnnotatedPage: (input: GetAnnotatedPageArgument) => Promise<BridgeResult<GetAnnotatedPageOutput>>
   getAnnotations: () => Promise<BridgeResult<GetAnnotationsOutput>>

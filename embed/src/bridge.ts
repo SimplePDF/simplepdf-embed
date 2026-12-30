@@ -88,6 +88,7 @@ const supersedesInitialDocument = (wireType: WireType): boolean => {
     case 'DELETE_PAGES':
     case 'DETECT_FIELDS':
     case 'DOWNLOAD':
+    case 'FIND_TEXT':
     case 'FOCUS_FIELD':
     case 'GET_ANNOTATED_PAGE':
     case 'GET_ANNOTATIONS':
@@ -977,6 +978,7 @@ export const attachEmbed = ({
     deletePages: (input) => sendRequest('DELETE_PAGES', input),
     detectFields: () => sendRequest('DETECT_FIELDS', {}),
     download: () => sendRequest('DOWNLOAD', {}),
+    findText: (input) => sendRequest('FIND_TEXT', input),
     focusField: (input) => sendRequest('FOCUS_FIELD', input),
     getAnnotatedPage: (input) => sendRequest('GET_ANNOTATED_PAGE', input),
     getAnnotations: () => sendRequest('GET_ANNOTATIONS', {}),

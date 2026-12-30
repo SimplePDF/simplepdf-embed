@@ -24,6 +24,7 @@ export type DriftGuards = [
   AssertTrue<Exact<Schemas.DeletePagesInput, Contract.DeletePagesArgument>>,
   AssertTrue<Exact<Schemas.DetectFieldsInput, Contract.DetectFieldsArgument>>,
   AssertTrue<Exact<Schemas.DownloadInput, Contract.DownloadArgument>>,
+  AssertTrue<Exact<Schemas.FindTextInput, Contract.FindTextArgument>>,
   AssertTrue<Exact<Schemas.FocusFieldInput, Contract.FocusFieldArgument>>,
   AssertTrue<Exact<Schemas.GetAnnotatedPageInput, Contract.GetAnnotatedPageArgument>>,
   AssertTrue<Exact<Schemas.GetAnnotationsInput, Contract.GetAnnotationsArgument>>,

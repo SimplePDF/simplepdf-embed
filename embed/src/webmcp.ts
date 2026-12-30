@@ -90,6 +90,7 @@ const toCallToolResult = (wireType: WireType, result: BridgeResult<unknown>): Ca
     case 'DELETE_PAGES':
     case 'DETECT_FIELDS':
     case 'DOWNLOAD':
+    case 'FIND_TEXT':
     case 'FOCUS_FIELD':
     case 'GET_ANNOTATIONS':
     case 'GET_DOCUMENTATION':

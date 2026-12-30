@@ -89,6 +89,11 @@ export const DetectFieldsInput = z.object({})
 export type DetectFieldsInput = z.infer<typeof DetectFieldsInput>
 export const DownloadInput = z.object({})
 export type DownloadInput = z.infer<typeof DownloadInput>
+export const FindTextInput = z.strictObject({
+  query: z.string().describe("The words to find. Case, accents and line breaks do not matter."),
+  page: z.number().int().describe("1-based page to search, at its current position. Omit to search all.").optional(),
+})
+export type FindTextInput = z.infer<typeof FindTextInput>
 export const FocusFieldInput = z.object({
   fieldId: z.string().describe("ID of the field to focus and scroll into view."),
 })
