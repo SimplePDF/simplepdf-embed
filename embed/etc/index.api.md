@@ -580,6 +580,7 @@ export type CreateEmbedArgs = {
     } | undefined;
     logger?: BridgeLogger | undefined;
     webMCP?: WebMCPOptions | undefined;
+    fetchDocument?: FetchDocument | undefined;
 };
 
 // @public (undocumented)
@@ -723,6 +724,12 @@ export type EmbedLifecycle = {
 //
 // @public (undocumented)
 export type ExtractionMode = (typeof EXTRACTION_MODES)[number];
+
+// @public (undocumented)
+export type FetchDocument = (params: {
+    url: string;
+    signal: AbortSignal;
+}) => Promise<Blob | null>;
 
 // @public (undocumented)
 export type FieldRecord = GetFieldsOutput['fields'][number];

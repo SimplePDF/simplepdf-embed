@@ -930,6 +930,56 @@ describe(createEmbed.name, () => {
     await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
   })
 
+  // The host-fetch failure (CORS) is injected: jsdom cannot fail a cross-origin fetch.
+  it('hands the editor the file fetchDocument reads when the page cannot, without the ?open loader', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    document.body.innerHTML = '<div id="root"></div>'
+    const fetchDocument = vi.fn(() => Promise.resolve(new Blob(['%PDF-1.4'], { type: 'application/pdf' })))
+    mount({ target: '#root', document: { url: 'https://cdn.example.com/form.pdf' }, fetchDocument })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    const postMessage = vi.spyOn(iframe.contentWindow, 'postMessage')
+    answerEditorReady(iframe)
+    await vi.waitFor(() => {
+      const messages = postMessage.mock.calls.map(([message]) => String(message))
+      const loadMessage = messages.find((message) => message.includes('LOAD_DOCUMENT'))
+      expect(loadMessage).toContain(btoa('%PDF-1.4'))
+      expect(loadMessage).toContain('form.pdf')
+    })
+    expect(fetchDocument).toHaveBeenCalledWith({ url: 'https://cdn.example.com/form.pdf', signal: expect.any(AbortSignal) })
+    expect(new URL(iframe.src).searchParams.has('open')).toBe(false)
+  })
+
+  it.each([
+    { outcome: 'has no file', fetchDocument: () => Promise.resolve(null) },
+    { outcome: 'rejects', fetchDocument: () => Promise.reject(new Error('refused')) },
+    {
+      outcome: 'reads a file over the cap',
+      fetchDocument: () => Promise.resolve(Object.defineProperty(new Blob(['%PDF']), 'size', { value: 51 * 1024 * 1024 })),
+    },
+  ])('falls back to the editor ?open loader when fetchDocument $outcome', async ({ fetchDocument }) => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    document.body.innerHTML = '<div id="root"></div>'
+    mount({ target: '#root', document: { url: 'https://cdn.example.com/form.pdf' }, fetchDocument })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement)) {
+      throw new Error('expected an iframe')
+    }
+    await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
+  })
+
+  it('leaves fetchDocument alone when the page can read the document itself', async () => {
+    const fetchDocument = vi.fn(() => Promise.resolve(null))
+    const pageFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('%PDF-1.4'))
+    document.body.innerHTML = '<div id="root"></div>'
+    mount({ target: '#root', document: { url: 'https://cdn.example.com/form.pdf' }, fetchDocument })
+    await vi.waitFor(() => expect(pageFetch).toHaveBeenCalled())
+    await new Promise<void>((resolve) => setTimeout(resolve, 20))
+    expect(fetchDocument).not.toHaveBeenCalled()
+  })
+
   // jsdom cannot fail a cross-origin fetch, so the failure is injected. The action must be
   // posted before it lands: EDITOR_READY and the call both run synchronously, ahead of the
   // rejection's microtask.

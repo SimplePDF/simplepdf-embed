@@ -10,6 +10,7 @@ afterEach(() => {
   window.simplePDF?.closeEditor();
   if (window.simplePDF) {
     Reflect.deleteProperty(window.simplePDF.config, 'baseDomain');
+    Reflect.deleteProperty(window.simplePDF.config, 'fetchDocument');
   }
   window.simplePDF?.setConfig({ companyIdentifier: 'embed', locale: 'en', webMCP: { enabled: true } });
   Reflect.deleteProperty(document, 'modelContext');
@@ -56,6 +57,22 @@ const announceEditorReady = ({ origin }: { origin: string }): void => {
     }),
   );
 };
+
+// jsdom cannot fail a cross-origin fetch, so the failure is injected.
+describe('openEditor fetchDocument', () => {
+  it('asks the configured fetchDocument for a PDF the page cannot read', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    const fetchDocument = vi.fn(() => Promise.resolve(null));
+    window.simplePDF?.setConfig({ fetchDocument });
+    window.simplePDF?.openEditor({ href: 'https://cdn.example.com/form.pdf' });
+    await vi.waitFor(() =>
+      expect(fetchDocument).toHaveBeenCalledWith({
+        url: 'https://cdn.example.com/form.pdf',
+        signal: expect.any(AbortSignal),
+      }),
+    );
+  });
+});
 
 describe('openEditor document name', () => {
   it.each([

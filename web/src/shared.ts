@@ -114,6 +114,9 @@ export const setConfig: ConfigSetter = (params) => {
   if (params.webMCP !== undefined) {
     config.webMCP = params.webMCP;
   }
+  if (params.fetchDocument !== undefined) {
+    config.fetchDocument = params.fetchDocument;
+  }
   if (params.webMCP !== undefined && !isSameWebMCP(editorContext.pageTools?.webMCP, params.webMCP)) {
     updatePageTools();
   }
@@ -384,11 +387,17 @@ const isSameWebMCP = (current: WebMCPOptions | undefined, next: WebMCPOptions): 
 const snapshotEditorConfig = (
   current: EditorConfig,
 ):
-  | { success: true; data: Pick<EditorConfig, 'baseDomain' | 'companyIdentifier' | 'locale' | 'webMCP'> }
+  | {
+      success: true;
+      data: Pick<EditorConfig, 'baseDomain' | 'companyIdentifier' | 'fetchDocument' | 'locale' | 'webMCP'>;
+    }
   | { success: false; error: { code: 'unreadable_config'; message: string } } => {
   try {
-    const { baseDomain, companyIdentifier, locale, webMCP } = current;
-    return { success: true, data: { baseDomain, companyIdentifier, locale, webMCP: snapshotWebMCP(webMCP) } };
+    const { baseDomain, companyIdentifier, fetchDocument, locale, webMCP } = current;
+    return {
+      success: true,
+      data: { baseDomain, companyIdentifier, fetchDocument, locale, webMCP: snapshotWebMCP(webMCP) },
+    };
   } catch {
     return { success: false, error: { code: 'unreadable_config', message: 'the configuration could not be read' } };
   }
@@ -447,6 +456,7 @@ const openInModal = ({ href, name, context }: ModalDocument): Promise<BridgeResu
           locale: editorConfig.locale,
           context,
           document: embedDocument !== undefined && name !== undefined ? { ...embedDocument, name } : embedDocument,
+          fetchDocument: editorConfig.fetchDocument,
           iframeAttrs: { className: 'simplePDF_iframe' },
           webMCP: editorConfig.webMCP ?? { enabled: true },
           logger: {

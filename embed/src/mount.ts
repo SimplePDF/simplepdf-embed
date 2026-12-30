@@ -82,6 +82,8 @@ export type EmbedDocument =
   | { dataUrl: string; name?: string | undefined; page?: number | undefined }
   | { file: File | Blob; name?: string | undefined; page?: number | undefined }
 
+export type FetchDocument = (params: { url: string; signal: AbortSignal }) => Promise<Blob | null>
+
 export type CreateEmbedArgs = {
   // Where the editor goes. A container (selector or element) we create the iframe
   // inside, OR an existing <iframe> you rendered (already pointed at the editor)
@@ -107,6 +109,10 @@ export type CreateEmbedArgs = {
   // `{ enabled: true }` registers every operation, `exclude` withholds some by method
   // name (e.g. `submit` when only a person may finalize). Off by default.
   webMCP?: WebMCPOptions | undefined
+  // Reads a `{ url }` document the page itself cannot (another site's file, without CORS), such as
+  // through a browser extension's background. Asked once the page's own fetch has failed; null, a
+  // rejection or a file over the 50 MB cap leaves the document to the editor's ?open loader.
+  fetchDocument?: FetchDocument | undefined
 }
 
 const resolveTarget = (target: unknown): HTMLElement => {
@@ -469,14 +475,41 @@ const fetchDocumentAsDataUrl = async (url: string, signal: AbortSignal): Promise
 
 // --- Document loading (shared by the create + attach paths) -----------------
 
-const resolveDataUrl = (embedDocument: EmbedDocument, signal: AbortSignal): Promise<string | null> => {
+const fetchThroughClient = async (params: {
+  fetchDocument: FetchDocument
+  url: string
+  signal: AbortSignal
+}): Promise<string | null> => {
+  const { fetchDocument, url, signal } = params
+  if (signal.aborted) {
+    return null
+  }
+  try {
+    const file = await fetchDocument({ url, signal })
+    const isUsable = file !== null && file.size <= DOCUMENT_SIZE_CAP_BYTES
+    return isUsable ? await blobToDataUrl(file) : null
+  } catch {
+    return null
+  }
+}
+
+const resolveDataUrl = async (params: {
+  embedDocument: EmbedDocument
+  fetchDocument: FetchDocument | undefined
+  signal: AbortSignal
+}): Promise<string | null> => {
+  const { embedDocument, fetchDocument, signal } = params
   if ('dataUrl' in embedDocument) {
-    return Promise.resolve(embedDocument.dataUrl)
+    return embedDocument.dataUrl
   }
   if ('file' in embedDocument) {
     return blobToDataUrl(embedDocument.file).catch(() => null)
   }
-  return fetchDocumentAsDataUrl(embedDocument.url, signal)
+  const pageDataUrl = await fetchDocumentAsDataUrl(embedDocument.url, signal)
+  if (pageDataUrl !== null || fetchDocument === undefined) {
+    return pageDataUrl
+  }
+  return fetchThroughClient({ fetchDocument, url: embedDocument.url, signal })
 }
 
 const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
@@ -500,14 +533,15 @@ const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
 const loadInitialDocument = async (params: {
   loadDocumentAtMount: IframeActions['loadDocument']
   embedDocument: EmbedDocument
+  fetchDocument: FetchDocument | undefined
   signal: AbortSignal
   safeLogger: BridgeLogger
   onHostFetchFail: (() => void) | undefined
 }): Promise<void> => {
-  const { loadDocumentAtMount, embedDocument, signal, safeLogger, onHostFetchFail } = params
+  const { loadDocumentAtMount, embedDocument, fetchDocument, signal, safeLogger, onHostFetchFail } = params
   const name = documentNameOf(embedDocument)
   const { page } = embedDocument
-  const dataUrl = await resolveDataUrl(embedDocument, signal)
+  const dataUrl = await resolveDataUrl({ embedDocument, fetchDocument, signal })
   if (signal.aborted) {
     return
   }
@@ -534,7 +568,7 @@ const loadInitialDocument = async (params: {
 const attachToIframe = (
   iframe: HTMLIFrameElement,
   editorOrigin: string,
-  { document: embedDocument, logger = NOOP_LOGGER, webMCP }: CreateEmbedArgs,
+  { document: embedDocument, fetchDocument, logger = NOOP_LOGGER, webMCP }: CreateEmbedArgs,
   documentsUrl: { url: URL; origin: string } | null,
 ): Embed => {
   // A documents URL loads by NAVIGATING the iframe, which we only do for an iframe
@@ -582,6 +616,7 @@ const attachToIframe = (
     void loadInitialDocument({
       loadDocumentAtMount,
       embedDocument,
+      fetchDocument,
       signal: initialLoadSignal,
       safeLogger,
       onHostFetchFail: undefined,
@@ -595,7 +630,7 @@ const attachToIframe = (
 const mountIntoContainer = (
   container: HTMLElement,
   editorOrigin: string,
-  { document: mountDocument, locale, context, iframeAttrs, logger = NOOP_LOGGER, webMCP }: CreateEmbedArgs,
+  { document: mountDocument, fetchDocument, locale, context, iframeAttrs, logger = NOOP_LOGGER, webMCP }: CreateEmbedArgs,
   documentsUrl: { url: URL; origin: string } | null,
 ): Embed => {
   const hasDocumentUrl = mountDocument !== undefined && 'url' in mountDocument
@@ -676,6 +711,7 @@ const mountIntoContainer = (
     void loadInitialDocument({
       loadDocumentAtMount,
       embedDocument: mountDocument,
+      fetchDocument,
       signal: initialLoadSignal,
       safeLogger,
       // Host-fetch failed (CORS/size/network/stall): re-navigate the iframe we own
@@ -718,6 +754,9 @@ export const createEmbed = (args: CreateEmbedArgs): Embed => {
     throw new EmbedConfigError('invalid_config', `baseDomain must be a string (received ${describeValue(args.baseDomain)}).`)
   }
   assertValidDocument(args.document)
+  if (args.fetchDocument !== undefined && typeof args.fetchDocument !== 'function') {
+    throw new EmbedConfigError('invalid_config', `fetchDocument must be a function (received ${describeValue(args.fetchDocument)}).`)
+  }
   assertValidWebMCPOptions(args.webMCP)
   const baseDomain = args.baseDomain ?? DEFAULT_BASE_DOMAIN
   // A SimplePDF documents URL carries its own origin (a possibly-different
