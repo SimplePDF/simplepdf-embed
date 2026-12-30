@@ -9,3 +9,17 @@ Run the following command:
 ```
 npm run package
 ```
+
+The embed library comes from npm (`@simplepdf/web-embed-pdf`): publish the version `package.json` asks for before packaging. The Chrome Web Store upload is manual.
+
+## How a PDF is read
+
+1. The page reads it, with its own login (`@simplepdf/embed`).
+2. When the page cannot (a PDF on another site), `background.js` reads it from the person's browser, with their login on that site. The file goes to the editor in the tab, never through SimplePDF's servers.
+3. When that fails too, the editor is given the address.
+
+Step 2 runs only for a link the person clicked or a PDF they opened from the popup, never for a click made by a page's script (`document-fetcher.js`), and hands over nothing but a PDF. It relies on the `chrome` editor refusing every request to read a document: a page can post messages to the editor opened over it. Granting the `chrome` portal more operations would let any page read a PDF fetched with the person's login.
+
+PDFs built after a form is posted, one-time links and files over 50 MB can still fail.
+
+WebMCP (tools for AI agents) is off: the library turns it on by default, and the `chrome` editor refuses its operations.

@@ -36,7 +36,15 @@ async function handleOpenEditor() {
 
     const href = isPDF ? currentURL : null;
 
-    window.simplePDF.setConfig({ companyIdentifier: 'chrome' });
+    if (isPDF) {
+      window.simplePDFExtension?.allowDocument(currentURL);
+    }
+
+    window.simplePDF.setConfig({
+      companyIdentifier: 'chrome',
+      fetchDocument: window.simplePDFExtension?.fetchDocument,
+      webMCP: { enabled: false },
+    });
     window.simplePDF.openEditor({ href });
   };
 
@@ -48,7 +56,7 @@ async function handleOpenEditor() {
 
     await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      files: ['./node_modules/@simplepdf/web-embed-pdf/dist/index.js'],
+      files: ['./node_modules/@simplepdf/web-embed-pdf/dist/index.js', './document-fetcher.js'],
     });
 
     await chrome.scripting.executeScript({
