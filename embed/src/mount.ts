@@ -490,7 +490,7 @@ const fetchThroughClient = async (params: {
   }
   try {
     const file = await fetchDocument({ url, signal })
-    const isUsable = file !== null && file.size <= CLIENT_DOCUMENT_SIZE_CAP_BYTES
+    const isUsable = file !== null && file.size > 0 && file.size <= CLIENT_DOCUMENT_SIZE_CAP_BYTES
     return isUsable ? await blobToDataUrl(file) : null
   } catch {
     return null

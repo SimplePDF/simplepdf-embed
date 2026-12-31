@@ -954,6 +954,7 @@ describe(createEmbed.name, () => {
 
   it.each([
     { outcome: 'has no file', fetchDocument: () => Promise.resolve(null) },
+    { outcome: 'reads an empty file', fetchDocument: () => Promise.resolve(new Blob([])) },
     { outcome: 'rejects', fetchDocument: () => Promise.reject(new Error('refused')) },
     {
       outcome: 'reads a file over the cap',
