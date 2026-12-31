@@ -94,6 +94,21 @@ describe('openEditor fetchDocument', () => {
     expect(pageFetch).not.toHaveBeenCalled();
   });
 
+  it('says in the console that fetchDocument failed, without the message of its error', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    window.simplePDF?.setConfig({
+      fetchDocument: () => Promise.reject(new TypeError('https://cdn.example.com/form.pdf?signature=secret')),
+    });
+    window.simplePDF?.openEditor({ href: 'https://cdn.example.com/form.pdf' });
+
+    await vi.waitFor(() =>
+      expect(consoleWarn).toHaveBeenCalledWith('@simplepdf/web-embed-pdf: fetchDocument failed', {
+        reason: 'TypeError',
+      }),
+    );
+  });
+
   it('reads nothing more when fetchDocument closes the editor', async () => {
     const pageFetch = vi.spyOn(globalThis, 'fetch');
     const signals: AbortSignal[] = [];
