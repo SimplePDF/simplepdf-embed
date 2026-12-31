@@ -469,6 +469,11 @@ const openInModal = ({ href, name, context }: ModalDocument): Promise<BridgeResu
             },
           },
         });
+        // `fetchDocument` is called by createEmbed, and can close the editor
+        if (editorContext.activeModal !== modal) {
+          embed.lifecycle.dispose();
+          return;
+        }
         editorContext.activeEmbed = embed;
         embed.events.on('DOCUMENT_LOADED', () => settle({ success: true, data: null }));
         document.querySelector(`${IFRAME_CONTAINER_SELECTOR} iframe`)?.setAttribute('id', IFRAME_ID);

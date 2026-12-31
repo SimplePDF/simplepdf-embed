@@ -492,7 +492,7 @@ const fetchThroughClient = async (params: {
   }
   try {
     const file = await fetchDocument({ url, signal })
-    if (file === null) {
+    if (file === null || signal.aborted) {
       return null
     }
     if (!(file instanceof Blob)) {
@@ -508,6 +508,17 @@ const fetchThroughClient = async (params: {
     }
     return null
   }
+}
+
+// A PDF's header can follow up to 1024 bytes of anything else. The slice is a multiple of 4: base64 decodes by fours.
+const PDF_HEADER_BASE64_LENGTH = 1368
+
+// A site answers with its sign-in page, or with nothing, in place of a file it protects. Some also serve a PDF as
+// text/html, so the type alone does not tell.
+const isSignInPageOrEmpty = (dataUrl: string): boolean => {
+  const contentStart = dataUrl.indexOf(',') + 1
+  const content = dataUrl.slice(contentStart, contentStart + PDF_HEADER_BASE64_LENGTH)
+  return content === '' || (/^data:text\/html/i.test(dataUrl) && !atob(content).includes('%PDF-'))
 }
 
 const resolveDataUrl = async (params: {
@@ -529,7 +540,10 @@ const resolveDataUrl = async (params: {
   }
   const isOnPageOrigin = new URL(url).origin === window.location.origin
   if (isOnPageOrigin) {
-    return (await fetchDocumentAsDataUrl(url, signal)) ?? fetchThroughClient({ fetchDocument, url, signal, safeLogger })
+    const pageDataUrl = await fetchDocumentAsDataUrl(url, signal)
+    return pageDataUrl === null || isSignInPageOrEmpty(pageDataUrl)
+      ? fetchThroughClient({ fetchDocument, url, signal, safeLogger })
+      : pageDataUrl
   }
   return (await fetchThroughClient({ fetchDocument, url, signal, safeLogger })) ?? fetchDocumentAsDataUrl(url, signal)
 }

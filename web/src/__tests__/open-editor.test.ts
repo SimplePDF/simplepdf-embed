@@ -58,19 +58,57 @@ const announceEditorReady = ({ origin }: { origin: string }): void => {
   );
 };
 
-// jsdom cannot fail a cross-origin fetch, so the failure is injected.
+const recordPostedMessages = (): { type: string; data: unknown }[] => {
+  const iframe = document.getElementById('simplePDF_iframe');
+  if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+    throw new Error('The editor iframe was not created');
+  }
+  const posted: { type: string; data: unknown }[] = [];
+  vi.spyOn(iframe.contentWindow, 'postMessage').mockImplementation((message: unknown) => {
+    if (typeof message === 'string') {
+      posted.push(JSON.parse(message));
+    }
+  });
+  return posted;
+};
+
 describe('openEditor fetchDocument', () => {
-  it('asks the configured fetchDocument for a PDF the page cannot read', async () => {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
-    const fetchDocument = vi.fn(() => Promise.resolve(null));
+  it('opens the file the configured fetchDocument reads, asked for the address of the document', async () => {
+    const pageFetch = vi.spyOn(globalThis, 'fetch');
+    const fetchDocument = vi.fn(() => Promise.resolve(new Blob(['%PDF-client'], { type: 'application/pdf' })));
     window.simplePDF?.setConfig({ fetchDocument });
     window.simplePDF?.openEditor({ href: 'https://cdn.example.com/form.pdf' });
+    await settle();
+    const posted = recordPostedMessages();
+    announceEditorReady({ origin: readEditorOrigin() ?? '' });
+
     await vi.waitFor(() =>
-      expect(fetchDocument).toHaveBeenCalledWith({
-        url: 'https://cdn.example.com/form.pdf',
-        signal: expect.any(AbortSignal),
+      expect(posted.find((message) => message.type === 'LOAD_DOCUMENT')).toMatchObject({
+        data: { data_url: `data:application/pdf;base64,${btoa('%PDF-client')}`, name: 'form.pdf' },
       }),
     );
+    expect(fetchDocument).toHaveBeenCalledWith({
+      url: 'https://cdn.example.com/form.pdf',
+      signal: expect.any(AbortSignal),
+    });
+    expect(pageFetch).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing more when fetchDocument closes the editor', async () => {
+    const pageFetch = vi.spyOn(globalThis, 'fetch');
+    const signals: AbortSignal[] = [];
+    window.simplePDF?.setConfig({
+      fetchDocument: ({ signal }) => {
+        signals.push(signal);
+        window.simplePDF?.closeEditor();
+        return Promise.resolve(null);
+      },
+    });
+    window.simplePDF?.openEditor({ href: 'https://cdn.example.com/form.pdf' });
+    await settle();
+
+    expect(signals.map((signal) => signal.aborted)).toEqual([true]);
+    expect(pageFetch).not.toHaveBeenCalled();
   });
 });
 
@@ -88,16 +126,7 @@ describe('openEditor document name', () => {
     );
     window.simplePDF?.openEditor({ href });
     await settle();
-    const iframe = document.getElementById('simplePDF_iframe');
-    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
-      throw new Error('The editor iframe was not created');
-    }
-    const posted: { type: string; data: unknown }[] = [];
-    vi.spyOn(iframe.contentWindow, 'postMessage').mockImplementation((message: unknown) => {
-      if (typeof message === 'string') {
-        posted.push(JSON.parse(message));
-      }
-    });
+    const posted = recordPostedMessages();
     announceEditorReady({ origin: readEditorOrigin() ?? '' });
 
     await vi.waitFor(() =>
