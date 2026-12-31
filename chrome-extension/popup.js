@@ -30,10 +30,18 @@ chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
   );
 });
 
+// Same limit as the background's
+// CF: background.js
+const LOCAL_PDF_SIZE_CAP_BYTES = 150 * 1024 * 1024;
+
 // The editor cannot reach a file on the person's disk. The extension can, once "Allow access to file URLs" is on.
 const readLocalPDF = async (url) => {
   const response = await fetch(url);
   const file = new Blob([await response.arrayBuffer()], { type: 'application/pdf' });
+
+  if (file.size > LOCAL_PDF_SIZE_CAP_BYTES) {
+    throw new Error('The document is too large');
+  }
 
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -62,6 +70,9 @@ async function handleOpenEditor() {
     });
     window.simplePDF.openEditor({ href });
   };
+
+  // Handing over a large file takes seconds, and closing the popup meanwhile stops it
+  openEditorButton.disabled = true;
 
   try {
     const [tab] = await chrome.tabs.query({
