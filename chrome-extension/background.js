@@ -1,3 +1,5 @@
+importScripts('./capped-read.js');
+
 // User preferences change
 chrome.storage.onChanged.addListener((changes, areaName) => {
   const hasPreferencesChanged = areaName === 'local' && changes.userPreferences;
@@ -60,7 +62,6 @@ function toggleAutoOpenPDFLinksOnCurrentTab() {
               window.simplePDF.setConfig({
                 autoOpen: preferences.autoOpen,
                 companyIdentifier: 'chrome',
-                fetchDocument: window.simplePDFExtension?.fetchDocument,
                 webMCP: { enabled: false },
               });
             },
@@ -72,13 +73,12 @@ function toggleAutoOpenPDFLinksOnCurrentTab() {
   });
 }
 
-// Same limits as the embed script's, headers and each chunk counting as progress
+// Same as the embed script's, headers and each chunk counting as progress
 // CF: embed/src/mount.ts
-const DOCUMENT_SIZE_CAP_BYTES = 150 * 1024 * 1024;
 const FETCH_STALL_MS = 30_000;
 // Chrome stops a service worker after 30 s without an extension event or API call, and a pending `fetch` is neither.
 const KEEP_ALIVE_MS = 20_000;
-// A PDF's header can follow up to 1024 bytes of anything else.
+// A PDF's header can follow other bytes, and ends within the first 1024.
 const PDF_HEADER_SEARCH_BYTES = 1024;
 // `String.fromCharCode` takes each byte as an argument, and engines limit how many.
 const ENCODED_SLICE_BYTES = 32 * 1024;
@@ -98,8 +98,8 @@ const concatBytes = (first, second) => {
   return joined;
 };
 
-// Nothing is handed over before the file is known to be a PDF: whatever a renderer asks for, it gets no
-// other page or data of the site.
+// Nothing is handed over before the PDF header is found: a renderer that asks for another page or data of the site
+// gets it only when it holds that text.
 async function sendDocument({ port, url, controller }) {
   const isWebAddress = ['http:', 'https:'].includes(new URL(url).protocol);
 
@@ -123,48 +123,32 @@ async function sendDocument({ port, url, controller }) {
       throw new Error(`The site answered ${response.status}`);
     }
 
-    const announcedBytes = Number(response.headers.get('content-length'));
-
-    if (announcedBytes > DOCUMENT_SIZE_CAP_BYTES) {
-      throw new Error('The document is too large');
-    }
-
-    const reader = response.body.getReader();
-    let receivedBytes = 0;
     let isPDF = false;
     let unsentHeader = new Uint8Array();
 
-    for (;;) {
-      const { done, value } = await reader.read();
+    await readCapped({
+      response,
+      onChunk: (chunk) => {
+        reportProgress();
 
-      if (done) {
-        break;
-      }
+        if (isPDF) {
+          port.postMessage({ type: 'chunk', data: btoa(readBytesAsText(chunk)) });
+          return;
+        }
 
-      reportProgress();
-      receivedBytes += value.length;
+        unsentHeader = concatBytes(unsentHeader, chunk);
+        isPDF = readBytesAsText(unsentHeader.subarray(0, PDF_HEADER_SEARCH_BYTES)).includes('%PDF-');
 
-      if (receivedBytes > DOCUMENT_SIZE_CAP_BYTES) {
-        throw new Error('The document is too large');
-      }
+        if (isPDF) {
+          port.postMessage({ type: 'chunk', data: btoa(readBytesAsText(unsentHeader)) });
+          return;
+        }
 
-      if (isPDF) {
-        port.postMessage({ type: 'chunk', data: btoa(readBytesAsText(value)) });
-        continue;
-      }
-
-      unsentHeader = concatBytes(unsentHeader, value);
-      isPDF = readBytesAsText(unsentHeader.subarray(0, PDF_HEADER_SEARCH_BYTES)).includes('%PDF-');
-
-      if (isPDF) {
-        port.postMessage({ type: 'chunk', data: btoa(readBytesAsText(unsentHeader)) });
-        continue;
-      }
-
-      if (unsentHeader.length >= PDF_HEADER_SEARCH_BYTES) {
-        throw new Error('Not a PDF');
-      }
-    }
+        if (unsentHeader.length >= PDF_HEADER_SEARCH_BYTES) {
+          throw new Error('Not a PDF');
+        }
+      },
+    });
 
     if (!isPDF) {
       throw new Error('Not a PDF');
