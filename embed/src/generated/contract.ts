@@ -23,11 +23,11 @@ export type BuildPdfOutput = { jobId: string; status: "running" } | { jobId: str
 export type GetDocumentationInput = { topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" } | { topic: "build_pdf.fonts"; query?: string }
 export type GetDocumentationArgument = { topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" | undefined } | { topic: "build_pdf.fonts"; query?: string | undefined }
 export type GetDocumentationOutput = { kind: "index"; topics: Array<{ topic: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.fonts" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection"; description: string }> } | { kind: "topic"; markdown: string }
-export type BatchSetFieldValuesInput = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }>; value?: string | null }> }
-export type BatchSetFieldValuesArgument = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | undefined; value?: string | null | undefined }> }
+export type BatchSetFieldValuesInput = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null; value?: string | null }> }
+export type BatchSetFieldValuesArgument = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined; value?: string | null | undefined }> }
 export type BatchSetFieldValuesOutput = null
-export type CreateFieldInput = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> }
-export type CreateFieldArgument = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string | undefined; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | undefined }
+export type CreateFieldInput = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null }
+export type CreateFieldArgument = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string | undefined; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined }
 export type CreateFieldOutput = { fieldId: string }
 export type DeleteFieldsInput = { fieldIds?: string[]; page?: number }
 export type DeleteFieldsArgument = { fieldIds?: string[] | undefined; page?: number | undefined }
@@ -68,8 +68,8 @@ export type RotatePageOutput = null
 export type SelectToolInput = { tool: OverlayToolType | null }
 export type SelectToolArgument = { tool: OverlayToolType | null }
 export type SelectToolOutput = null
-export type SetFieldValueInput = { animate?: boolean; fieldId: string; value?: string | null; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> }
-export type SetFieldValueArgument = { animate?: boolean | undefined; fieldId: string; value?: string | null | undefined; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | undefined }
+export type SetFieldValueInput = { animate?: boolean; fieldId: string; value?: string | null; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null }
+export type SetFieldValueArgument = { animate?: boolean | undefined; fieldId: string; value?: string | null | undefined; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined }
 export type SetFieldValueOutput = null
 export type SubmitInput = { downloadCopy: boolean }
 export type SubmitArgument = { downloadCopy: boolean }
@@ -113,7 +113,7 @@ export const OPERATIONS = [
     request_type: "BATCH_SET_FIELD_VALUES",
     wire_type: "BATCH_SET_FIELD_VALUES",
     method: "batchSetFieldValues",
-    description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
+    description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes: a malformed update fails the call with bad_request:invalid_value, and one its field cannot take with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
     error_codes: ["forbidden:editing_not_allowed", "bad_request:batch_validation_failed", "bad_request:invalid_value", "bad_request:no_document_loaded"] as const,
     is_agentic_tool: true,
     has_output: false,

@@ -9,7 +9,7 @@ import type { z } from 'zod'
 import { SIMPLEPDF_TOOLS } from './tools'
 import type { DeleteFieldsInput as DeleteFieldsInputSchema } from './generated/schemas'
 import type { createEmbed, EmbedDocument } from './mount'
-import type { BuildPdfOutput, DeleteFieldsInput, IframeActions } from './types'
+import type { BuildPdfOutput, DeleteFieldsInput, GetFieldsOutput, IframeActions } from './types'
 import type { WebMCPOptions } from './webmcp-shared'
 
 // `loadDocument` is not part of the agentic tool set (it is excluded from TOOL_DEFINITIONS).
@@ -37,6 +37,14 @@ expectTypeOf<z.infer<typeof DeleteFieldsInputSchema>>().toExtend<Parameters<Ifra
 expectTypeOf<(input?: DeleteFieldsInput) => ReturnType<IframeActions['deleteFields']>>().not.toExtend<
   IframeActions['deleteFields']
 >()
+// A write without a value and without segments does not compile; a record read from the list, with a new value, does
+type SetFieldValueParameter = Parameters<IframeActions['setFieldValue']>[0]
+type FieldRecord = GetFieldsOutput['fields'][number]
+expectTypeOf<{ fieldId: string }>().not.toExtend<SetFieldValueParameter>()
+expectTypeOf<{ fieldId: string; segments: null }>().not.toExtend<SetFieldValueParameter>()
+expectTypeOf<{ fieldId: string; value: null }>().toExtend<SetFieldValueParameter>()
+expectTypeOf<{ fieldId: string; segments: { text: string; bold: true }[] }>().toExtend<SetFieldValueParameter>()
+expectTypeOf<Omit<FieldRecord, 'value'> & { value: string }>().toExtend<SetFieldValueParameter>()
 // Every optional option takes `undefined` as well (a member missing `| undefined` fails here):
 // each optional key set to `undefined` must still be a valid value.
 type OptionalKeysSetToUndefined<TObject> = {

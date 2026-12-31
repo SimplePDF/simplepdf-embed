@@ -180,18 +180,18 @@ export const SIMPLEPDF_TOOLS: {
         }>>;
     };
     readonly batchSetFieldValues: {
-        readonly description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.";
+        readonly description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes: a malformed update fails the call with bad_request:invalid_value, and one its field cannot take with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.";
         readonly inputSchema: z.ZodObject<{
             updates: z.ZodArray<z.ZodObject<{
                 fieldId: z.ZodString;
-                segments: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
                     text: z.ZodString;
                     bold: z.ZodOptional<z.ZodBoolean>;
                     italic: z.ZodOptional<z.ZodBoolean>;
                     underline: z.ZodOptional<z.ZodBoolean>;
                     strikethrough: z.ZodOptional<z.ZodBoolean>;
                     color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-                }, z.core.$strict>>>;
+                }, z.core.$strict>>>>;
                 value: z.ZodOptional<z.ZodNullable<z.ZodString>>;
             }, z.core.$strip>>;
         }, z.core.$strip>;
@@ -212,14 +212,14 @@ export const SIMPLEPDF_TOOLS: {
             height: z.ZodNumber;
             page: z.ZodNumber;
             value: z.ZodOptional<z.ZodString>;
-            segments: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
                 text: z.ZodString;
                 bold: z.ZodOptional<z.ZodBoolean>;
                 italic: z.ZodOptional<z.ZodBoolean>;
                 underline: z.ZodOptional<z.ZodBoolean>;
                 strikethrough: z.ZodOptional<z.ZodBoolean>;
                 color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-            }, z.core.$strict>>>;
+            }, z.core.$strict>>>>;
         }, z.core.$strip>;
     };
     readonly deleteFields: {
@@ -305,14 +305,14 @@ export const SIMPLEPDF_TOOLS: {
             animate: z.ZodOptional<z.ZodBoolean>;
             fieldId: z.ZodString;
             value: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-            segments: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
                 text: z.ZodString;
                 bold: z.ZodOptional<z.ZodBoolean>;
                 italic: z.ZodOptional<z.ZodBoolean>;
                 underline: z.ZodOptional<z.ZodBoolean>;
                 strikethrough: z.ZodOptional<z.ZodBoolean>;
                 color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-            }, z.core.$strict>>>;
+            }, z.core.$strict>>>>;
         }, z.core.$strip>;
     };
     readonly submit: {

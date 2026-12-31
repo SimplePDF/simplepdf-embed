@@ -37,6 +37,22 @@ describe('SIMPLEPDF_TOOLS', () => {
 })
 
 describe(routeToolCall.name, () => {
+  it('refuses a write that names neither a value nor segments, and sends any other', async () => {
+    const actions = makeActionsStub()
+    const refused = { success: false, error: { code: 'bad_request:invalid_input' } }
+    expect(await routeToolCall(actions, 'setFieldValue', { fieldId: 'f_1' })).toMatchObject(refused)
+    expect(await routeToolCall(actions, 'setFieldValue', { fieldId: 'f_1', segments: null })).toMatchObject(refused)
+    const updates = [{ fieldId: 'f_1', value: null }, { fieldId: 'f_2' }]
+    expect(await routeToolCall(actions, 'batchSetFieldValues', { updates })).toMatchObject(refused)
+    expect(actions.setFieldValue).not.toHaveBeenCalled()
+    expect(actions.batchSetFieldValues).not.toHaveBeenCalled()
+
+    await routeToolCall(actions, 'setFieldValue', { fieldId: 'f_1', segments: [{ text: 'Ring twice', bold: true }] })
+    expect(actions.setFieldValue).toHaveBeenCalledWith({ fieldId: 'f_1', segments: [{ text: 'Ring twice', bold: true }] })
+    await routeToolCall(actions, 'batchSetFieldValues', { updates: [{ fieldId: 'f_1', value: null }] })
+    expect(actions.batchSetFieldValues).toHaveBeenCalledWith({ updates: [{ fieldId: 'f_1', value: null }] })
+  })
+
   it('validates input against the tool schema, then dispatches to the matching action', async () => {
     const actions = makeActionsStub()
     await routeToolCall(actions, 'goTo', { page: 2 })
