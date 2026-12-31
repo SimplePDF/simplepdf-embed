@@ -18,9 +18,10 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 // other growth trips the gate and gets reviewed.
 // The zero-dep root carries the bridge + createEmbed (create + attach paths) + its
 // actionable config validation + the WebMCP opt-in hook + holding requests made while
-// the editor boots + the initial document load's guards + the host fetch's stall deadline.
+// the editor boots + the initial document load's guards + the host fetch's stall deadline +
+// the caller's own document reader (`fetchDocument`).
 const BUDGETS = {
-  'index.js': 11.5 * 1024,
+  'index.js': 12 * 1024,
   // Counts the root too: a page that opens its documents mounts the editor with it.
   'page-documents.js': 18 * 1024,
   'protocol.js': 3.5 * 1024,

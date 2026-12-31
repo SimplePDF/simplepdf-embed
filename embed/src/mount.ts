@@ -114,8 +114,9 @@ export type CreateEmbedArgs = {
   webMCP?: WebMCPOptions | undefined
   // Reads a `{ url }` document the page itself cannot (another site's file, without CORS), such as
   // through a browser extension's background. Asked before the page's own fetch for a document on
-  // another origin, after it for one on the page's. null, a rejection or a file over 150 MB moves on
-  // to the next reader, the last being the editor's ?open loader.
+  // another origin, after it for one on the page's. null, a rejection, an empty file or one over 150 MB
+  // moves on to the next reader, the last being the editor's ?open loader. Any other file is opened as is.
+  // `signal` aborts when the embed is disposed or another document is loaded in its place.
   fetchDocument?: FetchDocument | undefined
 }
 
