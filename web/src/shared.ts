@@ -461,6 +461,11 @@ const openInModal = ({ href, name, context }: ModalDocument): Promise<BridgeResu
           webMCP: editorConfig.webMCP ?? { enabled: true },
           logger: {
             ...NOOP_LOGGER,
+            warn: (event, details) => {
+              if (event === 'fetch_document_failed') {
+                console.warn('@simplepdf/web-embed-pdf: fetchDocument failed', details);
+              }
+            },
             error: (event) => {
               if (event === 'load_document_failed') {
                 const message = 'The editor could not load the document';

@@ -512,11 +512,13 @@ const fetchThroughClient = async (params: {
 
 // A PDF's header can follow up to 1024 bytes of anything else. The slice is a multiple of 4: base64 decodes by fours.
 const PDF_HEADER_BASE64_LENGTH = 1368
+const BASE64_MARKER = ';base64,'
 
 // A site answers with its sign-in page, or with nothing, in place of a file it protects. Some also serve a PDF as
 // text/html, so the type alone does not tell.
 const isSignInPageOrEmpty = (dataUrl: string): boolean => {
-  const contentStart = dataUrl.indexOf(',') + 1
+  // The type itself holds a comma when the site sends the header twice
+  const contentStart = dataUrl.indexOf(BASE64_MARKER) + BASE64_MARKER.length
   const content = dataUrl.slice(contentStart, contentStart + PDF_HEADER_BASE64_LENGTH)
   return content === '' || (/^data:text\/html/i.test(dataUrl) && !atob(content).includes('%PDF-'))
 }
