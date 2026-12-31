@@ -957,7 +957,7 @@ describe(createEmbed.name, () => {
     { outcome: 'rejects', fetchDocument: () => Promise.reject(new Error('refused')) },
     {
       outcome: 'reads a file over the cap',
-      fetchDocument: () => Promise.resolve(Object.defineProperty(new Blob(['%PDF']), 'size', { value: 51 * 1024 * 1024 })),
+      fetchDocument: () => Promise.resolve(Object.defineProperty(new Blob(['%PDF']), 'size', { value: 151 * 1024 * 1024 })),
     },
   ])('falls back to the editor ?open loader when fetchDocument $outcome', async ({ fetchDocument }) => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
@@ -970,14 +970,56 @@ describe(createEmbed.name, () => {
     await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
   })
 
-  it('leaves fetchDocument alone when the page can read the document itself', async () => {
+  it('leaves fetchDocument alone when the page can read a document of its own origin', async () => {
     const fetchDocument = vi.fn(() => Promise.resolve(null))
     const pageFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('%PDF-1.4'))
     document.body.innerHTML = '<div id="root"></div>'
-    mount({ target: '#root', document: { url: 'https://cdn.example.com/form.pdf' }, fetchDocument })
+    mount({ target: '#root', document: { url: new URL('/form.pdf', window.location.href).href }, fetchDocument })
     await vi.waitFor(() => expect(pageFetch).toHaveBeenCalled())
     await new Promise<void>((resolve) => setTimeout(resolve, 20))
     expect(fetchDocument).not.toHaveBeenCalled()
+  })
+
+  it('asks fetchDocument first for a document on another origin, up to 150 MB, and spares the page fetch', async () => {
+    const pageFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('%PDF-page'))
+    document.body.innerHTML = '<div id="root"></div>'
+    const largeFile = Object.defineProperty(new Blob(['%PDF-client']), 'size', { value: 150 * 1024 * 1024 })
+    mount({
+      target: '#root',
+      document: { url: 'https://cdn.example.com/form.pdf' },
+      fetchDocument: () => Promise.resolve(largeFile),
+    })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    const postMessage = vi.spyOn(iframe.contentWindow, 'postMessage')
+    answerEditorReady(iframe)
+    await vi.waitFor(() => {
+      const messages = postMessage.mock.calls.map(([message]) => String(message))
+      expect(messages.some((message) => message.includes('LOAD_DOCUMENT'))).toBe(true)
+    })
+    expect(pageFetch).not.toHaveBeenCalled()
+  })
+
+  it('lets the page read a document on another origin when fetchDocument has no file', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('%PDF-page'))
+    document.body.innerHTML = '<div id="root"></div>'
+    mount({
+      target: '#root',
+      document: { url: 'https://cdn.example.com/form.pdf' },
+      fetchDocument: () => Promise.resolve(null),
+    })
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    const postMessage = vi.spyOn(iframe.contentWindow, 'postMessage')
+    answerEditorReady(iframe)
+    await vi.waitFor(() => {
+      const messages = postMessage.mock.calls.map(([message]) => String(message))
+      expect(messages.find((message) => message.includes('LOAD_DOCUMENT'))).toContain(btoa('%PDF-page'))
+    })
   })
 
   // jsdom cannot fail a cross-origin fetch, so the failure is injected. The action must be

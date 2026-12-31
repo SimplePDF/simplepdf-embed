@@ -26,6 +26,9 @@ const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
 const DEFAULT_BASE_DOMAIN = 'simplepdf.com'
 const DOCUMENT_SIZE_CAP_BYTES = 50 * 1024 * 1024
+// A data URL is one string, which browsers cap at about 400 MB of file: well under it, and what a tab
+// can hold several copies of.
+const CLIENT_DOCUMENT_SIZE_CAP_BYTES = 150 * 1024 * 1024
 // A host that sends headers or a few bytes and then stalls would otherwise keep the
 // loading placeholder up forever: this long without progress ends the host fetch. It
 // matches the idle timeout of the CORS proxy behind the editor's ?open loader.
@@ -110,8 +113,9 @@ export type CreateEmbedArgs = {
   // name (e.g. `submit` when only a person may finalize). Off by default.
   webMCP?: WebMCPOptions | undefined
   // Reads a `{ url }` document the page itself cannot (another site's file, without CORS), such as
-  // through a browser extension's background. Asked once the page's own fetch has failed; null, a
-  // rejection or a file over the 50 MB cap leaves the document to the editor's ?open loader.
+  // through a browser extension's background. Asked before the page's own fetch for a document on
+  // another origin, after it for one on the page's. null, a rejection or a file over 150 MB moves on
+  // to the next reader, the last being the editor's ?open loader.
   fetchDocument?: FetchDocument | undefined
 }
 
@@ -486,7 +490,7 @@ const fetchThroughClient = async (params: {
   }
   try {
     const file = await fetchDocument({ url, signal })
-    const isUsable = file !== null && file.size <= DOCUMENT_SIZE_CAP_BYTES
+    const isUsable = file !== null && file.size <= CLIENT_DOCUMENT_SIZE_CAP_BYTES
     return isUsable ? await blobToDataUrl(file) : null
   } catch {
     return null
@@ -505,11 +509,15 @@ const resolveDataUrl = async (params: {
   if ('file' in embedDocument) {
     return blobToDataUrl(embedDocument.file).catch(() => null)
   }
-  const pageDataUrl = await fetchDocumentAsDataUrl(embedDocument.url, signal)
-  if (pageDataUrl !== null || fetchDocument === undefined) {
-    return pageDataUrl
+  const { url } = embedDocument
+  if (fetchDocument === undefined) {
+    return fetchDocumentAsDataUrl(url, signal)
   }
-  return fetchThroughClient({ fetchDocument, url: embedDocument.url, signal })
+  const isOnPageOrigin = new URL(url).origin === window.location.origin
+  if (isOnPageOrigin) {
+    return (await fetchDocumentAsDataUrl(url, signal)) ?? fetchThroughClient({ fetchDocument, url, signal })
+  }
+  return (await fetchThroughClient({ fetchDocument, url, signal })) ?? fetchDocumentAsDataUrl(url, signal)
 }
 
 const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
