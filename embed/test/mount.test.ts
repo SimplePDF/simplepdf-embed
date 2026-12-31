@@ -931,7 +931,7 @@ describe(createEmbed.name, () => {
   })
 
   // The host-fetch failure (CORS) is injected: jsdom cannot fail a cross-origin fetch.
-  it('hands the editor the file fetchDocument reads when the page cannot, without the ?open loader', async () => {
+  it('hands the editor the file fetchDocument reads, named after the URL, without the ?open loader', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
     document.body.innerHTML = '<div id="root"></div>'
     const fetchDocument = vi.fn(() => Promise.resolve(new Blob(['%PDF-1.4'], { type: 'application/pdf' })))
@@ -950,6 +950,49 @@ describe(createEmbed.name, () => {
     })
     expect(fetchDocument).toHaveBeenCalledWith({ url: 'https://cdn.example.com/form.pdf', signal: expect.any(AbortSignal) })
     expect(new URL(iframe.src).searchParams.has('open')).toBe(false)
+  })
+
+  it.each([
+    { end: 'the embed is disposed', endLoad: (embed: Embed) => embed.lifecycle.dispose() },
+    {
+      end: 'another document is loaded',
+      endLoad: (embed: Embed) => void embed.actions.loadDocument({ dataUrl: 'data:application/pdf;base64,BBBB' }),
+    },
+  ])('aborts the signal of a pending fetchDocument when $end, and reports nothing', async ({ endLoad }) => {
+    const warn = vi.fn()
+    const signals: AbortSignal[] = []
+    const fetchDocument = ({ signal }: { signal: AbortSignal }): Promise<Blob | null> => {
+      signals.push(signal)
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason))
+      })
+    }
+    document.body.innerHTML = '<div id="root"></div>'
+    const logger = { debug: () => {}, info: () => {}, warn, error: () => {} }
+    const embed = mount({ target: '#root', document: { url: 'https://cdn.example.com/form.pdf' }, fetchDocument, logger })
+    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    expect(signals[0]?.aborted).toBe(false)
+    endLoad(embed)
+    expect(signals[0]?.aborted).toBe(true)
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(warn).not.toHaveBeenCalledWith('fetch_document_failed', expect.anything())
+  })
+
+  it.each([
+    {
+      failure: 'a rejection, without its message',
+      fetchDocument: () => Promise.reject(new TypeError('https://cdn.example.com/form.pdf?signature=secret')),
+      reason: 'TypeError',
+    },
+    { failure: 'a value that is not a Blob', fetchDocument: () => Promise.resolve(new Response('%PDF')), reason: 'not_a_blob' },
+  ])('reports $failure from fetchDocument to the logger', async ({ fetchDocument, reason }) => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    const warn = vi.fn()
+    document.body.innerHTML = '<div id="root"></div>'
+    const logger = { debug: () => {}, info: () => {}, warn, error: () => {} }
+    // @ts-expect-error a JavaScript caller can return anything
+    mount({ target: '#root', document: { url: 'https://cdn.example.com/form.pdf' }, fetchDocument, logger })
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('fetch_document_failed', { reason }))
   })
 
   it.each([

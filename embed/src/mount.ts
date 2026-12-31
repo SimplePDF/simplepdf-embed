@@ -484,16 +484,28 @@ const fetchThroughClient = async (params: {
   fetchDocument: FetchDocument
   url: string
   signal: AbortSignal
+  safeLogger: BridgeLogger
 }): Promise<string | null> => {
-  const { fetchDocument, url, signal } = params
+  const { fetchDocument, url, signal, safeLogger } = params
   if (signal.aborted) {
     return null
   }
   try {
     const file = await fetchDocument({ url, signal })
-    const isUsable = file !== null && file.size > 0 && file.size <= CLIENT_DOCUMENT_SIZE_CAP_BYTES
+    if (file === null) {
+      return null
+    }
+    if (!(file instanceof Blob)) {
+      safeLogger.warn('fetch_document_failed', { reason: 'not_a_blob' })
+      return null
+    }
+    const isUsable = file.size > 0 && file.size <= CLIENT_DOCUMENT_SIZE_CAP_BYTES
     return isUsable ? await blobToDataUrl(file) : null
-  } catch {
+  } catch (error) {
+    if (!signal.aborted) {
+      // The name alone: a message can hold the document's signed URL
+      safeLogger.warn('fetch_document_failed', { reason: error instanceof Error ? error.name : 'unknown' })
+    }
     return null
   }
 }
@@ -502,8 +514,9 @@ const resolveDataUrl = async (params: {
   embedDocument: EmbedDocument
   fetchDocument: FetchDocument | undefined
   signal: AbortSignal
+  safeLogger: BridgeLogger
 }): Promise<string | null> => {
-  const { embedDocument, fetchDocument, signal } = params
+  const { embedDocument, fetchDocument, signal, safeLogger } = params
   if ('dataUrl' in embedDocument) {
     return embedDocument.dataUrl
   }
@@ -516,9 +529,9 @@ const resolveDataUrl = async (params: {
   }
   const isOnPageOrigin = new URL(url).origin === window.location.origin
   if (isOnPageOrigin) {
-    return (await fetchDocumentAsDataUrl(url, signal)) ?? fetchThroughClient({ fetchDocument, url, signal })
+    return (await fetchDocumentAsDataUrl(url, signal)) ?? fetchThroughClient({ fetchDocument, url, signal, safeLogger })
   }
-  return (await fetchThroughClient({ fetchDocument, url, signal })) ?? fetchDocumentAsDataUrl(url, signal)
+  return (await fetchThroughClient({ fetchDocument, url, signal, safeLogger })) ?? fetchDocumentAsDataUrl(url, signal)
 }
 
 const documentNameOf = (embedDocument: EmbedDocument): string | undefined => {
@@ -550,7 +563,7 @@ const loadInitialDocument = async (params: {
   const { loadDocumentAtMount, embedDocument, fetchDocument, signal, safeLogger, onHostFetchFail } = params
   const name = documentNameOf(embedDocument)
   const { page } = embedDocument
-  const dataUrl = await resolveDataUrl({ embedDocument, fetchDocument, signal })
+  const dataUrl = await resolveDataUrl({ embedDocument, fetchDocument, signal, safeLogger })
   if (signal.aborted) {
     return
   }
