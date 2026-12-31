@@ -160,7 +160,7 @@ window.simplePDF.openEditor({ href: 'publicly_available_url_pdf' });
 
 #### Read a PDF the page cannot
 
-A PDF on another site that sends no CORS header is given to the editor by its address, which only works when it is public. If your own code can read it (a browser extension's background, for example), return the file and it is opened directly. Return `null` to leave it to the editor:
+A PDF on another site that sends no CORS header is given to the editor by its address, which only works when it is public. If your own code can read it (a browser extension's background, for example), return the file and it is opened directly. A PDF on another site is asked of your code first, one on the page's own site only when the page cannot read it. Return `null` to leave it to the page, then the editor:
 
 ```javascript
 window.simplePDF.setConfig({
