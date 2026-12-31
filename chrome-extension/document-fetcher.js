@@ -16,7 +16,15 @@
     requested.url = new URL(url, document.baseURI).href;
   };
 
-  const decodeBase64 = (encoded) => Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+  // A plain loop: `Uint8Array.from` with a callback is many times slower, and this runs on the page's thread.
+  const decodeBase64 = (encoded) => {
+    const text = atob(encoded);
+    const bytes = new Uint8Array(text.length);
+    for (let index = 0; index < text.length; index += 1) {
+      bytes[index] = text.charCodeAt(index);
+    }
+    return bytes;
+  };
 
   const fetchDocument = ({ url, signal }) => {
     const isRequested = requested.url === url;

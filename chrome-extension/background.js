@@ -72,7 +72,7 @@ function toggleAutoOpenPDFLinksOnCurrentTab() {
   });
 }
 
-// Same limits as the embed script's
+// Same limits as the embed script's, headers and each chunk counting as progress
 // CF: embed/src/mount.ts
 const DOCUMENT_SIZE_CAP_BYTES = 150 * 1024 * 1024;
 const FETCH_STALL_MS = 30_000;
@@ -113,6 +113,7 @@ async function sendDocument({ port, url, controller }) {
 
   try {
     const response = await fetch(url, { credentials: 'include', signal: controller.signal });
+    reportProgress();
 
     if (!response.ok || !response.body) {
       throw new Error(`The site answered ${response.status}`);
