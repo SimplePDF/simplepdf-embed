@@ -72,9 +72,9 @@ function toggleAutoOpenPDFLinksOnCurrentTab() {
   });
 }
 
-// Same limits as the embed script's own fetch
+// Same limits as the embed script's
 // CF: embed/src/mount.ts
-const DOCUMENT_SIZE_CAP_BYTES = 50 * 1024 * 1024;
+const DOCUMENT_SIZE_CAP_BYTES = 150 * 1024 * 1024;
 const FETCH_STALL_MS = 30_000;
 // A PDF's header can follow up to 1024 bytes of anything else.
 const PDF_HEADER_SEARCH_BYTES = 1024;
@@ -116,6 +116,12 @@ async function sendDocument({ port, url, controller }) {
 
     if (!response.ok || !response.body) {
       throw new Error(`The site answered ${response.status}`);
+    }
+
+    const announcedBytes = Number(response.headers.get('content-length'));
+
+    if (announcedBytes > DOCUMENT_SIZE_CAP_BYTES) {
+      throw new Error('The document is too large');
     }
 
     const reader = response.body.getReader();

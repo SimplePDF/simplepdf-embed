@@ -14,14 +14,18 @@ The embed library comes from npm (`@simplepdf/web-embed-pdf`): publish the versi
 
 ## How a PDF is read
 
-1. The page reads it, with its own login (`@simplepdf/embed`).
-2. When the page cannot (a PDF on another site), `background.js` reads it from the person's browser, with their login on that site. The file goes to the editor in the tab, never through SimplePDF's servers.
+A PDF on another site:
+
+1. `background.js` reads it from the person's browser, with their login on that site. The file goes to the editor in the tab, never through SimplePDF's servers.
+2. When that fails, the page tries (`@simplepdf/embed`).
 3. When that fails too, the editor is given the address.
 
-Step 2 runs only for a link the person clicked or a PDF they opened from the popup, never for a click made by a page's script (`document-fetcher.js`), and hands over nothing but a PDF. It relies on the `chrome` editor refusing every request to read a document: a page can post messages to the editor opened over it. Granting the `chrome` portal more operations would let any page read a PDF fetched with the person's login.
+A PDF on the page's own site: the page reads it first, with its own login, then `background.js`, then the editor.
+
+The background read runs only for a link the person clicked or a PDF they opened from the popup, never for a click made by a page's script (`document-fetcher.js`), and hands over nothing but a PDF. It relies on the `chrome` editor refusing every request to read a document: a page can post messages to the editor opened over it. Granting the `chrome` portal more operations would let any page read a PDF fetched with the person's login.
 
 The one click does two things a normal link to another site does not: it sends the login cookies a site marks `SameSite=Strict`, and lets the page tell, from the editor's address, whether a PDF came back. The page never gets the file.
 
-PDFs built after a form is posted, one-time links and files over 50 MB can still fail.
+PDFs built after a form is posted, one-time links and files over 150 MB can still fail.
 
 WebMCP (tools for AI agents) is off: the library turns it on by default, and the `chrome` editor refuses its operations.
