@@ -971,14 +971,35 @@ describe(createEmbed.name, () => {
     await vi.waitFor(() => expect(recoverDocumentUrlFromOpen(iframe.src)).toBe('https://cdn.example.com/form.pdf'))
   })
 
-  it('leaves fetchDocument alone when the page can read a document of its own origin', async () => {
-    const fetchDocument = vi.fn(() => Promise.resolve(null))
-    const pageFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('%PDF-1.4'))
+  it.each([
+    {
+      reader: 'the page, leaving fetchDocument alone, when the page can',
+      pageFetch: () => Promise.resolve(new Response('%PDF-page')),
+      content: '%PDF-page',
+      fetchDocumentCalls: 0,
+    },
+    {
+      reader: 'fetchDocument when the page cannot',
+      pageFetch: () => Promise.reject(new TypeError('Failed to fetch')),
+      content: '%PDF-client',
+      fetchDocumentCalls: 1,
+    },
+  ])("reads a document of the page's own origin through $reader", async ({ pageFetch, content, fetchDocumentCalls }) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(pageFetch)
+    const fetchDocument = vi.fn(() => Promise.resolve(new Blob(['%PDF-client'])))
     document.body.innerHTML = '<div id="root"></div>'
     mount({ target: '#root', document: { url: new URL('/form.pdf', window.location.href).href }, fetchDocument })
-    await vi.waitFor(() => expect(pageFetch).toHaveBeenCalled())
-    await new Promise<void>((resolve) => setTimeout(resolve, 20))
-    expect(fetchDocument).not.toHaveBeenCalled()
+    const iframe = document.querySelector('#root iframe')
+    if (!(iframe instanceof HTMLIFrameElement) || iframe.contentWindow === null) {
+      throw new Error('expected an iframe with a contentWindow')
+    }
+    const postMessage = vi.spyOn(iframe.contentWindow, 'postMessage')
+    answerEditorReady(iframe)
+    await vi.waitFor(() => {
+      const messages = postMessage.mock.calls.map(([message]) => String(message))
+      expect(messages.find((message) => message.includes('LOAD_DOCUMENT'))).toContain(btoa(content))
+    })
+    expect(fetchDocument).toHaveBeenCalledTimes(fetchDocumentCalls)
   })
 
   it('asks fetchDocument first for a document on another origin, up to 150 MB, and spares the page fetch', async () => {
@@ -1094,6 +1115,8 @@ describe(createEmbed.name, () => {
   it('rejects a non-string baseDomain with a clean error', () => {
     // @ts-expect-error exercising the runtime guard for untyped JS callers
     expect(() => createEmbed({ target: '#root', companyIdentifier: 'acme', baseDomain: 123 })).toThrow(/baseDomain must be a string/)
+    // @ts-expect-error a JavaScript caller can pass anything
+    expect(() => createEmbed({ target: '#root', companyIdentifier: 'acme', fetchDocument: 'form.pdf' })).toThrow(/fetchDocument must be a function/)
   })
 
   // Every malformed shape an untyped JS caller can produce fails loud: `exclude` is
