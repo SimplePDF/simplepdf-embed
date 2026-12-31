@@ -8,7 +8,15 @@
 export type BatchSetFieldValuesArgument = {
     updates: Array<{
         fieldId: string;
-        value: string | null;
+        segments?: Array<{
+            text: string;
+            bold?: boolean | undefined;
+            italic?: boolean | undefined;
+            underline?: boolean | undefined;
+            strikethrough?: boolean | undefined;
+            color?: string | null | undefined;
+        }> | undefined;
+        value?: string | null | undefined;
     }>;
 };
 
@@ -16,7 +24,15 @@ export type BatchSetFieldValuesArgument = {
 export type BatchSetFieldValuesInput = {
     updates: Array<{
         fieldId: string;
-        value: string | null;
+        segments?: Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            underline?: boolean;
+            strikethrough?: boolean;
+            color?: string | null;
+        }>;
+        value?: string | null;
     }>;
 };
 
@@ -591,6 +607,14 @@ export type CreateFieldArgument = {
     height: number;
     page: number;
     value?: string | undefined;
+    segments?: Array<{
+        text: string;
+        bold?: boolean | undefined;
+        italic?: boolean | undefined;
+        underline?: boolean | undefined;
+        strikethrough?: boolean | undefined;
+        color?: string | null | undefined;
+    }> | undefined;
 };
 
 // @public (undocumented)
@@ -602,6 +626,14 @@ export type CreateFieldInput = {
     height: number;
     page: number;
     value?: string;
+    segments?: Array<{
+        text: string;
+        bold?: boolean;
+        italic?: boolean;
+        underline?: boolean;
+        strikethrough?: boolean;
+        color?: string | null;
+    }>;
 };
 
 // @public (undocumented)
@@ -824,6 +856,15 @@ export type GetFieldsOutput = {
         type: FieldType;
         page: number;
         value: string | null;
+        segments: Array<{
+            text: string;
+            bold: boolean;
+            italic: boolean;
+            underline: boolean;
+            strikethrough: boolean;
+            color: string | null;
+        }> | null;
+        styleable: boolean;
         options: string[] | null;
     }>;
 };
@@ -954,14 +995,30 @@ export type SelectToolInput = {
 export type SetFieldValueArgument = {
     animate?: boolean | undefined;
     fieldId: string;
-    value: string | null;
+    value?: string | null | undefined;
+    segments?: Array<{
+        text: string;
+        bold?: boolean | undefined;
+        italic?: boolean | undefined;
+        underline?: boolean | undefined;
+        strikethrough?: boolean | undefined;
+        color?: string | null | undefined;
+    }> | undefined;
 };
 
 // @public (undocumented)
 export type SetFieldValueInput = {
     animate?: boolean;
     fieldId: string;
-    value: string | null;
+    value?: string | null;
+    segments?: Array<{
+        text: string;
+        bold?: boolean;
+        italic?: boolean;
+        underline?: boolean;
+        strikethrough?: boolean;
+        color?: string | null;
+    }>;
 };
 
 // @public (undocumented)

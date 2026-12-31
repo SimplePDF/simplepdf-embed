@@ -2339,7 +2339,47 @@
                   "type": "string",
                   "description": "ID of the field to update."
                 },
+                "segments": {
+                  "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "description": "The text of this part, not empty. It may hold line breaks."
+                      },
+                      "bold": {
+                        "type": "boolean"
+                      },
+                      "italic": {
+                        "type": "boolean"
+                      },
+                      "underline": {
+                        "type": "boolean"
+                      },
+                      "strikethrough": {
+                        "type": "boolean"
+                      },
+                      "color": {
+                        "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["text"],
+                    "additionalProperties": false,
+                    "description": "A part of the text with its style. A style left out is off."
+                  }
+                },
                 "value": {
+                  "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
                   "anyOf": [
                     {
                       "type": "string"
@@ -2347,11 +2387,10 @@
                     {
                       "type": "null"
                     }
-                  ],
-                  "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."
+                  ]
                 }
               },
-              "required": ["field_id", "value"]
+              "required": ["field_id"]
             },
             "description": "The fields to set, at least one, each field at most once. Fields not listed keep their value."
           }
@@ -2363,6 +2402,7 @@
         "type": "null"
       },
       "error_codes": [
+        "forbidden:editing_not_allowed",
         "bad_request:batch_validation_failed",
         "bad_request:invalid_value",
         "bad_request:no_document_loaded"
@@ -2382,7 +2422,47 @@
                     "type": "string",
                     "description": "ID of the field to update."
                   },
+                  "segments": {
+                    "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "description": "The text of this part, not empty. It may hold line breaks."
+                        },
+                        "bold": {
+                          "type": "boolean"
+                        },
+                        "italic": {
+                          "type": "boolean"
+                        },
+                        "underline": {
+                          "type": "boolean"
+                        },
+                        "strikethrough": {
+                          "type": "boolean"
+                        },
+                        "color": {
+                          "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["text"],
+                      "additionalProperties": false,
+                      "description": "A part of the text with its style. A style left out is off."
+                    }
+                  },
                   "value": {
+                    "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -2390,11 +2470,10 @@
                       {
                         "type": "null"
                       }
-                    ],
-                    "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."
+                    ]
                   }
                 },
-                "required": ["field_id", "value"]
+                "required": ["field_id"]
               },
               "description": "The fields to set, at least one, each field at most once. Fields not listed keep their value.",
               "type": "array"
@@ -2441,6 +2520,45 @@
           "value": {
             "description": "Optional initial value. A string for text/checkbox fields; a data URL or http(s) URL (fetched by the editor) for signature/picture fields, or plain text for a signature, drawn as a typed signature.",
             "type": "string"
+          },
+          "segments": {
+            "description": "Optional styled initial text, for a TEXT field only: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "description": "The text of this part, not empty. It may hold line breaks."
+                },
+                "bold": {
+                  "type": "boolean"
+                },
+                "italic": {
+                  "type": "boolean"
+                },
+                "underline": {
+                  "type": "boolean"
+                },
+                "strikethrough": {
+                  "type": "boolean"
+                },
+                "color": {
+                  "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["text"],
+              "additionalProperties": false,
+              "description": "A part of the text with its style. A style left out is off."
+            }
           }
         },
         "required": ["type", "x", "y", "width", "height", "page"],
@@ -2501,6 +2619,45 @@
             "value": {
               "description": "Optional initial value. A string for text/checkbox fields; a data URL or http(s) URL (fetched by the editor) for signature/picture fields, or plain text for a signature, drawn as a typed signature.",
               "type": "string"
+            },
+            "segments": {
+              "description": "Optional styled initial text, for a TEXT field only: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "The text of this part, not empty. It may hold line breaks."
+                  },
+                  "bold": {
+                    "type": "boolean"
+                  },
+                  "italic": {
+                    "type": "boolean"
+                  },
+                  "underline": {
+                    "type": "boolean"
+                  },
+                  "strikethrough": {
+                    "type": "boolean"
+                  },
+                  "color": {
+                    "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["text"],
+                "additionalProperties": false,
+                "description": "A part of the text with its style. A style left out is off."
+              },
+              "type": "array"
             }
           }
         },
@@ -2875,11 +3032,11 @@
     },
     {
       "request_type": "GET_FIELDS",
-      "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
+      "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
       "input_schema": {
         "type": "object",
         "properties": {},
-        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list."
+        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list."
       },
       "output_schema": {
         "type": "object",
@@ -2929,6 +3086,61 @@
                   ],
                   "description": "The field's current value, or null if unset."
                 },
+                "segments": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "text": {
+                            "type": "string",
+                            "description": "The text of this part, never empty. It may hold line breaks."
+                          },
+                          "bold": {
+                            "type": "boolean"
+                          },
+                          "italic": {
+                            "type": "boolean"
+                          },
+                          "underline": {
+                            "type": "boolean"
+                          },
+                          "strikethrough": {
+                            "type": "boolean"
+                          },
+                          "color": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The text color as lowercase #rrggbb, or null for the automatic one: black, or white on a dark background."
+                          }
+                        },
+                        "required": [
+                          "text",
+                          "bold",
+                          "italic",
+                          "underline",
+                          "strikethrough",
+                          "color"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The style the field shows: its value cut into parts, whose texts joined are exactly the value. An empty list when the text box is empty, null for a field that takes no style."
+                },
+                "styleable": {
+                  "type": "boolean",
+                  "description": "Whether segments can be sent for this field: true for a text box added in SimplePDF, in an editor where the template can be edited."
+                },
                 "options": {
                   "anyOf": [
                     {
@@ -2950,6 +3162,8 @@
                 "type",
                 "page",
                 "value",
+                "segments",
+                "styleable",
                 "options"
               ]
             }
@@ -2960,7 +3174,7 @@
       "error_codes": ["bad_request:no_document_loaded"],
       "tool": {
         "name": "simplepdf_embed_get_fields",
-        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
+        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
         "input_schema": {
           "type": "object",
           "properties": {}
@@ -3242,6 +3456,7 @@
             "description": "ID of the field to update."
           },
           "value": {
+            "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
             "anyOf": [
               {
                 "type": "string"
@@ -3249,11 +3464,49 @@
               {
                 "type": "null"
               }
-            ],
-            "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."
+            ]
+          },
+          "segments": {
+            "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "description": "The text of this part, not empty. It may hold line breaks."
+                },
+                "bold": {
+                  "type": "boolean"
+                },
+                "italic": {
+                  "type": "boolean"
+                },
+                "underline": {
+                  "type": "boolean"
+                },
+                "strikethrough": {
+                  "type": "boolean"
+                },
+                "color": {
+                  "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["text"],
+              "additionalProperties": false,
+              "description": "A part of the text with its style. A style left out is off."
+            }
           }
         },
-        "required": ["field_id", "value"],
+        "required": ["field_id"],
         "description": "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data."
       },
       "output_schema": {
@@ -3264,13 +3517,14 @@
         "bad_request:invalid_signature_url",
         "bad_request:invalid_value",
         "bad_request:read_only",
+        "forbidden:editing_not_allowed",
         "bad_request:no_document_loaded"
       ],
       "tool": {
         "name": "simplepdf_embed_set_field_value",
         "description": "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data.",
         "input_schema": {
-          "required": ["field_id", "value"],
+          "required": ["field_id"],
           "type": "object",
           "properties": {
             "animate": {
@@ -3282,6 +3536,7 @@
               "type": "string"
             },
             "value": {
+              "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
               "anyOf": [
                 {
                   "type": "string"
@@ -3289,8 +3544,46 @@
                 {
                   "type": "null"
                 }
-              ],
-              "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."
+              ]
+            },
+            "segments": {
+              "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "The text of this part, not empty. It may hold line breaks."
+                  },
+                  "bold": {
+                    "type": "boolean"
+                  },
+                  "italic": {
+                    "type": "boolean"
+                  },
+                  "underline": {
+                    "type": "boolean"
+                  },
+                  "strikethrough": {
+                    "type": "boolean"
+                  },
+                  "color": {
+                    "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["text"],
+                "additionalProperties": false,
+                "description": "A part of the text with its style. A style left out is off."
+              },
+              "type": "array"
             }
           }
         },
