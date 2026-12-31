@@ -28,6 +28,8 @@ The background read runs only for a link the person clicked or a PDF they opened
 
 The one click does two things a normal link to another site does not: it sends the login cookies a site marks `SameSite=Strict`, and lets the page tell, from the editor's address, whether a PDF came back. The page never gets the file.
 
+In an Incognito window (when the person allows the extension there) the background read is off: it would send the login of their regular windows. The page and the editor still try.
+
 PDFs built after a form is posted, one-time links and files over 150 MB can still fail.
 
 WebMCP (tools for AI agents) is off: the library turns it on by default, and the `chrome` editor refuses its operations.
