@@ -3062,7 +3062,7 @@
             "items": {
               "type": "integer"
             },
-            "description": "The pages searched that may hold the words all the same: scanned, or whose text could not be placed. A page can be here and have matches, as a scan with a printed header."
+            "description": "The pages searched that may hold the words all the same: scanned, mostly a picture, or whose text could not be placed. A page can be here and have matches, as a scan with a printed header or answers written over it."
           }
         },
         "required": ["matches", "next_page", "unread_pages"]
@@ -3155,7 +3155,7 @@
     },
     {
       "request_type": "GET_ANNOTATED_PAGE",
-      "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
+      "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Highlights and redactions are drawn into the page, without a number. Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -3165,7 +3165,7 @@
           }
         },
         "required": ["page"],
-        "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block."
+        "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Highlights and redactions are drawn into the page, without a number. Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block."
       },
       "output_schema": {
         "type": "object",
@@ -3199,7 +3199,7 @@
       "error_codes": ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:page_out_of_range"],
       "tool": {
         "name": "simplepdf_embed_get_annotated_page",
-        "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
+        "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Highlights and redactions are drawn into the page, without a number. Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
         "input_schema": {
           "required": ["page"],
           "type": "object",

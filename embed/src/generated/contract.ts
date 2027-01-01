@@ -215,7 +215,7 @@ export const OPERATIONS = [
     request_type: "GET_ANNOTATED_PAGE",
     wire_type: "GET_ANNOTATED_PAGE",
     method: "getAnnotatedPage",
-    description: "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
+    description: "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Highlights and redactions are drawn into the page, without a number. Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
     error_codes: ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:page_out_of_range"] as const,
     is_agentic_tool: true,
     has_output: true,
