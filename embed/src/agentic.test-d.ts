@@ -57,7 +57,10 @@ expectTypeOf<z.infer<typeof SetFieldValueInputSchema>>().toExtend<SetFieldValueP
 expectTypeOf<BatchSetFieldValuesInput>().toExtend<BatchSetFieldValuesParameter>()
 expectTypeOf<z.infer<typeof BatchSetFieldValuesInputSchema>>().toExtend<BatchSetFieldValuesParameter>()
 expectTypeOf<{ fieldId: string; value: null }>().toExtend<SetFieldValueParameter>()
-expectTypeOf<{ fieldId: string; segments: { text: string; bold: true }[] }>().toExtend<SetFieldValueParameter>()
+expectTypeOf<SetFieldValueInput['value']>().toEqualTypeOf<string | null>()
+expectTypeOf<BatchSetFieldValuesInput['updates'][number]['value']>().toEqualTypeOf<string | null>()
+expectTypeOf<{ fieldId: string; segments: { text: string; bold: true }[] }>().not.toExtend<SetFieldValueParameter>()
+expectTypeOf<{ fieldId: string; value: string; segments: { text: string; bold: true }[] }>().toExtend<SetFieldValueParameter>()
 expectTypeOf<Omit<FieldRecord, 'value'> & { value: string }>().toExtend<SetFieldValueParameter>()
 // Every optional option takes `undefined` as well (a member missing `| undefined` fails here):
 // each optional key set to `undefined` must still be a valid value.

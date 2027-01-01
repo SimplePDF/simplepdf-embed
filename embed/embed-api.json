@@ -2340,7 +2340,7 @@
                   "description": "ID of the field to update."
                 },
                 "segments": {
-                  "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+                  "description": "Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
                   "anyOf": [
                     {
                       "type": "array",
@@ -2388,7 +2388,6 @@
                   ]
                 },
                 "value": {
-                  "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
                   "anyOf": [
                     {
                       "type": "string"
@@ -2396,10 +2395,11 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."
                 }
               },
-              "required": ["field_id"]
+              "required": ["field_id", "value"]
             },
             "description": "The fields to set, at least one, each field at most once. Fields not listed keep their value."
           }
@@ -2432,7 +2432,7 @@
                     "description": "ID of the field to update."
                   },
                   "segments": {
-                    "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+                    "description": "Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
                     "anyOf": [
                       {
                         "type": "array",
@@ -2480,7 +2480,6 @@
                     ]
                   },
                   "value": {
-                    "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -2488,10 +2487,11 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."
                   }
                 },
-                "required": ["field_id"]
+                "required": ["field_id", "value"]
               },
               "description": "The fields to set, at least one, each field at most once. Fields not listed keep their value.",
               "type": "array"
@@ -3494,7 +3494,6 @@
             "description": "ID of the field to update."
           },
           "value": {
-            "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
             "anyOf": [
               {
                 "type": "string"
@@ -3502,10 +3501,11 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."
           },
           "segments": {
-            "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+            "description": "Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
             "anyOf": [
               {
                 "type": "array",
@@ -3553,7 +3553,7 @@
             ]
           }
         },
-        "required": ["field_id"],
+        "required": ["field_id", "value"],
         "description": "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data."
       },
       "output_schema": {
@@ -3571,7 +3571,7 @@
         "name": "simplepdf_embed_set_field_value",
         "description": "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data.",
         "input_schema": {
-          "required": ["field_id"],
+          "required": ["field_id", "value"],
           "type": "object",
           "properties": {
             "animate": {
@@ -3583,7 +3583,6 @@
               "type": "string"
             },
             "value": {
-              "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
               "anyOf": [
                 {
                   "type": "string"
@@ -3591,10 +3590,11 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."
             },
             "segments": {
-              "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+              "description": "Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
               "anyOf": [
                 {
                   "type": "array",

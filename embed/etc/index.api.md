@@ -16,7 +16,7 @@ export type BatchSetFieldValuesArgument = {
             strikethrough?: boolean | undefined;
             color?: string | null | undefined;
         }> | null | undefined;
-        value?: string | null | undefined;
+        value: string | null;
     }>;
 };
 
@@ -32,7 +32,7 @@ export type BatchSetFieldValuesInput = {
             strikethrough?: boolean;
             color?: string | null;
         }> | null;
-        value?: string | null;
+        value: string | null;
     }>;
 };
 
@@ -1002,7 +1002,7 @@ export type SelectToolInput = {
 export type SetFieldValueArgument = {
     animate?: boolean | undefined;
     fieldId: string;
-    value?: string | null | undefined;
+    value: string | null;
     segments?: Array<{
         text: string;
         bold?: boolean | undefined;
@@ -1017,7 +1017,7 @@ export type SetFieldValueArgument = {
 export type SetFieldValueInput = {
     animate?: boolean;
     fieldId: string;
-    value?: string | null;
+    value: string | null;
     segments?: Array<{
         text: string;
         bold?: boolean;
