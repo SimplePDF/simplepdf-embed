@@ -69,7 +69,7 @@ const hasPDFPath = (url: string): boolean => {
 const hasPDFType = (element: Element): boolean =>
   isPDFContentType(element.getAttribute('type'))
 
-// `#` and `javascript:` lead to no file: the page's own script makes it at the click.
+// `#` and `javascript:` lead to no file: the page's own script makes it at the click. Nor does a link within the page.
 const leadsToFile = (url: string, pageUrl: string): boolean => {
   const withoutHash = (address: string): string => address.split('#')[0] ?? address
   return /^(?:blob|data|https?):/i.test(url) && withoutHash(url) !== withoutHash(pageUrl)
@@ -107,11 +107,17 @@ export const classifyPageElement = (element: Element): PageElement | null => {
   if (SIMPLEPDF_LINK_PATTERN.test(url)) {
     return { kind: 'simplepdf_link', url }
   }
-  if (hasPDFExtension(url) || hasPDFPath(url)) {
+  if (hasPDFExtension(url)) {
+    return { kind: 'pdf_link', url }
+  }
+  if (!leadsToFile(url, element.ownerDocument.URL)) {
+    return null
+  }
+  if (hasPDFPath(url)) {
     return { kind: 'pdf_link', url }
   }
   const isDeclaredPDF = hasPDFType(element) || hasPDFExtension(element.getAttribute('download')?.trim() ?? '')
-  return isDeclaredPDF && leadsToFile(url, element.ownerDocument.URL) ? { kind: 'declared_pdf_link', url } : null
+  return isDeclaredPDF ? { kind: 'declared_pdf_link', url } : null
 }
 
 // Every element classifyPageElement can recognise.

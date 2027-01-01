@@ -1062,6 +1062,12 @@ describe(createEmbed.name, () => {
       content: '%PDF-page',
       fetchDocumentCalls: 0,
     },
+    {
+      reader: 'fetchDocument when the site answers with its sign-in page and sends its type twice',
+      pageFetch: () => Promise.resolve(new Response('<title>Sign in</title>', { headers: [['content-type', 'text/html'], ['content-type', 'text/html']] })),
+      content: '%PDF-client',
+      fetchDocumentCalls: 1,
+    },
   ])("reads a document of the page's own origin through $reader", async ({ pageFetch, content, fetchDocumentCalls }) => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(pageFetch)
     const fetchDocument = vi.fn(() => Promise.resolve(new Blob(['%PDF-client'])))
@@ -1072,6 +1078,19 @@ describe(createEmbed.name, () => {
     answerEditorReady(iframe)
     await vi.waitFor(() => expect(loadedDataUrl(posted)).toContain(btoa(content)))
     expect(fetchDocument).toHaveBeenCalledTimes(fetchDocumentCalls)
+  })
+
+  // A comma in the type would end the data URL's header there, and the editor would read the rest as the file.
+  it.each([
+    { reader: 'the page', fetchDocument: undefined },
+    { reader: 'fetchDocument', fetchDocument: () => Promise.resolve(new Blob(['%PDF-1.4'], { type: 'application/pdf, application/pdf' })) },
+  ])('hands over a PDF whose site sends its type twice under one type, read by $reader', async ({ fetchDocument }) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('%PDF-1.4', { headers: [['content-type', 'application/pdf'], ['content-type', 'application/pdf']] }),
+    )
+    const { iframe, posted } = mountCapturingPosts({ document: { url: 'https://cdn.example.com/form.pdf' }, fetchDocument })
+    answerEditorReady(iframe)
+    await vi.waitFor(() => expect(loadedDataUrl(posted)).toContain(`"data:application/pdf;base64,${btoa('%PDF-1.4')}"`))
   })
 
   it('asks fetchDocument first for a document on another origin, up to 150 MB, and spares the page fetch', async () => {
