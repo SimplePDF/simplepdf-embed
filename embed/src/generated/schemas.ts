@@ -47,8 +47,8 @@ export const BatchSetFieldValuesInput = z.object({
   fieldId: z.string().describe("ID of the field to update."),
   segments: z.array(z.strictObject({
   text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
-  bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
-  italic: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  bold: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
+  italic: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
   underline: z.boolean().optional(),
   strikethrough: z.boolean().optional(),
   color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
@@ -92,8 +92,8 @@ export const CreateFieldInput = z.object({
   value: z.string().describe("Optional initial value. A string for text/checkbox fields; a data URL or http(s) URL (fetched by the editor) for signature/picture fields, or plain text for a signature, drawn as a typed signature.").optional(),
   segments: z.array(z.strictObject({
   text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
-  bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
-  italic: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  bold: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
+  italic: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
   underline: z.boolean().optional(),
   strikethrough: z.boolean().optional(),
   color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
@@ -168,8 +168,8 @@ export const SetFieldValueInput = z.object({
   value: z.string().nullable().describe("New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."),
   segments: z.array(z.strictObject({
   text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
-  bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
-  italic: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  bold: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
+  italic: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
   underline: z.boolean().optional(),
   strikethrough: z.boolean().optional(),
   color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
