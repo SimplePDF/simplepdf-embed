@@ -7,7 +7,7 @@
 import type { z } from 'zod'
 import { TOOL_DEFINITIONS, type SimplePDFToolName } from './generated/tools'
 import { BuildPdfInput, GetDocumentationInput } from './generated/schemas'
-import type { BridgeResult, IframeActions } from './types'
+import type { BridgeResult, IframeActions, SetFieldValueArgument, WithValueOrSegments } from './types'
 
 export { TOOL_DEFINITIONS as SIMPLEPDF_TOOLS } from './generated/tools'
 export type { SimplePDFToolName } from './generated/tools'
@@ -32,6 +32,16 @@ const dispatch = <TSchema extends z.ZodType>(
   return call(parsed.data)
 }
 
+const hasValueOrSegments = <TWrite extends Pick<SetFieldValueArgument, 'segments' | 'value'>>(
+  write: TWrite,
+): write is WithValueOrSegments<TWrite> => write.value !== undefined || (write.segments !== undefined && write.segments !== null)
+
+const refuseEmptyWrite = (): Promise<BridgeResult<unknown>> =>
+  Promise.resolve({
+    success: false,
+    error: { code: 'bad_request:invalid_input', message: 'Send a value (null clears the field) or segments' },
+  })
+
 // Validate the agentic input against the tool schema, then call the matching
 // editor action. The switch is exhaustive over SimplePDFToolName: a new agentic
 // operation forces a matching arm at compile time. An arm validates with the registry's
@@ -46,7 +56,10 @@ export const routeToolCall = (
 ): Promise<BridgeResult<unknown>> => {
   switch (toolName) {
     case 'batchSetFieldValues':
-      return dispatch(TOOL_DEFINITIONS.batchSetFieldValues.inputSchema, input, (value) => actions.batchSetFieldValues(value))
+      return dispatch(TOOL_DEFINITIONS.batchSetFieldValues.inputSchema, input, ({ updates }) => {
+        const writes = updates.filter(hasValueOrSegments)
+        return writes.length === updates.length ? actions.batchSetFieldValues({ updates: writes }) : refuseEmptyWrite()
+      })
     case 'buildPdf':
       return dispatch(BuildPdfInput, input, (value) => actions.buildPdf(value))
     case 'createField':
@@ -83,7 +96,9 @@ export const routeToolCall = (
     case 'selectTool':
       return dispatch(TOOL_DEFINITIONS.selectTool.inputSchema, input, (value) => actions.selectTool(value))
     case 'setFieldValue':
-      return dispatch(TOOL_DEFINITIONS.setFieldValue.inputSchema, input, (value) => actions.setFieldValue(value))
+      return dispatch(TOOL_DEFINITIONS.setFieldValue.inputSchema, input, (value) =>
+        hasValueOrSegments(value) ? actions.setFieldValue(value) : refuseEmptyWrite(),
+      )
     case 'submit':
       return dispatch(TOOL_DEFINITIONS.submit.inputSchema, input, (value) => actions.submit(value))
     default:

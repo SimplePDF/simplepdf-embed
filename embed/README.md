@@ -191,6 +191,7 @@ await embed.actions.goTo({ page: 3 })
 await embed.actions.selectTool({ tool: 'TEXT' }) // 'CHECKBOX' | 'SIGNATURE' | 'PICTURE' | 'COMB_TEXT' | null
 await embed.actions.detectFields()
 await embed.actions.setFieldValue({ fieldId, value })
+await embed.actions.setFieldValue({ fieldId, segments: [{ text: 'Use the ' }, { text: 'side door', bold: true }] }) // styled, where the field is `styleable`
 await embed.actions.deleteFields({ fieldIds }) // or { page }, or {} for all
 await embed.actions.getDocumentContent({ extractionMode: 'auto' })
 await embed.actions.submit({ downloadCopy: true })
