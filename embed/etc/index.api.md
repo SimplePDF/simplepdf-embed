@@ -8,7 +8,15 @@
 export type BatchSetFieldValuesArgument = {
     updates: Array<{
         fieldId: string;
-        value: string | null;
+        segments?: Array<{
+            text: string;
+            bold?: boolean | undefined;
+            italic?: boolean | undefined;
+            underline?: boolean | undefined;
+            strikethrough?: boolean | undefined;
+            color?: string | null | undefined;
+        }> | null | undefined;
+        value?: string | null | undefined;
     }>;
 };
 
@@ -16,7 +24,15 @@ export type BatchSetFieldValuesArgument = {
 export type BatchSetFieldValuesInput = {
     updates: Array<{
         fieldId: string;
-        value: string | null;
+        segments?: Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            underline?: boolean;
+            strikethrough?: boolean;
+            color?: string | null;
+        }> | null;
+        value?: string | null;
     }>;
 };
 
@@ -592,6 +608,14 @@ export type CreateFieldArgument = {
     height: number;
     page: number;
     value?: string | undefined;
+    segments?: Array<{
+        text: string;
+        bold?: boolean | undefined;
+        italic?: boolean | undefined;
+        underline?: boolean | undefined;
+        strikethrough?: boolean | undefined;
+        color?: string | null | undefined;
+    }> | null | undefined;
 };
 
 // @public (undocumented)
@@ -603,6 +627,14 @@ export type CreateFieldInput = {
     height: number;
     page: number;
     value?: string;
+    segments?: Array<{
+        text: string;
+        bold?: boolean;
+        italic?: boolean;
+        underline?: boolean;
+        strikethrough?: boolean;
+        color?: string | null;
+    }> | null;
 };
 
 // @public (undocumented)
@@ -831,6 +863,15 @@ export type GetFieldsOutput = {
         type: FieldType;
         page: number;
         value: string | null;
+        segments: Array<{
+            text: string;
+            bold: boolean;
+            italic: boolean;
+            underline: boolean;
+            strikethrough: boolean;
+            color: string | null;
+        }> | null;
+        styleable: boolean;
         options: string[] | null;
     }>;
 };
@@ -847,7 +888,9 @@ export type GoToInput = {
 
 // @public (undocumented)
 export type IframeActions = {
-    batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>;
+    batchSetFieldValues: (input: {
+        updates: WithValueOrSegments<BatchSetFieldValuesArgument['updates'][number]>[];
+    }) => Promise<BridgeResult>;
     buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>;
     createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>;
     deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>;
@@ -864,7 +907,7 @@ export type IframeActions = {
     movePage: (input: MovePageArgument) => Promise<BridgeResult>;
     rotatePage: (input: RotatePageArgument) => Promise<BridgeResult>;
     selectTool: (input: SelectToolArgument) => Promise<BridgeResult>;
-    setFieldValue: (input: SetFieldValueArgument) => Promise<BridgeResult>;
+    setFieldValue: (input: WithValueOrSegments<SetFieldValueArgument>) => Promise<BridgeResult>;
     submit: (input: SubmitArgument) => Promise<BridgeResult>;
 };
 
@@ -961,14 +1004,30 @@ export type SelectToolInput = {
 export type SetFieldValueArgument = {
     animate?: boolean | undefined;
     fieldId: string;
-    value: string | null;
+    value?: string | null | undefined;
+    segments?: Array<{
+        text: string;
+        bold?: boolean | undefined;
+        italic?: boolean | undefined;
+        underline?: boolean | undefined;
+        strikethrough?: boolean | undefined;
+        color?: string | null | undefined;
+    }> | null | undefined;
 };
 
 // @public (undocumented)
 export type SetFieldValueInput = {
     animate?: boolean;
     fieldId: string;
-    value: string | null;
+    value?: string | null;
+    segments?: Array<{
+        text: string;
+        bold?: boolean;
+        italic?: boolean;
+        underline?: boolean;
+        strikethrough?: boolean;
+        color?: string | null;
+    }> | null;
 };
 
 // @public (undocumented)
@@ -997,6 +1056,13 @@ export type WebMCPOptions = {
     enabled: true;
     exclude?: readonly MethodName[];
 };
+
+// @public (undocumented)
+export type WithValueOrSegments<TWrite extends Pick<SetFieldValueArgument, 'segments' | 'value'>> = TWrite & ({
+    value: string | null;
+} | {
+    segments: NonNullable<TWrite['segments']>;
+});
 
 // (No @packageDocumentation comment for this package)
 

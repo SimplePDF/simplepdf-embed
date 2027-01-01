@@ -10,7 +10,15 @@ import { z } from 'zod';
 export const BatchSetFieldValuesInput: z.ZodObject<{
     updates: z.ZodArray<z.ZodObject<{
         fieldId: z.ZodString;
-        value: z.ZodNullable<z.ZodString>;
+        segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
+            text: z.ZodString;
+            bold: z.ZodOptional<z.ZodBoolean>;
+            italic: z.ZodOptional<z.ZodBoolean>;
+            underline: z.ZodOptional<z.ZodBoolean>;
+            strikethrough: z.ZodOptional<z.ZodBoolean>;
+            color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        }, z.core.$strict>>>>;
+        value: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 
@@ -68,6 +76,14 @@ export const CreateFieldInput: z.ZodObject<{
     height: z.ZodNumber;
     page: z.ZodNumber;
     value: z.ZodOptional<z.ZodString>;
+    segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
+        text: z.ZodString;
+        bold: z.ZodOptional<z.ZodBoolean>;
+        italic: z.ZodOptional<z.ZodBoolean>;
+        underline: z.ZodOptional<z.ZodBoolean>;
+        strikethrough: z.ZodOptional<z.ZodBoolean>;
+        color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    }, z.core.$strict>>>>;
 }, z.core.$strip>;
 
 // @public (undocumented)
@@ -211,7 +227,15 @@ export type SelectToolInput = z.infer<typeof SelectToolInput>;
 export const SetFieldValueInput: z.ZodObject<{
     animate: z.ZodOptional<z.ZodBoolean>;
     fieldId: z.ZodString;
-    value: z.ZodNullable<z.ZodString>;
+    value: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
+        text: z.ZodString;
+        bold: z.ZodOptional<z.ZodBoolean>;
+        italic: z.ZodOptional<z.ZodBoolean>;
+        underline: z.ZodOptional<z.ZodBoolean>;
+        strikethrough: z.ZodOptional<z.ZodBoolean>;
+        color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    }, z.core.$strict>>>>;
 }, z.core.$strip>;
 
 // @public (undocumented)

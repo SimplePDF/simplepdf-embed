@@ -45,7 +45,15 @@ export type GetDocumentationInput = z.infer<typeof GetDocumentationInput>
 export const BatchSetFieldValuesInput = z.object({
   updates: z.array(z.object({
   fieldId: z.string().describe("ID of the field to update."),
-  value: z.string().nullable().describe("New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."),
+  segments: z.array(z.strictObject({
+  text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
+  bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  italic: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  underline: z.boolean().optional(),
+  strikethrough: z.boolean().optional(),
+  color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
+})).nullable().describe("Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.").optional(),
+  value: z.string().nullable().describe("New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.").optional(),
 })).describe("The fields to set, at least one, each field at most once. Fields not listed keep their value."),
 })
 export type BatchSetFieldValuesInput = z.infer<typeof BatchSetFieldValuesInput>
@@ -57,6 +65,14 @@ export const CreateFieldInput = z.object({
   height: z.number().describe("Field height, in PDF points."),
   page: z.number().int().describe("1-based page to place the field on."),
   value: z.string().describe("Optional initial value. A string for text/checkbox fields; a data URL or http(s) URL (fetched by the editor) for signature/picture fields, or plain text for a signature, drawn as a typed signature.").optional(),
+  segments: z.array(z.strictObject({
+  text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
+  bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  italic: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  underline: z.boolean().optional(),
+  strikethrough: z.boolean().optional(),
+  color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
+})).nullable().describe("Optional styled initial text, for a TEXT field only: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. Null counts as left out.").optional(),
 })
 export type CreateFieldInput = z.infer<typeof CreateFieldInput>
 export const DeleteFieldsInput = z.strictObject({
@@ -112,7 +128,15 @@ export type SelectToolInput = z.infer<typeof SelectToolInput>
 export const SetFieldValueInput = z.object({
   animate: z.boolean().describe("Type a text value out character by character (true, the default) so a person watching the editor can follow the field being filled, or set it at once (false) for headless or batch filling where speed matters. Only text values are typed: checkbox, option, signature, picture and null values are always set at once.").optional(),
   fieldId: z.string().describe("ID of the field to update."),
-  value: z.string().nullable().describe("New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."),
+  value: z.string().nullable().describe("New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.").optional(),
+  segments: z.array(z.strictObject({
+  text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
+  bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  italic: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  underline: z.boolean().optional(),
+  strikethrough: z.boolean().optional(),
+  color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
+})).nullable().describe("Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.").optional(),
 })
 export type SetFieldValueInput = z.infer<typeof SetFieldValueInput>
 export const SubmitInput = z.object({
