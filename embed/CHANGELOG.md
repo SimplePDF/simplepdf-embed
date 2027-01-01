@@ -1,5 +1,30 @@
 # @simplepdf/embed
 
+## 0.14.1
+
+### Patch Changes
+
+- 92ef1f1: **Links within a page now work as usual when the page's own address ends in `.pdf`, and more PDFs open.**
+  - On a web page named like a file, such as a wiki's page about a PDF, a link to a section of that page no longer opens the editor.
+  - A PDF whose site sends its `Content-Type` twice now opens instead of showing an error.
+
+## 0.14.0
+
+### Minor Changes
+
+- 9483a63: **Your code can now hand the editor a PDF that the page itself cannot read, such as one behind a login.**
+  - Pass `fetchDocument` to `createEmbed` or `window.simplePDF.setConfig`. It takes `({ url, signal })` and returns the file as a `Blob`, or `null` to let the editor try another way.
+  - For a PDF on another site, it is asked first. For one on your own site, your page reads it first, and `fetchDocument` is asked when that fails.
+  - It can hand over a file of up to 150 MB. An error, an empty file or a larger one moves on to the next way to read it.
+  - Nothing changes if you do not set it.
+- 9483a63: **Your app can now style the text it writes in a document: bold, italic, underline, strikethrough and color.**
+  - `setFieldValue` and `batchSetFieldValues` take an optional `segments`: the `value` cut into parts, each with its style. Their texts joined are exactly the `value`.
+  - `createField` takes `segments` too, alone or beside a `value`.
+  - `getFields` returns the `segments` each text box shows, and `styleable`, which says whether you can send some for that field.
+  - A `value` sent alone keeps the style when the text is the same, and is plain when it is different, so syncing your data again never wipes a style.
+  - A field record from `getFields` can be sent back with a new `value`: `{ ...field, value: 'Jane' }`. Read the fields again before the next change, or send `fieldId` and `value` alone.
+  - In TypeScript, a `FieldRecord` you build by hand, in a test for example, now needs `segments` and `styleable`.
+
 ## 0.13.0
 
 ### Minor Changes

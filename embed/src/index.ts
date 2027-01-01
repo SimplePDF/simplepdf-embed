@@ -3,7 +3,7 @@
 // /tools, /ai-sdk, and /tanstack-ai subpaths. The React layer lives in @simplepdf/react-embed-pdf.
 
 export { createEmbed, EmbedConfigError } from './mount'
-export type { CreateEmbedArgs, EmbedDocument } from './mount'
+export type { CreateEmbedArgs, EmbedDocument, FetchDocument } from './mount'
 export { normalizeWebMCPOptions } from './webmcp-shared'
 export type { WebMCPOptions } from './webmcp-shared'
 export { NOOP_LOGGER } from './logger'

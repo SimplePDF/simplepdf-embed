@@ -37,6 +37,19 @@ describe('SIMPLEPDF_TOOLS', () => {
 })
 
 describe(routeToolCall.name, () => {
+  it('sends the segments of a write, and refuses a write without a value', async () => {
+    const actions = makeActionsStub()
+    const write = { fieldId: 'f_1', value: 'Ring twice', segments: [{ text: 'Ring twice', bold: true }] }
+    await routeToolCall(actions, 'setFieldValue', write)
+    expect(actions.setFieldValue).toHaveBeenCalledWith(write)
+    await routeToolCall(actions, 'batchSetFieldValues', { updates: [write, { fieldId: 'f_2', value: null }] })
+    expect(actions.batchSetFieldValues).toHaveBeenCalledWith({ updates: [write, { fieldId: 'f_2', value: null }] })
+
+    const refused = await routeToolCall(actions, 'setFieldValue', { fieldId: 'f_1', segments: write.segments })
+    expect(refused).toMatchObject({ success: false, error: { code: 'bad_request:invalid_input' } })
+    expect(actions.setFieldValue).toHaveBeenCalledTimes(1)
+  })
+
   it('validates input against the tool schema, then dispatches to the matching action', async () => {
     const actions = makeActionsStub()
     await routeToolCall(actions, 'goTo', { page: 2 })
