@@ -7,9 +7,20 @@ import type { AnyClientTool } from '@tanstack/ai'
 import { createSimplePDFTools, simplePDFToolDefinitions, type SimplePDFToolName } from './tanstack-ai'
 import type { z } from 'zod'
 import { SIMPLEPDF_TOOLS } from './tools'
-import type { DeleteFieldsInput as DeleteFieldsInputSchema } from './generated/schemas'
+import type {
+  BatchSetFieldValuesInput as BatchSetFieldValuesInputSchema,
+  DeleteFieldsInput as DeleteFieldsInputSchema,
+  SetFieldValueInput as SetFieldValueInputSchema,
+} from './generated/schemas'
 import type { createEmbed, EmbedDocument } from './mount'
-import type { BuildPdfOutput, DeleteFieldsInput, GetFieldsOutput, IframeActions } from './types'
+import type {
+  BatchSetFieldValuesInput,
+  BuildPdfOutput,
+  DeleteFieldsInput,
+  GetFieldsOutput,
+  IframeActions,
+  SetFieldValueInput,
+} from './types'
 import type { WebMCPOptions } from './webmcp-shared'
 
 // `loadDocument` is not part of the agentic tool set (it is excluded from TOOL_DEFINITIONS).
@@ -37,11 +48,14 @@ expectTypeOf<z.infer<typeof DeleteFieldsInputSchema>>().toExtend<Parameters<Ifra
 expectTypeOf<(input?: DeleteFieldsInput) => ReturnType<IframeActions['deleteFields']>>().not.toExtend<
   IframeActions['deleteFields']
 >()
-// A write without a value and without segments does not compile; a record read from the list, with a new value, does
+// The exported inputs and a parsed tool call are writes the actions take, and so is a record read from the list with a new value
 type SetFieldValueParameter = Parameters<IframeActions['setFieldValue']>[0]
 type FieldRecord = GetFieldsOutput['fields'][number]
-expectTypeOf<{ fieldId: string }>().not.toExtend<SetFieldValueParameter>()
-expectTypeOf<{ fieldId: string; segments: null }>().not.toExtend<SetFieldValueParameter>()
+type BatchSetFieldValuesParameter = Parameters<IframeActions['batchSetFieldValues']>[0]
+expectTypeOf<SetFieldValueInput>().toExtend<SetFieldValueParameter>()
+expectTypeOf<z.infer<typeof SetFieldValueInputSchema>>().toExtend<SetFieldValueParameter>()
+expectTypeOf<BatchSetFieldValuesInput>().toExtend<BatchSetFieldValuesParameter>()
+expectTypeOf<z.infer<typeof BatchSetFieldValuesInputSchema>>().toExtend<BatchSetFieldValuesParameter>()
 expectTypeOf<{ fieldId: string; value: null }>().toExtend<SetFieldValueParameter>()
 expectTypeOf<{ fieldId: string; segments: { text: string; bold: true }[] }>().toExtend<SetFieldValueParameter>()
 expectTypeOf<Omit<FieldRecord, 'value'> & { value: string }>().toExtend<SetFieldValueParameter>()

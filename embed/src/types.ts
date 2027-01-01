@@ -156,11 +156,6 @@ export type EditorEvent =
 // Event type -> payload, derived from EditorEvent, for the granular on(type, handler).
 export type EditorEventMap = { [TEvent in EditorEvent as TEvent['type']]: TEvent['data'] }
 
-// A write names what it writes: a value (null clears the field), or segments. The contract's flat schema leaves both
-// optional, as a model provider takes no union at the root of a tool's input, and the editor refuses a write without either
-export type WithValueOrSegments<TWrite extends Pick<SetFieldValueArgument, 'segments' | 'value'>> = TWrite &
-  ({ value: string | null } | { segments: NonNullable<TWrite['segments']> })
-
 // --- Handle groups ---------------------------------------------------------
 
 // `embed.actions` — the editor operations. Each validates nothing client-side (the
@@ -169,7 +164,7 @@ export type WithValueOrSegments<TWrite extends Pick<SetFieldValueArgument, 'segm
 // throws. Drift-guarded against the generated operation set in ./generated/drift.ts
 // (a new operation fails the build until added here).
 export type IframeActions = {
-  batchSetFieldValues: (input: { updates: WithValueOrSegments<BatchSetFieldValuesArgument['updates'][number]>[] }) => Promise<BridgeResult>
+  batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>
   buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>
   createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>
   deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>
@@ -186,7 +181,7 @@ export type IframeActions = {
   movePage: (input: MovePageArgument) => Promise<BridgeResult>
   rotatePage: (input: RotatePageArgument) => Promise<BridgeResult>
   selectTool: (input: SelectToolArgument) => Promise<BridgeResult>
-  setFieldValue: (input: WithValueOrSegments<SetFieldValueArgument>) => Promise<BridgeResult>
+  setFieldValue: (input: SetFieldValueArgument) => Promise<BridgeResult>
   submit: (input: SubmitArgument) => Promise<BridgeResult>
 }
 

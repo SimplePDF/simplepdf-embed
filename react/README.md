@@ -155,8 +155,8 @@ Actions are camelCase (the editor's snake_case wire is transformed for you). `us
 | `actions.detectFields()`                         | Automatically detect form fields in the document                                                        |
 | `actions.deleteFields({ fieldIds?, page? })`     | Delete fields by id or page, or all fields if both are omitted                                          |
 | `actions.getDocumentContent({ extractionMode })` | Extract document content (`'auto'` or `'ocr'`)                                                          |
-| `actions.setFieldValue({ fieldId, value })`      | Set a field's value                                                                                     |
-| `actions.batchSetFieldValues({ updates })`       | Set several fields at once (`updates: [{ fieldId, value }]`): all apply, or none do                     |
+| `actions.setFieldValue({ fieldId, value })`      | Set a field's value, or its styled text with `segments` in place of `value`                             |
+| `actions.batchSetFieldValues({ updates })`       | Set several fields at once (`updates: [{ fieldId, value }]`, or `segments`): all apply, or none do      |
 | `actions.submit({ downloadCopy })`               | Submit the document                                                                                     |
 
 See the [core action reference](../embed/README.md#actions) for `buildPdf`, `getDocumentation` and all input shapes. Other actions include `createField`, `getFields`, `getAnnotatedPage`, `focusField`, `movePage`, `rotatePage`, `deletePages`, `download`, and `loadDocument`. All actions return a `Promise` with a result object: `{ success: true, data: ... }` or `{ success: false, error: { code, message } }`.
