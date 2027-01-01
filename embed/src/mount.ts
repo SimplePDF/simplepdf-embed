@@ -391,7 +391,9 @@ const blobToDataUrl = (blob: Blob): Promise<string> =>
     const reader = new FileReader()
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
     reader.onerror = () => reject(reader.error ?? new Error('Failed to read document'))
-    reader.readAsDataURL(blob)
+    // A site that sends its type twice gives `type, type`, and a comma ends the header of a data URL
+    const [type = ''] = blob.type.split(',')
+    reader.readAsDataURL(blob.slice(0, blob.size, type))
   })
 
 // Read the body stream with a running byte cap so an over-sized (or
@@ -468,8 +470,7 @@ const fetchDocumentAsDataUrl = async (url: string, signal: AbortSignal): Promise
     if (chunks === null) {
       return null
     }
-    // A site that sends the header twice gives `type, type`, and a comma ends the header of a data URL
-    const [contentType = ''] = (response.headers.get('content-type') ?? 'application/pdf').split(',')
+    const contentType = response.headers.get('content-type') ?? 'application/pdf'
     return await blobToDataUrl(new Blob(chunks, { type: contentType }))
   } catch {
     return null

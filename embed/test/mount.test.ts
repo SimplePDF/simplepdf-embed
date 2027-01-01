@@ -1081,13 +1081,16 @@ describe(createEmbed.name, () => {
   })
 
   // A comma in the type would end the data URL's header there, and the editor would read the rest as the file.
-  it('hands over a PDF whose site sends its type twice under one type', async () => {
+  it.each([
+    { reader: 'the page', fetchDocument: undefined },
+    { reader: 'fetchDocument', fetchDocument: () => Promise.resolve(new Blob(['%PDF-1.4'], { type: 'application/pdf, application/pdf' })) },
+  ])('hands over a PDF whose site sends its type twice under one type, read by $reader', async ({ fetchDocument }) => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response('%PDF-page', { headers: [['content-type', 'application/pdf'], ['content-type', 'application/pdf']] }),
+      new Response('%PDF-1.4', { headers: [['content-type', 'application/pdf'], ['content-type', 'application/pdf']] }),
     )
-    const { iframe, posted } = mountCapturingPosts({ document: { url: new URL('/form.pdf', window.location.href).href } })
+    const { iframe, posted } = mountCapturingPosts({ document: { url: 'https://cdn.example.com/form.pdf' }, fetchDocument })
     answerEditorReady(iframe)
-    await vi.waitFor(() => expect(loadedDataUrl(posted)).toContain(`"data:application/pdf;base64,${btoa('%PDF-page')}"`))
+    await vi.waitFor(() => expect(loadedDataUrl(posted)).toContain(`"data:application/pdf;base64,${btoa('%PDF-1.4')}"`))
   })
 
   it('asks fetchDocument first for a document on another origin, up to 150 MB, and spares the page fetch', async () => {
