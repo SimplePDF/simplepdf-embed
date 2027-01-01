@@ -52,23 +52,35 @@ export const BatchSetFieldValuesInput = z.object({
   underline: z.boolean().optional(),
   strikethrough: z.boolean().optional(),
   color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
-})).nullable().describe("Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.").optional(),
-  value: z.string().nullable().describe("New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.").optional(),
+})).nullable().describe("Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.").optional(),
+  value: z.string().nullable().describe("New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."),
 })).describe("The fields to set, at least one, each field at most once. Fields not listed keep their value."),
 })
 export type BatchSetFieldValuesInput = z.infer<typeof BatchSetFieldValuesInput>
-export const CreateAnnotationInput = z.strictObject({
-  type: z.enum(["HIGHLIGHT", "REDACTION"]).describe("HIGHLIGHT colors the text and keeps it readable. REDACTION hides what it covers and removes it from the generated PDF."),
+const CreateAnnotationInputVariant0 = z.strictObject({
   page: z.number().int().describe("1-based page to mark, at its current position."),
   rects: z.array(z.strictObject({
   x: z.number().describe("Left edge, in PDF points."),
   y: z.number().describe("Bottom edge, in PDF points, going up."),
   width: z.number().describe("Width, in PDF points."),
   height: z.number().describe("Height, in PDF points."),
-})).describe("The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
-  color: z.string().describe("Color as #rrggbb. Defaults to yellow for a HIGHLIGHT and to black for a REDACTION.").optional(),
-  opacity: z.number().describe("HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.").optional(),
+})).describe("The areas to mark, one per line of text, from 1 to 1000: those of every match of a page can go in one call. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
+  type: z.literal("HIGHLIGHT").describe("Colors the text and keeps it readable."),
+  color: z.string().describe("Color as #rrggbb. Defaults to yellow.").optional(),
+  opacity: z.number().describe("From 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.").optional(),
 })
+const CreateAnnotationInputVariant1 = z.strictObject({
+  page: z.number().int().describe("1-based page to mark, at its current position."),
+  rects: z.array(z.strictObject({
+  x: z.number().describe("Left edge, in PDF points."),
+  y: z.number().describe("Bottom edge, in PDF points, going up."),
+  width: z.number().describe("Width, in PDF points."),
+  height: z.number().describe("Height, in PDF points."),
+})).describe("The areas to mark, one per line of text, from 1 to 1000: those of every match of a page can go in one call. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
+  type: z.literal("REDACTION").describe("Hides what it covers and removes it from the generated PDF."),
+  color: z.string().describe("Color as #rrggbb, always solid. Defaults to black.").optional(),
+})
+export const CreateAnnotationInput = z.discriminatedUnion("type", [CreateAnnotationInputVariant0, CreateAnnotationInputVariant1])
 export type CreateAnnotationInput = z.infer<typeof CreateAnnotationInput>
 export const CreateFieldInput = z.object({
   type: z.enum(["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT"]).describe("Field type to create."),
@@ -89,7 +101,7 @@ export const CreateFieldInput = z.object({
 })
 export type CreateFieldInput = z.infer<typeof CreateFieldInput>
 export const DeleteAnnotationsInput = z.strictObject({
-  annotationIds: z.array(z.string()).describe("IDs of the annotations to delete, from the annotation list. If one is unknown, none is deleted."),
+  annotationIds: z.array(z.string()).describe("IDs of the annotations to delete, at least one, from the annotation list. If one is unknown, none is deleted."),
 })
 export type DeleteAnnotationsInput = z.infer<typeof DeleteAnnotationsInput>
 export const DeleteFieldsInput = z.strictObject({
@@ -106,7 +118,7 @@ export type DetectFieldsInput = z.infer<typeof DetectFieldsInput>
 export const DownloadInput = z.object({})
 export type DownloadInput = z.infer<typeof DownloadInput>
 export const FindTextInput = z.strictObject({
-  query: z.string().describe("The words to find. Case, accents and line breaks do not matter."),
+  query: z.string().describe("The text to find, from 1 to 1000 characters with at least one word. Case, accents and line breaks do not matter. Also found inside longer words: rent is found in current."),
   page: z.number().int().describe("1-based page to search, at its current position. Omit to search all.").optional(),
   fromPage: z.number().int().describe("1-based page to search from, to the last one: the next page of the previous answer, to get the rest. Cannot be sent with a page to search.").optional(),
 })
@@ -153,7 +165,7 @@ export type SelectToolInput = z.infer<typeof SelectToolInput>
 export const SetFieldValueInput = z.object({
   animate: z.boolean().describe("Type a text value out character by character (true, the default) so a person watching the editor can follow the field being filled, or set it at once (false) for headless or batch filling where speed matters. Only text values are typed: checkbox, option, signature, picture and null values are always set at once.").optional(),
   fieldId: z.string().describe("ID of the field to update."),
-  value: z.string().nullable().describe("New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.").optional(),
+  value: z.string().nullable().describe("New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."),
   segments: z.array(z.strictObject({
   text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
   bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
@@ -161,7 +173,7 @@ export const SetFieldValueInput = z.object({
   underline: z.boolean().optional(),
   strikethrough: z.boolean().optional(),
   color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
-})).nullable().describe("Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.").optional(),
+})).nullable().describe("Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.").optional(),
 })
 export type SetFieldValueInput = z.infer<typeof SetFieldValueInput>
 export const SubmitInput = z.object({

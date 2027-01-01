@@ -110,7 +110,7 @@ export const OPERATIONS: readonly [{
     readonly request_type: "FIND_TEXT";
     readonly wire_type: "FIND_TEXT";
     readonly method: "findText";
-    readonly description: "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed.";
+    readonly description: "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are, those of every match of a page in one call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found.";
     readonly error_codes: readonly ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:invalid_value", "bad_request:page_out_of_range"];
     readonly is_agentic_tool: true;
     readonly has_output: true;
@@ -134,7 +134,7 @@ export const OPERATIONS: readonly [{
     readonly request_type: "GET_ANNOTATIONS";
     readonly wire_type: "GET_ANNOTATIONS";
     readonly method: "getAnnotations";
-    readonly description: "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed.";
+    readonly description: "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know.";
     readonly error_codes: readonly ["bad_request:invalid_value", "bad_request:no_document_loaded"];
     readonly is_agentic_tool: true;
     readonly has_output: true;
@@ -150,7 +150,7 @@ export const OPERATIONS: readonly [{
     readonly request_type: "GET_FIELDS";
     readonly wire_type: "GET_FIELDS";
     readonly method: "getFields";
-    readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so has every field that shares its name: the options of a choice, the copies of a text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
+    readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so have the other options of its choice, or the other copies of its text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
     readonly error_codes: readonly ["bad_request:no_document_loaded"];
     readonly is_agentic_tool: true;
     readonly has_output: true;

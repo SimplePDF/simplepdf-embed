@@ -23,11 +23,11 @@ export type BuildPdfOutput = { jobId: string; status: "running" } | { jobId: str
 export type GetDocumentationInput = { topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" } | { topic: "build_pdf.fonts"; query?: string }
 export type GetDocumentationArgument = { topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" | undefined } | { topic: "build_pdf.fonts"; query?: string | undefined }
 export type GetDocumentationOutput = { kind: "index"; topics: Array<{ topic: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.fonts" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection"; description: string }> } | { kind: "topic"; markdown: string }
-export type BatchSetFieldValuesInput = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null; value?: string | null }> }
-export type BatchSetFieldValuesArgument = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined; value?: string | null | undefined }> }
+export type BatchSetFieldValuesInput = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null; value: string | null }> }
+export type BatchSetFieldValuesArgument = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined; value: string | null }> }
 export type BatchSetFieldValuesOutput = null
-export type CreateAnnotationInput = { type: "HIGHLIGHT" | "REDACTION"; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color?: string; opacity?: number }
-export type CreateAnnotationArgument = { type: "HIGHLIGHT" | "REDACTION"; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color?: string | undefined; opacity?: number | undefined }
+export type CreateAnnotationInput = { page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; type: "HIGHLIGHT"; color?: string; opacity?: number } | { page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; type: "REDACTION"; color?: string }
+export type CreateAnnotationArgument = { page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; type: "HIGHLIGHT"; color?: string | undefined; opacity?: number | undefined } | { page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; type: "REDACTION"; color?: string | undefined }
 export type CreateAnnotationOutput = { annotationId: string }
 export type CreateFieldInput = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null }
 export type CreateFieldArgument = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string | undefined; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined }
@@ -80,8 +80,8 @@ export type RotatePageOutput = null
 export type SelectToolInput = { tool: OverlayToolType | null }
 export type SelectToolArgument = { tool: OverlayToolType | null }
 export type SelectToolOutput = null
-export type SetFieldValueInput = { animate?: boolean; fieldId: string; value?: string | null; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null }
-export type SetFieldValueArgument = { animate?: boolean | undefined; fieldId: string; value?: string | null | undefined; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined }
+export type SetFieldValueInput = { animate?: boolean; fieldId: string; value: string | null; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null }
+export type SetFieldValueArgument = { animate?: boolean | undefined; fieldId: string; value: string | null; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined }
 export type SetFieldValueOutput = null
 export type SubmitInput = { downloadCopy: boolean }
 export type SubmitArgument = { downloadCopy: boolean }
@@ -197,7 +197,7 @@ export const OPERATIONS = [
     request_type: "FIND_TEXT",
     wire_type: "FIND_TEXT",
     method: "findText",
-    description: "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed.",
+    description: "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are, those of every match of a page in one call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found.",
     error_codes: ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:invalid_value", "bad_request:page_out_of_range"] as const,
     is_agentic_tool: true,
     has_output: true,
@@ -224,7 +224,7 @@ export const OPERATIONS = [
     request_type: "GET_ANNOTATIONS",
     wire_type: "GET_ANNOTATIONS",
     method: "getAnnotations",
-    description: "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
+    description: "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know.",
     error_codes: ["bad_request:invalid_value", "bad_request:no_document_loaded"] as const,
     is_agentic_tool: true,
     has_output: true,

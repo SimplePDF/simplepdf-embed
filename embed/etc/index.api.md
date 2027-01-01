@@ -16,7 +16,7 @@ export type BatchSetFieldValuesArgument = {
             strikethrough?: boolean | undefined;
             color?: string | null | undefined;
         }> | null | undefined;
-        value?: string | null | undefined;
+        value: string | null;
     }>;
 };
 
@@ -32,7 +32,7 @@ export type BatchSetFieldValuesInput = {
             strikethrough?: boolean;
             color?: string | null;
         }> | null;
-        value?: string | null;
+        value: string | null;
     }>;
 };
 
@@ -578,7 +578,6 @@ export type BuildPdfOutput = {
 
 // @public (undocumented)
 export type CreateAnnotationArgument = {
-    type: "HIGHLIGHT" | "REDACTION";
     page: number;
     rects: Array<{
         x: number;
@@ -586,13 +585,23 @@ export type CreateAnnotationArgument = {
         width: number;
         height: number;
     }>;
+    type: "HIGHLIGHT";
     color?: string | undefined;
     opacity?: number | undefined;
+} | {
+    page: number;
+    rects: Array<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    }>;
+    type: "REDACTION";
+    color?: string | undefined;
 };
 
 // @public (undocumented)
 export type CreateAnnotationInput = {
-    type: "HIGHLIGHT" | "REDACTION";
     page: number;
     rects: Array<{
         x: number;
@@ -600,8 +609,19 @@ export type CreateAnnotationInput = {
         width: number;
         height: number;
     }>;
+    type: "HIGHLIGHT";
     color?: string;
     opacity?: number;
+} | {
+    page: number;
+    rects: Array<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    }>;
+    type: "REDACTION";
+    color?: string;
 };
 
 // @public (undocumented)
@@ -1105,7 +1125,7 @@ export type SelectToolInput = {
 export type SetFieldValueArgument = {
     animate?: boolean | undefined;
     fieldId: string;
-    value?: string | null | undefined;
+    value: string | null;
     segments?: Array<{
         text: string;
         bold?: boolean | undefined;
@@ -1120,7 +1140,7 @@ export type SetFieldValueArgument = {
 export type SetFieldValueInput = {
     animate?: boolean;
     fieldId: string;
-    value?: string | null;
+    value: string | null;
     segments?: Array<{
         text: string;
         bold?: boolean;

@@ -1,5 +1,5 @@
 {
-  "description": "This is the SimplePDF editor interface contract. Drive the editor programmatically over window.postMessage with the editor iframe: post a JSON string { \"type\": {{operation request_type}}, \"request_id\": {{a request correlation id you generate}}, \"data\": {{input matching input_schema}} } to the iframe; the editor replies with { \"type\": \"REQUEST_RESULT\", \"data\": { \"request_id\": {{the same correlation id}}, \"result\": {{result}} } } (match each reply to its request by this id), where result is { \"success\": true, \"data\": {{a value matching the operation's output_schema; null for ops that return nothing}} } or { \"success\": false, \"error\": { code, message } }. Each operation lists the op-specific `error_codes` it can return; on top of those, any op may also fail with a gateway/permission code (origin/plan/signup gating, editor-not-ready, or an internal error). Every code is within `editor_error_schema` (the complete closed union to narrow against), where each code const carries a `description` of its meaning. Outbound events (see `events`) are pushed the same way. `operations` lists every operation the editor supports. The tenant plan must permit each one (LOAD_DOCUMENT is always available), and the operations that read the document content, page images or file the visitor loaded, or create fields, also require the embedding origin to be allowlisted (\"whitelisted\") for the tenant in the SimplePDF admin dashboard (GET_FIELDS, which returns field names and filled values, does not). A call the current setup does not permit returns the matching gateway code: forbidden:whitelist_required when the operation needs an allowlisted origin, forbidden:origin_not_whitelisted when the tenant has an allowlist and the origin is not on it, or bad_request:plan_upgrade_required when the plan excludes it. All JSON schemas use the json_schema_dialect declared at the root. We recommend the @simplepdf/embed package for a typed, ergonomic wrapper over this contract (https://github.com/SimplePDF/simplepdf-embed).",
+  "description": "This is the SimplePDF editor interface contract. Drive the editor programmatically over window.postMessage with the editor iframe: post a JSON string { \"type\": {{operation request_type}}, \"request_id\": {{a request correlation id you generate}}, \"data\": {{input matching input_schema}} } to the iframe; the editor replies with { \"type\": \"REQUEST_RESULT\", \"data\": { \"request_id\": {{the same correlation id}}, \"result\": {{result}} } } (match each reply to its request by this id), where result is { \"success\": true, \"data\": {{a value matching the operation's output_schema; null for ops that return nothing}} } or { \"success\": false, \"error\": { code, message } }. Each operation lists the op-specific `error_codes` it can return; on top of those, any op may also fail with a gateway/permission code (origin/plan/signup gating, editor-not-ready, or an internal error). Every code is within `editor_error_schema` (the complete closed union to narrow against), where each code const carries a `description` of its meaning. Outbound events (see `events`) are pushed the same way. Answers and events may gain new properties, and new values in any field that lists its values (a `type` included), over time: ignore a property you do not know, and treat a value you do not know as unsupported. `operations` lists every operation the editor supports. The tenant plan must permit each one (LOAD_DOCUMENT is always available), and the operations that read the document content, page images or file the visitor loaded, create fields, or create or delete annotations, also require the embedding origin to be allowlisted (\"whitelisted\") for the tenant in the SimplePDF admin dashboard (GET_FIELDS, which returns field names and filled values, does not). A call the current setup does not permit returns the matching gateway code: forbidden:whitelist_required when the operation needs an allowlisted origin, forbidden:origin_not_whitelisted when the tenant has an allowlist and the origin is not on it, or bad_request:plan_upgrade_required when the plan excludes it. All JSON schemas use the json_schema_dialect declared at the root. We recommend the @simplepdf/embed package for a typed, ergonomic wrapper over this contract (https://github.com/SimplePDF/simplepdf-embed).",
   "json_schema_dialect": "https://json-schema.org/draft/2020-12/schema",
   "protocol": {
     "request_envelope_schema": {
@@ -1714,7 +1714,7 @@
                               {
                                 "type": "string",
                                 "const": "forbidden:whitelist_required",
-                                "description": "This operation reads the document content, page images or file the visitor loaded, or creates fields on it, so the tenant requires the embedding origin to be allowlisted for it. Configure it in the admin dashboard."
+                                "description": "This operation reads the document content, page images or file the visitor loaded, creates fields on it, or creates or deletes annotations, so the tenant requires the embedding origin to be allowlisted for it. Configure it in the admin dashboard."
                               },
                               {
                                 "type": "string",
@@ -2156,7 +2156,7 @@
                   "description": "ID of the field to update."
                 },
                 "segments": {
-                  "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+                  "description": "Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
                   "anyOf": [
                     {
                       "type": "array",
@@ -2204,7 +2204,6 @@
                   ]
                 },
                 "value": {
-                  "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
                   "anyOf": [
                     {
                       "type": "string"
@@ -2212,10 +2211,11 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."
                 }
               },
-              "required": ["field_id"]
+              "required": ["field_id", "value"]
             },
             "description": "The fields to set, at least one, each field at most once. Fields not listed keep their value."
           }
@@ -2248,7 +2248,7 @@
                     "description": "ID of the field to update."
                   },
                   "segments": {
-                    "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+                    "description": "Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
                     "anyOf": [
                       {
                         "type": "array",
@@ -2296,7 +2296,6 @@
                     ]
                   },
                   "value": {
-                    "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -2304,10 +2303,11 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."
                   }
                 },
-                "required": ["field_id"]
+                "required": ["field_id", "value"]
               },
               "description": "The fields to set, at least one, each field at most once. Fields not listed keep their value.",
               "type": "array"
@@ -2324,56 +2324,107 @@
       "request_type": "CREATE_ANNOTATION",
       "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
       "input_schema": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": ["HIGHLIGHT", "REDACTION"],
-            "description": "HIGHLIGHT colors the text and keeps it readable. REDACTION hides what it covers and removes it from the generated PDF."
-          },
-          "page": {
-            "type": "integer",
-            "description": "1-based page to mark, at its current position."
-          },
-          "rects": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "x": {
-                  "type": "number",
-                  "description": "Left edge, in PDF points."
-                },
-                "y": {
-                  "type": "number",
-                  "description": "Bottom edge, in PDF points, going up."
-                },
-                "width": {
-                  "type": "number",
-                  "description": "Width, in PDF points."
-                },
-                "height": {
-                  "type": "number",
-                  "description": "Height, in PDF points."
-                }
+        "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "description": "1-based page to mark, at its current position."
               },
-              "required": ["x", "y", "width", "height"],
-              "additionalProperties": false
+              "rects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "description": "Left edge, in PDF points."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Bottom edge, in PDF points, going up."
+                    },
+                    "width": {
+                      "type": "number",
+                      "description": "Width, in PDF points."
+                    },
+                    "height": {
+                      "type": "number",
+                      "description": "Height, in PDF points."
+                    }
+                  },
+                  "required": ["x", "y", "width", "height"],
+                  "additionalProperties": false
+                },
+                "description": "The areas to mark, one per line of text, from 1 to 1000: those of every match of a page can go in one call. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+              },
+              "type": {
+                "type": "string",
+                "const": "HIGHLIGHT",
+                "description": "Colors the text and keeps it readable."
+              },
+              "color": {
+                "description": "Color as #rrggbb. Defaults to yellow.",
+                "type": "string"
+              },
+              "opacity": {
+                "description": "From 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.",
+                "type": "number"
+              }
             },
-            "description": "The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+            "required": ["page", "rects", "type"],
+            "additionalProperties": false
           },
-          "color": {
-            "description": "Color as #rrggbb. Defaults to yellow for a HIGHLIGHT and to black for a REDACTION.",
-            "type": "string"
-          },
-          "opacity": {
-            "description": "HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.",
-            "type": "number"
+          {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "description": "1-based page to mark, at its current position."
+              },
+              "rects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "description": "Left edge, in PDF points."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Bottom edge, in PDF points, going up."
+                    },
+                    "width": {
+                      "type": "number",
+                      "description": "Width, in PDF points."
+                    },
+                    "height": {
+                      "type": "number",
+                      "description": "Height, in PDF points."
+                    }
+                  },
+                  "required": ["x", "y", "width", "height"],
+                  "additionalProperties": false
+                },
+                "description": "The areas to mark, one per line of text, from 1 to 1000: those of every match of a page can go in one call. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+              },
+              "type": {
+                "type": "string",
+                "const": "REDACTION",
+                "description": "Hides what it covers and removes it from the generated PDF."
+              },
+              "color": {
+                "description": "Color as #rrggbb, always solid. Defaults to black.",
+                "type": "string"
+              }
+            },
+            "required": ["page", "rects", "type"],
+            "additionalProperties": false
           }
-        },
-        "required": ["type", "page", "rects"],
-        "additionalProperties": false,
-        "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation."
+        ]
       },
       "output_schema": {
         "type": "object",
@@ -2397,55 +2448,108 @@
         "name": "simplepdf_embed_create_annotation",
         "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
         "input_schema": {
-          "required": ["type", "page", "rects"],
-          "additionalProperties": false,
-          "type": "object",
-          "properties": {
-            "type": {
-              "enum": ["HIGHLIGHT", "REDACTION"],
-              "description": "HIGHLIGHT colors the text and keeps it readable. REDACTION hides what it covers and removes it from the generated PDF.",
-              "type": "string"
-            },
-            "page": {
-              "description": "1-based page to mark, at its current position.",
-              "type": "integer"
-            },
-            "rects": {
-              "items": {
-                "type": "object",
-                "properties": {
-                  "x": {
-                    "type": "number",
-                    "description": "Left edge, in PDF points."
-                  },
-                  "y": {
-                    "type": "number",
-                    "description": "Bottom edge, in PDF points, going up."
-                  },
-                  "width": {
-                    "type": "number",
-                    "description": "Width, in PDF points."
-                  },
-                  "height": {
-                    "type": "number",
-                    "description": "Height, in PDF points."
-                  }
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "description": "1-based page to mark, at its current position."
                 },
-                "required": ["x", "y", "width", "height"],
-                "additionalProperties": false
+                "rects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "Left edge, in PDF points."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Bottom edge, in PDF points, going up."
+                      },
+                      "width": {
+                        "type": "number",
+                        "description": "Width, in PDF points."
+                      },
+                      "height": {
+                        "type": "number",
+                        "description": "Height, in PDF points."
+                      }
+                    },
+                    "required": ["x", "y", "width", "height"],
+                    "additionalProperties": false
+                  },
+                  "description": "The areas to mark, one per line of text, from 1 to 1000: those of every match of a page can go in one call. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+                },
+                "type": {
+                  "type": "string",
+                  "const": "HIGHLIGHT",
+                  "description": "Colors the text and keeps it readable."
+                },
+                "color": {
+                  "description": "Color as #rrggbb. Defaults to yellow.",
+                  "type": "string"
+                },
+                "opacity": {
+                  "description": "From 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.",
+                  "type": "number"
+                }
               },
-              "description": "The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high.",
-              "type": "array"
+              "required": ["page", "rects", "type"],
+              "additionalProperties": false
             },
-            "color": {
-              "description": "Color as #rrggbb. Defaults to yellow for a HIGHLIGHT and to black for a REDACTION.",
-              "type": "string"
-            },
-            "opacity": {
-              "description": "HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.",
-              "type": "number"
+            {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "description": "1-based page to mark, at its current position."
+                },
+                "rects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "Left edge, in PDF points."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Bottom edge, in PDF points, going up."
+                      },
+                      "width": {
+                        "type": "number",
+                        "description": "Width, in PDF points."
+                      },
+                      "height": {
+                        "type": "number",
+                        "description": "Height, in PDF points."
+                      }
+                    },
+                    "required": ["x", "y", "width", "height"],
+                    "additionalProperties": false
+                  },
+                  "description": "The areas to mark, one per line of text, from 1 to 1000: those of every match of a page can go in one call. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+                },
+                "type": {
+                  "type": "string",
+                  "const": "REDACTION",
+                  "description": "Hides what it covers and removes it from the generated PDF."
+                },
+                "color": {
+                  "description": "Color as #rrggbb, always solid. Defaults to black.",
+                  "type": "string"
+                }
+              },
+              "required": ["page", "rects", "type"],
+              "additionalProperties": false
             }
-          }
+          ],
+          "type": "object",
+          "properties": {}
         },
         "annotations": {
           "destructiveHint": false
@@ -2662,7 +2766,7 @@
             "items": {
               "type": "string"
             },
-            "description": "IDs of the annotations to delete, from the annotation list. If one is unknown, none is deleted."
+            "description": "IDs of the annotations to delete, at least one, from the annotation list. If one is unknown, none is deleted."
           }
         },
         "required": ["annotation_ids"],
@@ -2696,7 +2800,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "IDs of the annotations to delete, from the annotation list. If one is unknown, none is deleted.",
+              "description": "IDs of the annotations to delete, at least one, from the annotation list. If one is unknown, none is deleted.",
               "type": "array"
             }
           }
@@ -2878,13 +2982,13 @@
     },
     {
       "request_type": "FIND_TEXT",
-      "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed.",
+      "description": "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are, those of every match of a page in one call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found.",
       "input_schema": {
         "type": "object",
         "properties": {
           "query": {
             "type": "string",
-            "description": "The words to find. Case, accents and line breaks do not matter."
+            "description": "The text to find, from 1 to 1000 characters with at least one word. Case, accents and line breaks do not matter. Also found inside longer words: rent is found in current."
           },
           "page": {
             "description": "1-based page to search, at its current position. Omit to search all.",
@@ -2897,7 +3001,7 @@
         },
         "required": ["query"],
         "additionalProperties": false,
-        "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed."
+        "description": "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are, those of every match of a page in one call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found."
       },
       "output_schema": {
         "type": "object",
@@ -2935,8 +3039,7 @@
                         "description": "Height, in PDF points."
                       }
                     },
-                    "required": ["x", "y", "width", "height"],
-                    "additionalProperties": false
+                    "required": ["x", "y", "width", "height"]
                   }
                 }
               },
@@ -2958,7 +3061,8 @@
             "type": "array",
             "items": {
               "type": "integer"
-            }
+            },
+            "description": "The pages searched that may hold the words all the same: scanned, or whose text could not be placed. A page can be here and have matches, as a scan with a printed header."
           }
         },
         "required": ["matches", "next_page", "unread_pages"]
@@ -2971,14 +3075,14 @@
       ],
       "tool": {
         "name": "simplepdf_embed_find_text",
-        "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed.",
+        "description": "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are, those of every match of a page in one call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found.",
         "input_schema": {
           "required": ["query"],
           "additionalProperties": false,
           "type": "object",
           "properties": {
             "query": {
-              "description": "The words to find. Case, accents and line breaks do not matter.",
+              "description": "The text to find, from 1 to 1000 characters with at least one word. Case, accents and line breaks do not matter. Also found inside longer words: rent is found in current.",
               "type": "string"
             },
             "page": {
@@ -3114,12 +3218,12 @@
     },
     {
       "request_type": "GET_ANNOTATIONS",
-      "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
+      "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know.",
       "input_schema": {
         "type": "object",
         "properties": {},
         "additionalProperties": false,
-        "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed."
+        "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know."
       },
       "output_schema": {
         "type": "object",
@@ -3160,8 +3264,7 @@
                             "description": "Height, in PDF points."
                           }
                         },
-                        "required": ["x", "y", "width", "height"],
-                        "additionalProperties": false
+                        "required": ["x", "y", "width", "height"]
                       }
                     },
                     "color": {
@@ -3209,8 +3312,7 @@
                             "description": "Height, in PDF points."
                           }
                         },
-                        "required": ["x", "y", "width", "height"],
-                        "additionalProperties": false
+                        "required": ["x", "y", "width", "height"]
                       }
                     },
                     "color": {
@@ -3232,7 +3334,7 @@
       "error_codes": ["bad_request:invalid_value", "bad_request:no_document_loaded"],
       "tool": {
         "name": "simplepdf_embed_get_annotations",
-        "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
+        "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know.",
         "input_schema": {
           "additionalProperties": false,
           "type": "object",
@@ -3683,7 +3785,6 @@
             "description": "ID of the field to update."
           },
           "value": {
-            "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
             "anyOf": [
               {
                 "type": "string"
@@ -3691,10 +3792,11 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."
           },
           "segments": {
-            "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+            "description": "Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
             "anyOf": [
               {
                 "type": "array",
@@ -3742,7 +3844,7 @@
             ]
           }
         },
-        "required": ["field_id"],
+        "required": ["field_id", "value"],
         "description": "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data."
       },
       "output_schema": {
@@ -3760,7 +3862,7 @@
         "name": "simplepdf_embed_set_field_value",
         "description": "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data.",
         "input_schema": {
-          "required": ["field_id"],
+          "required": ["field_id", "value"],
           "type": "object",
           "properties": {
             "animate": {
@@ -3772,7 +3874,6 @@
               "type": "string"
             },
             "value": {
-              "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
               "anyOf": [
                 {
                   "type": "string"
@@ -3780,10 +3881,11 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."
             },
             "segments": {
-              "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+              "description": "Optional style of the value, for a field whose styleable is true: the value cut into parts, each with its style, whose texts joined are exactly the value. To remove a style, send the text as one part without any. Null, and the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
               "anyOf": [
                 {
                   "type": "array",
@@ -4168,7 +4270,7 @@
               {
                 "type": "string",
                 "const": "forbidden:editing_not_allowed",
-                "description": "Editing is disabled for this document or configuration: fields cannot be created, detected, deleted or styled (segments), and pages cannot be changed or built. Plain values can still be set."
+                "description": "Editing is disabled for this document or configuration: fields cannot be created, detected, deleted or styled (segments), annotations cannot be created or deleted, and pages cannot be changed or built. Plain values can still be set."
               },
               {
                 "type": "string",
@@ -4188,7 +4290,7 @@
               {
                 "type": "string",
                 "const": "forbidden:whitelist_required",
-                "description": "This operation reads the document content, page images or file the visitor loaded, or creates fields on it, so the tenant requires the embedding origin to be allowlisted for it. Configure it in the admin dashboard."
+                "description": "This operation reads the document content, page images or file the visitor loaded, creates fields on it, or creates or deletes annotations, so the tenant requires the embedding origin to be allowlisted for it. Configure it in the admin dashboard."
               },
               {
                 "type": "string",

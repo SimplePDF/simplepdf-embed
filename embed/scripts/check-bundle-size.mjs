@@ -25,9 +25,9 @@ const BUDGETS = {
   'page-documents.js': 18 * 1024,
   'protocol.js': 4.5 * 1024,
   'schemas.js': 3.5 * 1024,
-  'tools.js': 7 * 1024,
-  'ai-sdk.js': 7 * 1024,
-  'tanstack-ai.js': 7 * 1024,
+  'tools.js': 7.5 * 1024,
+  'ai-sdk.js': 7.5 * 1024,
+  'tanstack-ai.js': 7.5 * 1024,
 }
 
 const importsOf = (file, pattern) => {

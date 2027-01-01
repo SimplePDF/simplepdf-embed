@@ -192,17 +192,13 @@ export const SIMPLEPDF_TOOLS: {
                     strikethrough: z.ZodOptional<z.ZodBoolean>;
                     color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
                 }, z.core.$strict>>>>;
-                value: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+                value: z.ZodNullable<z.ZodString>;
             }, z.core.$strip>>;
         }, z.core.$strip>;
     };
     readonly createAnnotation: {
         readonly description: "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.";
         readonly inputSchema: z.ZodObject<{
-            type: z.ZodEnum<{
-                HIGHLIGHT: "HIGHLIGHT";
-                REDACTION: "REDACTION";
-            }>;
             page: z.ZodNumber;
             rects: z.ZodArray<z.ZodObject<{
                 x: z.ZodNumber;
@@ -210,9 +206,74 @@ export const SIMPLEPDF_TOOLS: {
                 width: z.ZodNumber;
                 height: z.ZodNumber;
             }, z.core.$strict>>;
-            color: z.ZodOptional<z.ZodString>;
+            type: z.ZodUnion<readonly [z.ZodLiteral<"HIGHLIGHT">, z.ZodLiteral<"REDACTION">]>;
+            color: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodString]>>;
             opacity: z.ZodOptional<z.ZodNumber>;
-        }, z.core.$strict>;
+        }, z.core.$strict> & z.ZodType<{
+            page: number;
+            rects: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            }[];
+            type: "HIGHLIGHT";
+            color?: string | undefined;
+            opacity?: number | undefined;
+        } | {
+            page: number;
+            rects: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            }[];
+            type: "REDACTION";
+            color?: string | undefined;
+        }, {
+            page: number;
+            rects: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            }[];
+            type: "HIGHLIGHT" | "REDACTION";
+            color?: string | undefined;
+            opacity?: number | undefined;
+        }, z.core.$ZodTypeInternals<{
+            page: number;
+            rects: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            }[];
+            type: "HIGHLIGHT";
+            color?: string | undefined;
+            opacity?: number | undefined;
+        } | {
+            page: number;
+            rects: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            }[];
+            type: "REDACTION";
+            color?: string | undefined;
+        }, {
+            page: number;
+            rects: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            }[];
+            type: "HIGHLIGHT" | "REDACTION";
+            color?: string | undefined;
+            opacity?: number | undefined;
+        }>>;
     };
     readonly createField: {
         readonly description: "Create a new overlay field on a page. Returns the id of the created field.";
@@ -268,7 +329,7 @@ export const SIMPLEPDF_TOOLS: {
         readonly inputSchema: z.ZodObject<{}, z.core.$strip>;
     };
     readonly findText: {
-        readonly description: "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed.";
+        readonly description: "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are, those of every match of a page in one call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found.";
         readonly inputSchema: z.ZodObject<{
             query: z.ZodString;
             page: z.ZodOptional<z.ZodNumber>;
@@ -288,7 +349,7 @@ export const SIMPLEPDF_TOOLS: {
         }, z.core.$strip>;
     };
     readonly getAnnotations: {
-        readonly description: "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed.";
+        readonly description: "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know.";
         readonly inputSchema: z.ZodObject<{}, z.core.$strict>;
     };
     readonly getDocumentContent: {
@@ -301,7 +362,7 @@ export const SIMPLEPDF_TOOLS: {
         }, z.core.$strip>;
     };
     readonly getFields: {
-        readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so has every field that shares its name: the options of a choice, the copies of a text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
+        readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so have the other options of its choice, or the other copies of its text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
         readonly inputSchema: z.ZodObject<{}, z.core.$strip>;
     };
     readonly goTo: {
@@ -340,7 +401,7 @@ export const SIMPLEPDF_TOOLS: {
         readonly inputSchema: z.ZodObject<{
             animate: z.ZodOptional<z.ZodBoolean>;
             fieldId: z.ZodString;
-            value: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+            value: z.ZodNullable<z.ZodString>;
             segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
                 text: z.ZodString;
                 bold: z.ZodOptional<z.ZodBoolean>;
