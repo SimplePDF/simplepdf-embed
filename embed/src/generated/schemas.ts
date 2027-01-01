@@ -47,8 +47,8 @@ export const BatchSetFieldValuesInput = z.object({
   fieldId: z.string().describe("ID of the field to update."),
   segments: z.array(z.strictObject({
   text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
-  bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
-  italic: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  bold: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
+  italic: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
   underline: z.boolean().optional(),
   strikethrough: z.boolean().optional(),
   color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
@@ -57,6 +57,31 @@ export const BatchSetFieldValuesInput = z.object({
 })).describe("The fields to set, at least one, each field at most once. Fields not listed keep their value."),
 })
 export type BatchSetFieldValuesInput = z.infer<typeof BatchSetFieldValuesInput>
+const CreateAnnotationInputVariant0 = z.strictObject({
+  page: z.number().int().describe("1-based page to mark, at its current position."),
+  rects: z.array(z.strictObject({
+  x: z.number().describe("Left edge, in PDF points."),
+  y: z.number().describe("Bottom edge, in PDF points, going up."),
+  width: z.number().describe("Width, in PDF points."),
+  height: z.number().describe("Height, in PDF points."),
+})).describe("The areas to mark, one per line of text, from 1 to 1000, of one or more matches. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
+  type: z.literal("HIGHLIGHT").describe("Colors the text and keeps it readable."),
+  color: z.string().describe("Color as #rrggbb. Defaults to yellow.").optional(),
+  opacity: z.number().describe("From 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.").optional(),
+})
+const CreateAnnotationInputVariant1 = z.strictObject({
+  page: z.number().int().describe("1-based page to mark, at its current position."),
+  rects: z.array(z.strictObject({
+  x: z.number().describe("Left edge, in PDF points."),
+  y: z.number().describe("Bottom edge, in PDF points, going up."),
+  width: z.number().describe("Width, in PDF points."),
+  height: z.number().describe("Height, in PDF points."),
+})).describe("The areas to mark, one per line of text, from 1 to 1000, of one or more matches. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
+  type: z.literal("REDACTION").describe("Hides what it covers and removes it from the generated PDF."),
+  color: z.string().describe("Color as #rrggbb, always solid. Defaults to black.").optional(),
+})
+export const CreateAnnotationInput = z.discriminatedUnion("type", [CreateAnnotationInputVariant0, CreateAnnotationInputVariant1])
+export type CreateAnnotationInput = z.infer<typeof CreateAnnotationInput>
 export const CreateFieldInput = z.object({
   type: z.enum(["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT"]).describe("Field type to create."),
   x: z.number().describe("Field x position, in PDF points."),
@@ -67,14 +92,18 @@ export const CreateFieldInput = z.object({
   value: z.string().describe("Optional initial value. A string for text/checkbox fields; a data URL or http(s) URL (fetched by the editor) for signature/picture fields, or plain text for a signature, drawn as a typed signature.").optional(),
   segments: z.array(z.strictObject({
   text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
-  bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
-  italic: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  bold: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
+  italic: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
   underline: z.boolean().optional(),
   strikethrough: z.boolean().optional(),
   color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),
 })).nullable().describe("Optional styled initial text, for a TEXT field only: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. Null counts as left out.").optional(),
 })
 export type CreateFieldInput = z.infer<typeof CreateFieldInput>
+export const DeleteAnnotationsInput = z.strictObject({
+  annotationIds: z.array(z.string()).describe("IDs of the annotations to delete, at least one, from the annotation list. If one is unknown, none is deleted."),
+})
+export type DeleteAnnotationsInput = z.infer<typeof DeleteAnnotationsInput>
 export const DeleteFieldsInput = z.strictObject({
   fieldIds: z.array(z.string()).describe("IDs of the fields to delete. Omit to delete every field on the target page.").optional(),
   page: z.number().int().describe("1-based page to scope the deletion to. Omit to target all pages.").optional(),
@@ -88,6 +117,12 @@ export const DetectFieldsInput = z.object({})
 export type DetectFieldsInput = z.infer<typeof DetectFieldsInput>
 export const DownloadInput = z.object({})
 export type DownloadInput = z.infer<typeof DownloadInput>
+export const FindTextInput = z.strictObject({
+  query: z.string().describe("The text to find, from 1 to 1000 characters with at least one word. Case, accents and line breaks do not matter. Also found inside longer words: rent is found in current."),
+  page: z.number().int().describe("1-based page to search, at its current position. Omit to search all.").optional(),
+  fromPage: z.number().int().describe("1-based page to search from, to the last one: the next page of the previous answer, to get the rest. Cannot be sent with a page to search.").optional(),
+})
+export type FindTextInput = z.infer<typeof FindTextInput>
 export const FocusFieldInput = z.object({
   fieldId: z.string().describe("ID of the field to focus and scroll into view."),
 })
@@ -96,6 +131,8 @@ export const GetAnnotatedPageInput = z.object({
   page: z.number().int().describe("1-based page to render, at its current position."),
 })
 export type GetAnnotatedPageInput = z.infer<typeof GetAnnotatedPageInput>
+export const GetAnnotationsInput = z.strictObject({})
+export type GetAnnotationsInput = z.infer<typeof GetAnnotationsInput>
 export const GetDocumentContentInput = z.object({
   extractionMode: z.enum(["auto", "ocr"]).describe("Extraction strategy: 'auto' (default) or 'ocr' to force optical recognition.").optional(),
 })
@@ -131,8 +168,8 @@ export const SetFieldValueInput = z.object({
   value: z.string().nullable().describe("New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style."),
   segments: z.array(z.strictObject({
   text: z.string().describe("The text of this part, not empty. It may hold line breaks."),
-  bold: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
-  italic: z.boolean().describe("Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters.").optional(),
+  bold: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
+  italic: z.boolean().describe("May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs.").optional(),
   underline: z.boolean().optional(),
   strikethrough: z.boolean().optional(),
   color: z.string().nullable().describe("The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.").optional(),

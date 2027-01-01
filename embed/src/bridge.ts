@@ -81,13 +81,17 @@ const supersedesInitialDocument = (wireType: WireType): boolean => {
       return true
     case 'BATCH_SET_FIELD_VALUES':
     case 'BUILD_PDF':
+    case 'CREATE_ANNOTATION':
     case 'CREATE_FIELD':
+    case 'DELETE_ANNOTATIONS':
     case 'DELETE_FIELDS':
     case 'DELETE_PAGES':
     case 'DETECT_FIELDS':
     case 'DOWNLOAD':
+    case 'FIND_TEXT':
     case 'FOCUS_FIELD':
     case 'GET_ANNOTATED_PAGE':
+    case 'GET_ANNOTATIONS':
     case 'GET_DOCUMENTATION':
     case 'GET_DOCUMENT_CONTENT':
     case 'GET_FIELDS':
@@ -966,14 +970,18 @@ export const attachEmbed = ({
   const methods = {
     batchSetFieldValues: (input) => sendRequest('BATCH_SET_FIELD_VALUES', input),
     buildPdf: (input) => sendRequest('BUILD_PDF', input),
+    createAnnotation: (input) => sendRequest('CREATE_ANNOTATION', input),
     createField: (input) => sendRequest('CREATE_FIELD', input),
+    deleteAnnotations: (input) => sendRequest('DELETE_ANNOTATIONS', input),
     // All-optional input: deleteFields() with no args clears every field.
     deleteFields: (input) => sendRequest('DELETE_FIELDS', input ?? {}),
     deletePages: (input) => sendRequest('DELETE_PAGES', input),
     detectFields: () => sendRequest('DETECT_FIELDS', {}),
     download: () => sendRequest('DOWNLOAD', {}),
+    findText: (input) => sendRequest('FIND_TEXT', input),
     focusField: (input) => sendRequest('FOCUS_FIELD', input),
     getAnnotatedPage: (input) => sendRequest('GET_ANNOTATED_PAGE', input),
+    getAnnotations: () => sendRequest('GET_ANNOTATIONS', {}),
     getDocumentation: (input) => sendRequest('GET_DOCUMENTATION', input ?? {}),
     getDocumentContent: (input) => sendRequest('GET_DOCUMENT_CONTENT', input ?? {}),
     getFields: () => sendRequest('GET_FIELDS', {}),

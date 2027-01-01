@@ -193,6 +193,10 @@ await embed.actions.detectFields()
 await embed.actions.setFieldValue({ fieldId, value })
 await embed.actions.setFieldValue({ fieldId, value: 'Use the side door', segments: [{ text: 'Use the ' }, { text: 'side door', bold: true }] }) // styled, where the field is `styleable`
 await embed.actions.deleteFields({ fieldIds }) // or { page }, or {} for all
+await embed.actions.findText({ query: 'Jane Doe' }) // each match with its page and the rects to mark it with
+await embed.actions.createAnnotation({ type: 'HIGHLIGHT', page: 1, rects: [{ x: 72, y: 700, width: 200, height: 16 }] }) // or 'REDACTION'
+await embed.actions.getAnnotations()
+await embed.actions.deleteAnnotations({ annotationIds })
 await embed.actions.getDocumentContent({ extractionMode: 'auto' })
 await embed.actions.submit({ downloadCopy: true })
 await embed.actions.movePage({ fromPage: 2, toPage: 5 })
@@ -201,7 +205,34 @@ await embed.actions.rotatePage({ page: 1 })
 await embed.actions.download()
 ```
 
-Full set: `batchSetFieldValues`, `buildPdf`, `createField`, `deleteFields`, `deletePages`, `detectFields`, `download`, `focusField`, `getAnnotatedPage`, `getDocumentation`, `getDocumentContent`, `getFields`, `goTo`, `loadDocument`, `movePage`, `rotatePage`, `selectTool`, `setFieldValue`, `submit`.
+Full set: `batchSetFieldValues`, `buildPdf`, `createAnnotation`, `createField`, `deleteAnnotations`, `deleteFields`, `deletePages`, `detectFields`, `download`, `findText`, `focusField`, `getAnnotatedPage`, `getAnnotations`, `getDocumentation`, `getDocumentContent`, `getFields`, `goTo`, `loadDocument`, `movePage`, `rotatePage`, `selectTool`, `setFieldValue`, `submit`.
+
+**Highlight and redact.** Find the words, then mark the places they are at: one `createAnnotation` a page, with the `rects` of all its matches, or several past 1,000.
+
+```ts
+const findEverywhere = async ({ query, fromPage }: { query: string; fromPage?: number }) => {
+  const found = await embed.actions.findText({ query, fromPage })
+  if (!found.success) return found
+  const { matches, nextPage, unreadPages } = found.data
+  // A long document is answered in parts: `nextPage` is where to go on, and null once every page was searched
+  if (nextPage === null) return found
+  const rest = await findEverywhere({ query, fromPage: nextPage })
+  if (!rest.success) return rest
+  return {
+    success: true as const,
+    data: {
+      matches: [...matches, ...rest.data.matches],
+      nextPage: null,
+      unreadPages: [...unreadPages, ...rest.data.unreadPages],
+    },
+  }
+}
+```
+
+- **What a search misses.** `unreadPages` lists the pages whose text could not be read, such as a scan: check those by eye before you call a document redacted. Values typed in fields, comments and stamps are not found either.
+- **A redaction** removes what it covers from the generated PDF, and needs the Redaction setting of the portal (from Pro): without it, `createAnnotation` answers `forbidden:redaction_not_allowed`. The original file you loaded keeps its content.
+- **From another website**, `findText`, `createAnnotation` and `deleteAnnotations` need that website in the portal's allowed origins (`forbidden:whitelist_required`).
+- **New types of annotation will come**: skip a `type` you do not know in what `getAnnotations` returns.
 
 Start a build in an empty editor. If the job is still `running` after five seconds, call `buildPdf({ action: 'status', jobId })` until it finishes. A failed build reports diagnostics in `error`. A successful build opens the PDF and returns its page count, warnings, a first-page `preview` and a `lint` layout report. Check `preview.success` before reading `preview.data.imageDataUrl`; for a vision-capable model, pass that data URL as image input (WebMCP does this for you). To inspect another page of the currently open document, call `getAnnotatedPage({ page: 2 })`. Manual edits protect the document from replacement by a subsequent build.
 

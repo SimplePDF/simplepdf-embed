@@ -5,7 +5,7 @@
 ```ts
 
 // @public (undocumented)
-export const EDITOR_ERROR_CODES: readonly ["bad_request:batch_validation_failed", "bad_request:download_blocked", "bad_request:editor_not_ready", "bad_request:event_not_allowed", "bad_request:failed_to_load_document", "bad_request:field_not_found", "bad_request:invalid_dimensions", "bad_request:invalid_event_type", "bad_request:invalid_field_ids", "bad_request:invalid_field_type", "bad_request:invalid_page", "bad_request:invalid_signature_url", "bad_request:invalid_tool", "bad_request:invalid_value", "bad_request:missing_required_fields", "bad_request:no_document_loaded", "bad_request:page_not_found", "bad_request:page_out_of_range", "bad_request:plan_upgrade_required", "bad_request:read_only", "bad_request:signup_required", "conflict:editor_modified", "conflict:inspection_state_changed", "conflict:unmanaged_document", "forbidden:editing_not_allowed", "forbidden:origin_not_whitelisted", "forbidden:recipient_link_used", "forbidden:whitelist_required", "not_found:job", "not_found:job_expired", "resource:session_limit", "unexpected:internal_error"];
+export const EDITOR_ERROR_CODES: readonly ["bad_request:annotation_not_found", "bad_request:batch_validation_failed", "bad_request:download_blocked", "bad_request:editor_not_ready", "bad_request:event_not_allowed", "bad_request:failed_to_load_document", "bad_request:field_not_found", "bad_request:invalid_dimensions", "bad_request:invalid_event_type", "bad_request:invalid_field_ids", "bad_request:invalid_field_type", "bad_request:invalid_page", "bad_request:invalid_signature_url", "bad_request:invalid_tool", "bad_request:invalid_value", "bad_request:missing_required_fields", "bad_request:no_document_loaded", "bad_request:page_not_found", "bad_request:page_out_of_range", "bad_request:plan_upgrade_required", "bad_request:read_only", "bad_request:signup_required", "conflict:editor_modified", "conflict:inspection_state_changed", "conflict:unmanaged_document", "forbidden:editing_not_allowed", "forbidden:origin_not_whitelisted", "forbidden:recipient_link_used", "forbidden:redaction_not_allowed", "forbidden:whitelist_required", "not_found:job", "not_found:job_expired", "resource:session_limit", "unexpected:internal_error"];
 
 // @public (undocumented)
 export const EXTRACTION_MODES: readonly ["auto", "ocr"];
@@ -51,11 +51,27 @@ export const OPERATIONS: readonly [{
     readonly is_agentic_tool: true;
     readonly has_output: false;
 }, {
+    readonly request_type: "CREATE_ANNOTATION";
+    readonly wire_type: "CREATE_ANNOTATION";
+    readonly method: "createAnnotation";
+    readonly description: "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.";
+    readonly error_codes: readonly ["forbidden:editing_not_allowed", "forbidden:redaction_not_allowed", "bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:invalid_value", "bad_request:page_out_of_range", "bad_request:page_not_found"];
+    readonly is_agentic_tool: true;
+    readonly has_output: true;
+}, {
     readonly request_type: "CREATE_FIELD";
     readonly wire_type: "CREATE_FIELD";
     readonly method: "createField";
     readonly description: "Create a new overlay field on a page. Returns the id of the created field.";
     readonly error_codes: readonly ["forbidden:editing_not_allowed", "bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:invalid_dimensions", "bad_request:invalid_value", "bad_request:page_out_of_range", "bad_request:page_not_found", "bad_request:invalid_field_type", "bad_request:invalid_signature_url"];
+    readonly is_agentic_tool: true;
+    readonly has_output: true;
+}, {
+    readonly request_type: "DELETE_ANNOTATIONS";
+    readonly wire_type: "DELETE_ANNOTATIONS";
+    readonly method: "deleteAnnotations";
+    readonly description: "Delete highlights and redactions by id. What a deleted redaction covered shows again. Returns the number of annotations deleted. Destructive.";
+    readonly error_codes: readonly ["forbidden:editing_not_allowed", "bad_request:no_document_loaded", "bad_request:annotation_not_found", "bad_request:invalid_value"];
     readonly is_agentic_tool: true;
     readonly has_output: true;
 }, {
@@ -91,6 +107,14 @@ export const OPERATIONS: readonly [{
     readonly is_agentic_tool: true;
     readonly has_output: false;
 }, {
+    readonly request_type: "FIND_TEXT";
+    readonly wire_type: "FIND_TEXT";
+    readonly method: "findText";
+    readonly description: "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line, or per letter of a slanted word (at times with the one beside it), to pass as they are to the annotation creation, up to 1000 of one page a call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove the words are not there. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. After an unexpected error, search from the page after the first one asked for, which can be the cause. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found.";
+    readonly error_codes: readonly ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:invalid_value", "bad_request:page_out_of_range"];
+    readonly is_agentic_tool: true;
+    readonly has_output: true;
+}, {
     readonly request_type: "FOCUS_FIELD";
     readonly wire_type: "FOCUS_FIELD";
     readonly method: "focusField";
@@ -102,8 +126,16 @@ export const OPERATIONS: readonly [{
     readonly request_type: "GET_ANNOTATED_PAGE";
     readonly wire_type: "GET_ANNOTATED_PAGE";
     readonly method: "getAnnotatedPage";
-    readonly description: "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.";
+    readonly description: "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Highlights and redactions are drawn into the page, without a number. Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.";
     readonly error_codes: readonly ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:page_out_of_range"];
+    readonly is_agentic_tool: true;
+    readonly has_output: true;
+}, {
+    readonly request_type: "GET_ANNOTATIONS";
+    readonly wire_type: "GET_ANNOTATIONS";
+    readonly method: "getAnnotations";
+    readonly description: "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know.";
+    readonly error_codes: readonly ["bad_request:invalid_value", "bad_request:no_document_loaded"];
     readonly is_agentic_tool: true;
     readonly has_output: true;
 }, {
@@ -118,7 +150,7 @@ export const OPERATIONS: readonly [{
     readonly request_type: "GET_FIELDS";
     readonly wire_type: "GET_FIELDS";
     readonly method: "getFields";
-    readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
+    readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so have the other options of its choice, or the other copies of its text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
     readonly error_codes: readonly ["bad_request:no_document_loaded"];
     readonly is_agentic_tool: true;
     readonly has_output: true;
@@ -208,13 +240,13 @@ export const OVERLAY_TOOL_TYPES: readonly ["TEXT", "SIGNATURE", "PICTURE", "CHEC
 export type OverlayToolType = (typeof OVERLAY_TOOL_TYPES)[number];
 
 // @public (undocumented)
-export const REQUEST_TYPES: ("BUILD_PDF" | "GET_DOCUMENTATION" | "BATCH_SET_FIELD_VALUES" | "CREATE_FIELD" | "DELETE_FIELDS" | "DELETE_PAGES" | "DETECT_FIELDS" | "DOWNLOAD" | "FOCUS_FIELD" | "GET_ANNOTATED_PAGE" | "GET_DOCUMENT_CONTENT" | "GET_FIELDS" | "GO_TO" | "LOAD_DOCUMENT" | "MOVE_PAGE" | "ROTATE_PAGE" | "SELECT_TOOL" | "SET_FIELD_VALUE" | "SUBMIT")[];
+export const REQUEST_TYPES: ("BUILD_PDF" | "GET_DOCUMENTATION" | "BATCH_SET_FIELD_VALUES" | "CREATE_ANNOTATION" | "CREATE_FIELD" | "DELETE_ANNOTATIONS" | "DELETE_FIELDS" | "DELETE_PAGES" | "DETECT_FIELDS" | "DOWNLOAD" | "FIND_TEXT" | "FOCUS_FIELD" | "GET_ANNOTATED_PAGE" | "GET_ANNOTATIONS" | "GET_DOCUMENT_CONTENT" | "GET_FIELDS" | "GO_TO" | "LOAD_DOCUMENT" | "MOVE_PAGE" | "ROTATE_PAGE" | "SELECT_TOOL" | "SET_FIELD_VALUE" | "SUBMIT")[];
 
 // @public (undocumented)
 export type RequestType = (typeof OPERATIONS)[number]["request_type"];
 
 // @public (undocumented)
-export const WIRE_TYPES: ("BUILD_PDF" | "GET_DOCUMENTATION" | "BATCH_SET_FIELD_VALUES" | "CREATE_FIELD" | "DELETE_FIELDS" | "DELETE_PAGES" | "DETECT_FIELDS" | "DOWNLOAD" | "FOCUS_FIELD" | "GET_ANNOTATED_PAGE" | "GET_DOCUMENT_CONTENT" | "GET_FIELDS" | "GO_TO" | "LOAD_DOCUMENT" | "MOVE_PAGE" | "ROTATE_PAGE" | "SELECT_TOOL" | "SET_FIELD_VALUE" | "SUBMIT")[];
+export const WIRE_TYPES: ("BUILD_PDF" | "GET_DOCUMENTATION" | "BATCH_SET_FIELD_VALUES" | "CREATE_ANNOTATION" | "CREATE_FIELD" | "DELETE_ANNOTATIONS" | "DELETE_FIELDS" | "DELETE_PAGES" | "DETECT_FIELDS" | "DOWNLOAD" | "FIND_TEXT" | "FOCUS_FIELD" | "GET_ANNOTATED_PAGE" | "GET_ANNOTATIONS" | "GET_DOCUMENT_CONTENT" | "GET_FIELDS" | "GO_TO" | "LOAD_DOCUMENT" | "MOVE_PAGE" | "ROTATE_PAGE" | "SELECT_TOOL" | "SET_FIELD_VALUE" | "SUBMIT")[];
 
 // @public (undocumented)
 export type WireType = (typeof OPERATIONS)[number]["wire_type"];

@@ -1,5 +1,5 @@
 {
-  "description": "This is the SimplePDF editor interface contract. Drive the editor programmatically over window.postMessage with the editor iframe: post a JSON string { \"type\": {{operation request_type}}, \"request_id\": {{a request correlation id you generate}}, \"data\": {{input matching input_schema}} } to the iframe; the editor replies with { \"type\": \"REQUEST_RESULT\", \"data\": { \"request_id\": {{the same correlation id}}, \"result\": {{result}} } } (match each reply to its request by this id), where result is { \"success\": true, \"data\": {{a value matching the operation's output_schema; null for ops that return nothing}} } or { \"success\": false, \"error\": { code, message } }. Each operation lists the op-specific `error_codes` it can return; on top of those, any op may also fail with a gateway/permission code (origin/plan/signup gating, editor-not-ready, or an internal error). Every code is within `editor_error_schema` (the complete closed union to narrow against), where each code const carries a `description` of its meaning. Outbound events (see `events`) are pushed the same way. `operations` lists every operation the editor supports. The tenant plan must permit each one (LOAD_DOCUMENT is always available), and the operations that read the document content, page images or file the visitor loaded, or create fields, also require the embedding origin to be allowlisted (\"whitelisted\") for the tenant in the SimplePDF admin dashboard (GET_FIELDS, which returns field names and filled values, does not). A call the current setup does not permit returns the matching gateway code: forbidden:whitelist_required when the operation needs an allowlisted origin, forbidden:origin_not_whitelisted when the tenant has an allowlist and the origin is not on it, or bad_request:plan_upgrade_required when the plan excludes it. All JSON schemas use the json_schema_dialect declared at the root. We recommend the @simplepdf/embed package for a typed, ergonomic wrapper over this contract (https://github.com/SimplePDF/simplepdf-embed).",
+  "description": "This is the SimplePDF editor interface contract. Drive the editor programmatically over window.postMessage with the editor iframe: post a JSON string { \"type\": {{operation request_type}}, \"request_id\": {{a request correlation id you generate}}, \"data\": {{input matching input_schema}} } to the iframe; the editor replies with { \"type\": \"REQUEST_RESULT\", \"data\": { \"request_id\": {{the same correlation id}}, \"result\": {{result}} } } (match each reply to its request by this id), where result is { \"success\": true, \"data\": {{a value matching the operation's output_schema; null for ops that return nothing}} } or { \"success\": false, \"error\": { code, message } }. Each operation lists the op-specific `error_codes` it can return; on top of those, any op may also fail with a gateway/permission code (origin/plan/signup gating, editor-not-ready, or an internal error). Every code is within `editor_error_schema` (the complete closed union to narrow against), where each code const carries a `description` of its meaning. Outbound events (see `events`) are pushed the same way. Answers and events may gain new properties, and new values in any field that lists its values (a `type` included), over time: ignore a property you do not know, and treat a value you do not know as unsupported. `operations` lists every operation the editor supports. The tenant plan must permit each one (LOAD_DOCUMENT is always available), and the operations that read the document content, page images or file the visitor loaded, create fields, or create or delete annotations, also require the embedding origin to be allowlisted (\"whitelisted\") for the tenant in the SimplePDF admin dashboard (GET_FIELDS, which returns field names and filled values, does not). A call the current setup does not permit returns the matching gateway code: forbidden:whitelist_required when the operation needs an allowlisted origin, forbidden:origin_not_whitelisted when the tenant has an allowlist and the origin is not on it, or bad_request:plan_upgrade_required when the plan excludes it. All JSON schemas use the json_schema_dialect declared at the root. We recommend the @simplepdf/embed package for a typed, ergonomic wrapper over this contract (https://github.com/SimplePDF/simplepdf-embed).",
   "json_schema_dialect": "https://json-schema.org/draft/2020-12/schema",
   "protocol": {
     "request_envelope_schema": {
@@ -317,11 +317,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -356,11 +352,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -368,14 +360,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "field_box",
-                                "other_field_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "field_box", "other_field_box"],
                               "additionalProperties": false
                             },
                             {
@@ -423,11 +408,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -462,11 +443,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -474,14 +451,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "text_box",
-                                "other_text_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "text_box", "other_text_box"],
                               "additionalProperties": false
                             },
                             {
@@ -529,11 +499,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -568,11 +534,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -580,14 +542,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "text_box",
-                                "field_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "text_box", "field_box"],
                               "additionalProperties": false
                             },
                             {
@@ -635,11 +590,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -665,14 +616,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "text_box",
-                                "overflow_pt"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "text_box", "overflow_pt"],
                               "additionalProperties": false
                             },
                             {
@@ -686,11 +630,7 @@
                                 },
                                 "rule": {
                                   "type": "string",
-                                  "enum": [
-                                    "field_misalignment",
-                                    "uneven_spacing",
-                                    "field_too_small"
-                                  ]
+                                  "enum": ["field_misalignment", "uneven_spacing", "field_too_small"]
                                 },
                                 "severity": {
                                   "type": "string",
@@ -724,11 +664,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -736,13 +672,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "field_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "field_box"],
                               "additionalProperties": false
                             },
                             {
@@ -790,11 +720,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -802,13 +728,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "text_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "text_box"],
                               "additionalProperties": false
                             },
                             {
@@ -856,11 +776,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1012,11 +928,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1051,11 +963,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1063,14 +971,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "field_box",
-                                "other_field_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "field_box", "other_field_box"],
                               "additionalProperties": false
                             },
                             {
@@ -1118,11 +1019,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1157,11 +1054,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1169,14 +1062,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "text_box",
-                                "other_text_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "text_box", "other_text_box"],
                               "additionalProperties": false
                             },
                             {
@@ -1224,11 +1110,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1263,11 +1145,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1275,14 +1153,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "text_box",
-                                "field_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "text_box", "field_box"],
                               "additionalProperties": false
                             },
                             {
@@ -1330,11 +1201,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1360,14 +1227,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "text_box",
-                                "overflow_pt"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "text_box", "overflow_pt"],
                               "additionalProperties": false
                             },
                             {
@@ -1381,11 +1241,7 @@
                                 },
                                 "rule": {
                                   "type": "string",
-                                  "enum": [
-                                    "field_misalignment",
-                                    "uneven_spacing",
-                                    "field_too_small"
-                                  ]
+                                  "enum": ["field_misalignment", "uneven_spacing", "field_too_small"]
                                 },
                                 "severity": {
                                   "type": "string",
@@ -1419,11 +1275,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1431,13 +1283,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "field_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "field_box"],
                               "additionalProperties": false
                             },
                             {
@@ -1485,11 +1331,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1497,13 +1339,7 @@
                                   "additionalProperties": false
                                 }
                               },
-                              "required": [
-                                "page",
-                                "hint",
-                                "rule",
-                                "severity",
-                                "text_box"
-                              ],
+                              "required": ["page", "hint", "rule", "severity", "text_box"],
                               "additionalProperties": false
                             },
                             {
@@ -1551,11 +1387,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1737,11 +1569,7 @@
                                           "type": "integer"
                                         }
                                       },
-                                      "required": [
-                                        "line",
-                                        "column",
-                                        "instance"
-                                      ],
+                                      "required": ["line", "column", "instance"],
                                       "additionalProperties": false
                                     }
                                   },
@@ -1825,13 +1653,7 @@
                             "description": "Always empty for an automatic preview."
                           }
                         },
-                        "required": [
-                          "page",
-                          "image_data_url",
-                          "image_width",
-                          "image_height",
-                          "badges"
-                        ]
+                        "required": ["page", "image_data_url", "image_width", "image_height", "badges"]
                       }
                     },
                     "required": ["success", "data"],
@@ -1892,7 +1714,7 @@
                               {
                                 "type": "string",
                                 "const": "forbidden:whitelist_required",
-                                "description": "This operation reads the document content, page images or file the visitor loaded, or creates fields on it, so the tenant requires the embedding origin to be allowlisted for it. Configure it in the admin dashboard."
+                                "description": "This operation reads the document content, page images or file the visitor loaded, creates fields on it, or creates or deletes annotations, so the tenant requires the embedding origin to be allowlisted for it. Configure it in the admin dashboard."
                               },
                               {
                                 "type": "string",
@@ -1920,13 +1742,7 @@
                 ]
               }
             },
-            "required": [
-              "job_id",
-              "status",
-              "page_count",
-              "warnings",
-              "preview"
-            ],
+            "required": ["job_id", "status", "page_count", "warnings", "preview"],
             "additionalProperties": false
           },
           {
@@ -2353,11 +2169,11 @@
                           },
                           "bold": {
                             "type": "boolean",
-                            "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                            "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                           },
                           "italic": {
                             "type": "boolean",
-                            "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                            "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                           },
                           "underline": {
                             "type": "boolean"
@@ -2445,11 +2261,11 @@
                             },
                             "bold": {
                               "type": "boolean",
-                              "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                              "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                             },
                             "italic": {
                               "type": "boolean",
-                              "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                              "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                             },
                             "underline": {
                               "type": "boolean"
@@ -2505,6 +2321,242 @@
       }
     },
     {
+      "request_type": "CREATE_ANNOTATION",
+      "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
+      "input_schema": {
+        "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "description": "1-based page to mark, at its current position."
+              },
+              "rects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "description": "Left edge, in PDF points."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Bottom edge, in PDF points, going up."
+                    },
+                    "width": {
+                      "type": "number",
+                      "description": "Width, in PDF points."
+                    },
+                    "height": {
+                      "type": "number",
+                      "description": "Height, in PDF points."
+                    }
+                  },
+                  "required": ["x", "y", "width", "height"],
+                  "additionalProperties": false
+                },
+                "description": "The areas to mark, one per line of text, from 1 to 1000, of one or more matches. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+              },
+              "type": {
+                "type": "string",
+                "const": "HIGHLIGHT",
+                "description": "Colors the text and keeps it readable."
+              },
+              "color": {
+                "description": "Color as #rrggbb. Defaults to yellow.",
+                "type": "string"
+              },
+              "opacity": {
+                "description": "From 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.",
+                "type": "number"
+              }
+            },
+            "required": ["page", "rects", "type"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "description": "1-based page to mark, at its current position."
+              },
+              "rects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "description": "Left edge, in PDF points."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Bottom edge, in PDF points, going up."
+                    },
+                    "width": {
+                      "type": "number",
+                      "description": "Width, in PDF points."
+                    },
+                    "height": {
+                      "type": "number",
+                      "description": "Height, in PDF points."
+                    }
+                  },
+                  "required": ["x", "y", "width", "height"],
+                  "additionalProperties": false
+                },
+                "description": "The areas to mark, one per line of text, from 1 to 1000, of one or more matches. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+              },
+              "type": {
+                "type": "string",
+                "const": "REDACTION",
+                "description": "Hides what it covers and removes it from the generated PDF."
+              },
+              "color": {
+                "description": "Color as #rrggbb, always solid. Defaults to black.",
+                "type": "string"
+              }
+            },
+            "required": ["page", "rects", "type"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "annotation_id": {
+            "type": "string"
+          }
+        },
+        "required": ["annotation_id"]
+      },
+      "error_codes": [
+        "forbidden:editing_not_allowed",
+        "forbidden:redaction_not_allowed",
+        "bad_request:no_document_loaded",
+        "bad_request:invalid_page",
+        "bad_request:invalid_value",
+        "bad_request:page_out_of_range",
+        "bad_request:page_not_found"
+      ],
+      "tool": {
+        "name": "simplepdf_embed_create_annotation",
+        "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
+        "input_schema": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "description": "1-based page to mark, at its current position."
+                },
+                "rects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "Left edge, in PDF points."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Bottom edge, in PDF points, going up."
+                      },
+                      "width": {
+                        "type": "number",
+                        "description": "Width, in PDF points."
+                      },
+                      "height": {
+                        "type": "number",
+                        "description": "Height, in PDF points."
+                      }
+                    },
+                    "required": ["x", "y", "width", "height"],
+                    "additionalProperties": false
+                  },
+                  "description": "The areas to mark, one per line of text, from 1 to 1000, of one or more matches. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+                },
+                "type": {
+                  "type": "string",
+                  "const": "HIGHLIGHT",
+                  "description": "Colors the text and keeps it readable."
+                },
+                "color": {
+                  "description": "Color as #rrggbb. Defaults to yellow.",
+                  "type": "string"
+                },
+                "opacity": {
+                  "description": "From 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.",
+                  "type": "number"
+                }
+              },
+              "required": ["page", "rects", "type"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "description": "1-based page to mark, at its current position."
+                },
+                "rects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "Left edge, in PDF points."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Bottom edge, in PDF points, going up."
+                      },
+                      "width": {
+                        "type": "number",
+                        "description": "Width, in PDF points."
+                      },
+                      "height": {
+                        "type": "number",
+                        "description": "Height, in PDF points."
+                      }
+                    },
+                    "required": ["x", "y", "width", "height"],
+                    "additionalProperties": false
+                  },
+                  "description": "The areas to mark, one per line of text, from 1 to 1000, of one or more matches. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+                },
+                "type": {
+                  "type": "string",
+                  "const": "REDACTION",
+                  "description": "Hides what it covers and removes it from the generated PDF."
+                },
+                "color": {
+                  "description": "Color as #rrggbb, always solid. Defaults to black.",
+                  "type": "string"
+                }
+              },
+              "required": ["page", "rects", "type"],
+              "additionalProperties": false
+            }
+          ],
+          "type": "object",
+          "properties": {}
+        },
+        "annotations": {
+          "destructiveHint": false
+        }
+      }
+    },
+    {
       "request_type": "CREATE_FIELD",
       "description": "Create a new overlay field on a page. Returns the id of the created field.",
       "input_schema": {
@@ -2553,11 +2605,11 @@
                     },
                     "bold": {
                       "type": "boolean",
-                      "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                      "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                     },
                     "italic": {
                       "type": "boolean",
-                      "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                      "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                     },
                     "underline": {
                       "type": "boolean"
@@ -2661,11 +2713,11 @@
                       },
                       "bold": {
                         "type": "boolean",
-                        "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                        "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                       },
                       "italic": {
                         "type": "boolean",
-                        "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                        "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                       },
                       "underline": {
                         "type": "boolean"
@@ -2700,6 +2752,61 @@
         "annotations": {
           "destructiveHint": false,
           "openWorldHint": true
+        }
+      }
+    },
+    {
+      "request_type": "DELETE_ANNOTATIONS",
+      "description": "Delete highlights and redactions by id. What a deleted redaction covered shows again. Returns the number of annotations deleted. Destructive.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "annotation_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IDs of the annotations to delete, at least one, from the annotation list. If one is unknown, none is deleted."
+          }
+        },
+        "required": ["annotation_ids"],
+        "additionalProperties": false,
+        "description": "Delete highlights and redactions by id. What a deleted redaction covered shows again. Returns the number of annotations deleted. Destructive."
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "deleted_count": {
+            "type": "integer"
+          }
+        },
+        "required": ["deleted_count"]
+      },
+      "error_codes": [
+        "forbidden:editing_not_allowed",
+        "bad_request:no_document_loaded",
+        "bad_request:annotation_not_found",
+        "bad_request:invalid_value"
+      ],
+      "tool": {
+        "name": "simplepdf_embed_delete_annotations",
+        "description": "Delete highlights and redactions by id. What a deleted redaction covered shows again. Returns the number of annotations deleted. Destructive.",
+        "input_schema": {
+          "required": ["annotation_ids"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "annotation_ids": {
+              "items": {
+                "type": "string"
+              },
+              "description": "IDs of the annotations to delete, at least one, from the annotation list. If one is unknown, none is deleted.",
+              "type": "array"
+            }
+          }
+        },
+        "annotations": {
+          "destructiveHint": true
         }
       }
     },
@@ -2832,10 +2939,7 @@
         },
         "required": ["detected_count"]
       },
-      "error_codes": [
-        "forbidden:editing_not_allowed",
-        "bad_request:no_document_loaded"
-      ],
+      "error_codes": ["forbidden:editing_not_allowed", "bad_request:no_document_loaded"],
       "tool": {
         "name": "simplepdf_embed_detect_fields",
         "description": "Automatically detect fillable fields in the loaded document and add them as editable fields. Returns the number of fields detected.",
@@ -2877,6 +2981,127 @@
       }
     },
     {
+      "request_type": "FIND_TEXT",
+      "description": "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line, or per letter of a slanted word (at times with the one beside it), to pass as they are to the annotation creation, up to 1000 of one page a call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove the words are not there. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. After an unexpected error, search from the page after the first one asked for, which can be the cause. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The text to find, from 1 to 1000 characters with at least one word. Case, accents and line breaks do not matter. Also found inside longer words: rent is found in current."
+          },
+          "page": {
+            "description": "1-based page to search, at its current position. Omit to search all.",
+            "type": "integer"
+          },
+          "from_page": {
+            "description": "1-based page to search from, to the last one: the next page of the previous answer, to get the rest. Cannot be sent with a page to search.",
+            "type": "integer"
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false,
+        "description": "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line, or per letter of a slanted word (at times with the one beside it), to pass as they are to the annotation creation, up to 1000 of one page a call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove the words are not there. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. After an unexpected error, search from the page after the first one asked for, which can be the cause. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found."
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "rects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "Left edge, in PDF points."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Bottom edge, in PDF points, going up."
+                      },
+                      "width": {
+                        "type": "number",
+                        "description": "Width, in PDF points."
+                      },
+                      "height": {
+                        "type": "number",
+                        "description": "Height, in PDF points."
+                      }
+                    },
+                    "required": ["x", "y", "width", "height"]
+                  }
+                }
+              },
+              "required": ["page", "text", "rects"]
+            }
+          },
+          "next_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first page not searched yet, to search from next. Null when every page was searched."
+          },
+          "unread_pages": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "The pages searched that may hold the words all the same: scanned, mostly a picture, or whose text could not be placed. A page can be here and have matches, as a scan with a printed header or answers written over it."
+          }
+        },
+        "required": ["matches", "next_page", "unread_pages"]
+      },
+      "error_codes": [
+        "bad_request:no_document_loaded",
+        "bad_request:invalid_page",
+        "bad_request:invalid_value",
+        "bad_request:page_out_of_range"
+      ],
+      "tool": {
+        "name": "simplepdf_embed_find_text",
+        "description": "Find text on the pages and where it is, to highlight or redact it. Returns each match with its page, its text and its rects, one per line, or per letter of a slanted word (at times with the one beside it), to pass as they are to the annotation creation, up to 1000 of one page a call. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages, pictures, comments or stamps, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove the words are not there. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. After an unexpected error, search from the page after the first one asked for, which can be the cause. Also returns the numbers of the unread pages, which may hold the words all the same: look at them before telling that every one was found.",
+        "input_schema": {
+          "required": ["query"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "query": {
+              "description": "The text to find, from 1 to 1000 characters with at least one word. Case, accents and line breaks do not matter. Also found inside longer words: rent is found in current.",
+              "type": "string"
+            },
+            "page": {
+              "description": "1-based page to search, at its current position. Omit to search all.",
+              "type": "integer"
+            },
+            "from_page": {
+              "description": "1-based page to search from, to the last one: the next page of the previous answer, to get the rest. Cannot be sent with a page to search.",
+              "type": "integer"
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "untrustedContentHint": true
+        }
+      }
+    },
+    {
       "request_type": "FOCUS_FIELD",
       "description": "Scroll an existing field into view and focus it, addressed by its id from the field list. Returns a hint describing the user action expected next.",
       "input_schema": {
@@ -2909,11 +3134,7 @@
         },
         "required": ["hint"]
       },
-      "error_codes": [
-        "bad_request:invalid_value",
-        "bad_request:no_document_loaded",
-        "bad_request:field_not_found"
-      ],
+      "error_codes": ["bad_request:invalid_value", "bad_request:no_document_loaded", "bad_request:field_not_found"],
       "tool": {
         "name": "simplepdf_embed_focus_field",
         "description": "Scroll an existing field into view and focus it, addressed by its id from the field list. Returns a hint describing the user action expected next.",
@@ -2934,7 +3155,7 @@
     },
     {
       "request_type": "GET_ANNOTATED_PAGE",
-      "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
+      "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Highlights and redactions are drawn into the page, without a number. Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -2944,7 +3165,7 @@
           }
         },
         "required": ["page"],
-        "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block."
+        "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Highlights and redactions are drawn into the page, without a number. Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block."
       },
       "output_schema": {
         "type": "object",
@@ -2973,22 +3194,12 @@
             "description": "Badge number (as drawn on the render) to field_id, for every field on the page."
           }
         },
-        "required": [
-          "page",
-          "image_data_url",
-          "image_width",
-          "image_height",
-          "badges"
-        ]
+        "required": ["page", "image_data_url", "image_width", "image_height", "badges"]
       },
-      "error_codes": [
-        "bad_request:no_document_loaded",
-        "bad_request:invalid_page",
-        "bad_request:page_out_of_range"
-      ],
+      "error_codes": ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:page_out_of_range"],
       "tool": {
         "name": "simplepdf_embed_get_annotated_page",
-        "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
+        "description": "Render a page as a PNG with every field outlined and numbered, so a vision model can see which field sits where on the printed form (placement only: read values from the field list). Highlights and redactions are drawn into the page, without a number. Returns the page, the PNG as a data URL, its width and height in pixels, and badges mapping each number drawn on the image to a field id; as a WebMCP tool the PNG arrives as an image block and the rest as a text block.",
         "input_schema": {
           "required": ["page"],
           "type": "object",
@@ -2998,6 +3209,136 @@
               "type": "integer"
             }
           }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "untrustedContentHint": true
+        }
+      }
+    },
+    {
+      "request_type": "GET_ANNOTATIONS",
+      "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know."
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "annotations": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "annotation_id": {
+                      "type": "string"
+                    },
+                    "page": {
+                      "type": "integer",
+                      "description": "1-based current position of the page the annotation sits on."
+                    },
+                    "rects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "description": "Left edge, in PDF points."
+                          },
+                          "y": {
+                            "type": "number",
+                            "description": "Bottom edge, in PDF points, going up."
+                          },
+                          "width": {
+                            "type": "number",
+                            "description": "Width, in PDF points."
+                          },
+                          "height": {
+                            "type": "number",
+                            "description": "Height, in PDF points."
+                          }
+                        },
+                        "required": ["x", "y", "width", "height"]
+                      }
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "HIGHLIGHT"
+                    },
+                    "opacity": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["annotation_id", "page", "rects", "color", "type", "opacity"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "annotation_id": {
+                      "type": "string"
+                    },
+                    "page": {
+                      "type": "integer",
+                      "description": "1-based current position of the page the annotation sits on."
+                    },
+                    "rects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "description": "Left edge, in PDF points."
+                          },
+                          "y": {
+                            "type": "number",
+                            "description": "Bottom edge, in PDF points, going up."
+                          },
+                          "width": {
+                            "type": "number",
+                            "description": "Width, in PDF points."
+                          },
+                          "height": {
+                            "type": "number",
+                            "description": "Height, in PDF points."
+                          }
+                        },
+                        "required": ["x", "y", "width", "height"]
+                      }
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "REDACTION"
+                    }
+                  },
+                  "required": ["annotation_id", "page", "rects", "color", "type"]
+                }
+              ]
+            }
+          }
+        },
+        "required": ["annotations"]
+      },
+      "error_codes": ["bad_request:invalid_value", "bad_request:no_document_loaded"],
+      "tool": {
+        "name": "simplepdf_embed_get_annotations",
+        "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed. More types will come, with other properties in place of rects: check the type first, and skip one you do not know.",
+        "input_schema": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {}
         },
         "annotations": {
           "readOnlyHint": true,
@@ -3043,10 +3384,7 @@
         },
         "required": ["name", "pages"]
       },
-      "error_codes": [
-        "bad_request:invalid_value",
-        "bad_request:no_document_loaded"
-      ],
+      "error_codes": ["bad_request:invalid_value", "bad_request:no_document_loaded"],
       "tool": {
         "name": "simplepdf_embed_get_document_content",
         "description": "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.",
@@ -3068,11 +3406,11 @@
     },
     {
       "request_type": "GET_FIELDS",
-      "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
+      "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so have the other options of its choice, or the other copies of its text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
       "input_schema": {
         "type": "object",
         "properties": {},
-        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list."
+        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so have the other options of its choice, or the other copies of its text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list."
       },
       "output_schema": {
         "type": "object",
@@ -3097,15 +3435,7 @@
                 },
                 "type": {
                   "type": "string",
-                  "enum": [
-                    "TEXT",
-                    "SIGNATURE",
-                    "PICTURE",
-                    "CHECKBOX",
-                    "COMB_TEXT",
-                    "DROPDOWN",
-                    "RADIO"
-                  ]
+                  "enum": ["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT", "DROPDOWN", "RADIO"]
                 },
                 "page": {
                   "type": "integer",
@@ -3135,11 +3465,11 @@
                           },
                           "bold": {
                             "type": "boolean",
-                            "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                            "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                           },
                           "italic": {
                             "type": "boolean",
-                            "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                            "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                           },
                           "underline": {
                             "type": "boolean"
@@ -3159,14 +3489,7 @@
                             "description": "The text color as lowercase #rrggbb, or null for the automatic one: black, or white on a dark background."
                           }
                         },
-                        "required": [
-                          "text",
-                          "bold",
-                          "italic",
-                          "underline",
-                          "strikethrough",
-                          "color"
-                        ]
+                        "required": ["text", "bold", "italic", "underline", "strikethrough", "color"]
                       }
                     },
                     {
@@ -3194,16 +3517,7 @@
                   "description": "Valid values for this field (a DROPDOWN/RADIO's choices), or null. When set, a value set on or created for the field must be one of these."
                 }
               },
-              "required": [
-                "field_id",
-                "name",
-                "type",
-                "page",
-                "value",
-                "segments",
-                "styleable",
-                "options"
-              ]
+              "required": ["field_id", "name", "type", "page", "value", "segments", "styleable", "options"]
             }
           }
         },
@@ -3212,7 +3526,7 @@
       "error_codes": ["bad_request:no_document_loaded"],
       "tool": {
         "name": "simplepdf_embed_get_fields",
-        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
+        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so have the other options of its choice, or the other copies of its text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
         "input_schema": {
           "type": "object",
           "properties": {}
@@ -3240,11 +3554,7 @@
       "output_schema": {
         "type": "null"
       },
-      "error_codes": [
-        "bad_request:no_document_loaded",
-        "bad_request:invalid_page",
-        "bad_request:page_out_of_range"
-      ],
+      "error_codes": ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:page_out_of_range"],
       "tool": {
         "name": "simplepdf_embed_go_to",
         "description": "Scroll the editor to a page. Returns no data.",
@@ -3288,11 +3598,7 @@
       "output_schema": {
         "type": "null"
       },
-      "error_codes": [
-        "bad_request:failed_to_load_document",
-        "bad_request:invalid_value",
-        "bad_request:invalid_page"
-      ],
+      "error_codes": ["bad_request:failed_to_load_document", "bad_request:invalid_value", "bad_request:invalid_page"],
       "tool": {
         "name": "simplepdf_embed_load_document",
         "description": "Replace the document in the editor with one supplied as a base64 data URL or an http(s) URL the editor fetches. Destructive: the current document and every edit in it are discarded. Replies once the document and its fields are ready, so the next operation can act on it, and DOCUMENT_LOADED follows the reply; the URL already open is left as is and answers once it settles; a document that cannot be loaded or prepared answers bad_request:failed_to_load_document. Returns no data.",
@@ -3422,13 +3728,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "TEXT",
-                  "SIGNATURE",
-                  "PICTURE",
-                  "CHECKBOX",
-                  "COMB_TEXT"
-                ]
+                "enum": ["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT"]
               },
               {
                 "type": "null"
@@ -3443,10 +3743,7 @@
       "output_schema": {
         "type": "null"
       },
-      "error_codes": [
-        "bad_request:no_document_loaded",
-        "bad_request:invalid_tool"
-      ],
+      "error_codes": ["bad_request:no_document_loaded", "bad_request:invalid_tool"],
       "tool": {
         "name": "simplepdf_embed_select_tool",
         "description": "Activate a field-placement tool in the editor toolbar so the user can draw that field type, or pass null to clear the active tool. Returns no data.",
@@ -3458,13 +3755,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "enum": [
-                    "TEXT",
-                    "SIGNATURE",
-                    "PICTURE",
-                    "CHECKBOX",
-                    "COMB_TEXT"
-                  ]
+                  "enum": ["TEXT", "SIGNATURE", "PICTURE", "CHECKBOX", "COMB_TEXT"]
                 },
                 {
                   "type": "null"
@@ -3518,11 +3809,11 @@
                     },
                     "bold": {
                       "type": "boolean",
-                      "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                      "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                     },
                     "italic": {
                       "type": "boolean",
-                      "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                      "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                     },
                     "underline": {
                       "type": "boolean"
@@ -3607,11 +3898,11 @@
                       },
                       "bold": {
                         "type": "boolean",
-                        "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                        "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                       },
                       "italic": {
                         "type": "boolean",
-                        "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                        "description": "May not be drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Japanese, Korean, Tamil or Thai letters, or full-width signs."
                       },
                       "underline": {
                         "type": "boolean"
@@ -3873,6 +4164,11 @@
               },
               {
                 "type": "string",
+                "const": "bad_request:annotation_not_found",
+                "description": "No annotation has one of the given ids, so none was deleted. List the annotations to get their ids."
+              },
+              {
+                "type": "string",
                 "const": "bad_request:download_blocked",
                 "description": "The browser blocked delivering the generated document (share sheet or new tab denied without a user gesture, or a popup blocker). Retry the download from a direct user interaction."
               },
@@ -3974,7 +4270,7 @@
               {
                 "type": "string",
                 "const": "forbidden:editing_not_allowed",
-                "description": "Editing is disabled for this document or configuration: fields cannot be created, detected, deleted or styled (segments), and pages cannot be changed or built. Plain values can still be set."
+                "description": "Editing is disabled for this document or configuration: fields cannot be created, detected, deleted or styled (segments), annotations cannot be created or deleted, and pages cannot be changed or built. Plain values can still be set."
               },
               {
                 "type": "string",
@@ -3988,8 +4284,13 @@
               },
               {
                 "type": "string",
+                "const": "forbidden:redaction_not_allowed",
+                "description": "Redaction is off for this portal, so nothing was redacted. On a company portal, it is turned on with the Redaction setting of the SimplePDF admin dashboard."
+              },
+              {
+                "type": "string",
                 "const": "forbidden:whitelist_required",
-                "description": "This operation reads the document content, page images or file the visitor loaded, or creates fields on it, so the tenant requires the embedding origin to be allowlisted for it. Configure it in the admin dashboard."
+                "description": "This operation reads the document content, page images or file the visitor loaded, creates fields on it, or creates or deletes annotations, so the tenant requires the embedding origin to be allowlisted for it. Configure it in the admin dashboard."
               },
               {
                 "type": "string",

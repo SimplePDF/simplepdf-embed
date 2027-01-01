@@ -49,8 +49,12 @@ export const routeToolCall = (
       return dispatch(TOOL_DEFINITIONS.batchSetFieldValues.inputSchema, input, (value) => actions.batchSetFieldValues(value))
     case 'buildPdf':
       return dispatch(BuildPdfInput, input, (value) => actions.buildPdf(value))
+    case 'createAnnotation':
+      return dispatch(TOOL_DEFINITIONS.createAnnotation.inputSchema, input, (value) => actions.createAnnotation(value))
     case 'createField':
       return dispatch(TOOL_DEFINITIONS.createField.inputSchema, input, (value) => actions.createField(value))
+    case 'deleteAnnotations':
+      return dispatch(TOOL_DEFINITIONS.deleteAnnotations.inputSchema, input, (value) => actions.deleteAnnotations(value))
     case 'deleteFields':
       // All-optional: coerce a missing payload to {} (delete every field) like the
       // other no-required-input tools, so the model can omit it.
@@ -64,10 +68,14 @@ export const routeToolCall = (
       return dispatch(TOOL_DEFINITIONS.detectFields.inputSchema, input ?? {}, () => actions.detectFields())
     case 'download':
       return dispatch(TOOL_DEFINITIONS.download.inputSchema, input ?? {}, () => actions.download())
+    case 'findText':
+      return dispatch(TOOL_DEFINITIONS.findText.inputSchema, input, (value) => actions.findText(value))
     case 'focusField':
       return dispatch(TOOL_DEFINITIONS.focusField.inputSchema, input, (value) => actions.focusField(value))
     case 'getAnnotatedPage':
       return dispatch(TOOL_DEFINITIONS.getAnnotatedPage.inputSchema, input, (value) => actions.getAnnotatedPage(value))
+    case 'getAnnotations':
+      return dispatch(TOOL_DEFINITIONS.getAnnotations.inputSchema, input ?? {}, () => actions.getAnnotations())
     case 'getDocumentation':
       return dispatch(GetDocumentationInput, input ?? {}, (value) => actions.getDocumentation(value))
     case 'getDocumentContent':

@@ -62,6 +62,33 @@ export const BuildPdfInput: z.ZodDiscriminatedUnion<[z.ZodObject<{
 export type BuildPdfInput = z.infer<typeof BuildPdfInput>;
 
 // @public (undocumented)
+export const CreateAnnotationInput: z.ZodDiscriminatedUnion<[z.ZodObject<{
+    page: z.ZodNumber;
+    rects: z.ZodArray<z.ZodObject<{
+        x: z.ZodNumber;
+        y: z.ZodNumber;
+        width: z.ZodNumber;
+        height: z.ZodNumber;
+    }, z.core.$strict>>;
+    type: z.ZodLiteral<"HIGHLIGHT">;
+    color: z.ZodOptional<z.ZodString>;
+    opacity: z.ZodOptional<z.ZodNumber>;
+}, z.core.$strict>, z.ZodObject<{
+    page: z.ZodNumber;
+    rects: z.ZodArray<z.ZodObject<{
+        x: z.ZodNumber;
+        y: z.ZodNumber;
+        width: z.ZodNumber;
+        height: z.ZodNumber;
+    }, z.core.$strict>>;
+    type: z.ZodLiteral<"REDACTION">;
+    color: z.ZodOptional<z.ZodString>;
+}, z.core.$strict>], "type">;
+
+// @public (undocumented)
+export type CreateAnnotationInput = z.infer<typeof CreateAnnotationInput>;
+
+// @public (undocumented)
 export const CreateFieldInput: z.ZodObject<{
     type: z.ZodEnum<{
         TEXT: "TEXT";
@@ -88,6 +115,14 @@ export const CreateFieldInput: z.ZodObject<{
 
 // @public (undocumented)
 export type CreateFieldInput = z.infer<typeof CreateFieldInput>;
+
+// @public (undocumented)
+export const DeleteAnnotationsInput: z.ZodObject<{
+    annotationIds: z.ZodArray<z.ZodString>;
+}, z.core.$strict>;
+
+// @public (undocumented)
+export type DeleteAnnotationsInput = z.infer<typeof DeleteAnnotationsInput>;
 
 // @public (undocumented)
 export const DeleteFieldsInput: z.ZodObject<{
@@ -119,6 +154,16 @@ export const DownloadInput: z.ZodObject<{}, z.core.$strip>;
 export type DownloadInput = z.infer<typeof DownloadInput>;
 
 // @public (undocumented)
+export const FindTextInput: z.ZodObject<{
+    query: z.ZodString;
+    page: z.ZodOptional<z.ZodNumber>;
+    fromPage: z.ZodOptional<z.ZodNumber>;
+}, z.core.$strict>;
+
+// @public (undocumented)
+export type FindTextInput = z.infer<typeof FindTextInput>;
+
+// @public (undocumented)
 export const FocusFieldInput: z.ZodObject<{
     fieldId: z.ZodString;
 }, z.core.$strip>;
@@ -133,6 +178,12 @@ export const GetAnnotatedPageInput: z.ZodObject<{
 
 // @public (undocumented)
 export type GetAnnotatedPageInput = z.infer<typeof GetAnnotatedPageInput>;
+
+// @public (undocumented)
+export const GetAnnotationsInput: z.ZodObject<{}, z.core.$strict>;
+
+// @public (undocumented)
+export type GetAnnotationsInput = z.infer<typeof GetAnnotationsInput>;
 
 // @public (undocumented)
 export const GetDocumentationInput: z.ZodDiscriminatedUnion<[z.ZodObject<{

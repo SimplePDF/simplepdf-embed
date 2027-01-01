@@ -577,6 +577,59 @@ export type BuildPdfOutput = {
 };
 
 // @public (undocumented)
+export type CreateAnnotationArgument = {
+    page: number;
+    rects: Array<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    }>;
+    type: "HIGHLIGHT";
+    color?: string | undefined;
+    opacity?: number | undefined;
+} | {
+    page: number;
+    rects: Array<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    }>;
+    type: "REDACTION";
+    color?: string | undefined;
+};
+
+// @public (undocumented)
+export type CreateAnnotationInput = {
+    page: number;
+    rects: Array<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    }>;
+    type: "HIGHLIGHT";
+    color?: string;
+    opacity?: number;
+} | {
+    page: number;
+    rects: Array<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    }>;
+    type: "REDACTION";
+    color?: string;
+};
+
+// @public (undocumented)
+export type CreateAnnotationOutput = {
+    annotationId: string;
+};
+
+// @public (undocumented)
 export const createEmbed: (args: CreateEmbedArgs) => Embed;
 
 // @public (undocumented)
@@ -640,6 +693,21 @@ export type CreateFieldInput = {
 // @public (undocumented)
 export type CreateFieldOutput = {
     fieldId: string;
+};
+
+// @public (undocumented)
+export type DeleteAnnotationsArgument = {
+    annotationIds: string[];
+};
+
+// @public (undocumented)
+export type DeleteAnnotationsInput = {
+    annotationIds: string[];
+};
+
+// @public (undocumented)
+export type DeleteAnnotationsOutput = {
+    deletedCount: number;
 };
 
 // @public (undocumented)
@@ -772,6 +840,36 @@ export type FieldRecord = GetFieldsOutput['fields'][number];
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 // @public (undocumented)
+export type FindTextArgument = {
+    query: string;
+    page?: number | undefined;
+    fromPage?: number | undefined;
+};
+
+// @public (undocumented)
+export type FindTextInput = {
+    query: string;
+    page?: number;
+    fromPage?: number;
+};
+
+// @public (undocumented)
+export type FindTextOutput = {
+    matches: Array<{
+        page: number;
+        text: string;
+        rects: Array<{
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+        }>;
+    }>;
+    nextPage: number | null;
+    unreadPages: number[];
+};
+
+// @public (undocumented)
 export type FocusFieldArgument = {
     fieldId: string;
 };
@@ -806,6 +904,34 @@ export type GetAnnotatedPageOutput = {
     imageWidth: number;
     imageHeight: number;
     badges: Record<string, string>;
+};
+
+// @public (undocumented)
+export type GetAnnotationsOutput = {
+    annotations: Array<{
+        annotationId: string;
+        page: number;
+        rects: Array<{
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+        }>;
+        color: string;
+        type: "HIGHLIGHT";
+        opacity: number;
+    } | {
+        annotationId: string;
+        page: number;
+        rects: Array<{
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+        }>;
+        color: string;
+        type: "REDACTION";
+    }>;
 };
 
 // @public (undocumented)
@@ -890,13 +1016,17 @@ export type GoToInput = {
 export type IframeActions = {
     batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>;
     buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>;
+    createAnnotation: (input: CreateAnnotationArgument) => Promise<BridgeResult<CreateAnnotationOutput>>;
     createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>;
+    deleteAnnotations: (input: DeleteAnnotationsArgument) => Promise<BridgeResult<DeleteAnnotationsOutput>>;
     deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>;
     deletePages: (input: DeletePagesArgument) => Promise<BridgeResult>;
     detectFields: () => Promise<BridgeResult<DetectFieldsOutput>>;
     download: () => Promise<BridgeResult>;
+    findText: (input: FindTextArgument) => Promise<BridgeResult<FindTextOutput>>;
     focusField: (input: FocusFieldArgument) => Promise<BridgeResult<FocusFieldOutput>>;
     getAnnotatedPage: (input: GetAnnotatedPageArgument) => Promise<BridgeResult<GetAnnotatedPageOutput>>;
+    getAnnotations: () => Promise<BridgeResult<GetAnnotationsOutput>>;
     getDocumentation: (input?: GetDocumentationArgument) => Promise<BridgeResult<GetDocumentationOutput>>;
     getDocumentContent: (input?: GetDocumentContentArgument) => Promise<BridgeResult<GetDocumentContentOutput>>;
     getFields: () => Promise<BridgeResult<GetFieldsOutput>>;

@@ -23,12 +23,12 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 const BUDGETS = {
   'index.js': 12 * 1024,
   // Counts the root too: a page that opens its documents mounts the editor with it.
-  'page-documents.js': 18 * 1024,
-  'protocol.js': 4 * 1024,
-  'schemas.js': 2.5 * 1024,
-  'tools.js': 5.5 * 1024,
-  'ai-sdk.js': 5.5 * 1024,
-  'tanstack-ai.js': 5.5 * 1024,
+  'page-documents.js': 18.5 * 1024,
+  'protocol.js': 4.5 * 1024,
+  'schemas.js': 3.5 * 1024,
+  'tools.js': 7.5 * 1024,
+  'ai-sdk.js': 8 * 1024,
+  'tanstack-ai.js': 8 * 1024,
 }
 
 const importsOf = (file, pattern) => {
