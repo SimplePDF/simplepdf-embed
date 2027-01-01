@@ -24,6 +24,19 @@ describe('getSimplePDFElements', () => {
     expect(detectedCases).toStrictEqual(expectedCases);
   });
 
+  it('leaves the links within a web page named .pdf to the browser', () => {
+    const dom = new JSDOM(
+      `<!doctype html><html><body><a href="#history">File history</a><a href="#">Top</a>
+        <a href="/wiki/File:Form.pdf?lang=de">Deutsch</a><a href="/files/guide.pdf#page=3">Guide</a></body></html>`,
+      { url: 'http://localhost/wiki/File:Form.pdf' },
+    );
+
+    expect(getSimplePDFElements(dom.window.document).map(({ innerHTML }) => innerHTML)).toStrictEqual([
+      'Deutsch',
+      'Guide',
+    ]);
+  });
+
   it('leaves to the browser what only an agent opens', () => {
     const dom = new JSDOM(
       `<!doctype html><html><body><iframe src="/form.pdf"></iframe>

@@ -1,5 +1,31 @@
 # @simplepdf/web-embed-pdf
 
+## 1.13.1
+
+### Patch Changes
+
+- 92ef1f1: **Links within a page now work as usual when the page's own address ends in `.pdf`, and more PDFs open.**
+  - On a web page named like a file, such as a wiki's page about a PDF, a link to a section of that page no longer opens the editor.
+  - A PDF whose site sends its `Content-Type` twice now opens instead of showing an error.
+- Updated dependencies [92ef1f1]
+  - @simplepdf/embed@0.14.1
+
+## 1.13.0
+
+### Minor Changes
+
+- 9483a63: **Your code can now hand the editor a PDF that the page itself cannot read, such as one behind a login.**
+  - Pass `fetchDocument` to `createEmbed` or `window.simplePDF.setConfig`. It takes `({ url, signal })` and returns the file as a `Blob`, or `null` to let the editor try another way.
+  - For a PDF on another site, it is asked first. For one on your own site, your page reads it first, and `fetchDocument` is asked when that fails.
+  - It can hand over a file of up to 150 MB. An error, an empty file or a larger one moves on to the next way to read it.
+  - Nothing changes if you do not set it.
+
+### Patch Changes
+
+- Updated dependencies [9483a63]
+- Updated dependencies [9483a63]
+  - @simplepdf/embed@0.14.0
+
 ## 1.12.0
 
 ### Minor Changes
