@@ -8,9 +8,6 @@
   "openEditor": {
     "message": "Abrir o editor de PDF"
   },
-  "editWithSimplePDF": {
-    "message": "Editar com SimplePDF"
-  },
   "unableToOpenInCurrentTab": {
     "message": "O editor SimplePDF não pôde ser aberto na aba atual"
   },

@@ -1,34 +1,8 @@
 document.documentElement.lang = chrome.i18n.getUILanguage();
 
-chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
-  chrome.scripting.executeScript(
-    {
-      target: { tabId: tab.id },
-      func: () => {
-        return { isPDF: document.contentType === 'application/pdf' };
-      },
-    },
-    (tab) => {
-      preferencesHeader.textContent = chrome.i18n.getMessage('preferencesHeader');
-      autoOpenLabel.textContent = chrome.i18n.getMessage('autoOpenLabel');
-
-      if (!tab) {
-        openEditorButton.textContent = chrome.i18n.getMessage('openEditor');
-        return;
-      }
-
-      const [
-        {
-          result: { isPDF },
-        },
-      ] = tab;
-
-      openEditorButton.textContent = isPDF
-        ? chrome.i18n.getMessage('editWithSimplePDF')
-        : chrome.i18n.getMessage('openEditor');
-    },
-  );
-});
+openEditorButton.textContent = chrome.i18n.getMessage('openEditor');
+preferencesHeader.textContent = chrome.i18n.getMessage('preferencesHeader');
+autoOpenLabel.textContent = chrome.i18n.getMessage('autoOpenLabel');
 
 // The editor cannot reach a file on the person's disk. The extension can, once "Allow access to file URLs" is on.
 const readLocalPDF = async (url) => {
