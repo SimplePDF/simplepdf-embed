@@ -20,14 +20,14 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 // actionable config validation + the WebMCP opt-in hook + holding requests made while
 // the editor boots + the initial document load's guards + the host fetch's stall deadline.
 const BUDGETS = {
-  'index.js': 11.5 * 1024,
+  'index.js': 12 * 1024,
   // Counts the root too: a page that opens its documents mounts the editor with it.
   'page-documents.js': 18 * 1024,
-  'protocol.js': 3.5 * 1024,
-  'schemas.js': 2 * 1024,
-  'tools.js': 5 * 1024,
-  'ai-sdk.js': 5 * 1024,
-  'tanstack-ai.js': 5 * 1024,
+  'protocol.js': 4.5 * 1024,
+  'schemas.js': 3.5 * 1024,
+  'tools.js': 7 * 1024,
+  'ai-sdk.js': 7 * 1024,
+  'tanstack-ai.js': 7 * 1024,
 }
 
 const importsOf = (file, pattern) => {

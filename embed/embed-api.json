@@ -2142,7 +2142,7 @@
     },
     {
       "request_type": "BATCH_SET_FIELD_VALUES",
-      "description": "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
+      "description": "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes: a malformed update fails the call with bad_request:invalid_value, and one its field cannot take with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -2155,7 +2155,56 @@
                   "type": "string",
                   "description": "ID of the field to update."
                 },
+                "segments": {
+                  "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "text": {
+                            "type": "string",
+                            "description": "The text of this part, not empty. It may hold line breaks."
+                          },
+                          "bold": {
+                            "type": "boolean",
+                            "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                          },
+                          "italic": {
+                            "type": "boolean",
+                            "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                          },
+                          "underline": {
+                            "type": "boolean"
+                          },
+                          "strikethrough": {
+                            "type": "boolean"
+                          },
+                          "color": {
+                            "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["text"],
+                        "additionalProperties": false,
+                        "description": "A part of the text with its style. A style left out is off."
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "value": {
+                  "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
                   "anyOf": [
                     {
                       "type": "string"
@@ -2163,29 +2212,29 @@
                     {
                       "type": "null"
                     }
-                  ],
-                  "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."
+                  ]
                 }
               },
-              "required": ["field_id", "value"]
+              "required": ["field_id"]
             },
             "description": "The fields to set, at least one, each field at most once. Fields not listed keep their value."
           }
         },
         "required": ["updates"],
-        "description": "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data."
+        "description": "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes: a malformed update fails the call with bad_request:invalid_value, and one its field cannot take with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data."
       },
       "output_schema": {
         "type": "null"
       },
       "error_codes": [
+        "forbidden:editing_not_allowed",
         "bad_request:batch_validation_failed",
         "bad_request:invalid_value",
         "bad_request:no_document_loaded"
       ],
       "tool": {
         "name": "simplepdf_embed_batch_set_field_values",
-        "description": "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
+        "description": "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes: a malformed update fails the call with bad_request:invalid_value, and one its field cannot take with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
         "input_schema": {
           "required": ["updates"],
           "type": "object",
@@ -2198,7 +2247,56 @@
                     "type": "string",
                     "description": "ID of the field to update."
                   },
+                  "segments": {
+                    "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "description": "The text of this part, not empty. It may hold line breaks."
+                            },
+                            "bold": {
+                              "type": "boolean",
+                              "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                            },
+                            "italic": {
+                              "type": "boolean",
+                              "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                            },
+                            "underline": {
+                              "type": "boolean"
+                            },
+                            "strikethrough": {
+                              "type": "boolean"
+                            },
+                            "color": {
+                              "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": ["text"],
+                          "additionalProperties": false,
+                          "description": "A part of the text with its style. A style left out is off."
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "value": {
+                    "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -2206,11 +2304,10 @@
                       {
                         "type": "null"
                       }
-                    ],
-                    "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."
+                    ]
                   }
                 },
-                "required": ["field_id", "value"]
+                "required": ["field_id"]
               },
               "description": "The fields to set, at least one, each field at most once. Fields not listed keep their value.",
               "type": "array"
@@ -2225,7 +2322,7 @@
     },
     {
       "request_type": "CREATE_ANNOTATION",
-      "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
+      "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -2263,20 +2360,20 @@
               "required": ["x", "y", "width", "height"],
               "additionalProperties": false
             },
-            "description": "The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
+            "description": "The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."
           },
           "color": {
             "description": "Color as #rrggbb. Defaults to yellow for a HIGHLIGHT and to black for a REDACTION.",
             "type": "string"
           },
           "opacity": {
-            "description": "HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide the text is refused.",
+            "description": "HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.",
             "type": "number"
           }
         },
         "required": ["type", "page", "rects"],
         "additionalProperties": false,
-        "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation."
+        "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation."
       },
       "output_schema": {
         "type": "object",
@@ -2298,7 +2395,7 @@
       ],
       "tool": {
         "name": "simplepdf_embed_create_annotation",
-        "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
+        "description": "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
         "input_schema": {
           "required": ["type", "page", "rects"],
           "additionalProperties": false,
@@ -2337,7 +2434,7 @@
                 "required": ["x", "y", "width", "height"],
                 "additionalProperties": false
               },
-              "description": "The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. An area outside the page is refused, and so is a REDACTION under 1 point wide or high.",
+              "description": "The areas to mark, one per line of text and at most 1000, in the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high.",
               "type": "array"
             },
             "color": {
@@ -2345,7 +2442,7 @@
               "type": "string"
             },
             "opacity": {
-              "description": "HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide the text is refused.",
+              "description": "HIGHLIGHT only: from 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.",
               "type": "number"
             }
           }
@@ -2389,6 +2486,54 @@
           "value": {
             "description": "Optional initial value. A string for text/checkbox fields; a data URL or http(s) URL (fetched by the editor) for signature/picture fields, or plain text for a signature, drawn as a typed signature.",
             "type": "string"
+          },
+          "segments": {
+            "description": "Optional styled initial text, for a TEXT field only: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. Null counts as left out.",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "description": "The text of this part, not empty. It may hold line breaks."
+                    },
+                    "bold": {
+                      "type": "boolean",
+                      "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                    },
+                    "italic": {
+                      "type": "boolean",
+                      "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                    },
+                    "underline": {
+                      "type": "boolean"
+                    },
+                    "strikethrough": {
+                      "type": "boolean"
+                    },
+                    "color": {
+                      "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["text"],
+                  "additionalProperties": false,
+                  "description": "A part of the text with its style. A style left out is off."
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["type", "x", "y", "width", "height", "page"],
@@ -2449,6 +2594,54 @@
             "value": {
               "description": "Optional initial value. A string for text/checkbox fields; a data URL or http(s) URL (fetched by the editor) for signature/picture fields, or plain text for a signature, drawn as a typed signature.",
               "type": "string"
+            },
+            "segments": {
+              "description": "Optional styled initial text, for a TEXT field only: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. Null counts as left out.",
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "description": "The text of this part, not empty. It may hold line breaks."
+                      },
+                      "bold": {
+                        "type": "boolean",
+                        "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                      },
+                      "italic": {
+                        "type": "boolean",
+                        "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                      },
+                      "underline": {
+                        "type": "boolean"
+                      },
+                      "strikethrough": {
+                        "type": "boolean"
+                      },
+                      "color": {
+                        "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["text"],
+                    "additionalProperties": false,
+                    "description": "A part of the text with its style. A style left out is off."
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -2685,7 +2878,7 @@
     },
     {
       "request_type": "FIND_TEXT",
-      "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line, to pass to the annotation creation as they are. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and not what a redaction already covers. So no match does not prove that the document does not hold the words.",
+      "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -2696,11 +2889,15 @@
           "page": {
             "description": "1-based page to search, at its current position. Omit to search all.",
             "type": "integer"
+          },
+          "from_page": {
+            "description": "1-based page to search from, to the last one: the next page of the previous answer, to get the rest. Cannot be sent with a page to search.",
+            "type": "integer"
           }
         },
         "required": ["query"],
         "additionalProperties": false,
-        "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line, to pass to the annotation creation as they are. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and not what a redaction already covers. So no match does not prove that the document does not hold the words."
+        "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed."
       },
       "output_schema": {
         "type": "object",
@@ -2745,9 +2942,26 @@
               },
               "required": ["page", "text", "rects"]
             }
+          },
+          "next_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first page not searched yet, to search from next. Null when every page was searched."
+          },
+          "unread_pages": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
           }
         },
-        "required": ["matches"]
+        "required": ["matches", "next_page", "unread_pages"]
       },
       "error_codes": [
         "bad_request:no_document_loaded",
@@ -2757,7 +2971,7 @@
       ],
       "tool": {
         "name": "simplepdf_embed_find_text",
-        "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line, to pass to the annotation creation as they are. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and not what a redaction already covers. So no match does not prove that the document does not hold the words.",
+        "description": "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed.",
         "input_schema": {
           "required": ["query"],
           "additionalProperties": false,
@@ -2769,6 +2983,10 @@
             },
             "page": {
               "description": "1-based page to search, at its current position. Omit to search all.",
+              "type": "integer"
+            },
+            "from_page": {
+              "description": "1-based page to search from, to the last one: the next page of the previous answer, to get the rest. Cannot be sent with a page to search.",
               "type": "integer"
             }
           }
@@ -2896,11 +3114,12 @@
     },
     {
       "request_type": "GET_ANNOTATIONS",
-      "description": "List the highlights and redactions made in the editor. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
+      "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
       "input_schema": {
         "type": "object",
         "properties": {},
-        "description": "List the highlights and redactions made in the editor. Annotations that came with the PDF, and marks on deleted pages, are not listed."
+        "additionalProperties": false,
+        "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed."
       },
       "output_schema": {
         "type": "object",
@@ -3010,11 +3229,12 @@
         },
         "required": ["annotations"]
       },
-      "error_codes": ["bad_request:no_document_loaded"],
+      "error_codes": ["bad_request:invalid_value", "bad_request:no_document_loaded"],
       "tool": {
         "name": "simplepdf_embed_get_annotations",
-        "description": "List the highlights and redactions made in the editor. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
+        "description": "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
         "input_schema": {
+          "additionalProperties": false,
           "type": "object",
           "properties": {}
         },
@@ -3084,11 +3304,11 @@
     },
     {
       "request_type": "GET_FIELDS",
-      "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
+      "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so has every field that shares its name: the options of a choice, the copies of a text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
       "input_schema": {
         "type": "object",
         "properties": {},
-        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list."
+        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so has every field that shares its name: the options of a choice, the copies of a text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list."
       },
       "output_schema": {
         "type": "object",
@@ -3130,6 +3350,56 @@
                   ],
                   "description": "The field's current value, or null if unset."
                 },
+                "segments": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "text": {
+                            "type": "string",
+                            "description": "The text of this part, never empty. It may hold line breaks."
+                          },
+                          "bold": {
+                            "type": "boolean",
+                            "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                          },
+                          "italic": {
+                            "type": "boolean",
+                            "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                          },
+                          "underline": {
+                            "type": "boolean"
+                          },
+                          "strikethrough": {
+                            "type": "boolean"
+                          },
+                          "color": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The text color as lowercase #rrggbb, or null for the automatic one: black, or white on a dark background."
+                          }
+                        },
+                        "required": ["text", "bold", "italic", "underline", "strikethrough", "color"]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The style the field shows: its value cut into parts, whose texts joined are exactly the value. An empty list when the text box is empty, null for a field that takes no style."
+                },
+                "styleable": {
+                  "type": "boolean",
+                  "description": "Whether segments can be sent for this field: true for a text box added in SimplePDF, in an editor where the template can be edited."
+                },
                 "options": {
                   "anyOf": [
                     {
@@ -3145,7 +3415,7 @@
                   "description": "Valid values for this field (a DROPDOWN/RADIO's choices), or null. When set, a value set on or created for the field must be one of these."
                 }
               },
-              "required": ["field_id", "name", "type", "page", "value", "options"]
+              "required": ["field_id", "name", "type", "page", "value", "segments", "styleable", "options"]
             }
           }
         },
@@ -3154,7 +3424,7 @@
       "error_codes": ["bad_request:no_document_loaded"],
       "tool": {
         "name": "simplepdf_embed_get_fields",
-        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
+        "description": "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so has every field that shares its name: the options of a choice, the copies of a text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
         "input_schema": {
           "type": "object",
           "properties": {}
@@ -3413,6 +3683,7 @@
             "description": "ID of the field to update."
           },
           "value": {
+            "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
             "anyOf": [
               {
                 "type": "string"
@@ -3420,11 +3691,58 @@
               {
                 "type": "null"
               }
-            ],
-            "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."
+            ]
+          },
+          "segments": {
+            "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "description": "The text of this part, not empty. It may hold line breaks."
+                    },
+                    "bold": {
+                      "type": "boolean",
+                      "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                    },
+                    "italic": {
+                      "type": "boolean",
+                      "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                    },
+                    "underline": {
+                      "type": "boolean"
+                    },
+                    "strikethrough": {
+                      "type": "boolean"
+                    },
+                    "color": {
+                      "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["text"],
+                  "additionalProperties": false,
+                  "description": "A part of the text with its style. A style left out is off."
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": ["field_id", "value"],
+        "required": ["field_id"],
         "description": "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data."
       },
       "output_schema": {
@@ -3435,13 +3753,14 @@
         "bad_request:invalid_signature_url",
         "bad_request:invalid_value",
         "bad_request:read_only",
+        "forbidden:editing_not_allowed",
         "bad_request:no_document_loaded"
       ],
       "tool": {
         "name": "simplepdf_embed_set_field_value",
         "description": "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data.",
         "input_schema": {
-          "required": ["field_id", "value"],
+          "required": ["field_id"],
           "type": "object",
           "properties": {
             "animate": {
@@ -3453,6 +3772,7 @@
               "type": "string"
             },
             "value": {
+              "description": "New value for the field, or null to clear it. Required unless segments is sent. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature. Sent without segments, a different text is plain, and the text the field already holds keeps its style.",
               "anyOf": [
                 {
                   "type": "string"
@@ -3460,8 +3780,55 @@
                 {
                   "type": "null"
                 }
-              ],
-              "description": "New value for the field, or null to clear it. If the field has options (see the field list), it must be one of them; otherwise a string (text/checkbox), or a data URL or http(s) URL, fetched by the editor (signature/picture), or plain text for a signature, drawn as a typed signature."
+              ]
+            },
+            "segments": {
+              "description": "Styled text for a field whose styleable is true: the text cut into parts, each with its style. Send it in place of value, or beside a value holding exactly the same text. To remove a style, send the text as one part without any. Null, and beside a value the segments the field list gives for the field, count as left out: a record just read from the list can be sent back with a new value. Read the list again, or leave segments out, before sending another.",
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "description": "The text of this part, not empty. It may hold line breaks."
+                      },
+                      "bold": {
+                        "type": "boolean",
+                        "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                      },
+                      "italic": {
+                        "type": "boolean",
+                        "description": "Not drawn in a text that holds Arabic, Chinese, Devanagari (Hindi), Tamil or Thai letters."
+                      },
+                      "underline": {
+                        "type": "boolean"
+                      },
+                      "strikethrough": {
+                        "type": "boolean"
+                      },
+                      "color": {
+                        "description": "The text color as #rrggbb. Null, or left out, is the automatic one: black, or white on a dark background.",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["text"],
+                    "additionalProperties": false,
+                    "description": "A part of the text with its style. A style left out is off."
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -3801,7 +4168,7 @@
               {
                 "type": "string",
                 "const": "forbidden:editing_not_allowed",
-                "description": "Editing is disabled for this document or configuration; field-mutating operations are rejected."
+                "description": "Editing is disabled for this document or configuration: fields cannot be created, detected, deleted or styled (segments), and pages cannot be changed or built. Plain values can still be set."
               },
               {
                 "type": "string",

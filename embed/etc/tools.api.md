@@ -180,13 +180,39 @@ export const SIMPLEPDF_TOOLS: {
         }>>;
     };
     readonly batchSetFieldValues: {
-        readonly description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.";
+        readonly description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes: a malformed update fails the call with bad_request:invalid_value, and one its field cannot take with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.";
         readonly inputSchema: z.ZodObject<{
             updates: z.ZodArray<z.ZodObject<{
                 fieldId: z.ZodString;
-                value: z.ZodNullable<z.ZodString>;
+                segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
+                    text: z.ZodString;
+                    bold: z.ZodOptional<z.ZodBoolean>;
+                    italic: z.ZodOptional<z.ZodBoolean>;
+                    underline: z.ZodOptional<z.ZodBoolean>;
+                    strikethrough: z.ZodOptional<z.ZodBoolean>;
+                    color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+                }, z.core.$strict>>>>;
+                value: z.ZodOptional<z.ZodNullable<z.ZodString>>;
             }, z.core.$strip>>;
         }, z.core.$strip>;
+    };
+    readonly createAnnotation: {
+        readonly description: "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.";
+        readonly inputSchema: z.ZodObject<{
+            type: z.ZodEnum<{
+                HIGHLIGHT: "HIGHLIGHT";
+                REDACTION: "REDACTION";
+            }>;
+            page: z.ZodNumber;
+            rects: z.ZodArray<z.ZodObject<{
+                x: z.ZodNumber;
+                y: z.ZodNumber;
+                width: z.ZodNumber;
+                height: z.ZodNumber;
+            }, z.core.$strict>>;
+            color: z.ZodOptional<z.ZodString>;
+            opacity: z.ZodOptional<z.ZodNumber>;
+        }, z.core.$strict>;
     };
     readonly createField: {
         readonly description: "Create a new overlay field on a page. Returns the id of the created field.";
@@ -204,7 +230,21 @@ export const SIMPLEPDF_TOOLS: {
             height: z.ZodNumber;
             page: z.ZodNumber;
             value: z.ZodOptional<z.ZodString>;
+            segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
+                text: z.ZodString;
+                bold: z.ZodOptional<z.ZodBoolean>;
+                italic: z.ZodOptional<z.ZodBoolean>;
+                underline: z.ZodOptional<z.ZodBoolean>;
+                strikethrough: z.ZodOptional<z.ZodBoolean>;
+                color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+            }, z.core.$strict>>>>;
         }, z.core.$strip>;
+    };
+    readonly deleteAnnotations: {
+        readonly description: "Delete highlights and redactions by id. What a deleted redaction covered shows again. Returns the number of annotations deleted. Destructive.";
+        readonly inputSchema: z.ZodObject<{
+            annotationIds: z.ZodArray<z.ZodString>;
+        }, z.core.$strict>;
     };
     readonly deleteFields: {
         readonly description: "Delete overlay fields: the ones listed, every one on a page, or every one in the document. Returns the number of fields deleted. Destructive.";
@@ -227,6 +267,14 @@ export const SIMPLEPDF_TOOLS: {
         readonly description: "Generate and download the current document as a PDF. Refused with bad_request:event_not_allowed when downloading is turned off for the portal, or for a document opened to be submitted (submitting it with a copy saves one instead). Returns no data.";
         readonly inputSchema: z.ZodObject<{}, z.core.$strip>;
     };
+    readonly findText: {
+        readonly description: "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed.";
+        readonly inputSchema: z.ZodObject<{
+            query: z.ZodString;
+            page: z.ZodOptional<z.ZodNumber>;
+            fromPage: z.ZodOptional<z.ZodNumber>;
+        }, z.core.$strict>;
+    };
     readonly focusField: {
         readonly description: "Scroll an existing field into view and focus it, addressed by its id from the field list. Returns a hint describing the user action expected next.";
         readonly inputSchema: z.ZodObject<{
@@ -239,6 +287,10 @@ export const SIMPLEPDF_TOOLS: {
             page: z.ZodNumber;
         }, z.core.$strip>;
     };
+    readonly getAnnotations: {
+        readonly description: "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed.";
+        readonly inputSchema: z.ZodObject<{}, z.core.$strict>;
+    };
     readonly getDocumentContent: {
         readonly description: "Extract the document's content page by page as Markdown, or as plain text when optical recognition is forced. Use it to read what the document says. Returns the document name and each page's content.";
         readonly inputSchema: z.ZodObject<{
@@ -249,7 +301,7 @@ export const SIMPLEPDF_TOOLS: {
         }, z.core.$strip>;
     };
     readonly getFields: {
-        readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
+        readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so has every field that shares its name: the options of a choice, the copies of a text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
         readonly inputSchema: z.ZodObject<{}, z.core.$strip>;
     };
     readonly goTo: {
@@ -288,7 +340,15 @@ export const SIMPLEPDF_TOOLS: {
         readonly inputSchema: z.ZodObject<{
             animate: z.ZodOptional<z.ZodBoolean>;
             fieldId: z.ZodString;
-            value: z.ZodNullable<z.ZodString>;
+            value: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+            segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
+                text: z.ZodString;
+                bold: z.ZodOptional<z.ZodBoolean>;
+                italic: z.ZodOptional<z.ZodBoolean>;
+                underline: z.ZodOptional<z.ZodBoolean>;
+                strikethrough: z.ZodOptional<z.ZodBoolean>;
+                color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+            }, z.core.$strict>>>>;
         }, z.core.$strip>;
     };
     readonly submit: {

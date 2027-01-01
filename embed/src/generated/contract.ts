@@ -23,14 +23,14 @@ export type BuildPdfOutput = { jobId: string; status: "running" } | { jobId: str
 export type GetDocumentationInput = { topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" } | { topic: "build_pdf.fonts"; query?: string }
 export type GetDocumentationArgument = { topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" | undefined } | { topic: "build_pdf.fonts"; query?: string | undefined }
 export type GetDocumentationOutput = { kind: "index"; topics: Array<{ topic: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.fonts" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection"; description: string }> } | { kind: "topic"; markdown: string }
-export type BatchSetFieldValuesInput = { updates: Array<{ fieldId: string; value: string | null }> }
-export type BatchSetFieldValuesArgument = { updates: Array<{ fieldId: string; value: string | null }> }
+export type BatchSetFieldValuesInput = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null; value?: string | null }> }
+export type BatchSetFieldValuesArgument = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined; value?: string | null | undefined }> }
 export type BatchSetFieldValuesOutput = null
 export type CreateAnnotationInput = { type: "HIGHLIGHT" | "REDACTION"; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color?: string; opacity?: number }
 export type CreateAnnotationArgument = { type: "HIGHLIGHT" | "REDACTION"; page: number; rects: Array<{ x: number; y: number; width: number; height: number }>; color?: string | undefined; opacity?: number | undefined }
 export type CreateAnnotationOutput = { annotationId: string }
-export type CreateFieldInput = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string }
-export type CreateFieldArgument = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string | undefined }
+export type CreateFieldInput = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null }
+export type CreateFieldArgument = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string | undefined; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined }
 export type CreateFieldOutput = { fieldId: string }
 export type DeleteAnnotationsInput = { annotationIds: string[] }
 export type DeleteAnnotationsArgument = { annotationIds: string[] }
@@ -47,9 +47,9 @@ export type DetectFieldsOutput = { detectedCount: number }
 export type DownloadInput = Record<string, never>
 export type DownloadArgument = Record<string, never>
 export type DownloadOutput = null
-export type FindTextInput = { query: string; page?: number }
-export type FindTextArgument = { query: string; page?: number | undefined }
-export type FindTextOutput = { matches: Array<{ page: number; text: string; rects: Array<{ x: number; y: number; width: number; height: number }> }> }
+export type FindTextInput = { query: string; page?: number; fromPage?: number }
+export type FindTextArgument = { query: string; page?: number | undefined; fromPage?: number | undefined }
+export type FindTextOutput = { matches: Array<{ page: number; text: string; rects: Array<{ x: number; y: number; width: number; height: number }> }>; nextPage: number | null; unreadPages: number[] }
 export type FocusFieldInput = { fieldId: string }
 export type FocusFieldArgument = { fieldId: string }
 export type FocusFieldOutput = { hint: { type: "user_action_expected"; message: string } }
@@ -64,7 +64,7 @@ export type GetDocumentContentArgument = { extractionMode?: ExtractionMode | und
 export type GetDocumentContentOutput = { name: string; pages: Array<{ page: number; content: string }> }
 export type GetFieldsInput = Record<string, never>
 export type GetFieldsArgument = Record<string, never>
-export type GetFieldsOutput = { fields: Array<{ fieldId: string; name: string | null; type: FieldType; page: number; value: string | null; options: string[] | null }> }
+export type GetFieldsOutput = { fields: Array<{ fieldId: string; name: string | null; type: FieldType; page: number; value: string | null; segments: Array<{ text: string; bold: boolean; italic: boolean; underline: boolean; strikethrough: boolean; color: string | null }> | null; styleable: boolean; options: string[] | null }> }
 export type GoToInput = { page: number }
 export type GoToArgument = { page: number }
 export type GoToOutput = null
@@ -80,8 +80,8 @@ export type RotatePageOutput = null
 export type SelectToolInput = { tool: OverlayToolType | null }
 export type SelectToolArgument = { tool: OverlayToolType | null }
 export type SelectToolOutput = null
-export type SetFieldValueInput = { animate?: boolean; fieldId: string; value: string | null }
-export type SetFieldValueArgument = { animate?: boolean | undefined; fieldId: string; value: string | null }
+export type SetFieldValueInput = { animate?: boolean; fieldId: string; value?: string | null; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null }
+export type SetFieldValueArgument = { animate?: boolean | undefined; fieldId: string; value?: string | null | undefined; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined }
 export type SetFieldValueOutput = null
 export type SubmitInput = { downloadCopy: boolean }
 export type SubmitArgument = { downloadCopy: boolean }
@@ -125,8 +125,8 @@ export const OPERATIONS = [
     request_type: "BATCH_SET_FIELD_VALUES",
     wire_type: "BATCH_SET_FIELD_VALUES",
     method: "batchSetFieldValues",
-    description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
-    error_codes: ["bad_request:batch_validation_failed", "bad_request:invalid_value", "bad_request:no_document_loaded"] as const,
+    description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes: a malformed update fails the call with bad_request:invalid_value, and one its field cannot take with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
+    error_codes: ["forbidden:editing_not_allowed", "bad_request:batch_validation_failed", "bad_request:invalid_value", "bad_request:no_document_loaded"] as const,
     is_agentic_tool: true,
     has_output: false,
   } /* BatchSetFieldValues */,
@@ -134,7 +134,7 @@ export const OPERATIONS = [
     request_type: "CREATE_ANNOTATION",
     wire_type: "CREATE_ANNOTATION",
     method: "createAnnotation",
-    description: "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
+    description: "Highlight or redact areas of a page. A redaction can be undone or deleted in the editor until the PDF is generated; the generated PDF no longer holds what it covers. The original document kept by the portal still does: only the PDF downloaded or submitted is redacted. Redacting requires the Redaction setting of the portal. Returns the id of the created annotation.",
     error_codes: ["forbidden:editing_not_allowed", "forbidden:redaction_not_allowed", "bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:invalid_value", "bad_request:page_out_of_range", "bad_request:page_not_found"] as const,
     is_agentic_tool: true,
     has_output: true,
@@ -197,7 +197,7 @@ export const OPERATIONS = [
     request_type: "FIND_TEXT",
     wire_type: "FIND_TEXT",
     method: "findText",
-    description: "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line, to pass to the annotation creation as they are. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and not what a redaction already covers. So no match does not prove that the document does not hold the words.",
+    description: "Find words on the pages and where they are, to highlight or redact them. Returns each match with its page, its text and its rects, one per line or per letter of a slanted word, to pass to the annotation creation as they are. In text written from the right (Arabic, Hebrew), the rects cover the whole run of text the words are in. Only the text of the PDF is searched: not the values of its fields, not scanned pages or pictures, and nothing that a redaction, or a field background that redacts, covers even in part. So no match does not prove that the document does not hold the words. A search with thousands of matches, or through a very long document, is answered in parts: as long as the answer names a next page, search again from that page, or the words of the pages after it are missed. Start again when pages are moved or deleted in between. Also returns the numbers of the pages that may hold the words but where they could not be placed.",
     error_codes: ["bad_request:no_document_loaded", "bad_request:invalid_page", "bad_request:invalid_value", "bad_request:page_out_of_range"] as const,
     is_agentic_tool: true,
     has_output: true,
@@ -224,8 +224,8 @@ export const OPERATIONS = [
     request_type: "GET_ANNOTATIONS",
     wire_type: "GET_ANNOTATIONS",
     method: "getAnnotations",
-    description: "List the highlights and redactions made in the editor. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
-    error_codes: ["bad_request:no_document_loaded"] as const,
+    description: "List the highlights and redactions made in the editor, their rects in the coordinates of the annotation creation. Only a highlight has an opacity. Annotations that came with the PDF, and marks on deleted pages, are not listed.",
+    error_codes: ["bad_request:invalid_value", "bad_request:no_document_loaded"] as const,
     is_agentic_tool: true,
     has_output: true,
   } /* GetAnnotations */,
@@ -242,7 +242,7 @@ export const OPERATIONS = [
     request_type: "GET_FIELDS",
     wire_type: "GET_FIELDS",
     method: "getFields",
-    description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
+    description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. A field under a redaction has a null value and no text style, whatever it holds, and so has every field that shares its name: the options of a choice, the copies of a text. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
     error_codes: ["bad_request:no_document_loaded"] as const,
     is_agentic_tool: true,
     has_output: true,
@@ -297,7 +297,7 @@ export const OPERATIONS = [
     wire_type: "SET_FIELD_VALUE",
     method: "setFieldValue",
     description: "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data.",
-    error_codes: ["bad_request:field_not_found", "bad_request:invalid_signature_url", "bad_request:invalid_value", "bad_request:read_only", "bad_request:no_document_loaded"] as const,
+    error_codes: ["bad_request:field_not_found", "bad_request:invalid_signature_url", "bad_request:invalid_value", "bad_request:read_only", "forbidden:editing_not_allowed", "bad_request:no_document_loaded"] as const,
     is_agentic_tool: true,
     has_output: false,
   } /* SetFieldValue */,
