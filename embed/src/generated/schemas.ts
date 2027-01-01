@@ -64,7 +64,7 @@ const CreateAnnotationInputVariant0 = z.strictObject({
   y: z.number().describe("Bottom edge, in PDF points, going up."),
   width: z.number().describe("Width, in PDF points."),
   height: z.number().describe("Height, in PDF points."),
-})).describe("The areas to mark, one per line of text, from 1 to 1000: those of every match of a page can go in one call. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
+})).describe("The areas to mark, one per line of text, from 1 to 1000, of one or more matches. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
   type: z.literal("HIGHLIGHT").describe("Colors the text and keeps it readable."),
   color: z.string().describe("Color as #rrggbb. Defaults to yellow.").optional(),
   opacity: z.number().describe("From 0.05 and under 1. Defaults to the strongest that keeps black text easy to read. One that would hide black text is refused, alone or over the highlights already there.").optional(),
@@ -76,7 +76,7 @@ const CreateAnnotationInputVariant1 = z.strictObject({
   y: z.number().describe("Bottom edge, in PDF points, going up."),
   width: z.number().describe("Width, in PDF points."),
   height: z.number().describe("Height, in PDF points."),
-})).describe("The areas to mark, one per line of text, from 1 to 1000: those of every match of a page can go in one call. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
+})).describe("The areas to mark, one per line of text, from 1 to 1000, of one or more matches. In the coordinates of the PDF itself: from the bottom left of the page before any crop or rotation. Rotating a page does not change them. A REDACTION removes the letters whose middle it covers, so cover the whole height of the text. An area outside the page is refused, and so is a REDACTION under 1 point wide or high."),
   type: z.literal("REDACTION").describe("Hides what it covers and removes it from the generated PDF."),
   color: z.string().describe("Color as #rrggbb, always solid. Defaults to black.").optional(),
 })

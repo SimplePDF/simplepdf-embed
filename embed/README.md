@@ -207,7 +207,7 @@ await embed.actions.download()
 
 Full set: `batchSetFieldValues`, `buildPdf`, `createAnnotation`, `createField`, `deleteAnnotations`, `deleteFields`, `deletePages`, `detectFields`, `download`, `findText`, `focusField`, `getAnnotatedPage`, `getAnnotations`, `getDocumentation`, `getDocumentContent`, `getFields`, `goTo`, `loadDocument`, `movePage`, `rotatePage`, `selectTool`, `setFieldValue`, `submit`.
 
-**Highlight and redact.** Find the words, then mark the places they are at: one `createAnnotation` a page, with the `rects` of all its matches.
+**Highlight and redact.** Find the words, then mark the places they are at: one `createAnnotation` a page, with the `rects` of all its matches, or several past 1,000.
 
 ```ts
 const findEverywhere = async ({ query, fromPage }: { query: string; fromPage?: number }) => {
