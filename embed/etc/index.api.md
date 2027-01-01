@@ -888,9 +888,7 @@ export type GoToInput = {
 
 // @public (undocumented)
 export type IframeActions = {
-    batchSetFieldValues: (input: {
-        updates: WithValueOrSegments<BatchSetFieldValuesArgument['updates'][number]>[];
-    }) => Promise<BridgeResult>;
+    batchSetFieldValues: (input: BatchSetFieldValuesArgument) => Promise<BridgeResult>;
     buildPdf: (input: BuildPdfArgument) => Promise<BridgeResult<BuildPdfOutput>>;
     createField: (input: CreateFieldArgument) => Promise<BridgeResult<CreateFieldOutput>>;
     deleteFields: (input?: DeleteFieldsArgument) => Promise<BridgeResult<DeleteFieldsOutput>>;
@@ -907,7 +905,7 @@ export type IframeActions = {
     movePage: (input: MovePageArgument) => Promise<BridgeResult>;
     rotatePage: (input: RotatePageArgument) => Promise<BridgeResult>;
     selectTool: (input: SelectToolArgument) => Promise<BridgeResult>;
-    setFieldValue: (input: WithValueOrSegments<SetFieldValueArgument>) => Promise<BridgeResult>;
+    setFieldValue: (input: SetFieldValueArgument) => Promise<BridgeResult>;
     submit: (input: SubmitArgument) => Promise<BridgeResult>;
 };
 
@@ -1056,13 +1054,6 @@ export type WebMCPOptions = {
     enabled: true;
     exclude?: readonly MethodName[];
 };
-
-// @public (undocumented)
-export type WithValueOrSegments<TWrite extends Pick<SetFieldValueArgument, 'segments' | 'value'>> = TWrite & ({
-    value: string | null;
-} | {
-    segments: NonNullable<TWrite['segments']>;
-});
 
 // (No @packageDocumentation comment for this package)
 
