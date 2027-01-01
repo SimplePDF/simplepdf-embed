@@ -23,11 +23,11 @@ export type BuildPdfOutput = { jobId: string; status: "running" } | { jobId: str
 export type GetDocumentationInput = { topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" } | { topic: "build_pdf.fonts"; query?: string }
 export type GetDocumentationArgument = { topic?: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection" | undefined } | { topic: "build_pdf.fonts"; query?: string | undefined }
 export type GetDocumentationOutput = { kind: "index"; topics: Array<{ topic: "build_pdf" | "build_pdf.templates" | "build_pdf.forms" | "build_pdf.assets" | "build_pdf.fonts" | "build_pdf.graphics" | "build_pdf.shaders" | "build_pdf.troubleshooting" | "fields" | "inspection"; description: string }> } | { kind: "topic"; markdown: string }
-export type BatchSetFieldValuesInput = { updates: Array<{ fieldId: string; value: string | null }> }
-export type BatchSetFieldValuesArgument = { updates: Array<{ fieldId: string; value: string | null }> }
+export type BatchSetFieldValuesInput = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null; value: string | null }> }
+export type BatchSetFieldValuesArgument = { updates: Array<{ fieldId: string; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined; value: string | null }> }
 export type BatchSetFieldValuesOutput = null
-export type CreateFieldInput = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string }
-export type CreateFieldArgument = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string | undefined }
+export type CreateFieldInput = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null }
+export type CreateFieldArgument = { type: OverlayToolType; x: number; y: number; width: number; height: number; page: number; value?: string | undefined; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined }
 export type CreateFieldOutput = { fieldId: string }
 export type DeleteFieldsInput = { fieldIds?: string[]; page?: number }
 export type DeleteFieldsArgument = { fieldIds?: string[] | undefined; page?: number | undefined }
@@ -52,7 +52,7 @@ export type GetDocumentContentArgument = { extractionMode?: ExtractionMode | und
 export type GetDocumentContentOutput = { name: string; pages: Array<{ page: number; content: string }> }
 export type GetFieldsInput = Record<string, never>
 export type GetFieldsArgument = Record<string, never>
-export type GetFieldsOutput = { fields: Array<{ fieldId: string; name: string | null; type: FieldType; page: number; value: string | null; options: string[] | null }> }
+export type GetFieldsOutput = { fields: Array<{ fieldId: string; name: string | null; type: FieldType; page: number; value: string | null; segments: Array<{ text: string; bold: boolean; italic: boolean; underline: boolean; strikethrough: boolean; color: string | null }> | null; styleable: boolean; options: string[] | null }> }
 export type GoToInput = { page: number }
 export type GoToArgument = { page: number }
 export type GoToOutput = null
@@ -68,8 +68,8 @@ export type RotatePageOutput = null
 export type SelectToolInput = { tool: OverlayToolType | null }
 export type SelectToolArgument = { tool: OverlayToolType | null }
 export type SelectToolOutput = null
-export type SetFieldValueInput = { animate?: boolean; fieldId: string; value: string | null }
-export type SetFieldValueArgument = { animate?: boolean | undefined; fieldId: string; value: string | null }
+export type SetFieldValueInput = { animate?: boolean; fieldId: string; value: string | null; segments?: Array<{ text: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; color?: string | null }> | null }
+export type SetFieldValueArgument = { animate?: boolean | undefined; fieldId: string; value: string | null; segments?: Array<{ text: string; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined; color?: string | null | undefined }> | null | undefined }
 export type SetFieldValueOutput = null
 export type SubmitInput = { downloadCopy: boolean }
 export type SubmitArgument = { downloadCopy: boolean }
@@ -113,8 +113,8 @@ export const OPERATIONS = [
     request_type: "BATCH_SET_FIELD_VALUES",
     wire_type: "BATCH_SET_FIELD_VALUES",
     method: "batchSetFieldValues",
-    description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
-    error_codes: ["bad_request:batch_validation_failed", "bad_request:invalid_value", "bad_request:no_document_loaded"] as const,
+    description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes: a malformed update fails the call with bad_request:invalid_value, and one its field cannot take with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.",
+    error_codes: ["forbidden:editing_not_allowed", "bad_request:batch_validation_failed", "bad_request:invalid_value", "bad_request:no_document_loaded"] as const,
     is_agentic_tool: true,
     has_output: false,
   } /* BatchSetFieldValues */,
@@ -194,7 +194,7 @@ export const OPERATIONS = [
     request_type: "GET_FIELDS",
     wire_type: "GET_FIELDS",
     method: "getFields",
-    description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
+    description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.",
     error_codes: ["bad_request:no_document_loaded"] as const,
     is_agentic_tool: true,
     has_output: true,
@@ -249,7 +249,7 @@ export const OPERATIONS = [
     wire_type: "SET_FIELD_VALUE",
     method: "setFieldValue",
     description: "Set or clear (null) one existing field, addressed by its id from the field list. Text is typed out unless animate is false. Returns no data.",
-    error_codes: ["bad_request:field_not_found", "bad_request:invalid_signature_url", "bad_request:invalid_value", "bad_request:read_only", "bad_request:no_document_loaded"] as const,
+    error_codes: ["bad_request:field_not_found", "bad_request:invalid_signature_url", "bad_request:invalid_value", "bad_request:read_only", "forbidden:editing_not_allowed", "bad_request:no_document_loaded"] as const,
     is_agentic_tool: true,
     has_output: false,
   } /* SetFieldValue */,

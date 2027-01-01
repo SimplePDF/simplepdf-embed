@@ -8,6 +8,14 @@
 export type BatchSetFieldValuesArgument = {
     updates: Array<{
         fieldId: string;
+        segments?: Array<{
+            text: string;
+            bold?: boolean | undefined;
+            italic?: boolean | undefined;
+            underline?: boolean | undefined;
+            strikethrough?: boolean | undefined;
+            color?: string | null | undefined;
+        }> | null | undefined;
         value: string | null;
     }>;
 };
@@ -16,6 +24,14 @@ export type BatchSetFieldValuesArgument = {
 export type BatchSetFieldValuesInput = {
     updates: Array<{
         fieldId: string;
+        segments?: Array<{
+            text: string;
+            bold?: boolean;
+            italic?: boolean;
+            underline?: boolean;
+            strikethrough?: boolean;
+            color?: string | null;
+        }> | null;
         value: string | null;
     }>;
 };
@@ -580,6 +596,7 @@ export type CreateEmbedArgs = {
     } | undefined;
     logger?: BridgeLogger | undefined;
     webMCP?: WebMCPOptions | undefined;
+    fetchDocument?: FetchDocument | undefined;
 };
 
 // @public (undocumented)
@@ -591,6 +608,14 @@ export type CreateFieldArgument = {
     height: number;
     page: number;
     value?: string | undefined;
+    segments?: Array<{
+        text: string;
+        bold?: boolean | undefined;
+        italic?: boolean | undefined;
+        underline?: boolean | undefined;
+        strikethrough?: boolean | undefined;
+        color?: string | null | undefined;
+    }> | null | undefined;
 };
 
 // @public (undocumented)
@@ -602,6 +627,14 @@ export type CreateFieldInput = {
     height: number;
     page: number;
     value?: string;
+    segments?: Array<{
+        text: string;
+        bold?: boolean;
+        italic?: boolean;
+        underline?: boolean;
+        strikethrough?: boolean;
+        color?: string | null;
+    }> | null;
 };
 
 // @public (undocumented)
@@ -725,6 +758,12 @@ export type EmbedLifecycle = {
 export type ExtractionMode = (typeof EXTRACTION_MODES)[number];
 
 // @public (undocumented)
+export type FetchDocument = (params: {
+    url: string;
+    signal: AbortSignal;
+}) => Promise<Blob | null>;
+
+// @public (undocumented)
 export type FieldRecord = GetFieldsOutput['fields'][number];
 
 // Warning: (ae-forgotten-export) The symbol "FIELD_TYPES" needs to be exported by the entry point index.d.ts
@@ -824,6 +863,15 @@ export type GetFieldsOutput = {
         type: FieldType;
         page: number;
         value: string | null;
+        segments: Array<{
+            text: string;
+            bold: boolean;
+            italic: boolean;
+            underline: boolean;
+            strikethrough: boolean;
+            color: string | null;
+        }> | null;
+        styleable: boolean;
         options: string[] | null;
     }>;
 };
@@ -955,6 +1003,14 @@ export type SetFieldValueArgument = {
     animate?: boolean | undefined;
     fieldId: string;
     value: string | null;
+    segments?: Array<{
+        text: string;
+        bold?: boolean | undefined;
+        italic?: boolean | undefined;
+        underline?: boolean | undefined;
+        strikethrough?: boolean | undefined;
+        color?: string | null | undefined;
+    }> | null | undefined;
 };
 
 // @public (undocumented)
@@ -962,6 +1018,14 @@ export type SetFieldValueInput = {
     animate?: boolean;
     fieldId: string;
     value: string | null;
+    segments?: Array<{
+        text: string;
+        bold?: boolean;
+        italic?: boolean;
+        underline?: boolean;
+        strikethrough?: boolean;
+        color?: string | null;
+    }> | null;
 };
 
 // @public (undocumented)

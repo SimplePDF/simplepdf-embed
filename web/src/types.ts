@@ -1,4 +1,4 @@
-import type { BridgeResult, Embed, Locale, WebMCPOptions } from '@simplepdf/embed';
+import type { BridgeResult, Embed, FetchDocument, Locale, WebMCPOptions } from '@simplepdf/embed';
 
 export type { Locale };
 
@@ -16,6 +16,8 @@ export type EditorConfig = {
   autoOpen: boolean;
   baseDomain?: string;
   webMCP?: WebMCPOptions;
+  // Reads a PDF the page itself cannot, before the editor is given its address.
+  fetchDocument?: FetchDocument;
 };
 
 export type ConfigSetter = (params: Partial<EditorConfig>) => EditorConfig;

@@ -145,6 +145,7 @@ Either way you get the same typed `Embed` handle.
 | `context` | `object` | opaque data echoed back on submissions |
 | `iframeAttrs` | `{ title, allow, sandbox, className, style }` | passthrough iframe attributes (container case only); `allow` defaults to `clipboard-read; clipboard-write; web-share` — a custom `allow` MUST keep `web-share` or the editor's iOS share-sheet download is silently denied; a custom `sandbox` MUST include `allow-downloads` (or the editor's Download button is silently blocked) and `allow-modals` (or the editor's "Print document" action is silently ignored) |
 | `logger` | `BridgeLogger` | structured logs (ids + timing only, never payloads) |
+| `fetchDocument` | `({ url, signal }) => Promise<Blob \| null>` | read a `{ url }` document your page cannot, before the `?open` fallback (see [Document source](#document-source)) |
 | `webMCP` | `{ enabled: false } \| { enabled: true; exclude?: MethodName[] }` | register the editor operations as WebMCP tools on your page (see [WebMCP site tools](#webmcp-site-tools)); off by default |
 
 ## Document source
@@ -157,7 +158,12 @@ createEmbed({ target, companyIdentifier: 'acme', document: { dataUrl: 'data:appl
 createEmbed({ target, companyIdentifier: 'acme', document: { file: pdfFileOrBlob } })
 ```
 
-- **`url`**: any `http(s)` URL. Fetched from your page first (50 MB cap); on CORS / size / network failure, or after 30 s without progress (no headers, or no new bytes), an iframe `createEmbed` created falls back to the editor's `?open` loader, so CORS-restricted public URLs still load (an existing `<iframe>` target is never re-navigated, so it gets no fallback: the failure is reported to your logger as `load_document_failed`). `user:pass@` credentials are allowed (they route via `?open`). A **SimplePDF documents URL** on your base-domain family (e.g. `https://acme.simplepdf.com/documents/<document_id>?link=<recipient_link_id>`) is navigated to directly, so the editor loads + prefills the stored document itself (your `context` is carried through). Without `name`, the document is named after the URL's file name, decoded (`My%20form.pdf` → `My form.pdf`).
+- **`url`**: any `http(s)` URL. Without `fetchDocument` (below), fetched from your page first (50 MB cap); on CORS / size / network failure, or after 30 s without progress (no headers, or no new bytes), an iframe `createEmbed` created falls back to the editor's `?open` loader, so CORS-restricted public URLs still load (an existing `<iframe>` target is never re-navigated, so it gets no fallback: the failure is reported to your logger as `load_document_failed`). `user:pass@` credentials are allowed (they route via `?open`). A **SimplePDF documents URL** on your base-domain family (e.g. `https://acme.simplepdf.com/documents/<document_id>?link=<recipient_link_id>`) is navigated to directly, so the editor loads + prefills the stored document itself (your `context` is carried through). Without `name`, the document is named after the URL's file name, decoded (`My%20form.pdf` → `My form.pdf`).
+- **`url` with `fetchDocument`**: for a file only your own code can read (through a browser extension's background, say), pass `fetchDocument`: `({ url, signal }) => Promise<Blob | null>`. For a file on another origin it is asked first, then your page; for one on your page's origin, your page first, and it is asked when your page is refused, or gets a web page or nothing in place of the file. `null`, a rejection, an empty file or one over 150 MB moves on to the next, and the `?open` loader comes last, only in an iframe `createEmbed` created. A SimplePDF documents URL never asks it.
+  - Return `null` unless you have the file itself (check `response.ok`, and that it is not a sign-in page): what you return is opened as is, with no fallback. The name comes from `document.name` or the URL, never from a returned `File`.
+  - Always settle: there is no timeout, and the editor shows its loading state until you do. `signal` aborts when the embed is disposed or another document is loaded in its place.
+  - It is asked for whatever address `document.url` holds. When that address can come from someone else (a link on the page), and your code reads with more rights than the page, such as a person's login, check it first.
+  - A rejection, or anything that is neither a `Blob` nor `null`, is reported to your logger as `fetch_document_failed`.
 - **`file`**: a `File` (e.g. from `<input type="file">`) or any `Blob`. Converted for you, no `FileReader`; one that cannot be read is reported to your logger as `load_document_failed`.
 - **`dataUrl`**: a `data:` URL string.
 
@@ -185,6 +191,7 @@ await embed.actions.goTo({ page: 3 })
 await embed.actions.selectTool({ tool: 'TEXT' }) // 'CHECKBOX' | 'SIGNATURE' | 'PICTURE' | 'COMB_TEXT' | null
 await embed.actions.detectFields()
 await embed.actions.setFieldValue({ fieldId, value })
+await embed.actions.setFieldValue({ fieldId, value: 'Use the side door', segments: [{ text: 'Use the ' }, { text: 'side door', bold: true }] }) // styled, where the field is `styleable`
 await embed.actions.deleteFields({ fieldIds }) // or { page }, or {} for all
 await embed.actions.getDocumentContent({ extractionMode: 'auto' })
 await embed.actions.submit({ downloadCopy: true })

@@ -180,10 +180,18 @@ export const SIMPLEPDF_TOOLS: {
         }>>;
     };
     readonly batchSetFieldValues: {
-        readonly description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes and the call fails with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.";
+        readonly description: "Set existing fields, addressed by ids from the field list, in one atomic undo step. If any update is rejected, nothing changes: a malformed update fails the call with bad_request:invalid_value, and one its field cannot take with bad_request:batch_validation_failed, whose details list each rejection with its field id, code and message. Text is set at once, never typed. Returns no data.";
         readonly inputSchema: z.ZodObject<{
             updates: z.ZodArray<z.ZodObject<{
                 fieldId: z.ZodString;
+                segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
+                    text: z.ZodString;
+                    bold: z.ZodOptional<z.ZodBoolean>;
+                    italic: z.ZodOptional<z.ZodBoolean>;
+                    underline: z.ZodOptional<z.ZodBoolean>;
+                    strikethrough: z.ZodOptional<z.ZodBoolean>;
+                    color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+                }, z.core.$strict>>>>;
                 value: z.ZodNullable<z.ZodString>;
             }, z.core.$strip>>;
         }, z.core.$strip>;
@@ -204,6 +212,14 @@ export const SIMPLEPDF_TOOLS: {
             height: z.ZodNumber;
             page: z.ZodNumber;
             value: z.ZodOptional<z.ZodString>;
+            segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
+                text: z.ZodString;
+                bold: z.ZodOptional<z.ZodBoolean>;
+                italic: z.ZodOptional<z.ZodBoolean>;
+                underline: z.ZodOptional<z.ZodBoolean>;
+                strikethrough: z.ZodOptional<z.ZodBoolean>;
+                color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+            }, z.core.$strict>>>>;
         }, z.core.$strip>;
     };
     readonly deleteFields: {
@@ -249,7 +265,7 @@ export const SIMPLEPDF_TOOLS: {
         }, z.core.$strip>;
     };
     readonly getFields: {
-        readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
+        readonly description: "List every fillable field in the loaded document, including native dropdown and radio AcroFields. Each field reports its id, name, type, page, current value, text style (segments), whether it can be styled (styleable), and the options its value must be one of, if any. Call this first to discover field ids before reading or setting values. To SEE where each field sits on the printed page, render the annotated page. Returns the field list.";
         readonly inputSchema: z.ZodObject<{}, z.core.$strip>;
     };
     readonly goTo: {
@@ -289,6 +305,14 @@ export const SIMPLEPDF_TOOLS: {
             animate: z.ZodOptional<z.ZodBoolean>;
             fieldId: z.ZodString;
             value: z.ZodNullable<z.ZodString>;
+            segments: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodObject<{
+                text: z.ZodString;
+                bold: z.ZodOptional<z.ZodBoolean>;
+                italic: z.ZodOptional<z.ZodBoolean>;
+                underline: z.ZodOptional<z.ZodBoolean>;
+                strikethrough: z.ZodOptional<z.ZodBoolean>;
+                color: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+            }, z.core.$strict>>>>;
         }, z.core.$strip>;
     };
     readonly submit: {
