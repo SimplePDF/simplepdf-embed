@@ -36,7 +36,7 @@ Easily add [SimplePDF](https://simplepdf.com) to your React app, by using the `E
 npm install @simplepdf/react-embed-pdf
 ```
 
-The package root (`<EmbedPDF>`, `useEmbed`) has no `zod` dependency. Only the agentic tools, the opt-in [`@simplepdf/react-embed-pdf/ai-sdk`](#agentic--useembedtools-vercel-ai-sdk) and `@simplepdf/react-embed-pdf/tanstack-ai` subpaths, need `zod` 4.6.7 or later (an optional peer), and the TanStack subpath also `@tanstack/ai` 1.13.1 or later. Install them alongside if you use those subpaths:
+The package root (`<EmbedPDF>`, `useEmbed`) has no `zod` dependency. Only the agentic tools, the opt-in [`@simplepdf/react-embed-pdf/ai-sdk`](#agentic-useembedtools-vercel-ai-sdk) and `@simplepdf/react-embed-pdf/tanstack-ai` subpaths, need `zod` 4.6.7 or later (an optional peer), and the TanStack subpath also `@tanstack/ai` 1.13.1 or later. Install them alongside if you use those subpaths:
 
 ```sh
 npm install zod
@@ -47,7 +47,7 @@ npm install @tanstack/ai # TanStack subpath only
 
 For shared product behavior and account-specific features, see the main embed README:
 
-- [Data Privacy & `companyIdentifier`](../README.md#data-privacy--companyidentifier)
+- [Data Privacy & `companyIdentifier`](../README.md#data-privacy)
 - [Branding Configuration](../README.md#branding-configuration)
 - [Retrieving PDF Data](../README.md#retrieving-pdf-data)
 - [Page Manipulation](../README.md#page-manipulation)
@@ -67,7 +67,7 @@ While the component does not require any account to be used (without any limits)
 
 - [Automatically collect your users' submissions, configure webhooks, and use BYOS](../README.md#retrieving-pdf-data)
 - [Customize branding and white-label behavior](../README.md#branding-configuration)
-- [Use company mode instead of the default mode](../README.md#data-privacy--companyidentifier)
+- [Use company mode instead of the default mode](../README.md#data-privacy)
 
 _Example_
 
@@ -136,7 +136,7 @@ import { EmbedPDF } from '@simplepdf/react-embed-pdf';
 />;
 ```
 
-See [Data Privacy & `companyIdentifier`](../README.md#data-privacy--companyidentifier) for reserved values and mode behavior.
+See [Data Privacy & `companyIdentifier`](../README.md#data-privacy) for reserved values and mode behavior.
 
 ### Programmatic Control
 
