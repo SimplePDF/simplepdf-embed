@@ -95,7 +95,7 @@ _- Replace `PUBLICLY_AVAILABLE_PDF_URL` with the url of the PDF to use._
 </iframe>
 ```
 
-See [Data Privacy & companyIdentifier](../README.md#data-privacy--companyidentifier) for reserved values (`embed`, `viewer`, etc.) and how data is handled.
+See [Data Privacy & companyIdentifier](../README.md#data-privacy) for reserved values (`embed`, `viewer`, etc.) and how data is handled.
 
 ---
 

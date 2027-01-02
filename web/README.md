@@ -54,7 +54,7 @@ _Replace `companyIdentifier` with your own_
 ```
 <!-- prettier-ignore-end -->
 
-See [Data Privacy & companyIdentifier](../README.md#data-privacy--companyidentifier) for details on how data is handled.
+See [Data Privacy & companyIdentifier](../README.md#data-privacy) for details on how data is handled.
 
 ## How does it work?
 
@@ -231,4 +231,4 @@ window.simplePDF.setConfig({ companyIdentifier: 'viewer' });
 window.simplePDF.openEditor({ href: 'https://example.com/document.pdf' });
 ```
 
-See the [main README](../README.md#im-looking-for-a-pdf-viewer-only-can-i-disable-the-editing-features) for more details on what's disabled in viewer mode.
+See the [main README](../README.md#im-looking-for-a-pdf-viewer-only---can-i-disable-editing) for more details on what's disabled in viewer mode.
